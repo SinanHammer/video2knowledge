@@ -1,2 +1,35 @@
-# video2knowledge
-B 站视频 → 结构化知识：Bili23 CLI 下载 + video2knowledge-lite 知识编译 + 内置浏览器登录 DeepSeek/元宝网页版
+# video2knowledge · 视频知识速览
+
+粘一条 B 站链接，直接拿到一份带时间锚点的结构化总结。
+
+**当前状态：立项阶段。** 仓库里只有立项与设计文档，尚无实现代码。
+
+- 下载层：Bili23 Downloader CLI（命令入口 `bili23`）
+- 处理层：video2knowledge-lite v0.6.2 Skill 包
+- 交互层：内置浏览器，可登录 DeepSeek、元宝等网页版
+
+## 链路
+
+1. **取链接**：粘贴链接，或框选 BV 号；短链先展开。
+2. **先解析，再下载**：`bili23 parse --json` 拿标题、UP 主、时长、分 P、可用字幕语言。
+3. **下载素材**：视频、字幕 srt、弹幕 xml、元数据 nfo、封面，落到同一任务目录。
+4. **取文本**：有字幕直接用，没字幕把音轨送去转写。弹幕只当辅助证据。
+5. **知识编译**：分段复核后编译成观点、证据、时间锚点。
+6. **落库**：本地 Markdown 存档，可选推一篇飞书文档。
+
+## 模块
+
+| 层 | 承担 | 关键点 |
+|-|-|-|
+| 下载层 | Bili23 Downloader CLI | 分集/合集/互动视频；字幕、弹幕、元数据可单独落盘 |
+| 处理层 | video2knowledge-lite v0.6.2 | 多来源归一 → 分段复核 → 知识编译 → 证据渲染 → 交付门禁 |
+| 交互层 | 内置浏览器（Electron） | 一站点一 profile 隔离登录态；DeepSeek、元宝各一个 adapter；人工接管与降级 |
+
+## 文档
+
+- [立项方案](docs/方案-视频知识速览.md)
+- 飞书文档：https://my.feishu.cn/wiki/LutNwquNni9Wc2kI6KDck7WNnTh
+
+## 边界
+
+仅个人学习研究使用。下载的原片与字幕不外发、不二次分发。
