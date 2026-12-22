@@ -1,0 +1,34 @@
+{
+  "targets": [
+    {
+      "agent": "opencode",
+      "entry": "AGENTS.md"
+    }
+  ],
+  "paths": {
+    "index": ".viberigor/README.md",
+    "state": ".viberigor/state/workflow-state.md",
+    "workflow": ".viberigor/workflow/engineering.md",
+    "engine": ".viberigor/workflow/engine.md",
+    "templates": ".viberigor/workflow/templates",
+    "rules": ".viberigor/rules/project.md",
+    "projectArtifacts": ".viberigor/artifacts/project",
+    "changes": ".viberigor/changes",
+    "specs": ".viberigor/specs"
+  },
+  "files": {
+    ".viberigor/workflow/engineering.md": "sha256:f2d69cc84e98afbf6d909912c77845f537808ff549fa83f79f8ada7a9d86bd46",
+    ".viberigor/workflow/engine.md": "sha256:8f2c83f760fa45b3aa2ac313de5d86c233eb2f68deddb89110eeb428e5da073b",
+    ".viberigor/workflow/templates/architecture-template.md": "sha256:43f333ac1a6c2492ed605be16eba89ecfd2566dc8e18862c64c5c304008f02ce",
+    ".viberigor/workflow/templates/baseline-template.md": "sha256:21ef43da9e56f870676ac5800ad1dee91ac53472d4f974d425f4b52e39465417",
+    ".viberigor/workflow/templates/knowledge-template.md": "sha256:b0b6191ce9b14d3d883abed0ea5a6dbfafb3ad0b730c8adb83d78ea990964624",
+    ".viberigor/workflow/templates/pr-template.md": "sha256:1c65887f184ed0b75ffec550f98a5bfd3c0a8b8c6dfcdc5b1985db9760175cae",
+    ".viberigor/workflow/templates/prd-template.md": "sha256:b87d30bfb59ddc42d4f199588763c32d199c4f043ebe25a619df9a26487e3f10",
+    ".viberigor/workflow/templates/roadmap-template.md": "sha256:00a7765361a8ac49d09fd9e9c3f6fdaa65858d8197beb68c27019e2da7d44b49",
+    ".viberigor/workflow/templates/verification-template.md": "sha256:b1a94f4cb96062c11cbbd68e38527f1d3e6ec6c41d1791f10580b169a51661b7",
+    ".viberigor/README.md": "sha256:017961aefd631d8b28bb1ec3ed5f76863b05a4d47087c89ebe0f9605b2821652",
+    ".viberigor/rules/project.md": "sha256:bcf5e0b59c40eef3a68852314f843ed5e58d131b01c0d45c9f166c0396a7028b",
+    "AGENTS.md#viberigor": "sha256:d9738ac870e32674d16163db04074e0a71a0279dc849fb35ffa8510f36aea712"
+  },
+  "version": "1.0.0"
+}

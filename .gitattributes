@@ -1,0 +1,2 @@
+tools/check-commit-msg.sh text eol=lf
+tools/git-hooks/** text eol=lf

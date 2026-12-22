@@ -1,0 +1,26 @@
+# VibeRigor 工程体系索引
+
+每次开始工作按以下顺序读取；单个任务只需补读当前阶段和命中场景的文件。
+
+1. [工程工作流执行记录](state/workflow-state.md)：先恢复当前执行段、阻塞和下一动作。
+2. [项目工程规则](rules/project.md)：读取全局约束，并按其中的目录索引和专题索引补读命中的规则。
+3. [工程流程](workflow/engineering.md)：按当前阶段读取前置阶段或任务流程。
+4. [项目版 Engine](workflow/engine.md)：按流程中的能力选择实际安装的 Skill，并遵循自动推进和阶段确认要求。
+
+## 流程模板
+
+需要对应产物时使用模板，不预先创建产物文件。
+
+| 用途 | 模板 |
+|---|---|
+| 验证记录 | [verification-template.md](workflow/templates/verification-template.md) |
+| 经验记录 | [knowledge-template.md](workflow/templates/knowledge-template.md) |
+| 架构 | [architecture-template.md](workflow/templates/architecture-template.md) |
+| 测试基线 | [baseline-template.md](workflow/templates/baseline-template.md) |
+| PR 描述 | [pr-template.md](workflow/templates/pr-template.md) |
+| PRD | [prd-template.md](workflow/templates/prd-template.md) |
+| 首版拆分 | [roadmap-template.md](workflow/templates/roadmap-template.md) |
+
+## 接入清单
+
+- [manifest.json](manifest.json)：目标 Agent、实际路径、受管文件哈希和接入版本。
