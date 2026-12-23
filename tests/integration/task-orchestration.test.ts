@@ -1,0 +1,570 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SettingsStore } from '../../src/pipeline/settings-store.js';
+import { TaskStore } from '../../src/pipeline/task-store.js';
+import { TaskOrchestration } from '../../src/main/task-orchestration.js';
+import type {
+  Bili23JobRequest,
+  Bili23WorkerEvent,
+  DownloadArtifactManifestEntry,
+  DownloadErrorInfo,
+} from '../../src/shared/download-contracts.js';
+import { getDownloadError } from '../../src/shared/download-contracts.js';
+import type { TaskRecord } from '../../src/shared/task-schema.js';
+
+let directory: string;
+let taskRoot: string;
+let tasks: TaskStore;
+
+beforeEach(async () => {
+  directory = await fs.mkdtemp(
+    path.join(process.env.TEMP ?? '/tmp', 'video2knowledge-orch-'),
+  );
+  taskRoot = path.join(directory, 'tasks');
+  const settings = new SettingsStore(path.join(directory, 'settings.json'));
+  await settings.saveTaskRoot(taskRoot);
+  tasks = new TaskStore(taskRoot);
+});
+
+afterEach(async () => {
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+function tick(ms = 2): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function failure(
+  code: string,
+  artifacts: DownloadArtifactManifestEntry[] = [],
+): Bili23WorkerEvent {
+  const error = getDownloadError(code) as DownloadErrorInfo;
+  return { jobId: 'job', kind: 'done', ok: false, error, artifacts };
+}
+
+function environmentDone(): Bili23WorkerEvent {
+  return {
+    jobId: 'job',
+    kind: 'done',
+    ok: true,
+    outcome: {
+      kind: 'run-stage',
+      stage: 'environment',
+      message: 'bili23 3.0.0',
+      metadata: null,
+      artifacts: [],
+    },
+  };
+}
+
+function linkDone(): Bili23WorkerEvent {
+  return {
+    jobId: 'job',
+    kind: 'done',
+    ok: true,
+    outcome: {
+      kind: 'run-stage',
+      stage: 'link',
+      message: null,
+      metadata: {
+        title: '测试视频',
+        uploader: 'UP主',
+        durationSeconds: 2400,
+        bvid: 'BV12345678901',
+        episodeNumber: 1,
+      },
+      artifacts: [],
+    },
+  };
+}
+
+function materialDone(
+  artifacts: DownloadArtifactManifestEntry[] = [
+    {
+      fileName: 'video.mp4',
+      kind: 'video',
+      sizeBytes: 10,
+      sha256: 'a'.repeat(64),
+    },
+    {
+      fileName: 'subtitle.srt',
+      kind: 'subtitle',
+      sizeBytes: 5,
+      sha256: 'b'.repeat(64),
+    },
+  ],
+): Bili23WorkerEvent {
+  return {
+    jobId: 'job',
+    kind: 'done',
+    ok: true,
+    outcome: {
+      kind: 'run-stage',
+      stage: 'material',
+      message: null,
+      metadata: null,
+      artifacts,
+    },
+  };
+}
+
+function eventFor(request: Bili23JobRequest): Bili23WorkerEvent {
+  if (request.kind !== 'run-stage') {
+    return environmentDone();
+  }
+  if (request.stage === 'environment') {
+    return environmentDone();
+  }
+  return request.stage === 'link' ? linkDone() : materialDone();
+}
+
+function createOrchestration(
+  runJob: (request: Bili23JobRequest) => Promise<Bili23WorkerEvent>,
+) {
+  return new TaskOrchestration({ taskStore: tasks, runJob });
+}
+
+function stageOf(task: TaskRecord, name: string) {
+  const stage = task.stages.find((entry) => entry.name === name);
+  if (!stage) {
+    throw new Error(`missing stage ${name}`);
+  }
+  return stage;
+}
+
+describe('task orchestration', () => {
+  it('runs environment then link then material after creation and fills the record (spec R6 chain start; R2/R4 outcomes)', async () => {
+    const requests: Bili23JobRequest[] = [];
+    const orchestration = createOrchestration(async (request) => {
+      requests.push(request);
+      return eventFor(request);
+    });
+
+    const created = await orchestration.createLocalTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    expect(
+      created.task.stages.every((stage) => stage.status === 'pending'),
+    ).toBe(true);
+
+    await orchestration.settle();
+    const stored = await tasks.getTask(created.task.id);
+    expect(stored).toBeDefined();
+    if (!stored) {
+      return;
+    }
+    expect(
+      requests.map((request) =>
+        request.kind === 'run-stage' ? request.stage : request.kind,
+      ),
+    ).toEqual(['environment', 'link', 'material']);
+    expect(stageOf(stored, 'environment').status).toBe('succeeded');
+    expect(stageOf(stored, 'environment').message).toBe('bili23 3.0.0');
+    expect(stageOf(stored, 'link').status).toBe('succeeded');
+    expect(stageOf(stored, 'material').status).toBe('succeeded');
+    expect(stored.source.title).toBe('测试视频');
+    expect(stored.source.uploader).toBe('UP主');
+    expect(stored.source.durationSeconds).toBe(2400);
+    expect(stored.paths.source).toBe('source/attempt-001');
+    expect(stored.paths.video).toBe('source/attempt-001/video.mp4');
+    expect(stored.paths.subtitle).toBe('source/attempt-001/subtitle.srt');
+    expect(stored.artifacts.map((artifact) => artifact.lifecycle)).toEqual([
+      'current',
+      'current',
+    ]);
+    expect(stageOf(stored, 'environment').attempt).toBe(1);
+    expect(stageOf(stored, 'environment').startedAt).not.toBeNull();
+    expect(stageOf(stored, 'environment').finishedAt).not.toBeNull();
+  });
+
+  it('skips stages that already succeeded and does not run their jobs again (spec R6 chain semantics)', async () => {
+    const base = await tasks.createTask('BV12345678901');
+    expect(base.ok).toBe(true);
+    if (!base.ok) {
+      return;
+    }
+    const seeded: TaskRecord = structuredClone(base.task);
+    for (const name of ['environment', 'link']) {
+      const stage = stageOf(seeded, name);
+      stage.status = 'succeeded';
+      stage.attempt = 1;
+    }
+    seeded.source.title = '测试视频';
+    await tasks.updateTask(seeded);
+
+    const stagesRun: string[] = [];
+    const orchestration = createOrchestration(async (request) => {
+      if (request.kind === 'run-stage') {
+        stagesRun.push(request.stage);
+      }
+      return eventFor(request);
+    });
+
+    await orchestration.continueTask(seeded.id);
+    await orchestration.settle();
+    expect(stagesRun).toEqual(['material']);
+  });
+
+  it('stops the chain at a needs_user credential failure without starting material (spec R1/R6: needs_user 停链)', async () => {
+    const stagesRun: string[] = [];
+    const orchestration = createOrchestration(async (request) => {
+      if (request.kind === 'run-stage') {
+        stagesRun.push(request.stage);
+        if (request.stage === 'link') {
+          return failure('CREDENTIALS_REQUIRED');
+        }
+      }
+      return environmentDone();
+    });
+
+    const created = await orchestration.createLocalTask('BV12345678901');
+    await orchestration.settle();
+    if (!created.ok) {
+      return;
+    }
+    const stored = await tasks.getTask(created.task.id);
+    expect(stored && stageOf(stored, 'link').status).toBe('needs_user');
+    expect(stored && stageOf(stored, 'link').code).toBe('CREDENTIALS_REQUIRED');
+    expect(stored && stageOf(stored, 'link').retryAction).toContain('login qr');
+    expect(stagesRun).toEqual(['environment', 'link']);
+    expect(stored && stageOf(stored, 'material').status).toBe('pending');
+  });
+
+  it('records partial artifacts and stops the chain when the video is missing (spec R4: Missing video fails the stage)', async () => {
+    const orchestration = createOrchestration(async (request) => {
+      if (request.kind === 'run-stage') {
+        if (request.stage === 'environment') {
+          return environmentDone();
+        }
+        if (request.stage === 'link') {
+          return linkDone();
+        }
+        return failure('ARTIFACTS_MISSING', [
+          {
+            fileName: 'subtitle.srt',
+            kind: 'subtitle',
+            sizeBytes: 5,
+            sha256: 'b'.repeat(64),
+          },
+        ]);
+      }
+      return environmentDone();
+    });
+
+    const created = await orchestration.createLocalTask('BV12345678901');
+    await orchestration.settle();
+    if (!created.ok) {
+      return;
+    }
+    const stored = await tasks.getTask(created.task.id);
+    expect(stored && stageOf(stored, 'material').status).toBe('failed');
+    expect(stored && stageOf(stored, 'material').code).toBe(
+      'ARTIFACTS_MISSING',
+    );
+    const partial = stored?.artifacts.filter(
+      (artifact) => artifact.lifecycle === 'partial',
+    );
+    expect(partial?.map((artifact) => artifact.path)).toEqual([
+      'source/attempt-001/subtitle.srt',
+    ]);
+  });
+
+  it('continues the chain after a retried stage succeeds (spec R6: Chain continues after a recovered stage)', async () => {
+    const base = await tasks.createTask('BV12345678901');
+    if (!base.ok) {
+      return;
+    }
+    const seeded: TaskRecord = structuredClone(base.task);
+    const environmentStage = stageOf(seeded, 'environment');
+    environmentStage.status = 'failed';
+    environmentStage.code = 'NETWORK_ERROR';
+    environmentStage.attempt = 1;
+    await tasks.updateTask(seeded);
+
+    const stagesRun: string[] = [];
+    const orchestration = createOrchestration(async (request) => {
+      if (request.kind === 'run-stage') {
+        stagesRun.push(request.stage);
+      }
+      return eventFor(request);
+    });
+
+    const retried = await orchestration.retryStage(seeded.id, 'environment');
+    expect(retried.ok).toBe(true);
+    await orchestration.settle();
+    expect(stagesRun).toEqual(['environment', 'link', 'material']);
+    const stored = await tasks.getTask(seeded.id);
+    expect(stored && stageOf(stored, 'material').status).toBe('succeeded');
+  });
+
+  it('accepts retry from needs_user after the credential becomes available (spec R6: Retry after external login)', async () => {
+    const base = await tasks.createTask('BV12345678901');
+    if (!base.ok) {
+      return;
+    }
+    const seeded: TaskRecord = structuredClone(base.task);
+    const environmentStage = stageOf(seeded, 'environment');
+    environmentStage.status = 'needs_user';
+    environmentStage.code = 'CREDENTIALS_MISSING';
+    await tasks.updateTask(seeded);
+
+    const orchestration = createOrchestration(async (request) =>
+      eventFor(request),
+    );
+
+    const retried = await orchestration.retryStage(seeded.id, 'environment');
+    expect(retried.ok).toBe(true);
+    await orchestration.settle();
+    const stored = await tasks.getTask(seeded.id);
+    expect(stored && stageOf(stored, 'environment').status).toBe('succeeded');
+  });
+
+  it('rejects retry when a predecessor stage is not succeeded (spec R6: Retry blocked by unsuccessful predecessor)', async () => {
+    const base = await tasks.createTask('BV12345678901');
+    if (!base.ok) {
+      return;
+    }
+    const seeded: TaskRecord = structuredClone(base.task);
+    stageOf(seeded, 'link').status = 'failed';
+    stageOf(seeded, 'link').code = 'LINK_PARSE_FAILED';
+    await tasks.updateTask(seeded);
+
+    const orchestration = createOrchestration(async () => {
+      throw new Error('no job should start');
+    });
+    const retried = await orchestration.retryStage(seeded.id, 'material');
+    expect(retried).toEqual({
+      ok: false,
+      code: 'STAGE_NOT_RETRYABLE',
+      message: expect.any(String),
+    });
+  });
+
+  it('rejects retry of a succeeded stage (design D4: refresh out of scope)', async () => {
+    const base = await tasks.createTask('BV12345678901');
+    if (!base.ok) {
+      return;
+    }
+    const seeded: TaskRecord = structuredClone(base.task);
+    stageOf(seeded, 'environment').status = 'succeeded';
+    stageOf(seeded, 'link').status = 'succeeded';
+    stageOf(seeded, 'material').status = 'succeeded';
+    await tasks.updateTask(seeded);
+
+    const orchestration = createOrchestration(async () => {
+      throw new Error('no job should start');
+    });
+    const retried = await orchestration.retryStage(seeded.id, 'material');
+    expect(retried).toMatchObject({ ok: false, code: 'STAGE_NOT_RETRYABLE' });
+  });
+
+  it('rejects retry of a stage outside the download chain (spec R6 / design D10b)', async () => {
+    const base = await tasks.createTask('BV12345678901');
+    if (!base.ok) {
+      return;
+    }
+    const orchestration = createOrchestration(async () => {
+      throw new Error('no job should start');
+    });
+    const retried = await orchestration.retryStage(base.task.id, 'subtitle');
+    expect(retried).toMatchObject({ ok: false, code: 'STAGE_NOT_AVAILABLE' });
+  });
+
+  it('refuses a second job while one is running and lets the lane work after release (spec R6: Concurrent jobs are refused)', async () => {
+    interface Pending {
+      request: Bili23JobRequest;
+      resolve: (event: Bili23WorkerEvent) => void;
+    }
+    const pending: Pending[] = [];
+    let firstJobArrived: (() => void) | null = null;
+    const arrived = new Promise<void>((resolve) => {
+      firstJobArrived = resolve;
+    });
+    const orchestration = createOrchestration(
+      (request) =>
+        new Promise<Bili23WorkerEvent>((resolve) => {
+          pending.push({ request, resolve });
+          firstJobArrived?.();
+        }),
+    );
+
+    const created = await orchestration.createLocalTask('BV12345678901');
+    if (!created.ok) {
+      return;
+    }
+    await arrived;
+
+    const busy = await orchestration.retryStage(created.task.id, 'link');
+    expect(busy).toMatchObject({ ok: false, code: 'STAGE_BUSY' });
+
+    const other = await orchestration.createLocalTask('BV12345678902');
+    expect(other.ok).toBe(true);
+    if (other.ok) {
+      expect(
+        other.task.stages.every((stage) => stage.status === 'pending'),
+      ).toBe(true);
+      await tick();
+      const stillPending = await tasks.getTask(other.task.id);
+      expect(
+        stillPending &&
+          stillPending.stages.every((stage) => stage.status === 'pending'),
+      ).toBe(true);
+      expect(
+        pending.filter((entry) => entry.request.jobId.includes(other.task.id)),
+      ).toEqual([]);
+    }
+
+    const drainAndSettle = async (): Promise<void> => {
+      let done = false;
+      const waiter = orchestration.settle().then(() => {
+        done = true;
+      });
+      const start = Date.now();
+      while (!done && Date.now() - start < 4000) {
+        const next = pending.shift();
+        if (next) {
+          next.resolve(eventFor(next.request));
+        }
+        await tick();
+      }
+      await waiter;
+    };
+
+    await drainAndSettle();
+
+    const first = await tasks.getTask(created.task.id);
+    expect(first && stageOf(first, 'material').status).toBe('succeeded');
+
+    const continued = await orchestration.continueTask(
+      other.ok ? other.task.id : '',
+    );
+    expect(continued.ok).toBe(true);
+    await drainAndSettle();
+    const second = await tasks.getTask(other.ok ? other.task.id : '');
+    expect(second && stageOf(second, 'material').status).toBe('succeeded');
+  });
+
+  it('fails the stage with WORKER_CRASHED and frees the lane (spec R6: Worker crash)', async () => {
+    const base = await tasks.createTask('BV12345678901');
+    if (!base.ok) {
+      return;
+    }
+    let calls = 0;
+    const orchestration = createOrchestration(async (request) => {
+      calls += 1;
+      if (calls === 1) {
+        return failure('WORKER_CRASHED');
+      }
+      return eventFor(request);
+    });
+
+    const first = await orchestration.retryStage(base.task.id, 'environment');
+    expect(first.ok).toBe(true);
+    await orchestration.settle();
+    const crashed = await tasks.getTask(base.task.id);
+    expect(crashed && stageOf(crashed, 'environment').status).toBe('failed');
+    expect(crashed && stageOf(crashed, 'environment').code).toBe(
+      'WORKER_CRASHED',
+    );
+
+    const second = await orchestration.retryStage(base.task.id, 'environment');
+    expect(second.ok).toBe(true);
+    await orchestration.settle();
+    const recovered = await tasks.getTask(base.task.id);
+    expect(recovered && stageOf(recovered, 'material').status).toBe(
+      'succeeded',
+    );
+  });
+
+  it('treats a rejected job promise as WORKER_CRASHED (spec R6: worker exits without result)', async () => {
+    const orchestration = createOrchestration(async () => {
+      throw new Error('worker died');
+    });
+    const created = await orchestration.createLocalTask('BV12345678901');
+    await orchestration.settle();
+    if (!created.ok) {
+      return;
+    }
+    const stored = await tasks.getTask(created.task.id);
+    expect(stored && stageOf(stored, 'environment').status).toBe('failed');
+    expect(stored && stageOf(stored, 'environment').code).toBe(
+      'WORKER_CRASHED',
+    );
+  });
+
+  it('normalizes residual running stages to INTERRUPTED on initialize without starting jobs (spec R6: Residual running on start)', async () => {
+    const base = await tasks.createTask('BV12345678901');
+    if (!base.ok) {
+      return;
+    }
+    const seeded: TaskRecord = structuredClone(base.task);
+    const materialStage = stageOf(seeded, 'material');
+    materialStage.status = 'running';
+    materialStage.startedAt = '2026-12-23T10:00:00.000Z';
+    stageOf(seeded, 'environment').status = 'succeeded';
+    stageOf(seeded, 'link').status = 'succeeded';
+    await tasks.updateTask(seeded);
+
+    let jobCalls = 0;
+    const orchestration = createOrchestration(async (request) => {
+      jobCalls += 1;
+      return eventFor(request);
+    });
+    await orchestration.initialize();
+
+    const stored = await tasks.getTask(base.task.id);
+    expect(stored && stageOf(stored, 'material').status).toBe('failed');
+    expect(stored && stageOf(stored, 'material').code).toBe('INTERRUPTED');
+    expect(jobCalls).toBe(0);
+  });
+
+  it('assigns a fresh attempt directory on material retry without touching the old one (spec R3: Retry uses a fresh attempt directory)', async () => {
+    const base = await tasks.createTask('BV12345678901');
+    if (!base.ok) {
+      return;
+    }
+    const seeded: TaskRecord = structuredClone(base.task);
+    stageOf(seeded, 'environment').status = 'succeeded';
+    stageOf(seeded, 'link').status = 'succeeded';
+    stageOf(seeded, 'material').status = 'failed';
+    stageOf(seeded, 'material').code = 'NETWORK_ERROR';
+    seeded.artifacts = [
+      {
+        path: 'source/attempt-001/half.mp4',
+        kind: 'video',
+        sizeBytes: 1,
+        sha256: 'c'.repeat(64),
+        lifecycle: 'partial',
+      },
+    ];
+    await tasks.updateTask(seeded);
+
+    const materialRequests: Bili23JobRequest[] = [];
+    const orchestration = createOrchestration(async (request) => {
+      if (request.kind === 'run-stage' && request.stage === 'material') {
+        materialRequests.push(request);
+      }
+      return eventFor(request);
+    });
+
+    await orchestration.retryStage(seeded.id, 'material');
+    await orchestration.settle();
+    expect(materialRequests.length).toBe(1);
+    const request = materialRequests[0];
+    expect(request?.kind === 'run-stage' && request.attemptDirName).toBe(
+      'attempt-002',
+    );
+    const stored = await tasks.getTask(seeded.id);
+    expect(
+      stored?.artifacts.find(
+        (artifact) => artifact.path === 'source/attempt-001/half.mp4',
+      )?.lifecycle,
+    ).toBe('partial');
+    expect(stored && stageOf(stored, 'material').status).toBe('succeeded');
+    expect(stored && stageOf(stored, 'material').attempt).toBe(2);
+    expect(stored && stored.paths.source).toBe('source/attempt-002');
+  });
+});

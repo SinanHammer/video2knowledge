@@ -22,7 +22,7 @@
 
 ## 2. 编排与界面（CP2）
 
-- [ ] 2.1 任务编排状态机
+- [x] 2.1 任务编排状态机
   - Files: `src/main/task-orchestration.ts`（吸收并删除 `src/main/task-orchestration-seed.ts`）、`tests/integration/task-orchestration.test.ts`、`tests/integration/external-boundary.test.ts`
   - Steps: 先写失败测试（创建后自动链 environment→link→material；跳过 `succeeded`；`needs_user`/`failed` 停链；`tasks:retry` 状态机——`pending`/`failed`/`needs_user` 放行、前置未成功返回 `STAGE_NOT_RETRYABLE`、成功后自动续跑；单飞 `STAGE_BUSY`；worker 崩溃 → `WORKER_CRASHED` 并释放；初始化把残留 `running` 归一为 `failed`/`INTERRUPTED` 且不自动续跑）→ 实现（worker 与 `TaskStore` 全部注入 fake）→ 按设计 D4 演进 `external-boundary`（BV/URL 创建调用零外部工作、静态扫描清单更新为 settings/task-store/canonical-url、新增 `src/main` 不 import `src/external` 断言）→ `npm test`
   - Verify: `npm test` 全量通过（含演进后的 `external-boundary`）

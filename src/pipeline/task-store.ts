@@ -267,6 +267,14 @@ export class TaskStore {
     return { ok: true, created: true, task };
   }
 
+  async getTaskRootPath(): Promise<string> {
+    return this.resolveTaskRoot();
+  }
+
+  async updateTask(task: TaskRecord): Promise<void> {
+    await this.writeTask(task);
+  }
+
   async getTask(taskId: string): Promise<TaskRecord | undefined> {
     try {
       const result = await readTaskFile(
