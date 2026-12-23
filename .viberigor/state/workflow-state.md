@@ -7,10 +7,10 @@
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 - 活跃执行段：执行段 7（首版建设：`bili23-link-download`）。
 - 分支：main。
-- 当前阶段与步骤：执行段 6（`browser-workspace`）S6-1…S6-7 全部已完成并归档（归档目录 `.viberigor/changes/archive/2026-12-23-browser-workspace/`）；执行段 7 的 S7-1（需求与分级）进行中。
-- 当前需求及其目录：`bili23-link-download`；`.viberigor/changes/bili23-link-download/`（`change.yaml`、`proposal.md` 已写，待门禁）。
-- 下一步骤：阶段 1 提案门禁：用户确认范围（What Changes）与验收条件（AC）。
-- 下一动作：用户确认后提交阶段 1 产物、`roadmap.md` 第 3 项标“进行中”，进入阶段 2 方案。
+- 当前阶段与步骤：执行段 6（`browser-workspace`）S6-1…S6-7 全部已完成并归档（归档目录 `.viberigor/changes/archive/2026-12-23-browser-workspace/`）；执行段 7 的 S7-1、S7-2 已完成（阶段 1 提交 `465e078`、阶段 2 提交 `124fb2a`），S7-3（规格与任务）进行中。
+- 当前需求及其目录：`bili23-link-download`；`.viberigor/changes/bili23-link-download/`（change.yaml、proposal.md、design.md 已确认；specs/ 两份规格变更与 tasks.md 已写，待门禁）。
+- 下一步骤：阶段 3 门禁：用户确认规格变更与任务顺序。
+- 下一动作：用户确认后提交阶段 3 产物，进入阶段 4 实现（任务 1.1 起）。
 - 本任务起点提交与最近一次提交：任务起点待阶段 4 首个任务提交前记录；最近一次提交 `e4cc6be`。
 - 阻塞与所需输入：无技术阻塞；真实 GUI 验收项在阶段 4/5 另行列出；推送/PR/合并需用户当次同意。
 - 最后更新时间：2026-12-23 22:50:00 +08:00。
@@ -419,6 +419,8 @@
 |---|---|---|---|---|---|---|
 | S7-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 已按 PRD/roadmap/architecture 写 `change.yaml` 与 `proposal.md`（新能力 `bili23-download`、修改 `local-task-workspace` 两条需求、12 条 AC）；用户回复“继续”确认范围、AC、L3 定级与重试边界假设；`roadmap.md` 第 3 项标“进行中” | 提交阶段 1 产物并进入阶段 2 |
 | S7-2 | 方案 | 方案对比与取舍确认；`design.md` 含影响分析、决策、兼容、回归、回退与 L3 检查点；独立工程评审通过 | vr-spec-propose、vr-design-options、vr-module-design、vr-interface-design、vr-security、vr-critique、vr-official-docs | 已完成 | 决策点“界面状态更新方式”用户选定轮询；`design.md` D1–D10 + CP1–CP3；独立工程评审 2 轮：第 1 轮 3 必须解决/8 建议/2 可以不管全部采纳修订，第 2 轮复查 F1–F13 全部解决、R1 已当场修复、R2–R5 已折入；用户回复“继续”确认方案门禁（含第三条规格修订、版本入 stage.message、自动续链语义） | 提交阶段 2 产物并进入阶段 3 |
+| S7-3 | 规格与任务 | 每个能力一份规格变更、`tasks.md` 可执行；架构修订同步 | vr-spec-propose、vr-task-breakdown | 已完成 | 已写 `specs/bili23-download/spec.md`（新能力，7 条需求 20 场景）、`specs/local-task-workspace/spec.md`（MODIFIED 4 条需求）、`tasks.md`（3 组 8 任务 + CP1/CP2/CP3）；`proposal.md` Capabilities 补记四条修订需求；`architecture.md` 同步（工程约定新增 `src/worker/`、命令行契约补记真机事实），`manifest.mjs record/verify` 全部 ok；用户回复“继续”确认规格与任务门禁 | 提交阶段 3 产物并进入阶段 4 |
+| S7-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 进行中 | 任务起点：阶段 3 提交（待首个任务提交前记录）；CP1/CP2/CP3 到达时停下确认 | 执行任务 1.1 起 |
 
 ### 事件历史
 
@@ -430,4 +432,5 @@
 - `2026-12-23 23:10 +08:00` `S7-2`：真机探测（本机 bili23 3.0.0）：`--version`/`config path` 退出 0；成功命令 stderr 非空（orjson 回退警告）；`parse --json` 对 canonical URL 与 `b23.tv/BV…` 均退出 4、stdout 空、stderr 为 Python traceback（本地 config 缺 WBI key，含本机路径）；控制台输出 GBK。证据写入 design.md Context，派生 D9 解码/脱敏与“本地 config 不可用”风险；短链两事实标待确认。
 - `2026-12-23 23:15 +08:00` `S7-2`：独立工程评审第 1 轮返回：0 CRITICAL 表述下为 3 必须解决（F1 自动链与“创建不做外部工作”规格冲突、F2 AC2 版本记录无落点、F3 needs_user 重试闭环断裂）、8 建议解决（F4–F11）、2 可以不管（F12/F13）、1 项已查无；待补信息 4 条中 2 条已由真机探测直接验证。全部按定级核对采纳：F1–F3（必须解决）与 F4–F11（建议解决，修复成本低）均已修订进 design.md（D4 重试状态机/僵尸 running 归一/边界演进、D5 版本入 stage.message、D3 退出码映射与命令无关 + `WORKER_CRASHED`、F8 验证方式、F9 按 AC 点名测试、F10 注入 command 规避 Windows EINVAL、F11 架构同步声明、F12/F13 文字修正）；无“不采纳”项。已交同一评审者复查。
 - `2026-12-23 23:25 +08:00` `S7-2`：复查（第 2 轮）结论“有条件通过”：F1–F13 全部确认解决，新发现 0 必须解决、1 建议解决（R1 续链语义）、4 可以不管（R2 规格场景时序限定、R3 静态扫描分层落位、R4 探测作业不经单飞、R5 `INVALID_EPISODE` 重名）。R1 当场修复（D4：重试/启动的阶段成功后自动续跑，与创建自动链同语义）；R2–R5 已折入设计（`EPISODE_NOT_FOUND` 改名、探测作业不限飞、`src/main` 不 import `src/external` 静态守卫、阶段 3 为七阶段场景补时序限定）。条件：第三条规格修订经用户门禁确认。阶段 2 小结已交用户。
-- `2026-12-24 00:00 +08:00` `S7-2`：用户回复“继续”，方案门禁通过（确认第三条规格修订、版本记录入 stage.message、自动续链与重试状态机、轮询）；提交阶段 2 产物，进入阶段 3。
+- `2026-12-24 00:00 +08:00` `S7-2`：用户回复“继续”，方案门禁通过（确认第三条规格修订、版本记录入 stage.message、自动续链与重试状态机、轮询）；提交阶段 2 产物（`124fb2a`），进入阶段 3。
+- `2026-12-24 00:10 +08:00` `S7-3`：写出阶段 3 产物：`specs/bili23-download/spec.md`（新能力 ADDED，7 条需求 20 场景，覆盖 AC2/3/5/6/7/8/9/10/12）、`specs/local-task-workspace/spec.md`（MODIFIED 4 条需求：短链规范化、输入拒绝、创建不做外部工作、七阶段时序限定）、`tasks.md`（3 组 8 任务，CP1/CP2/CP3 检查点）；`proposal.md` Capabilities 补记四条修订需求；`architecture.md` 同步（工程约定新增 `src/worker/`、命令行契约补记 2026-12-23 真机事实），`manifest.mjs record/verify` 全部 ok。待用户规格与任务门禁。

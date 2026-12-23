@@ -96,6 +96,7 @@
 - 退出码：0 成功；3 用户取消；4 解析失败；5 需要登录；6 网络错误；7 磁盘不足；8 FFmpeg 缺失；9 配置错误；70 其他。应用把 5 映射为环境动作“运行 `bili23 --no-color login qr`”，不读取、导入或显示 Cookie。
 - 重复调用：同一任务同一阶段在获取锁后运行；成功产物优先复用。显式刷新 `material` 创建新 attempt；不承诺外部工具对半截下载可恢复。
 - 不保证：下载器 stdout 的人类格式、文件命名模板、`parse` 返回的画质/音质数组完整性、凭据文件路径在 3.1+ 的稳定性。路径规则只按已核对 3.0.0 使用，升级依赖时重新验证。
+- 本机实测（2026-12-23，`bili23 3.0.0`，Windows）：`--version` 与 `config path` 退出 0；**成功命令的 stderr 也可能有 orjson 回退警告**，成功判定只看退出码与产物校验，stderr 仅作失败诊断材料；控制台输出为 GBK，读取须 UTF-8 解码失败后回退 GBK；`parse` 在本地 config 缺 WBI key 时退出 4 并输出含本机路径的 Python traceback，诊断信息必须脱敏（截断、去控制字符、过滤含 cookie/credential 的行）。
 
 ### 文件：`settings.json`
 
@@ -299,6 +300,7 @@ src/
   renderer/         # 本地界面与设置界面
   pipeline/         # 字幕、任务包、结果校验、任务存储
   external/         # bili23 CLI 探测、调用和退出码映射
+  worker/           # utilityProcess 阶段作业入口（处理工作进程）
   shared/           # TaskState、错误和 schema 类型
 resources/
   processing-rules/ # 从 video2knowledge-lite v0.6.2 提炼并纳入版本库

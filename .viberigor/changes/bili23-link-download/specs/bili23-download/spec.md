@@ -1,0 +1,165 @@
+# Spec Delta
+
+## Purpose
+
+定义通过外部 `bili23` 3.0.0 CLI 驱动 environment/link/material 三阶段的行为：环境探测与凭据预检、链接解析元数据落盘、目标分 P 下载到独立 attempt 目录、产物差集校验与 SHA-256 清单、退出码到稳定错误码的映射，以及失败可见、会话内重试与凭据信任边界。
+
+## ADDED Requirements
+
+### Requirement: Environment probe records version and credential precheck
+The application SHALL run `bili23 --version` and `bili23 --no-color config path` for the environment stage, record the matched `bili23 <semver>` version in the succeeded stage's message, and MUST determine credential configuration only by checking whether `cookie.json` exists in the config file's directory, without reading any credential file content.
+
+#### Scenario: Version is recorded on success
+- **GIVEN** `bili23 --version` exits 0 with output matching `bili23 <semver>`
+- **WHEN** the environment stage runs
+- **THEN** the stage becomes `succeeded` and its message contains the matched version string
+
+#### Scenario: Credential missing waits for the user
+- **GIVEN** version probe succeeds and no `cookie.json` exists next to the config file
+- **WHEN** the environment stage runs
+- **THEN** the stage becomes `needs_user` with code `CREDENTIALS_MISSING` and a retry action instructing `bili23 --no-color login qr`
+- **AND** no credential file content is read
+
+#### Scenario: CLI missing fails with install guidance
+- **GIVEN** spawning `bili23` fails with ENOENT
+- **WHEN** the environment stage runs
+- **THEN** the stage becomes `failed` with code `BILI23_NOT_FOUND` and an install guidance message
+
+#### Scenario: Version output unrecognized
+- **GIVEN** `bili23 --version` exits 0 but the output does not match `bili23 <semver>`
+- **WHEN** the environment stage runs
+- **THEN** the stage becomes `failed` with code `BILI23_VERSION_UNKNOWN`
+
+### Requirement: Link stage persists metadata or fails without partial writes
+The application SHALL call `bili23 --no-color parse "<canonicalUrl>" --json` in the link stage. On exit 0 with all required episode fields present, it MUST persist title, uploader, duration and the target episode number and bvid into `task.json.source` and mark the stage `succeeded`. It MUST NOT write partial metadata when the parse fails or required fields are missing.
+
+#### Scenario: Metadata persisted on success
+- **GIVEN** the parse result contains episodes with `number`, `title`, `duration`, `bvid` and the target episode exists
+- **WHEN** the link stage runs
+- **THEN** `task.json.source` contains the parsed title, uploader, duration and episode number/bvid
+- **AND** the stage becomes `succeeded`
+
+#### Scenario: Parse failure leaves metadata unwritten
+- **GIVEN** the parse call exits non-zero with code 4, or stdout is not valid JSON, or required fields are missing
+- **WHEN** the link stage runs
+- **THEN** the stage becomes `failed` with code `LINK_PARSE_FAILED`
+- **AND** `task.json.source` title/uploader/duration are unchanged (no partial metadata)
+
+#### Scenario: Unrecognized exit code maps to BILI23_OTHER
+- **GIVEN** the parse call exits 70 or another unmapped non-zero code
+- **WHEN** the link stage runs
+- **THEN** the stage becomes `failed` with code `BILI23_OTHER`
+
+### Requirement: Material downloads only the target episode into an isolated attempt directory
+The application SHALL invoke `bili23 --no-color download "<canonicalUrl>" -o "<taskDir>/source/attempt-<NNN>" --non-interactive --episodes "<N>" --video-quality 80 --subtitle srt --metadata nfo`, where `<NNN>` is a fresh attempt number (existing maximum plus one) and `<N>` is the target episode. It MUST NOT download other episodes, danmaku or cover images, and on retry MUST use a new attempt directory without modifying previous attempt directories.
+
+#### Scenario: Download command targets one episode
+- **WHEN** the material stage runs for episode 2
+- **THEN** the spawned argv contains the canonical URL, `-o` pointing at `source/attempt-001`, `--non-interactive`, `--episodes "2"`, `--video-quality 80`, `--subtitle srt`, `--metadata nfo`
+- **AND** no danmaku or cover download flags are present
+
+#### Scenario: Retry uses a fresh attempt directory
+- **GIVEN** attempt-001 failed and its files are marked `partial`
+- **WHEN** the material stage is retried
+- **THEN** the new download writes into `source/attempt-002`
+- **AND** the files and manifest entries of attempt-001 are not modified or deleted
+
+### Requirement: Artifacts are verified by snapshot diff and SHA-256 manifest
+The application MUST verify download results by diffing an attempt-directory snapshot taken before the CLI call against the directory afterwards, checking each new file exists and is readable, and recording path, kind, SHA-256 and size in `task.json.artifacts`. A video file MUST be present for material success; subtitle and metadata files are optional and their absence does not fail the stage.
+
+#### Scenario: Manifest written for verified files
+- **GIVEN** the diff finds one video, one subtitle and one nfo file, all readable
+- **WHEN** verification completes
+- **THEN** `task.json.artifacts` contains `current` entries with kind, lowercase-hex SHA-256 and size for each file
+- **AND** `paths.source`, `paths.video` and `paths.subtitle` point at the verified attempt files
+- **AND** the stage becomes `succeeded`
+
+#### Scenario: Missing video fails the stage
+- **GIVEN** the diff finds no video file
+- **WHEN** verification completes
+- **THEN** the stage becomes `failed` with code `ARTIFACTS_MISSING`
+- **AND** files that did appear are recorded as `partial` artifacts
+
+#### Scenario: Subtitle absence still succeeds
+- **GIVEN** the diff finds only a video and an nfo file
+- **WHEN** verification completes
+- **THEN** the stage becomes `succeeded` and `paths.subtitle` remains null
+
+#### Scenario: Unreadable artifact fails the stage
+- **GIVEN** a new file cannot be opened for reading
+- **WHEN** verification completes
+- **THEN** the stage becomes `failed` with code `ARTIFACT_UNREADABLE` and no `current` artifact is written for it
+
+### Requirement: CLI exit codes map to stable error codes and next actions
+The application MUST map CLI exit codes independently of the specific command: 0 success; 3 `DOWNLOAD_CANCELLED`; 4 `LINK_PARSE_FAILED`; 5 `CREDENTIALS_REQUIRED` with `needs_user` and `bili23 --no-color login qr` guidance; 6 `NETWORK_ERROR`; 7 `DISK_FULL`; 8 `FFMPEG_MISSING`; 9 `CONFIG_ERROR`; 70 or any unknown code `BILI23_OTHER`. Each mapping carries a stable machine code, a user message and a retry action, and the application MUST NOT report success for a non-zero exit.
+
+#### Scenario: Exit 5 waits for login on any command
+- **GIVEN** the parse or download call exits 5
+- **WHEN** the stage finishes
+- **THEN** the stage becomes `needs_user` with code `CREDENTIALS_REQUIRED` and the login guidance retry action
+
+#### Scenario: Network error maps to NETWORK_ERROR
+- **GIVEN** the call exits 6
+- **WHEN** the stage finishes
+- **THEN** the stage becomes `failed` with code `NETWORK_ERROR` and a retry action
+
+#### Scenario: Non-zero exit never reports success
+- **GIVEN** any non-zero exit code
+- **WHEN** the stage finishes
+- **THEN** the stage is `failed` or `needs_user` per the mapping and never `succeeded`
+
+### Requirement: Stage failures are visible, bounded, and retryable in session
+The application MUST display stage name, error code, user message and retry action for `failed` and `needs_user` stages; MUST keep `running` only while the stage job executes; MUST refuse concurrent stage jobs with `STAGE_BUSY`; MUST allow retry when the target stage of environment/link/material is `pending` (as chain start), `failed` or `needs_user` and all predecessor stages are `succeeded`, returning `STAGE_NOT_RETRYABLE` otherwise; MUST mark the stage `failed` with `WORKER_CRASHED` when the worker exits without returning a result; and on application start MUST normalize residual `running` stages to `failed` with `INTERRUPTED` without auto-resuming.
+
+#### Scenario: Failed stage shows cause and action
+- **GIVEN** the material stage failed with a mapped code
+- **WHEN** the task detail renders
+- **THEN** it shows the stage name, error code, user message and retry action
+
+#### Scenario: Concurrent jobs are refused
+- **GIVEN** a stage job is executing
+- **WHEN** another start or retry request arrives
+- **THEN** it returns `STAGE_BUSY` and no second job starts
+
+#### Scenario: Retry after external login
+- **GIVEN** the environment stage is `needs_user` with `CREDENTIALS_MISSING` and `cookie.json` now exists
+- **WHEN** the user retries the environment stage
+- **THEN** the environment stage runs again and continues the chain on success
+
+#### Scenario: Retry blocked by unsuccessful predecessor
+- **GIVEN** the link stage is `failed` and material is `pending`
+- **WHEN** the user retries the material stage
+- **THEN** the request returns `STAGE_NOT_RETRYABLE` and no job starts
+
+#### Scenario: Chain continues after a recovered stage
+- **GIVEN** the link stage is retried from `failed`
+- **WHEN** it succeeds
+- **THEN** the material stage starts automatically without another user action
+
+#### Scenario: Worker crash fails the stage and frees the lane
+- **GIVEN** the worker process exits without posting a result
+- **WHEN** the exit is observed
+- **THEN** the stage becomes `failed` with code `WORKER_CRASHED` and the next start or retry is accepted
+
+#### Scenario: Residual running is normalized on start
+- **GIVEN** a task whose material stage is `running` from a previous session
+- **WHEN** the application starts
+- **THEN** that stage becomes `failed` with code `INTERRUPTED` and no job is auto-started
+
+### Requirement: Credentials and CLI output stay at the trust boundary
+The application MUST NOT read, import, display or export Cookie or credential content, MUST NOT treat stderr output as evidence of success, and when a stage fails MUST limit embedded diagnostics to at most the last non-empty stderr line truncated to 200 characters with control characters removed and lines containing cookie or credential identifiers dropped.
+
+#### Scenario: Credential file content is never read
+- **WHEN** the environment, link or material stage runs
+- **THEN** no file read targets the content of `cookie.json` or any credential file
+- **AND** task records, logs and error messages contain no credential content
+
+#### Scenario: Diagnostics are sanitized
+- **GIVEN** a failed call whose stderr ends with a line containing a cookie identifier after a longer traceback
+- **WHEN** the error message is composed
+- **THEN** the embedded diagnostic is the last non-empty line that survives filtering, truncated to 200 characters with control characters removed
+
+#### Scenario: Success is judged by exit code and artifacts only
+- **GIVEN** a successful download whose stderr contains warnings
+- **WHEN** the stage finishes with exit 0 and verified artifacts
+- **THEN** the stage becomes `succeeded` regardless of stderr content

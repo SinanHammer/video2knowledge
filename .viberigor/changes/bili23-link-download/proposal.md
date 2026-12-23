@@ -16,7 +16,7 @@
 - 新增 `src/external/` 模块：`bili23 --version` 版本探测；`bili23 --no-color config path` 取父目录判断同级 `cookie.json` 是否存在（只判断存在性，不读取内容）；`parse --json` 与 `download --non-interactive` 调用封装，以及退出码 0/3/4/5/6/7/8/9/70 到应用错误码与下一步动作的映射。
 - 编排 environment/link/material 三个阶段：推进 `task.json` 阶段状态（`running` 只表示外部进程执行中；等待用户扫码登录用 `needs_user`），成功后写链接元数据与产物清单。
 - material 阶段下载到独立 attempt 目录 `<taskDir>/source/attempt-001`：调用前后快照差集扫描新增文件，逐项校验存在且可读，并把路径、类型、SHA-256、大小写入 `task.json.artifacts`（`current`/`partial` 生命周期）；失败 attempt 标 `partial`，重试创建 `source/attempt-002` 等新目录，不混用旧 attempt。
-- 支持 `b23.tv` 短链：创建任务前用临时 `bili23 parse` 探测展开为规范化 URL，探测失败显示应用级错误且不创建任务目录（修改 `local-task-workspace` 两条需求）。
+- 支持 `b23.tv` 短链：创建任务前用临时 `bili23 parse` 探测展开为规范化 URL，探测失败显示应用级错误且不创建任务目录（修改 `local-task-workspace` 相关需求，见 Capabilities；阶段 2 门禁确认规格修订范围扩至四条需求）。
 - 任务详情展示 environment/link/material 的阶段状态、错误码、原因与下一步动作，并提供失败阶段的重试入口（假设：本变更的重试指应用运行中的失败阶段重试；崩溃后跨重启“从失败阶段继续”属第 6 个变更 `task-recovery`）。
 - 新增受信任窄 IPC（环境检查、解析/下载执行与重试；任务详情读取沿用现有通道），preload 只暴露白名单方法。
 - **不做**：字幕选择与解析（下一变更）、任务包生成、崩溃后自动恢复执行、Cookie 读取/导入/导出、多分 P 与合集批量、绕过登录风控。
@@ -51,7 +51,7 @@
 
 ### Modified Capabilities
 
-- `local-task-workspace`: `Supported video identifiers are normalized locally`（新增 `b23.tv` 短链经临时探测展开）、`Unsupported or ambiguous inputs are rejected`（`b23.tv` 不再返回 `UNSUPPORTED_SHORT_LINK`，探测失败返回链接/环境错误码）修改。
+- `local-task-workspace`: `Supported video identifiers are normalized locally`（新增 `b23.tv` 短链经临时探测展开）、`Unsupported or ambiguous inputs are rejected`（`b23.tv` 不再返回 `UNSUPPORTED_SHORT_LINK`，探测失败返回链接/环境错误码）、`Task scaffold performs no external work`（创建调用不做外部工作，创建后的阶段执行属编排行为；阶段 2 门禁确认新增）、`Task creation writes the initial seven-stage record`（场景以创建返回记录为准的时序限定；阶段 2 评审 R2 折入）。
 
 ## Source
 
