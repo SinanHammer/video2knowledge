@@ -5,8 +5,16 @@ export interface TaskSummary {
   createdAt: string;
 }
 
+export interface TaskStageView {
+  name: string;
+  status: string;
+  code?: string | null;
+  message?: string | null;
+  retryAction?: string | null;
+}
+
 export interface TaskDetail {
-  stages: Array<{ name: string; status: string }>;
+  stages: TaskStageView[];
 }
 
 export interface TaskApi {
@@ -23,12 +31,43 @@ export interface TaskApi {
   getTask(
     taskId: string,
   ): Promise<{ ok: true; task: TaskDetail } | { ok: false; code: string }>;
+  retryTask(
+    taskId: string,
+    stageName: string,
+  ): Promise<
+    | { ok: true; task: TaskDetail }
+    | { ok: false; code: string; message?: string }
+  >;
 }
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: '待执行',
+  running: '执行中',
+  succeeded: '已完成',
+  failed: '失败',
+  needs_user: '需处理',
+};
+const CHAIN_ORDER = ['environment', 'link', 'material'];
+const POLL_INTERVAL_MS = 1000;
 
 export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
   const tasks: TaskSummary[] = [];
   let skipped: Array<{ path: string; reason: string }> = [];
+  let activeTaskId: string | null = null;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let closed = false;
   container.innerHTML = '';
+
+  const holder = window as unknown as {
+    __taskPanelCleanup?: () => void;
+  };
+  holder.__taskPanelCleanup = () => {
+    closed = true;
+    if (pollTimer !== null) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  };
 
   const form = document.createElement('form');
   form.dataset.testid = 'task-form';
@@ -53,9 +92,9 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
   const skippedList = document.createElement('ul');
   skippedList.dataset.testid = 'skipped-task-list';
   skippedList.className = 'skipped-list';
-  const detail = document.createElement('section');
-  detail.dataset.testid = 'task-detail';
-  detail.className = 'task-detail';
+  const detail_region = document.createElement('section');
+  detail_region.dataset.testid = 'task-detail';
+  detail_region.className = 'task-detail';
 
   function renderSkipped(): void {
     skippedList.innerHTML = '';
@@ -72,36 +111,144 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
     }
   }
 
-  function openTask(taskId: string): void {
-    void api
+  function stopPolling(): void {
+    if (pollTimer !== null) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  function schedulePolling(stages: TaskStageView[]): void {
+    const running = stages.some((stage) => stage.status === 'running');
+    if (running && pollTimer === null) {
+      pollTimer = setInterval(() => {
+        if (activeTaskId) {
+          void loadDetail(activeTaskId);
+        }
+      }, POLL_INTERVAL_MS);
+    }
+    if (!running) {
+      stopPolling();
+    }
+  }
+
+  function chainStartIndex(stages: TaskStageView[]): number {
+    const order = CHAIN_ORDER.filter((name) =>
+      stages.some((stage) => stage.name === name),
+    );
+    for (const name of order) {
+      const stage = stages.find((entry) => entry.name === name);
+      if (stage && stage.status !== 'succeeded') {
+        return stages.indexOf(stage);
+      }
+    }
+    return -1;
+  }
+
+  function renderDetail(taskId: string, detail: TaskDetail): void {
+    detail_region.innerHTML = '';
+    const heading = document.createElement('h2');
+    heading.textContent = '任务阶段';
+    const stages = document.createElement('ul');
+    stages.className = 'stage-list';
+    const chainStart = chainStartIndex(detail.stages);
+
+    detail.stages.forEach((stage, index) => {
+      const item = document.createElement('li');
+      item.className = 'stage-item';
+      item.dataset.status = stage.status;
+      const name = document.createElement('span');
+      name.textContent = stage.name;
+      const status = document.createElement('span');
+      status.className = 'stage-status';
+      status.dataset.testid = `stage-status-${stage.name}`;
+      status.textContent = STATUS_LABELS[stage.status] ?? stage.status;
+      item.append(name, status);
+
+      if (stage.status === 'failed' || stage.status === 'needs_user') {
+        if (stage.code) {
+          const code = document.createElement('span');
+          code.className = 'stage-code';
+          code.dataset.testid = 'stage-code';
+          code.textContent = stage.code;
+          item.append(code);
+        }
+        if (stage.message) {
+          const message = document.createElement('span');
+          message.className = 'stage-message';
+          message.dataset.testid = 'stage-message';
+          message.textContent = stage.message;
+          item.append(message);
+        }
+        if (stage.retryAction) {
+          const action = document.createElement('span');
+          action.className = 'stage-action';
+          action.dataset.testid = 'stage-action';
+          action.textContent = stage.retryAction;
+          item.append(action);
+        }
+      }
+
+      const retryable =
+        CHAIN_ORDER.includes(stage.name) &&
+        (stage.status === 'failed' ||
+          stage.status === 'needs_user' ||
+          (stage.status === 'pending' && index === chainStart));
+      if (retryable) {
+        const retry = document.createElement('button');
+        retry.dataset.testid = 'stage-retry';
+        retry.className = 'stage-retry';
+        retry.textContent = stage.status === 'pending' ? '开始处理' : '重试';
+        retry.addEventListener('click', () => {
+          errorRegion.textContent = '';
+          void api
+            .retryTask(taskId, stage.name)
+            .then((result) => {
+              if (closed) {
+                return;
+              }
+              if (!result.ok) {
+                errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+                return;
+              }
+              void loadDetail(taskId);
+              void refreshList();
+            })
+            .catch((error) => {
+              errorRegion.textContent = `重试失败: ${(error as Error).message}`;
+            });
+        });
+        item.append(retry);
+      }
+
+      stages.append(item);
+    });
+    detail_region.append(heading, stages);
+    schedulePolling(detail.stages);
+  }
+
+  function loadDetail(taskId: string): Promise<void> {
+    return api
       .getTask(taskId)
       .then((result) => {
+        if (closed) {
+          return;
+        }
         if (!result.ok) {
+          stopPolling();
           errorRegion.textContent = `打开任务失败: ${result.code}`;
           return;
         }
-        detail.innerHTML = '';
-        const heading = document.createElement('h2');
-        heading.textContent = '任务阶段';
-        const stages = document.createElement('ul');
-        stages.className = 'stage-list';
-        for (const stage of result.task.stages) {
-          const item = document.createElement('li');
-          item.className = 'stage-item';
-          item.dataset.status = stage.status;
-          const name = document.createElement('span');
-          name.textContent = stage.name;
-          const status = document.createElement('span');
-          status.className = 'stage-status';
-          status.textContent = stage.status;
-          item.append(name, status);
-          stages.append(item);
-        }
-        detail.append(heading, stages);
+        renderDetail(taskId, result.task);
       })
       .catch((error) => {
         errorRegion.textContent = `打开任务失败: ${(error as Error).message}`;
       });
+  }
+
+  function openTask(taskId: string): void {
+    activeTaskId = taskId;
+    void loadDetail(taskId);
   }
 
   function renderTasks(): void {
@@ -161,6 +308,6 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       });
   });
 
-  container.append(form, errorRegion, list, skippedList, detail);
+  container.append(form, errorRegion, list, skippedList, detail_region);
   void refreshList();
 }

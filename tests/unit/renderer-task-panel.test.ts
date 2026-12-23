@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SettingsApi } from '../../src/renderer/settings-panel.js';
 
-// Every legacy task-panel mock is completed with the browser preload API so
-// `renderApplication` can always render the browser panel beside tasks.
+// Every legacy task-panel mock is completed with the browser preload API and
+// the retry channel so `renderApplication` can always render both panels.
 function withBrowserApi<T extends Record<string, unknown>>(api: T) {
   return {
+    retryTask: vi.fn(async () => ({
+      ok: false as const,
+      code: 'STAGE_NOT_AVAILABLE',
+    })),
     getBrowserState: vi.fn(async () => ({
       ok: true as const,
       state: { entries: [], active: null, lastError: null },
@@ -435,6 +439,282 @@ describe('renderer task workspace', () => {
       expect(
         document.querySelector('[data-testid="task-form"]'),
       ).not.toBeNull(),
+    );
+  });
+});
+
+interface PanelStage {
+  name: string;
+  status: string;
+  code?: string | null;
+  message?: string | null;
+  retryAction?: string | null;
+}
+
+interface PanelDetail {
+  stages: PanelStage[];
+}
+
+type RetryImpl = (
+  taskId: string,
+  stageName: string,
+) => Promise<
+  | { ok: true; task: PanelDetail }
+  | { ok: false; code: string; message?: string }
+>;
+
+function panelApi(detail: PanelDetail, extra: { retryTask?: RetryImpl } = {}) {
+  return {
+    createTask: vi.fn(async () => ({
+      ok: true as const,
+      created: false as const,
+      task: {
+        id: 't1',
+        bvid: 'BV12345678901',
+        currentStage: 'environment',
+        createdAt: '2026-12-24T00:00:00.000Z',
+      },
+    })),
+    listTasks: vi.fn(async () => ({
+      tasks: [
+        {
+          id: 't1',
+          bvid: 'BV12345678901',
+          currentStage: 'environment',
+          createdAt: '2026-12-24T00:00:00.000Z',
+        },
+      ],
+      skipped: [],
+    })),
+    getTask: vi.fn(async () => ({ ok: true as const, task: detail })),
+    retryTask: extra.retryTask
+      ? vi.fn(extra.retryTask)
+      : vi.fn(async () => ({ ok: true as const, task: detail })),
+  };
+}
+
+const SEVEN_PENDING = {
+  stages: [
+    'environment',
+    'link',
+    'material',
+    'subtitle',
+    'package',
+    'manual',
+    'result',
+  ].map((name) => ({ name, status: 'pending', code: null, message: null })),
+};
+
+describe('task panel stage feedback', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="panel"></main>';
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('polls about once per second while a stage is running and stops when none runs', async () => {
+    vi.useFakeTimers();
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const running = {
+      stages: [
+        { name: 'environment', status: 'succeeded', code: null, message: null },
+        { name: 'link', status: 'succeeded', code: null, message: null },
+        { name: 'material', status: 'running', code: null, message: null },
+        ...['subtitle', 'package', 'manual', 'result'].map((name) => ({
+          name,
+          status: 'pending',
+          code: null,
+          message: null,
+        })),
+      ],
+    };
+    const finished = {
+      stages: [
+        { name: 'environment', status: 'succeeded', code: null, message: null },
+        { name: 'link', status: 'succeeded', code: null, message: null },
+        { name: 'material', status: 'succeeded', code: null, message: null },
+        ...['subtitle', 'package', 'manual', 'result'].map((name) => ({
+          name,
+          status: 'pending',
+          code: null,
+          message: null,
+        })),
+      ],
+    };
+    const api = panelApi(running);
+    let calls = 0;
+    api.getTask.mockImplementation(async () => {
+      calls += 1;
+      return { ok: true, task: calls >= 3 ? finished : running };
+    });
+
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.advanceTimersByTimeAsync(0);
+    (
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="task-item"]',
+      ) as HTMLButtonElement | null
+    )?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.getTask).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(api.getTask.mock.calls.length).toBe(2);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.getTask.mock.calls.length).toBe(3);
+  });
+
+  it('shows code, message and retry action for a needs_user stage and retries it (spec R1/R6)', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const needsUser = {
+      stages: [
+        {
+          name: 'environment',
+          status: 'needs_user',
+          code: 'CREDENTIALS_MISSING',
+          message: '未登录或凭据未配置。',
+          retryAction: '运行 bili23 --no-color login qr 登录后重试。',
+        },
+        ...['link', 'material', 'subtitle', 'package', 'manual', 'result'].map(
+          (name) => ({ name, status: 'pending', code: null, message: null }),
+        ),
+      ],
+    };
+    const succeeded = {
+      stages: [
+        { name: 'environment', status: 'succeeded', code: null, message: null },
+        ...['link', 'material', 'subtitle', 'package', 'manual', 'result'].map(
+          (name) => ({ name, status: 'pending', code: null, message: null }),
+        ),
+      ],
+    };
+    const api = panelApi(needsUser);
+    let opened = 0;
+    api.getTask.mockImplementation(async () => {
+      opened += 1;
+      return { ok: true, task: opened > 1 ? succeeded : needsUser };
+    });
+    api.retryTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: succeeded,
+    }));
+
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('CREDENTIALS_MISSING'),
+    );
+    expect(document.body.textContent).toContain(
+      '运行 bili23 --no-color login qr 登录后重试。',
+    );
+    expect(document.body.textContent).not.toContain('环境：失败');
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="stage-retry"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(api.retryTask).toHaveBeenCalledWith('t1', 'environment'),
+    );
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="stage-status-environment"]')
+          ?.textContent,
+      ).toBe('已完成'),
+    );
+  });
+
+  it('offers 开始处理 only for the pending chain start (spec R6 chain start)', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const api = panelApi(SEVEN_PENDING);
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>(
+          '[data-testid="stage-retry"]',
+        ),
+      ).not.toBeNull(),
+    );
+    const buttons = document.querySelectorAll<HTMLButtonElement>(
+      '[data-testid="stage-retry"]',
+    );
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]?.textContent).toBe('开始处理');
+  });
+
+  it('surfaces retry rejections such as STAGE_BUSY (spec R6: Concurrent jobs refused)', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const failed = {
+      stages: [
+        {
+          name: 'environment',
+          status: 'failed',
+          code: 'NETWORK_ERROR',
+          message: '网络错误，无法访问 B 站。',
+          retryAction: '检查网络连接后重试。',
+        },
+        ...['link', 'material', 'subtitle', 'package', 'manual', 'result'].map(
+          (name) => ({ name, status: 'pending', code: null, message: null }),
+        ),
+      ],
+    };
+    const api = panelApi(failed, {
+      retryTask: vi.fn(async () => ({
+        ok: false as const,
+        code: 'STAGE_BUSY',
+        message: '已有任务阶段正在执行，请稍后再试。',
+      })),
+    });
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>(
+          '[data-testid="stage-retry"]',
+        ),
+      ).not.toBeNull(),
+    );
+    expect(
+      document.querySelector('[data-testid="stage-retry"]')?.textContent,
+    ).toBe('重试');
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="stage-retry"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="task-error"]')?.textContent,
+      ).toContain('STAGE_BUSY'),
     );
   });
 });

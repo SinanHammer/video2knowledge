@@ -32,7 +32,7 @@
   - Steps: 先写失败测试（`tasks:retry` origin 校验、taskId 正则与白名单校验、`STAGE_NOT_AVAILABLE`/`TASK_NOT_FOUND` 路径；preload 白名单新增 retry）→ 实现 → `index.ts` 接线编排、启动时初始化归一 → `npm test`
   - Verify: `npm test` 全量通过；`ipc-security` 新用例通过
   - Depends on: 2.1
-- [ ] 2.3 renderer 阶段状态、轮询与重试入口
+- [x] 2.3 renderer 阶段状态、轮询与重试入口
   - Files: `src/renderer/task-panel.ts`、`src/renderer/app.ts`、`src/renderer/styles.css`、`tests/unit/renderer-task-panel.test.ts`
   - Steps: 先写失败测试（存在 `running` 时以 ~1s 轮询 `tasks:get`、无运行阶段即停；`needs_user`/`failed` 展示阶段名/code/message/retryAction；`pending` 链起点与 `failed`/`needs_user` 的"开始/重试"按钮及禁用条件；不把等待误报为失败；七阶段既有展示不回归）→ 实现 → 样式 → `npm test`
   - Verify: `npm test` 全量通过；`renderer-task-panel` 新用例通过

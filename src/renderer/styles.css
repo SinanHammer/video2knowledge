@@ -214,6 +214,44 @@ ul {
   border-color: var(--color-danger-border);
 }
 
+.stage-item[data-status='needs_user'] .stage-status {
+  color: var(--color-warning-text);
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+}
+
+.stage-item[data-status='running'] .stage-status {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.stage-code {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  color: var(--color-danger);
+}
+
+.stage-message,
+.stage-action {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.stage-action {
+  color: var(--color-warning-text);
+}
+
+.stage-retry {
+  padding: calc(var(--spacing-unit) / 2) var(--spacing-unit);
+  font-size: 12px;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
 [data-testid='settings-action-status'] {
   min-height: 1.6em;
   margin: 0;

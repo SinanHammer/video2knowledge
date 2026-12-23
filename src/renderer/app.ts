@@ -10,11 +10,18 @@ function cleanupBrowserPanel(): void {
   delete holder.__browserPanelCleanup;
 }
 
+function cleanupTaskPanel(): void {
+  const holder = window as unknown as { __taskPanelCleanup?: () => void };
+  holder.__taskPanelCleanup?.();
+  delete holder.__taskPanelCleanup;
+}
+
 export async function renderApplication(
   root: HTMLElement,
   api: ApplicationApi,
 ): Promise<void> {
   cleanupBrowserPanel();
+  cleanupTaskPanel();
   const settings = await api.getSettings();
 
   if (!settings.ok) {
