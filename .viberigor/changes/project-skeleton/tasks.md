@@ -47,7 +47,7 @@
   - Verify: `npm test -- tests/integration/ipc-security.test.ts`、`npm run lint`、`npm run typecheck` 通过；renderer global 不暴露 `ipcRenderer` 或 Electron。
   - Depends on: 1.2、3.1
 
-- [ ] 3.3 完成设置、新建任务、任务列表和重启显示
+- [x] 3.3 完成设置、新建任务、任务列表和重启显示
   - Files: `src/renderer/app.ts`、`src/renderer/settings-panel.ts`、`src/renderer/task-panel.ts`、`src/renderer/index.html`、`src/renderer/main.ts`、`tests/unit/renderer-task-panel.test.ts`
   - Steps: 写 jsdom 失败测试，覆盖空设置、取消、选择后启用表单、非法输入错误、创建返回、去重返回、列表倒序和加载失败；接入窄 IPC API 完成真实界面。
   - Verify: `npm test -- tests/unit/renderer-task-panel.test.ts` 通过；`npm start` 中选择目录并创建 `BV12345678901`，重启后该任务仍可见。
