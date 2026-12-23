@@ -110,9 +110,18 @@ describe('project skeleton local task flow', () => {
       throw new Error('Expected first task to be created.');
     }
     const firstTask = first.task as Record<string, unknown>;
-    expect(firstTask.stages).toHaveLength(7);
+    expect(firstTask.bvid).toBe('BV12345678901');
+    expect(firstTask.currentStage).toBe('environment');
+
+    const detail = await context.call('tasks:get', firstTask.id);
+    expect(detail).toMatchObject({ ok: true });
+    if (!isRecord(detail) || !detail.ok) {
+      throw new Error('Expected task detail.');
+    }
+    const detailTask = detail.task as Record<string, unknown>;
+    expect(detailTask.stages).toHaveLength(7);
     expect(
-      (firstTask.stages as Array<{ status: string }>).every(
+      (detailTask.stages as Array<{ status: string }>).every(
         (stage) => stage.status === 'pending',
       ),
     ).toBe(true);

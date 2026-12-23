@@ -138,4 +138,19 @@ describe('TaskStore', () => {
     );
     expect(await readdir(directory)).toEqual(['task.json']);
   });
+
+  it('returns ROOT_UNAVAILABLE when the configured task root is unavailable', async () => {
+    const unavailableStore = new TaskStore(() => {
+      throw new Error('任务根目录不可写');
+    });
+
+    const result = await unavailableStore.createTask('BV12345678901');
+
+    expect(result).toEqual({
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+      message: '任务根目录不可写',
+    });
+    expect(await readdir(taskRoot)).toEqual([]);
+  });
 });

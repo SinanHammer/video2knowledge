@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
@@ -68,8 +68,10 @@ describe('local IPC security', () => {
     });
 
     expect(setup.handlers.map((handler) => handler.channel).sort()).toEqual([
+      'settings:archiveFutureVersion',
       'settings:chooseTaskRoot',
       'settings:get',
+      'settings:repairCorrupt',
       'tasks:create',
       'tasks:get',
       'tasks:list',
@@ -105,13 +107,103 @@ describe('local IPC security', () => {
     const api = createPreloadApi({ invoke });
 
     expect(Object.keys(api).sort()).toEqual([
+      'archiveFutureVersion',
       'chooseTaskRoot',
       'createTask',
       'getSettings',
       'getTask',
       'listTasks',
+      'repairCorrupt',
     ]);
     expect(invoke).not.toHaveBeenCalled();
     expect(api).not.toHaveProperty('ipcRenderer');
+  });
+
+  it('exposes explicit corrupt and future-version recovery actions', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc({
+      ipcMain: setup.ipcMain,
+      settingsStore: setup.settingsStore,
+      taskStore: setup.taskStore,
+      chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
+      allowedOrigins: ['app://video2knowledge'],
+    });
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const settingsPath = path.join(setup.directory, 'settings.json');
+    const repair = setup.handlers.find(
+      (handler) => handler.channel === 'settings:repairCorrupt',
+    );
+    const archive = setup.handlers.find(
+      (handler) => handler.channel === 'settings:archiveFutureVersion',
+    );
+
+    await writeFile(settingsPath, '{ broken', 'utf8');
+    await expect(repair?.listener(event)).resolves.toEqual({ ok: true });
+    await expect(setup.settingsStore.load()).resolves.toEqual(
+      expect.objectContaining({ ok: false, status: 'missing' }),
+    );
+
+    await writeFile(settingsPath, JSON.stringify({ schemaVersion: 2 }), 'utf8');
+    await expect(archive?.listener(event)).resolves.toEqual({ ok: true });
+    await expect(setup.settingsStore.load()).resolves.toEqual(
+      expect.objectContaining({ ok: false, status: 'missing' }),
+    );
+  });
+
+  it('returns root-unavailable when the configured task root disappears', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc({
+      ipcMain: setup.ipcMain,
+      settingsStore: setup.settingsStore,
+      taskStore: setup.taskStore,
+      chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
+      allowedOrigins: ['app://video2knowledge'],
+    });
+    await rm(path.join(setup.directory, 'tasks'), {
+      recursive: true,
+      force: true,
+    });
+
+    const handler = setup.handlers.find(
+      (candidate) => candidate.channel === 'settings:get',
+    );
+    await expect(
+      handler?.listener({ senderFrame: { origin: 'app://video2knowledge' } }),
+    ).resolves.toEqual(
+      expect.objectContaining({ ok: false, status: 'root-unavailable' }),
+    );
+  });
+
+  it('rejects taskId traversal and returns a task summary on create', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc({
+      ipcMain: setup.ipcMain,
+      settingsStore: setup.settingsStore,
+      taskStore: setup.taskStore,
+      chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
+      allowedOrigins: ['app://video2knowledge'],
+    });
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const create = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:create',
+    );
+    const get = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:get',
+    );
+
+    const created = await create?.listener(event, 'BV12345678901');
+    expect(created).toMatchObject({
+      ok: true,
+      created: true,
+      task: { bvid: 'BV12345678901', currentStage: 'environment' },
+    });
+
+    await expect(get?.listener(event, '../settings.json')).resolves.toEqual({
+      ok: false,
+      code: 'INVALID_TASK_ID',
+    });
   });
 });

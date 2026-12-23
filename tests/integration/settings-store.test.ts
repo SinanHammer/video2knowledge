@@ -93,6 +93,26 @@ describe('SettingsStore', () => {
     ).toBe(true);
   });
 
+  it('repairs settings files whose root is not an object', async () => {
+    await writeFile(settingsPath, '[1, 2, 3]', 'utf8');
+
+    const result = await store.load();
+    expect(result).toEqual(
+      expect.objectContaining({ ok: false, status: 'corrupt' }),
+    );
+
+    const archived = await store.repairCorruptSettings();
+    expect(archived.ok).toBe(true);
+    await expect(store.load()).resolves.toEqual(
+      expect.objectContaining({ ok: false, status: 'missing' }),
+    );
+    expect(
+      (await readdir(directory)).some((file) =>
+        file.startsWith('settings.json.corrupt-'),
+      ),
+    ).toBe(true);
+  });
+
   it('keeps future settings versions distinct from corrupt files', async () => {
     const future = { schemaVersion: 2, taskRootPath: 'D:\\future' };
     await writeFile(settingsPath, JSON.stringify(future), 'utf8');
@@ -116,5 +136,32 @@ describe('SettingsStore', () => {
     expect(
       files.some((file) => file.startsWith('settings.json.future-version-')),
     ).toBe(true);
+  });
+
+  it('returns root-unavailable when the configured task root disappears', async () => {
+    const taskRoot = path.join(directory, 'tasks');
+    await store.saveTaskRoot(taskRoot);
+    await rm(taskRoot, { recursive: true, force: true });
+
+    const result = await store.load();
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        ok: false,
+        status: 'root-unavailable',
+        taskRootPath: taskRoot,
+      }),
+    );
+    expect(
+      (
+        JSON.parse(await readFile(settingsPath, 'utf8')) as {
+          taskRootPath: string;
+        }
+      ).taskRootPath,
+    ).toBe(taskRoot);
+
+    const repaired = await store.saveTaskRoot(taskRoot);
+    expect(repaired.ok).toBe(true);
+    await expect(store.load()).resolves.toMatchObject({ ok: true });
   });
 });

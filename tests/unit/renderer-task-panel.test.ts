@@ -19,6 +19,8 @@ describe('renderer task workspace', () => {
     const api = {
       getSettings,
       chooseTaskRoot: vi.fn(async () => ({ ok: true as const })),
+      repairCorrupt: vi.fn(async () => ({ ok: true })),
+      archiveFutureVersion: vi.fn(async () => ({ ok: true })),
       createTask: vi.fn(),
       listTasks: vi.fn(async () => ({ tasks: [], skipped: [] })),
       getTask: vi.fn(),
@@ -82,6 +84,8 @@ describe('renderer task workspace', () => {
         },
       })),
       chooseTaskRoot: vi.fn(),
+      repairCorrupt: vi.fn(async () => ({ ok: true })),
+      archiveFutureVersion: vi.fn(async () => ({ ok: true })),
       createTask: vi.fn(async () => ({
         ok: true as const,
         created: true as const,
@@ -97,7 +101,7 @@ describe('renderer task workspace', () => {
         },
       })),
       listTasks: vi.fn(async () => ({ tasks: [], skipped: [] })),
-      getTask: vi.fn(async () => ({ ok: true, task })),
+      getTask: vi.fn(async () => ({ ok: true as const, task })),
     };
     const { renderApplication } = await import('../../src/renderer/app.js');
 
@@ -131,6 +135,8 @@ describe('renderer task workspace', () => {
         },
       })),
       chooseTaskRoot: vi.fn(),
+      repairCorrupt: vi.fn(async () => ({ ok: true })),
+      archiveFutureVersion: vi.fn(async () => ({ ok: true })),
       createTask: vi.fn(async () => ({
         ok: false as const,
         code: 'INVALID_BVID',
@@ -159,6 +165,247 @@ describe('renderer task workspace', () => {
     );
     expect(document.querySelectorAll('[data-testid="task-item"]')).toHaveLength(
       0,
+    );
+  });
+
+  it('surfaces handler rejections from create and detail requests', async () => {
+    const api = {
+      getSettings: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          schemaVersion: 1 as const,
+          taskRootPath: 'D:/tasks',
+          browserEntries: [],
+          lastOpened: { entryId: null, openedAt: null },
+        },
+      })),
+      chooseTaskRoot: vi.fn(),
+      repairCorrupt: vi.fn(async () => ({ ok: true })),
+      archiveFutureVersion: vi.fn(async () => ({ ok: true })),
+      createTask: vi.fn(() => Promise.reject(new Error('handler crashed'))),
+      listTasks: vi.fn(async () => ({
+        tasks: [
+          {
+            id: '20261223T060000-BV12345678901-p1',
+            bvid: 'BV12345678901',
+            currentStage: 'pending',
+            createdAt: '2026-12-23T06:00:00.000Z',
+          },
+        ],
+        skipped: [],
+      })),
+      getTask: vi.fn(() => Promise.reject(new Error('detail crashed'))),
+    };
+    const { renderApplication } = await import('../../src/renderer/app.js');
+
+    await renderApplication(
+      document.getElementById('root') as HTMLElement,
+      api,
+    );
+
+    await document
+      .querySelector<HTMLFormElement>('[data-testid="task-form"]')
+      ?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain(
+        '创建任务失败: handler crashed',
+      ),
+    );
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain(
+        '打开任务失败: detail crashed',
+      ),
+    );
+  });
+
+  it('shows skipped corrupt and future version tasks', async () => {
+    const api = {
+      getSettings: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          schemaVersion: 1 as const,
+          taskRootPath: 'D:/tasks',
+          browserEntries: [],
+          lastOpened: { entryId: null, openedAt: null },
+        },
+      })),
+      chooseTaskRoot: vi.fn(),
+      repairCorrupt: vi.fn(async () => ({ ok: true })),
+      archiveFutureVersion: vi.fn(async () => ({ ok: true })),
+      createTask: vi.fn(),
+      listTasks: vi.fn(async () => ({
+        tasks: [],
+        skipped: [
+          { path: 'D:/tasks/bad/task.json', reason: 'corrupt' },
+          { path: 'D:/tasks/future/task.json', reason: 'future-version' },
+        ],
+      })),
+      getTask: vi.fn(),
+    };
+    const { renderApplication } = await import('../../src/renderer/app.js');
+
+    await renderApplication(
+      document.getElementById('root') as HTMLElement,
+      api,
+    );
+
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('任务记录损坏'),
+    );
+    expect(document.body.textContent).toContain('需升级应用');
+  });
+
+  it('opens task details with seven stages and handles list failures', async () => {
+    const api = {
+      getSettings: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          schemaVersion: 1 as const,
+          taskRootPath: 'D:/tasks',
+          browserEntries: [],
+          lastOpened: { entryId: null, openedAt: null },
+        },
+      })),
+      chooseTaskRoot: vi.fn(),
+      repairCorrupt: vi.fn(async () => ({ ok: true })),
+      archiveFutureVersion: vi.fn(async () => ({ ok: true })),
+      createTask: vi.fn(async () => ({
+        ok: true as const,
+        created: true as const,
+        task: {
+          id: '20261223T060000-BV12345678901-p1',
+          bvid: 'BV12345678901',
+          currentStage: 'environment',
+          createdAt: '2026-12-23T06:00:00Z',
+        },
+      })),
+      listTasks: vi.fn(async () => ({
+        tasks: [
+          {
+            id: '20261223T060000-BV12345678901-p1',
+            bvid: 'BV12345678901',
+            currentStage: 'environment',
+            createdAt: '2026-12-23T06:00:00Z',
+          },
+        ],
+        skipped: [],
+      })),
+      getTask: vi.fn(async () => ({
+        ok: true as const,
+        task: {
+          schemaVersion: 1,
+          id: '20261223T060000-BV12345678901-p1',
+          stages: [
+            { name: 'environment', status: 'pending' },
+            { name: 'link', status: 'pending' },
+            { name: 'material', status: 'pending' },
+            { name: 'subtitle', status: 'pending' },
+            { name: 'package', status: 'pending' },
+            { name: 'manual', status: 'pending' },
+            { name: 'result', status: 'pending' },
+          ],
+        },
+      })),
+    };
+    const { renderApplication } = await import('../../src/renderer/app.js');
+
+    await renderApplication(
+      document.getElementById('root') as HTMLElement,
+      api,
+    );
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('environment'),
+    );
+    expect(document.body.textContent).toContain('result');
+
+    api.listTasks.mockRejectedValueOnce(new Error('任务根目录不可用'));
+    await document
+      .querySelector<HTMLFormElement>('[data-testid="task-form"]')
+      ?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('任务根目录不可用'),
+    );
+  });
+
+  it('exposes explicit recovery actions for corrupt and future settings', async () => {
+    const repairCorrupt = vi.fn(async () => ({ ok: true }));
+    const archiveFutureVersion = vi.fn(async () => ({ ok: true }));
+    const getSettings = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 'corrupt',
+        path: 'D:/settings.json',
+        message: '损坏',
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 'future-version',
+        path: 'D:/settings.json',
+        schemaVersion: 2,
+        message: '版本过高',
+      })
+      .mockResolvedValue({
+        ok: true,
+        value: {
+          schemaVersion: 1 as const,
+          taskRootPath: 'D:/tasks',
+          browserEntries: [],
+          lastOpened: { entryId: null, openedAt: null },
+        },
+      });
+    const api = {
+      getSettings,
+      chooseTaskRoot: vi.fn(),
+      repairCorrupt,
+      archiveFutureVersion,
+      createTask: vi.fn(),
+      listTasks: vi.fn(async () => ({ tasks: [], skipped: [] })),
+      getTask: vi.fn(),
+    };
+    const { renderApplication } = await import('../../src/renderer/app.js');
+
+    await renderApplication(
+      document.getElementById('root') as HTMLElement,
+      api,
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="repair-corrupt"]')
+      ?.click();
+    await vi.waitFor(() => expect(repairCorrupt).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="archive-future-version"]'),
+      ).not.toBeNull(),
+    );
+
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="archive-future-version"]',
+      )
+      ?.click();
+    await vi.waitFor(() =>
+      expect(archiveFutureVersion).toHaveBeenCalledTimes(1),
+    );
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="task-form"]'),
+      ).not.toBeNull(),
     );
   });
 });

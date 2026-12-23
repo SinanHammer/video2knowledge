@@ -102,6 +102,23 @@ export interface TaskSummary {
   currentStage: TaskStageName;
 }
 
+export function toTaskSummary(task: TaskRecord): TaskSummary {
+  const currentStage =
+    task.stages.find((stage) => stage.status !== 'succeeded')?.name ??
+    ('result' satisfies TaskStageName);
+
+  return {
+    id: task.id,
+    canonicalUrl: task.dedupeKey,
+    bvid: task.source.bvid,
+    episodeNumber: task.source.episodeNumber,
+    title: task.source.title,
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
+    currentStage,
+  };
+}
+
 export type CreateTaskResult =
   | { ok: true; created: boolean; task: TaskRecord }
   | { ok: false; code: string; message: string };

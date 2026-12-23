@@ -32,6 +32,7 @@ class BaseWindowMock {
 
 const appMock = {
   quit: vi.fn(),
+  exit: vi.fn(),
   requestSingleInstanceLock: vi.fn(() => true),
   on: vi.fn(),
   whenReady: vi.fn(() => Promise.resolve()),
@@ -91,7 +92,7 @@ describe('secure application window', () => {
     startApplicationShell();
     await Promise.resolve();
 
-    expect(appMock.quit).toHaveBeenCalledTimes(1);
+    expect(appMock.exit).toHaveBeenCalledWith(0);
     expect(BaseWindowMock.instances).toHaveLength(0);
   });
 
@@ -107,6 +108,22 @@ describe('secure application window', () => {
 
     expect(secondInstance).toBeTypeOf('function');
     secondInstance?.();
+    expect(BaseWindowMock.instances[0]?.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores a minimized window before focusing it', async () => {
+    const { startApplicationShell } = await import('../../src/main/window.js');
+
+    startApplicationShell();
+    await vi.waitFor(() => expect(BaseWindowMock.instances).toHaveLength(1));
+    BaseWindowMock.instances[0]?.isMinimized.mockReturnValue(true);
+
+    const secondInstance = appMock.on.mock.calls.find(
+      ([event]) => event === 'second-instance',
+    )?.[1] as (() => void) | undefined;
+    secondInstance?.();
+
+    expect(BaseWindowMock.instances[0]?.restore).toHaveBeenCalledTimes(1);
     expect(BaseWindowMock.instances[0]?.focus).toHaveBeenCalledTimes(1);
   });
 });

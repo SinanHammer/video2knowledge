@@ -5,6 +5,9 @@
   "main": ".vite/build/main.cjs",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22 <25"
+  },
   "scripts": {
     "start": "node scripts/forge.mjs start",
     "package": "node scripts/forge.mjs package",

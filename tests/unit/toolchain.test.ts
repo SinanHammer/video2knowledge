@@ -49,7 +49,6 @@ describe('toolchain contract', () => {
     const requiredFiles = [
       'forge.config.mjs',
       'tsconfig.json',
-      'tsconfig.node.json',
       'vitest.config.ts',
       'eslint.config.mjs',
       '.prettierrc.json',

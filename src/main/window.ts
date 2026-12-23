@@ -3,7 +3,6 @@ import { fileURLToPath } from 'node:url';
 import { app, BaseWindow, WebContentsView } from 'electron';
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
-declare const MAIN_WINDOW_VITE_NAME: string;
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let activeWindow: BaseWindow | undefined;
@@ -32,16 +31,8 @@ export function createApplicationShell(): BaseWindow {
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     localView.webContents.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
   } else {
-    localView.webContents.loadFile(
-      path.join(
-        currentDirectory,
-        '..',
-        'renderer',
-        MAIN_WINDOW_VITE_NAME,
-        'src',
-        'renderer',
-        'index.html',
-      ),
+    localView.webContents.loadURL(
+      'app://video2knowledge/src/renderer/index.html',
     );
   }
 
@@ -53,11 +44,14 @@ export async function startApplicationShell(
   onShellReady?: () => void | Promise<void>,
 ): Promise<void> {
   if (!app.requestSingleInstanceLock()) {
-    app.quit();
+    app.exit(0);
     return;
   }
 
   app.on('second-instance', () => {
+    if (activeWindow?.isMinimized()) {
+      activeWindow.restore();
+    }
     activeWindow?.focus();
   });
 

@@ -51,6 +51,8 @@ describe('canonicalizeVideoInput', () => {
     ['BV!', 'INVALID_BVID'],
     ['av123456', 'INVALID_BVID'],
     ['https://example.com/video/BV12345678901', 'UNSUPPORTED_HOST'],
+    ['http://www.bilibili.com/video/BV12345678901', 'UNSUPPORTED_HOST'],
+    ['https://www.bilibili.com/video/bv12345678901', 'UNSUPPORTED_URL_PATH'],
     ['https://www.bilibili.com/bangumi/play/123', 'UNSUPPORTED_URL_PATH'],
     ['https://b23.tv/abc', 'UNSUPPORTED_SHORT_LINK'],
     ['https://www.bilibili.com/video/BV12345678901?p=0', 'INVALID_EPISODE'],

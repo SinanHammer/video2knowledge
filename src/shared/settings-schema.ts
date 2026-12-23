@@ -35,4 +35,11 @@ export type SettingsLoadResult =
       path: string;
       schemaVersion: number;
       message: string;
+    }
+  | {
+      ok: false;
+      status: 'root-unavailable';
+      path: string;
+      taskRootPath: string;
+      message: string;
     };

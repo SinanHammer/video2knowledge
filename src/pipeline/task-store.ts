@@ -9,10 +9,8 @@ import type {
   TaskListResult,
   TaskRecord,
   TaskStage,
-  TaskStageName,
-  TaskSummary,
 } from '../shared/task-schema.js';
-import { TASK_STAGE_NAMES } from '../shared/task-schema.js';
+import { TASK_STAGE_NAMES, toTaskSummary } from '../shared/task-schema.js';
 
 function initialStages(): TaskStage[] {
   return TASK_STAGE_NAMES.map((name) => ({
@@ -41,23 +39,6 @@ function createTaskId(bvid: string, episodeNumber: number, now: Date): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function toTaskSummary(task: TaskRecord): TaskSummary {
-  const currentStage =
-    task.stages.find((stage) => stage.status !== 'succeeded')?.name ??
-    ('result' satisfies TaskStageName);
-
-  return {
-    id: task.id,
-    canonicalUrl: task.dedupeKey,
-    bvid: task.source.bvid,
-    episodeNumber: task.source.episodeNumber,
-    title: task.source.title,
-    createdAt: task.createdAt,
-    updatedAt: task.updatedAt,
-    currentStage,
-  };
 }
 
 async function readTaskFile(
@@ -103,7 +84,7 @@ export class TaskStore {
   private async writeTask(task: TaskRecord): Promise<void> {
     const taskDirectory = path.join(await this.resolveTaskRoot(), task.id);
     const filePath = path.join(taskDirectory, 'task.json');
-    const temporaryPath = `${filePath}.${Date.now()}.tmp`;
+    const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
 
     await fs.writeFile(
       temporaryPath,
@@ -180,7 +161,16 @@ export class TaskStore {
       };
     }
 
-    const listed = await this.listTasks();
+    let listed: Awaited<ReturnType<TaskStore['listTasks']>>;
+    try {
+      listed = await this.listTasks();
+    } catch (error) {
+      return {
+        ok: false,
+        code: 'ROOT_UNAVAILABLE',
+        message: (error as Error).message,
+      };
+    }
     const existing = listed.tasks.find(
       (task) => task.canonicalUrl === canonical.value.canonicalUrl,
     );
@@ -191,7 +181,17 @@ export class TaskStore {
       }
     }
 
-    const taskRootPath = await this.resolveTaskRoot();
+    let taskRootPath: string;
+    try {
+      taskRootPath = await this.resolveTaskRoot();
+    } catch (error) {
+      return {
+        ok: false,
+        code: 'ROOT_UNAVAILABLE',
+        message: (error as Error).message,
+      };
+    }
+
     let id = createTaskId(
       canonical.value.bvid,
       canonical.value.episodeNumber,

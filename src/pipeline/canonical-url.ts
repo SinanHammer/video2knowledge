@@ -10,7 +10,7 @@ const SUPPORTED_HOSTS = new Set([
   'm.bilibili.com',
 ]);
 const BVID_PATTERN = /^BV[0-9A-Za-z]+$/;
-const VIDEO_PATH_PATTERN = /^\/video\/(BV[0-9A-Za-z]+)\/?$/i;
+const VIDEO_PATH_PATTERN = /^\/[Vv]ideo\/(BV[0-9A-Za-z]+)\/?$/;
 const EPISODE_PATTERN = /^[1-9][0-9]*$/;
 
 function fail(
@@ -54,6 +54,10 @@ export function canonicalizeVideoInput(input: string): CanonicalizationResult {
     url = new URL(trimmed);
   } catch {
     return fail('INVALID_BVID', '输入不是有效的 BV 号或视频 URL。');
+  }
+
+  if (url.protocol !== 'https:') {
+    return fail('UNSUPPORTED_HOST', '仅支持 HTTPS 的 bilibili.com 视频 URL。');
   }
 
   if (url.hostname === 'b23.tv') {

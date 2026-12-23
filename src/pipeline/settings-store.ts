@@ -196,7 +196,33 @@ export class SettingsStore {
       };
     }
 
-    return { ok: true, value: normalizeSettings(parsed.value) };
+    const settings = normalizeSettings(parsed.value);
+    if (settings.taskRootPath === '') {
+      return {
+        ok: false,
+        status: 'missing',
+        path: this.settingsPath,
+        message: '尚未选择任务根目录。',
+      };
+    }
+
+    try {
+      const stats = await fs.stat(settings.taskRootPath);
+      if (!stats.isDirectory()) {
+        throw new Error('not a directory');
+      }
+      await fs.access(settings.taskRootPath, fs.constants.W_OK);
+    } catch {
+      return {
+        ok: false,
+        status: 'root-unavailable',
+        path: this.settingsPath,
+        taskRootPath: settings.taskRootPath,
+        message: '已配置的任务根目录不存在或不可写，请重选目录。',
+      };
+    }
+
+    return { ok: true, value: settings };
   }
 
   async saveTaskRoot(candidatePath: string): Promise<SettingsSaveResult> {
@@ -219,7 +245,11 @@ export class SettingsStore {
     }
 
     const current = await this.load();
-    if (!current.ok && current.status !== 'missing') {
+    if (
+      !current.ok &&
+      current.status !== 'missing' &&
+      current.status !== 'root-unavailable'
+    ) {
       return {
         ok: false,
         code:
@@ -230,7 +260,13 @@ export class SettingsStore {
       };
     }
 
-    const existing = current.ok ? current.value : undefined;
+    const raw = await readJsonObject(this.settingsPath);
+    const existing =
+      raw.status === 'valid' &&
+      isRecord(raw.value) &&
+      raw.value.schemaVersion === 1
+        ? normalizeSettings(raw.value)
+        : undefined;
     const settings: AppSettings = {
       ...(existing ?? {}),
       schemaVersion: 1,
@@ -252,7 +288,7 @@ export class SettingsStore {
     if (parsed.status === 'missing') {
       return { ok: true };
     }
-    if (parsed.status === 'valid') {
+    if (parsed.status === 'valid' && isRecord(parsed.value)) {
       return {
         ok: false,
         code: 'NO_CORRUPT_SETTINGS',
