@@ -27,6 +27,19 @@
 - [首版拆分](artifacts/project/product/roadmap.md)：已确认的变更顺序、覆盖范围和状态。
 - [架构](artifacts/project/architecture/architecture.md)：已确认的技术栈、模块、数据流、接口和兼容约束。
 - [领域模型](artifacts/project/architecture/domain-model.md)：业务术语的唯一正式名称和定义。
+- [测试基线](artifacts/project/context/baseline.md)：首个变更交付后的检查命令、结果和已知失败记录。
+
+## 正式规格
+
+按能力路径组织在 `.viberigor/specs/<能力路径>/spec.md`。
+
+- [desktop-app-shell](specs/desktop-app-shell/spec.md)：应用壳启动、单实例、renderer 安全上下文和可重复检查。
+- [application-settings](specs/application-settings/spec.md)：任务根目录验证、浏览器预设入口、持久化与损坏/未来版本恢复。
+- [local-task-workspace](specs/local-task-workspace/spec.md)：BV/URL 本地规范化、七阶段任务记录、去重、列表和重启恢复。
+
+## 已归档变更
+
+- [project-skeleton](changes/archive/2026-12-23-project-skeleton/proposal.md)：工程骨架与本地任务链路（已归档，正式规格已同步）。
 
 ## 接入清单
 

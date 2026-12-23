@@ -7,12 +7,12 @@
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 - 活跃执行段：执行段 5（首版建设：`project-skeleton`）。
 - 分支：main。
-- 当前阶段与步骤：S5-5 第 2 轮复查通过，返修已提交（`27a1666`、`ab607b8`）；用户日常验证发现开发模式窗口全白，已修复并验证，待提交本轮修复。
+- 当前阶段与步骤：S5-5 完成（第 2 轮复查通过、空白窗口修复 `2569eb6`、界面样式优化 `71b1e9c`）；阶段 6 规格同步完成（三份正式规格）；阶段 7 经验记录与测试基线已写入，正在归档需求目录。
 - 当前需求及其目录：`project-skeleton`；`.viberigor/changes/project-skeleton/`。
-- 本任务起点提交与最近一次提交：85e8df64b7285c016735eca2978407be23a895bb / ab607b8（本轮空白窗口修复未提交）。
-- 阻塞与所需输入：无阻塞；U2 前台焦点、U3 真实 GUI 详情待用户日常验证。
-- 下一动作：提交空白窗口修复（代码 + 文档）后进入阶段 5 小结，再做阶段 6 规格同步与阶段 7 归档。
-- 最后更新时间：2026-12-23 19:26:38 +08:00。
+- 本任务起点提交与最近一次提交：85e8df64b7285c016735eca2978407be23a895bb / 71b1e9c377118aa93f3dda049e28467aa6beb08e。
+- 阻塞与所需输入：无阻塞；U2 前台焦点、U3 真实 GUI 详情待用户日常验证；推送/合并需用户当次同意。
+- 下一动作：用 `git mv` 把需求目录归档到 `.viberigor/changes/archive/2026-12-23-project-skeleton/`，复核正式规格为已同步，提交阶段 7，并更新命令表/索引/规则后重新登记受管哈希；关闭执行段 5。
+- 最后更新时间：2026-12-23 20:10:00 +08:00。
 
 ## 安装结果
 
@@ -270,7 +270,9 @@
 | S5-2 | 方案 | 生成 `design.md`，确认模块、接口、兼容、回归范围、回退和 L3 检查点；公共契约与高风险取舍逐项确认 | vr-design-options、vr-module-design、vr-interface-design、vr-official-docs、vr-critique、vr-spec-propose | 已完成 | 已生成并修订 `design.md`；独立工程评审第 1 轮发现 2 项必须解决、2 项建议解决，修订后同一评审者第 2 轮通过并标记 2 项可不管，其中 2 项已顺带修正；用户回复“确认”；架构已同步并登记哈希 | 提交阶段 2 产物并进入阶段 3 |
 | S5-3 | 规格与任务 | 生成三份规格变更和 `tasks.md`；任务逐条可验证、无循环依赖且覆盖全部验收条件；用户确认任务顺序 | vr-spec-propose、vr-task-breakdown | 已完成 | 已生成 `desktop-app-shell`、`application-settings`、`local-task-workspace` 三份规格和 11 个任务；覆盖矩阵逐条对应 AC1–AC12，任务依赖为 1.1→1.2、2.1→2.2→2.3→3.1→3.2→3.3→4.1，无循环；用户回复“确认” | 提交阶段 3 |
 | S5-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 已完成 | 全部 11 个任务打勾；任务起点 `85e8df6`，CP1 `507e290`、CP2 `437ee68`、CP3 `b667886`；全量 43/43、Lint/typecheck/make/start 通过 | 用户确认 CP3 后进入阶段 5 |
-| S5-5 | 回归与审查 | 规格一致性、六类验证、提交信息、独立代码审查和 QA 全部记录并有证据 | vr-spec-verify、vr-code-review、vr-verify-done、vr-browser-qa | 进行中 | 第 1 轮发现已全部修复（任务 3.4–3.8）；第 2 轮独立复查 CRITICAL 6/6 解决、新 WARNING N1/N2 当场修复；回归 57/57、Lint/typecheck/make/启动关闭/提交信息检查全部通过；AC1–AC12 已填证据 | 提交返修；剩余待人工项交用户确认 |
+| S5-5 | 回归与审查 | 规格一致性、六类验证、提交信息、独立代码审查和 QA 全部记录并有证据 | vr-spec-verify、vr-code-review、vr-verify-done、vr-browser-qa | 已完成 | 第 1 轮问题已全部修复（任务 3.4–3.8，提交 `27a1666`/`ab607b8`）；第 2 轮独立复查 0 新 CRITICAL、N1/N2/N4 当场修复；空白窗口修复 `2569eb6`、界面样式 `71b1e9c`；回归 59/59、lint/typecheck/make/启动关闭/提交信息全部通过；AC1–AC12 证据齐全 | 进入阶段 6 规格同步 |
+| S5-6 | 交付 | 规格变更同步进正式规格，写变更说明并提交 | vr-spec-sync、vr-git | 已完成 | 三份正式规格已建：`.viberigor/specs/desktop-app-shell/spec.md`、`application-settings/spec.md`、`local-task-workspace/spec.md`；`verification.md` 交付节已写变更说明与 PR/合并/发布状态 | 进入阶段 7 沉淀与归档 |
+| S5-7 | 沉淀与归档 | 写 knowledge.md、归档需求目录、更新 baseline.md、更新命令表/规则并关闭执行段 | vr-spec-archive、vr-test-baseline、vr-decision-record | 进行中 | `knowledge.md` 与 `baseline.md` 已写；待归档移动与提交 | 归档后关闭执行段 5 |
 
 ### 事件历史
 
@@ -325,9 +327,19 @@
 - `2026-12-23 19:08 +08:00` `S5-5`：用户要求运行项目；后台 `npm start` 启动成功但窗口全白。定位根因：插件定义 `MAIN_WINDOW_VITE_DEV_SERVER_URL` 仅含 origin（`http://localhost:5173`），Vite 根目录为项目根，`GET /` 返回 404 空响应（Content-Length: 0），真实入口在 `/src/renderer/index.html`；打包分支 `app://video2knowledge/src/renderer/index.html` 与 asar 布局均正确。
 - `2026-12-23 19:20 +08:00` `S5-5`：按测试先行在 `window-security.test.ts` 新增 2 个 loadURL 用例，开发模式用例先失败（实际加载 `http://localhost:5173`）；随后修复 `src/main/window.ts` 开发分支补 `/src/renderer/index.html` 路径。
 - `2026-12-23 19:26 +08:00` `S5-5`：修复后全量验证通过：`npm test` 59/59、`npm run lint`、`npm run typecheck`、`npm run make` 均退出 0；重启应用后用户截图确认“本地任务”界面正常显示；证据已记入 `verification.md`。本轮修改未提交。
+- `2026-12-23 19:3x +08:00` `S5-5`：用户确认提交；提交信息检查通过，提交 `2569eb6`（4 个文件，+38/-8），提交信息 hook 通过，工作区干净。本补记随下一提交带走。
+- `2026-12-23 19:41 +08:00` `S5-5`：用户反馈裸 HTML 样式差；新增 `src/renderer/styles.css`、面板 class 与阶段状态标签，交互/testid 不变；全量 59/59、lint/typecheck/make 通过，提交 `71b1e9c feat: 优化本地任务界面样式`。
+- `2026-12-23 20:10 +08:00` `S5-6`：`vr-spec-sync` 判定三份规格变更为新建（正式规格不存在、仅 ADDED 需求与 Purpose）；新建 `.viberigor/specs/` 三份正式规格，逐条自检通过（无 ADDED 标题、每条需求有 SHALL/MUST 与 WHEN/THEN 场景）；`verification.md` 交付节写变更说明与 PR/合并/发布状态。同步报告：无阻塞；无 TBD Purpose；无退役。
+- `2026-12-23 20:10 +08:00` `S5-7`：`knowledge.md`（modules/tags 已填）与 `baseline.md`（基于 `71b1e9c`，59/59 等实测结果）已写入；重新跑 `npm test` 59/59、`npm run lint`、`npm run typecheck`、`npm run make` 均退出 0；按 `vr-spec-archive`：需求目录文件齐全（proposal/tasks/specs/design/verification/knowledge）、tasks 全部 `[x]`、三份正式规格与规格变更逐条一致（已一致）、目标目录不存在；准备 `git mv` 归档。
+
+### 归档结果（阶段 7）
+
+- 归档路径：`.viberigor/changes/archive/2026-12-23-project-skeleton/`（`git mv` 保留历史；原位置已不存在）。
+- 正式规格状态：已同步（`desktop-app-shell`、`application-settings`、`local-task-workspace` 均为已一致）。
+- 警告：无（目录齐全，任务全部完成）。
 
 ### 本次交付
 
-- 已交付范围与证据：返修任务 3.4–3.8 完成（create TaskSummary、恢复通道、app:// 协议、安全校验、单实例 exit、engines/死配置），提交 `27a1666`、`ab607b8`；第 2 轮独立复查通过；回归验证六类全部通过；AC1–AC12 证据齐全。用户日常验证发现开发模式空白窗口并修复（`window.ts` 开发分支补入口路径），59/59、Lint/typecheck/make 通过，用户截图确认界面正常。
-- 剩余事项：提交空白窗口修复；U2/U3 其余 GUI 细节待用户日常验证；S1/S6/S7/N3/N5 不阻塞留后续变更；阶段 5 小结、阶段 6 规格同步、阶段 7 归档未开始。
-- 下次从这里开始：提交本轮修复 → 阶段 5 小结 → 阶段 6 规格同步 → 阶段 7 归档。
+- 已交付范围与证据：返修任务 3.4–3.8 完成（create TaskSummary、恢复通道、app:// 协议、安全校验、单实例 exit、engines/死配置），提交 `27a1666`、`ab607b8`；第 2 轮独立复查通过（0 新 CRITICAL、N1/N2 当场修复）；开发模式空白窗口修复提交 `2569eb6`；界面样式优化提交 `71b1e9c`（`src/renderer/styles.css`、面板 class、阶段状态标签）。阶段 6 已同步三份正式规格（`desktop-app-shell`、`application-settings`、`local-task-workspace`）到 `.viberigor/specs/`；阶段 7 经验已写入 `knowledge.md`，需求目录待 git mv 归档到 `.viberigor/changes/archive/2026-12-23-project-skeleton/`；基线已写入 `.viberigor/artifacts/project/context/baseline.md`（基于 `71b1e9c`）。全量验证：`npm test` 59/59、`npm run lint`、`npm run typecheck`、`npm run make` 均通过（2026-12-23 20:10 复跑）。
+- 剩余事项：`engineering.md` 命令表/索引与 `project.md` 验证命令状态待补并重新登记受管哈希（归档提交后进行）；U2（前台焦点）、U3（重启点击七阶段详情）待用户 GUI 复认；S1/S6/N3/S7/N5 不阻塞留后续变更；推送/合并未做，需用户另行同意。执行段 5 归档后关闭。
+- 下次从这里开始：执行段 5 已关闭；按 roadmap 顺序开始第 2 个变更 `browser-workspace`（先阶段 1 确立提案门禁）。

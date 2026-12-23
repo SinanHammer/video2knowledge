@@ -17,7 +17,7 @@
     "specs": ".viberigor/specs"
   },
   "files": {
-    ".viberigor/workflow/engineering.md": "sha256:ba30558481c374387adaab62cb086a7fb1515bc559059a1877bed656938ae0b6",
+    ".viberigor/workflow/engineering.md": "sha256:acda58ab4749c2152c3543eb6bd13859501d91dbd33b1adca82fdd8f3f56c45a",
     ".viberigor/workflow/engine.md": "sha256:8f2c83f760fa45b3aa2ac313de5d86c233eb2f68deddb89110eeb428e5da073b",
     ".viberigor/workflow/templates/architecture-template.md": "sha256:43f333ac1a6c2492ed605be16eba89ecfd2566dc8e18862c64c5c304008f02ce",
     ".viberigor/workflow/templates/baseline-template.md": "sha256:21ef43da9e56f870676ac5800ad1dee91ac53472d4f974d425f4b52e39465417",
@@ -26,8 +26,8 @@
     ".viberigor/workflow/templates/prd-template.md": "sha256:b87d30bfb59ddc42d4f199588763c32d199c4f043ebe25a619df9a26487e3f10",
     ".viberigor/workflow/templates/roadmap-template.md": "sha256:00a7765361a8ac49d09fd9e9c3f6fdaa65858d8197beb68c27019e2da7d44b49",
     ".viberigor/workflow/templates/verification-template.md": "sha256:b1a94f4cb96062c11cbbd68e38527f1d3e6ec6c41d1791f10580b169a51661b7",
-    ".viberigor/README.md": "sha256:5be59a27a734920422fcc04c344d4013aae354314b532dfff43f5fc7f1e64189",
-    ".viberigor/rules/project.md": "sha256:2648c905efac98b2ccace4f1db796d469b2aa9f9abf196d0996e12928aed6cc0",
+    ".viberigor/README.md": "sha256:f555ce9a4fafd875cec13b6c8332816c8f156e82e568d72e7b31fdbd48a5707f",
+    ".viberigor/rules/project.md": "sha256:c5831b21581a5e522b5fe8d3095156d7a20c3d48ea72dc2f6551668836e9718c",
     "AGENTS.md#viberigor": "sha256:d9738ac870e32674d16163db04074e0a71a0279dc849fb35ffa8510f36aea712",
     ".viberigor/artifacts/project/architecture/architecture.md": "sha256:55406ae1a76a9cab8094300006d64667509fd84bec01f5b6994e9da5c4442da2"
   },

@@ -235,14 +235,24 @@
 
 ## 交付
 
-变更说明：待阶段 6。
+变更说明（面向使用者）：
+
+- 新增 Windows 可运行的 Electron 桌面应用骨架，提供 `npm start`、`npm test`、`npm run lint`、`npm run typecheck`、`npm run make` 命令。
+- 应用启动使用单实例锁；第二个实例会唤起并聚焦已有窗口后退出。
+- 首次启动需选择任务根目录；设置持久化在 Electron userData，包含 DeepSeek、元宝两个预设浏览器入口（本变更不加载页面）。
+- 可输入 BV 号或完整 B 站视频 URL，本地规范化为 `https://www.bilibili.com/video/<BVID>?p=<N>`；同 URL 去重；创建 `<taskRootPath>/<taskId>/task.json`，七阶段初始为 `pending`。
+- 界面显示任务根目录、新建任务、任务列表和任务详情；重启后从磁盘恢复。
+- 设置或任务文件损坏/版本过高时不静默覆盖，界面提供显式恢复或升级提示。
+- 本变更不调用 `bili23`、不读取 Cookie、不处理字幕、不生成任务包、不打开远端页面。
+
+升级注意：首次使用需配置任务根目录；`settings.json`、`task.json` 当前为 `schemaVersion: 1`，后续变更如需改格式须按架构约定做兼容或迁移。暂无安装器/自动更新。
 
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
-| 正式规格已同步 | 待阶段 6 | 三份规格变更已确认 |
-| PR | 待用户决定 | 本地流程未要求自动推送 |
-| 合并 | 待用户决定 | |
+| 正式规格已同步 | 已同步 | `.viberigor/specs/desktop-app-shell/spec.md`、`.viberigor/specs/application-settings/spec.md`、`.viberigor/specs/local-task-workspace/spec.md` |
+| PR | 未做（本地流程） | 未推送、未开 PR；推送需用户当次同意 |
+| 合并 | 未做（本地流程） | 当前在 `main` 分支本地提交 |
 | 发布 | 未计划 | 本变更仅工程骨架 |
 | 发布后验证 | 不适用 | |
 
-本任务记下的范围外问题：无。
+本任务记下的范围外问题：无（已知不阻塞建议 S1、S6/N3、S7、N5 留在后续变更处理）。

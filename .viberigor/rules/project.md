@@ -102,11 +102,11 @@ OpenCode 的路径自动加载能力未作假设，当前统一按以下方式�
 |---|---|---|
 | 任何提交 | `sh tools/check-commit-msg.sh --range <任务起点>..HEAD` | 部分覆盖：本地 hook 已接入；CI 待接入 |
 | 受管工程文件 | `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 只能手工运行 |
-| Electron 开发启动 | `npm start` | 待第一个变更接入 |
-| 业务测试 | `npm test` | 待第一个变更接入 |
-| Lint | `npm run lint` | 待第一个变更接入 |
-| 类型检查 | `npm run typecheck` | 待第一个变更接入 |
-| Windows zip 构建 | `npm run make` | 待 `portable-package` 变更接入 |
+| Electron 开发启动 | `npm start` | 已接入（`project-skeleton`） |
+| 业务测试 | `npm test` | 已接入（`project-skeleton`） |
+| Lint | `npm run lint` | 已接入（`project-skeleton`） |
+| 类型检查 | `npm run typecheck` | 已接入（`project-skeleton`） |
+| Windows zip 构建 | `npm run make` | 已接入（`project-skeleton`；正式 zip 交付留 `portable-package`） |
 
 每个克隆首次启用提交信息 hook，执行 `git config core.hooksPath tools/git-hooks`。任务开始前核对它已生效；不使用 `--no-verify` 跳过检查。
 
