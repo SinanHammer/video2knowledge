@@ -42,7 +42,7 @@
   - Steps: 仅 `settings.ok === true` 时渲染浏览器面板；条目按钮（DeepSeek/元宝/自定义）、当前站点、自定义地址输入+“记住此站点”+打开、清除当前站点档案、错误提示、`#browser-view-host`（`aria-hidden`）；面板可见性切换调用 `setBrowserVisible`、`ResizeObserver`/`resize` 上报 `setBrowserBounds`；先写失败测试
   - Verify: `npm test -- tests/unit/renderer-browser-panel.test.ts`（jsdom：条目渲染、记住开关状态、清除按钮 hostname、错误提示、bounds 上报）
   - Depends on: 2.3
-- [ ] 3.2 浏览器面板样式
+- [x] 3.2 浏览器面板样式
   - Files: `src/renderer/styles.css`
   - Steps: 沿用 CSS 变量与卡片/按钮体系新增 `.browser-panel`/`.browser-toolbar`/`.browser-entry`/`.browser-view-host` 等类；保持现有任务面板与设置面板样式不回归
   - Verify: `npm run lint`、`npm run typecheck`；真实 GUI 人工走查

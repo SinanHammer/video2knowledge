@@ -219,3 +219,102 @@ ul {
   margin: 0;
   color: var(--color-danger);
 }
+
+.browser-panel-container {
+  margin-top: calc(var(--spacing-unit) * 3);
+}
+
+.browser-panel {
+  padding: calc(var(--spacing-unit) * 3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.browser-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-unit);
+  margin-bottom: calc(var(--spacing-unit) * 2);
+}
+
+.browser-entry-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-unit);
+}
+
+.browser-entry {
+  min-width: 96px;
+}
+
+.browser-custom-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-unit);
+  margin-bottom: calc(var(--spacing-unit) * 2);
+}
+
+.browser-custom-form input:not([type='checkbox']) {
+  flex: 1 1 260px;
+}
+
+.browser-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing-unit) * 0.5);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.browser-remember input {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.browser-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-unit);
+  margin-bottom: var(--spacing-unit);
+}
+
+.browser-status-row [data-testid='browser-active-site'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+}
+
+.browser-status-row button:disabled {
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
+  background: var(--color-bg);
+  cursor: not-allowed;
+}
+
+.browser-status-row button:disabled:hover {
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
+}
+
+.browser-error {
+  min-height: 1.6em;
+  margin: 0 0 var(--spacing-unit);
+  color: var(--color-danger);
+  word-break: break-word;
+}
+
+.browser-view-host {
+  min-height: 320px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+}
