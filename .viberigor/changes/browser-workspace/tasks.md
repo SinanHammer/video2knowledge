@@ -47,7 +47,7 @@
   - Steps: 沿用 CSS 变量与卡片/按钮体系新增 `.browser-panel`/`.browser-toolbar`/`.browser-entry`/`.browser-view-host` 等类；保持现有任务面板与设置面板样式不回归
   - Verify: `npm run lint`、`npm run typecheck`；真实 GUI 人工走查
   - Depends on: 3.1
-- [ ] 3.3 阶段 5 前置检查点 CP3 与全量回归
+- [x] 3.3 阶段 5 前置检查点 CP3 与全量回归
   - Files: 无（验证记录）
   - Steps: 运行 `npm run lint`、`npm run typecheck`、`npm test`、`npm run make`，记录人工验收项（DeepSeek/元宝真实登录态保留与清除后失效）
   - Verify: 四命令退出 0；`npm test` 含新增与 59 项基线全部通过
