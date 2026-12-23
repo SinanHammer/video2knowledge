@@ -32,30 +32,37 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
 
   const form = document.createElement('form');
   form.dataset.testid = 'task-form';
+  form.className = 'task-form';
   const input = document.createElement('input');
   input.dataset.testid = 'source-input';
   input.placeholder = 'BV 号或 B 站视频 URL';
   const submit = document.createElement('button');
   submit.type = 'submit';
+  submit.className = 'primary';
   submit.textContent = '创建任务';
   form.append(input, submit);
 
   const errorRegion = document.createElement('p');
   errorRegion.dataset.testid = 'task-error';
+  errorRegion.className = 'task-error';
   errorRegion.setAttribute('role', 'alert');
 
   const list = document.createElement('ul');
   list.dataset.testid = 'task-list';
+  list.className = 'task-list';
   const skippedList = document.createElement('ul');
   skippedList.dataset.testid = 'skipped-task-list';
+  skippedList.className = 'skipped-list';
   const detail = document.createElement('section');
   detail.dataset.testid = 'task-detail';
+  detail.className = 'task-detail';
 
   function renderSkipped(): void {
     skippedList.innerHTML = '';
     for (const item of skipped) {
       const entry = document.createElement('li');
       entry.dataset.testid = 'skipped-task-item';
+      entry.className = 'skipped-task-item';
       const label =
         item.reason === 'future-version'
           ? '需升级应用查看该任务记录'
@@ -77,9 +84,17 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         const heading = document.createElement('h2');
         heading.textContent = '任务阶段';
         const stages = document.createElement('ul');
+        stages.className = 'stage-list';
         for (const stage of result.task.stages) {
           const item = document.createElement('li');
-          item.textContent = `${stage.name}: ${stage.status}`;
+          item.className = 'stage-item';
+          item.dataset.status = stage.status;
+          const name = document.createElement('span');
+          name.textContent = stage.name;
+          const status = document.createElement('span');
+          status.className = 'stage-status';
+          status.textContent = stage.status;
+          item.append(name, status);
           stages.append(item);
         }
         detail.append(heading, stages);
@@ -95,6 +110,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       const item = document.createElement('li');
       const button = document.createElement('button');
       button.dataset.testid = 'task-item';
+      button.className = 'task-item';
       button.textContent = `${task.bvid}（${task.currentStage}）`;
       button.addEventListener('click', () => openTask(task.id));
       item.append(button);

@@ -22,6 +22,7 @@
 | 3.6 | `npm test -- tests/unit/protocol.test.ts tests/unit/window-security.test.ts`、`npm run make`、双实例启动进程观察 | 通过：protocol 1/1、window 4/4、make 成功 | `app://video2knowledge` 协议拒绝 `..` 与错误 host；单实例锁用 `app.exit(0)`，实测第二实例启动后进程数不变（4→4），关闭后 0 |
 | 3.7 | `npm test -- tests/unit/canonical-url.test.ts tests/integration/ipc-security.test.ts tests/integration/task-store.test.ts` | 通过：canonical 18/18、IPC 7/7、task store 6/6 | `http://`、小写 `bv`、taskId 穿越、ROOT_UNAVAILABLE 均有拒绝测试；临时文件改用 UUID |
 | 3.8 | `npm test -- tests/unit/toolchain.test.ts`、`npm run lint`、`npm run typecheck` | 通过：toolchain 3/3、Lint/typecheck 退出 0 | create 接入 `createLocalTask`；`engines.node >=22 <25`；删除未使用的 `tsconfig.node.json` |
+| 界面样式（L1 返修） | `npm run lint`、`npm run typecheck`、`npm test`、`npm run make`、后台 `npm start` 进程观察 | 通过：全量 59/59、Lint/typecheck/make 成功，Electron 进程数 4 | 用户反馈裸 HTML 样式差；新增 `src/renderer/styles.css`（CSS 变量、卡片、主/次按钮、阶段状态标签），设置/任务面板补 class，DOM testid 与交互不变；无设计稿，采用中性桌面工具外观，未做真实 GUI 视觉走查，待用户复认 |
 | 用户验收返修 | 先跑 `npm test -- tests/unit/window-security.test.ts` 见新增用例失败；修复后 `npm test`、`npm run lint`、`npm run typecheck`、`npm run make`、重启应用实测 | 通过：59/59、Lint/typecheck/make 退出 0；修复后窗口显示“本地任务”界面（用户截图确认） | 用户日常验证发现开发模式窗口全白：`MAIN_WINDOW_VITE_DEV_SERVER_URL` 只有 origin，而 Vite 根目录是项目根，`GET /` 返回 404 空响应（实测 Content-Length: 0），`/src/renderer/index.html` 才返回入口页；window.ts 开发分支补入口路径，打包分支与规格契约不变 |
 
 ## 规格一致性

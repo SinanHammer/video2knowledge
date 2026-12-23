@@ -36,6 +36,7 @@ export function renderSettingsPanel(
 
   const actions = document.createElement('div');
   actions.dataset.testid = 'settings-actions';
+  actions.className = 'settings-actions';
 
   const addButton = (
     testId: string,
@@ -44,6 +45,9 @@ export function renderSettingsPanel(
   ) => {
     const button = document.createElement('button');
     button.dataset.testid = testId;
+    if (testId !== 'cancel-recovery') {
+      button.className = 'primary';
+    }
     button.textContent = label;
     button.addEventListener('click', () => {
       void action().then(async (result) => {
