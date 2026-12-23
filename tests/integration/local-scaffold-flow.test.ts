@@ -2,6 +2,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerLocalIpc } from '../../src/main/ipc.js';
+import { TaskOrchestration } from '../../src/main/task-orchestration.js';
+import { getDownloadError } from '../../src/shared/download-contracts.js';
+import type { Bili23WorkerEvent } from '../../src/shared/download-contracts.js';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
 import { TaskStore } from '../../src/pipeline/task-store.js';
 
@@ -14,6 +17,24 @@ interface Handler {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+function createRecordingOrchestration(taskStore: TaskStore) {
+  const jobs: string[] = [];
+  const orchestration = new TaskOrchestration({
+    taskStore,
+    runJob: async (request): Promise<Bili23WorkerEvent> => {
+      jobs.push(request.jobId);
+      return {
+        jobId: request.jobId,
+        kind: 'done',
+        ok: false,
+        error: getDownloadError('NETWORK_ERROR')!,
+        artifacts: [],
+      };
+    },
+  });
+  return { orchestration, jobs };
 }
 
 describe('project skeleton local task flow', () => {
@@ -43,6 +64,7 @@ describe('project skeleton local task flow', () => {
     });
     let nextDirectory = '';
     let canceled = true;
+    const { orchestration, jobs } = createRecordingOrchestration(taskStore);
 
     registerLocalIpc({
       ipcMain: {
@@ -52,6 +74,7 @@ describe('project skeleton local task flow', () => {
       },
       settingsStore,
       taskStore,
+      taskOrchestration: orchestration,
       chooseDirectory: async () => ({
         canceled,
         filePaths: canceled ? [] : [nextDirectory],
@@ -77,10 +100,12 @@ describe('project skeleton local task flow', () => {
         nextDirectory = value;
       },
       handlers,
+      orchestration,
+      jobs,
     };
   }
 
-  it('walks the complete local creation and restart path without external calls', async () => {
+  it('walks the local creation, stage chain and restart path with a fake runner', async () => {
     const context = await createContext();
 
     await expect(context.call('settings:get')).resolves.toEqual(
@@ -112,6 +137,7 @@ describe('project skeleton local task flow', () => {
     const firstTask = first.task as Record<string, unknown>;
     expect(firstTask.bvid).toBe('BV12345678901');
     expect(firstTask.currentStage).toBe('environment');
+    await context.orchestration.settle();
 
     const detail = await context.call('tasks:get', firstTask.id);
     expect(detail).toMatchObject({ ok: true });
@@ -120,9 +146,16 @@ describe('project skeleton local task flow', () => {
     }
     const detailTask = detail.task as Record<string, unknown>;
     expect(detailTask.stages).toHaveLength(7);
+    const stageList = detailTask.stages as Array<{
+      name: string;
+      status: string;
+      code: string | null;
+    }>;
     expect(
-      (detailTask.stages as Array<{ status: string }>).every(
-        (stage) => stage.status === 'pending',
+      stageList.every((stage) =>
+        stage.name === 'environment'
+          ? stage.status === 'failed' && stage.code === 'NETWORK_ERROR'
+          : stage.status === 'pending',
       ),
     ).toBe(true);
 
@@ -135,8 +168,10 @@ describe('project skeleton local task flow', () => {
       throw new Error('Expected duplicate create result.');
     }
     expect((duplicate.task as Record<string, unknown>).id).toBe(firstTask.id);
+    await context.orchestration.settle();
 
     await context.call('tasks:create', 'BV12345678902');
+    await context.orchestration.settle();
     const listed = await context.call('tasks:list');
     expect(listed).toEqual(
       expect.objectContaining({
@@ -177,6 +212,8 @@ describe('project skeleton local task flow', () => {
       },
       settingsStore: restartedSettingsStore,
       taskStore: restartedTaskStore,
+      taskOrchestration:
+        createRecordingOrchestration(restartedTaskStore).orchestration,
       chooseDirectory: vi.fn(async () => ({ canceled: true, filePaths: [] })),
       allowedOrigins: ['file://'],
     });

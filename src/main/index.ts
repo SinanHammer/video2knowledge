@@ -6,10 +6,17 @@ import {
   dialog,
   ipcMain,
   session,
+  utilityProcess,
   WebContentsView,
 } from 'electron';
 import { SettingsStore } from '../pipeline/settings-store.js';
 import { TaskStore } from '../pipeline/task-store.js';
+import { TaskOrchestration } from './task-orchestration.js';
+import {
+  getDownloadError,
+  type Bili23JobRequest,
+  type Bili23WorkerEvent,
+} from '../shared/download-contracts.js';
 import {
   BrowserWorkspace,
   type BrowserViewLike,
@@ -56,6 +63,50 @@ void startApplicationShell(async () => {
   const allowedOrigins = MAIN_WINDOW_VITE_DEV_SERVER_URL
     ? [new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin]
     : ['app://video2knowledge'];
+
+  // One utilityProcess per stage job: fork the built worker entry, send the
+  // job, await its done event, and treat an exit without result as a crash.
+  const workerPath = path.join(currentDirectory, 'worker.cjs');
+  const runJob = (request: Bili23JobRequest): Promise<Bili23WorkerEvent> =>
+    new Promise((resolve) => {
+      const child = utilityProcess.fork(workerPath, [], {
+        serviceName: 'video2knowledge-stage-worker',
+      });
+      let settled = false;
+      const finish = (event: Bili23WorkerEvent) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        resolve(event);
+      };
+      const crashEvent = (): Bili23WorkerEvent => ({
+        jobId: request.jobId,
+        kind: 'done',
+        ok: false,
+        error: getDownloadError('WORKER_CRASHED')!,
+        artifacts: [],
+      });
+      child.on('message', (message: unknown) => {
+        const event = message as Bili23WorkerEvent;
+        if (
+          event &&
+          typeof event === 'object' &&
+          event.kind === 'done' &&
+          event.jobId === request.jobId
+        ) {
+          finish(event);
+        }
+      });
+      child.on('exit', () => finish(crashEvent()));
+      child.postMessage(request);
+    });
+
+  const taskOrchestration = new TaskOrchestration({
+    taskStore,
+    runJob,
+  });
+  await taskOrchestration.initialize();
 
   // The browser workspace pushes state events only to the local renderer's
   // webContents; the window is created after IPC registration, so the target
@@ -118,6 +169,7 @@ void startApplicationShell(async () => {
     ipcMain,
     settingsStore,
     taskStore,
+    taskOrchestration,
     browserWorkspace,
     chooseDirectory: async () => {
       const result = await dialog.showOpenDialog({

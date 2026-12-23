@@ -43,6 +43,24 @@ async function register(
   const taskRoot = path.join(directory, 'tasks');
   await settingsStore.saveTaskRoot(taskRoot);
   const taskStore = new TaskStore(taskRoot);
+  const { TaskOrchestration } =
+    await import('../../src/main/task-orchestration.js');
+  const { getDownloadError } =
+    await import('../../src/shared/download-contracts.js');
+  const jobRequests: unknown[] = [];
+  const orchestration = new TaskOrchestration({
+    taskStore,
+    runJob: async (request) => {
+      jobRequests.push(request);
+      return {
+        jobId: request.jobId,
+        kind: 'done',
+        ok: false,
+        error: getDownloadError('NETWORK_ERROR')!,
+        artifacts: [],
+      };
+    },
+  });
   const { BrowserWorkspace } =
     await import('../../src/main/browser-workspace.js');
   const sentStates: unknown[] = [];
@@ -80,10 +98,13 @@ async function register(
     taskStore,
     browserWorkspace,
     sentStates,
+    orchestration,
+    jobRequests,
     dependencies: {
       ipcMain,
       settingsStore,
       taskStore,
+      taskOrchestration: orchestration,
       ...(options.withBrowser === false ? {} : { browserWorkspace }),
       chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
       allowedOrigins: ['app://video2knowledge'],
@@ -123,6 +144,7 @@ describe('local IPC security', () => {
       'tasks:create',
       'tasks:get',
       'tasks:list',
+      'tasks:retry',
     ]);
   });
 
@@ -161,6 +183,7 @@ describe('local IPC security', () => {
       'openBrowser',
       'openCustomBrowser',
       'repairCorrupt',
+      'retryTask',
       'setBrowserBounds',
       'setBrowserVisible',
     ]);
@@ -332,10 +355,62 @@ describe('local IPC security', () => {
       created: true,
       task: { bvid: 'BV12345678901', currentStage: 'environment' },
     });
+    await setup.orchestration.settle();
 
     await expect(get?.listener(event, '../settings.json')).resolves.toEqual({
       ok: false,
       code: 'INVALID_TASK_ID',
     });
+  });
+
+  it('guards tasks:retry by origin, task id and stage scope', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const remote = { senderFrame: { origin: 'https://chat.deepseek.com' } };
+    const create = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:create',
+    );
+    const retry = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:retry',
+    );
+    expect(retry).toBeDefined();
+
+    await expect(
+      retry?.listener(remote, '20261223T050000-BV1234567890-p1', 'environment'),
+    ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
+    await expect(
+      retry?.listener(event, '../settings.json', 'environment'),
+    ).resolves.toEqual({ ok: false, code: 'INVALID_TASK_ID' });
+    await expect(
+      retry?.listener(event, '20261223T050000-BV1234567890-p1', 123),
+    ).resolves.toMatchObject({ ok: false, code: 'STAGE_NOT_AVAILABLE' });
+    await expect(
+      retry?.listener(event, '20261223T050000-BV1234567890-p1', 'environment'),
+    ).resolves.toMatchObject({ ok: false, code: 'TASK_NOT_FOUND' });
+
+    const created = await create?.listener(event, 'BV12345678901');
+    expect(created).toMatchObject({ ok: true });
+    await setup.orchestration.settle();
+
+    const listed = await setup.taskStore.listTasks();
+    const first = listed.tasks[0];
+    expect(first).toBeDefined();
+    if (!first) {
+      return;
+    }
+
+    const unavailable = await retry?.listener(event, first.id, 'subtitle');
+    expect(unavailable).toMatchObject({
+      ok: false,
+      code: 'STAGE_NOT_AVAILABLE',
+    });
+    await setup.orchestration.settle();
+
+    const retried = await retry?.listener(event, first.id, 'environment');
+    expect(retried).toMatchObject({ ok: true });
+    await setup.orchestration.settle();
+    expect(setup.jobRequests.length).toBeGreaterThan(0);
   });
 });

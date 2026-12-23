@@ -28,6 +28,8 @@ export function createPreloadApi(ipc: IpcRendererLike) {
     createTask: (source: string) => ipc.invoke('tasks:create', source),
     listTasks: () => ipc.invoke('tasks:list'),
     getTask: (taskId: string) => ipc.invoke('tasks:get', taskId),
+    retryTask: (taskId: string, stageName: string) =>
+      ipc.invoke('tasks:retry', taskId, stageName),
     getBrowserState: () => ipc.invoke('browser:getState'),
     openBrowser: (entryId: string) => ipc.invoke('browser:open', entryId),
     openCustomBrowser: (input: {

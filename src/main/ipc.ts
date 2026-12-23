@@ -1,8 +1,8 @@
 import type { SettingsStore } from '../pipeline/settings-store.js';
 import type { TaskStore } from '../pipeline/task-store.js';
+import type { TaskOrchestration } from './task-orchestration.js';
 import type { BrowserWorkspace } from './browser-workspace.js';
-import { createLocalTask } from './task-orchestration-seed.js';
-import { toTaskSummary } from '../shared/task-schema.js';
+import { TASK_STAGE_NAMES, toTaskSummary } from '../shared/task-schema.js';
 
 interface IpcEvent {
   senderFrame: { origin: string } | null;
@@ -23,6 +23,7 @@ export interface IpcDependencies {
   ipcMain: IpcMainLike;
   settingsStore: SettingsStore;
   taskStore: TaskStore;
+  taskOrchestration: TaskOrchestration;
   browserWorkspace?: BrowserWorkspace;
   chooseDirectory: () => Promise<DirectorySelection>;
   allowedOrigins: string[];
@@ -115,15 +116,40 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
           return { ok: false, code: settingsErrorCode(load.status) };
         }
 
-        const result = await createLocalTask(dependencies.taskStore, {
-          input,
-        });
+        const result =
+          await dependencies.taskOrchestration.createLocalTask(input);
         return result.ok
           ? { ...result, task: toTaskSummary(result.task) }
           : result;
       },
       source,
     ),
+  );
+
+  dependencies.ipcMain.handle(
+    'tasks:retry',
+    (event, taskId: unknown, stageName: unknown) =>
+      trusted(
+        event,
+        async (id, stage) => {
+          if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+            return { ok: false, code: 'INVALID_TASK_ID' };
+          }
+          if (
+            typeof stage !== 'string' ||
+            !(TASK_STAGE_NAMES as readonly string[]).includes(stage)
+          ) {
+            const message = '该阶段暂不支持手动执行。';
+            return { ok: false, code: 'STAGE_NOT_AVAILABLE', message };
+          }
+          return dependencies.taskOrchestration.retryStage(
+            id,
+            stage as (typeof TASK_STAGE_NAMES)[number],
+          );
+        },
+        taskId,
+        stageName,
+      ),
   );
 
   dependencies.ipcMain.handle('tasks:list', (event) =>

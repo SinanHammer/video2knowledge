@@ -132,7 +132,12 @@ async function runJob(
     },
   });
   port.deliver(request);
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if (port.emitted.length > 0 && exits.length > 0) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
   return { port, exits };
 }
 

@@ -27,7 +27,7 @@
   - Steps: 先写失败测试（创建后自动链 environment→link→material；跳过 `succeeded`；`needs_user`/`failed` 停链；`tasks:retry` 状态机——`pending`/`failed`/`needs_user` 放行、前置未成功返回 `STAGE_NOT_RETRYABLE`、成功后自动续跑；单飞 `STAGE_BUSY`；worker 崩溃 → `WORKER_CRASHED` 并释放；初始化把残留 `running` 归一为 `failed`/`INTERRUPTED` 且不自动续跑）→ 实现（worker 与 `TaskStore` 全部注入 fake）→ 按设计 D4 演进 `external-boundary`（BV/URL 创建调用零外部工作、静态扫描清单更新为 settings/task-store/canonical-url、新增 `src/main` 不 import `src/external` 断言）→ `npm test`
   - Verify: `npm test` 全量通过（含演进后的 `external-boundary`）
   - Depends on: 1.3
-- [ ] 2.2 IPC `tasks:retry` 与接线
+- [x] 2.2 IPC `tasks:retry` 与接线
   - Files: `src/main/ipc.ts`、`src/main/index.ts`、`src/preload/index.ts`、`tests/integration/ipc-security.test.ts`
   - Steps: 先写失败测试（`tasks:retry` origin 校验、taskId 正则与白名单校验、`STAGE_NOT_AVAILABLE`/`TASK_NOT_FOUND` 路径；preload 白名单新增 retry）→ 实现 → `index.ts` 接线编排、启动时初始化归一 → `npm test`
   - Verify: `npm test` 全量通过；`ipc-security` 新用例通过
