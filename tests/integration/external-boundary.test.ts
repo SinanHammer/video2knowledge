@@ -117,4 +117,77 @@ describe('external boundary', () => {
       expect(source).not.toMatch(/node:child_process/);
     }
   });
+
+  it('probes a b23.tv short link before any task directory exists and creates the task on success (spec local-task-workspace: Short link probe precedes the record)', async () => {
+    const taskRoot = path.join(directory, 'tasks');
+    const settings = new SettingsStore(path.join(directory, 'settings.json'));
+    await settings.saveTaskRoot(taskRoot);
+    const tasks = new TaskStore(taskRoot);
+    const probes: string[] = [];
+    const orchestration = new TaskOrchestration({
+      taskStore: tasks,
+      runJob: async (request) => {
+        if (request.kind === 'probe-short-link') {
+          probes.push(request.source);
+          expect(await readdir(taskRoot)).toEqual([]);
+          return {
+            jobId: request.jobId,
+            kind: 'done',
+            ok: true,
+            outcome: {
+              kind: 'probe-short-link',
+              bvid: 'BV98765432109',
+              episodeNumber: 1,
+            },
+          };
+        }
+        return {
+          jobId: request.jobId,
+          kind: 'done',
+          ok: false,
+          error: getDownloadError('NETWORK_ERROR')!,
+          artifacts: [],
+        };
+      },
+    });
+
+    const result = await orchestration.createLocalTask(
+      'https://b23.tv/abc123?p=2',
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(probes).toEqual(['https://b23.tv/abc123?p=2']);
+    expect(result.task.dedupeKey).toBe(
+      'https://www.bilibili.com/video/BV98765432109?p=2',
+    );
+    expect(result.task.source.input).toBe('https://b23.tv/abc123?p=2');
+    await orchestration.settle();
+  });
+
+  it('returns mapped probe errors without creating a task directory (spec local-task-workspace: Short link probe failure)', async () => {
+    const taskRoot = path.join(directory, 'tasks');
+    const settings = new SettingsStore(path.join(directory, 'settings.json'));
+    await settings.saveTaskRoot(taskRoot);
+    const tasks = new TaskStore(taskRoot);
+    const orchestration = new TaskOrchestration({
+      taskStore: tasks,
+      runJob: async (request) => ({
+        jobId: request.jobId,
+        kind: 'done',
+        ok: false,
+        error: getDownloadError('LINK_PARSE_FAILED')!,
+        artifacts: [],
+      }),
+    });
+
+    const result = await orchestration.createLocalTask('https://b23.tv/abc123');
+    expect(result).toEqual({
+      ok: false,
+      code: 'LINK_PARSE_FAILED',
+      message: getDownloadError('LINK_PARSE_FAILED')!.message,
+    });
+    expect(await readdir(taskRoot)).toEqual([]);
+  });
 });

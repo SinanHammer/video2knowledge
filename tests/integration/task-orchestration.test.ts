@@ -109,9 +109,21 @@ function materialDone(
   };
 }
 
+function probeDone(
+  bvid = 'BV12345678901',
+  episodeNumber = 1,
+): Bili23WorkerEvent {
+  return {
+    jobId: 'job',
+    kind: 'done',
+    ok: true,
+    outcome: { kind: 'probe-short-link', bvid, episodeNumber },
+  };
+}
+
 function eventFor(request: Bili23JobRequest): Bili23WorkerEvent {
-  if (request.kind !== 'run-stage') {
-    return environmentDone();
+  if (request.kind === 'probe-short-link') {
+    return probeDone();
   }
   if (request.stage === 'environment') {
     return environmentDone();
@@ -566,5 +578,178 @@ describe('task orchestration', () => {
     expect(stored && stageOf(stored, 'material').status).toBe('succeeded');
     expect(stored && stageOf(stored, 'material').attempt).toBe(2);
     expect(stored && stored.paths.source).toBe('source/attempt-002');
+  });
+
+  describe('short link probe', () => {
+    it('probes b23.tv before creating a task and builds the canonical URL from the p query (spec local-task-workspace: Short link is expanded by the probe)', async () => {
+      const requests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        if (request.kind === 'probe-short-link') {
+          const listed = await tasks.listTasks();
+          expect(listed.tasks).toEqual([]);
+          expect(await fs.readdir(taskRoot)).toEqual([]);
+          return probeDone('BV98765432109');
+        }
+        if (request.stage === 'link') {
+          return {
+            ...linkDone(),
+            outcome: {
+              kind: 'run-stage',
+              stage: 'link',
+              message: null,
+              metadata: {
+                title: '测试视频',
+                uploader: 'UP主',
+                durationSeconds: 2400,
+                bvid: 'BV98765432109',
+                episodeNumber: 2,
+              },
+              artifacts: [],
+            },
+          };
+        }
+        return eventFor(request);
+      });
+
+      const created = await orchestration.createLocalTask(
+        'https://b23.tv/abc123?p=2',
+      );
+      await orchestration.settle();
+      expect(created.ok).toBe(true);
+      if (!created.ok) {
+        return;
+      }
+      expect(requests[0]).toMatchObject({
+        kind: 'probe-short-link',
+        source: 'https://b23.tv/abc123?p=2',
+      });
+      expect(
+        requests
+          .slice(1)
+          .map((request) =>
+            request.kind === 'run-stage' ? request.stage : request.kind,
+          ),
+      ).toEqual(['environment', 'link', 'material']);
+      expect(created.task.dedupeKey).toBe(
+        'https://www.bilibili.com/video/BV98765432109?p=2',
+      );
+      const stored = await tasks.getTask(created.task.id);
+      expect(stored?.source.input).toBe('https://b23.tv/abc123?p=2');
+      expect(stored?.dedupeKey).toBe(
+        'https://www.bilibili.com/video/BV98765432109?p=2',
+      );
+      expect(stored?.source.bvid).toBe('BV98765432109');
+      expect(stored?.source.episodeNumber).toBe(2);
+    });
+
+    it('defaults short-link episode to 1 when p is absent (spec local-task-workspace: Short link is expanded by the probe)', async () => {
+      const orchestration = createOrchestration(async (request) =>
+        request.kind === 'probe-short-link'
+          ? probeDone('BV98765432109', 3)
+          : eventFor(request),
+      );
+      const created = await orchestration.createLocalTask(
+        'https://b23.tv/abc123',
+      );
+      await orchestration.settle();
+      expect(created.ok).toBe(true);
+      if (!created.ok) {
+        return;
+      }
+      expect(created.task.dedupeKey).toBe(
+        'https://www.bilibili.com/video/BV98765432109?p=1',
+      );
+    });
+
+    it('returns the mapped error and creates no task directory when the probe fails (spec local-task-workspace: Short link probe failure)', async () => {
+      for (const code of [
+        'LINK_PARSE_FAILED',
+        'NETWORK_ERROR',
+        'BILI23_NOT_FOUND',
+      ]) {
+        const errorMessage = getDownloadError(code)!;
+        const orchestration = createOrchestration(async () => ({
+          jobId: 'job',
+          kind: 'done',
+          ok: false,
+          error: errorMessage,
+          artifacts: [],
+        }));
+        const result = await orchestration.createLocalTask(
+          'https://b23.tv/abc123',
+        );
+        await orchestration.settle();
+        expect(result).toEqual({
+          ok: false,
+          code: errorMessage.code,
+          message: errorMessage.message,
+        });
+        expect(await fs.readdir(taskRoot)).toEqual([]);
+      }
+    });
+
+    it('runs the short-link probe even while a stage job holds the single-flight lane (design D8)', async () => {
+      let release: ((event: Bili23WorkerEvent) => void) | undefined;
+      const held = new Promise<Bili23WorkerEvent>((resolve) => {
+        release = resolve;
+      });
+      let jobArrived: (() => void) | undefined;
+      const arrived = new Promise<void>((resolve) => {
+        jobArrived = resolve;
+      });
+      const requests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration((request) => {
+        requests.push(request);
+        if (request.kind === 'probe-short-link') {
+          return Promise.resolve(probeDone('BV98765432109'));
+        }
+        jobArrived?.();
+        return held;
+      });
+
+      const created = await orchestration.createLocalTask('BV12345678901');
+      await arrived;
+      expect(requests.map((request) => request.kind)).toEqual(['run-stage']);
+
+      const second = await orchestration.createLocalTask(
+        'https://b23.tv/abc123',
+      );
+      expect(second.ok).toBe(true);
+      if (second.ok) {
+        expect(second.task.dedupeKey).toBe(
+          'https://www.bilibili.com/video/BV98765432109?p=1',
+        );
+      }
+      expect(requests.map((request) => request.kind)).toEqual([
+        'run-stage',
+        'probe-short-link',
+      ]);
+      expect((await fs.readdir(taskRoot)).sort()).toEqual(
+        [
+          created.ok ? created.task.id : '',
+          second.ok ? second.task.id : '',
+        ].sort(),
+      );
+      release?.(failure('NETWORK_ERROR'));
+      await orchestration.settle();
+    });
+
+    it('does not probe for a BV identifier or a canonical URL (spec local-task-workspace: Creation call performs no external invocation)', async () => {
+      const requests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        return eventFor(request);
+      });
+
+      await orchestration.createLocalTask('BV12345678901');
+      await orchestration.createLocalTask(
+        'https://www.bilibili.com/video/BV12345678902?p=2',
+      );
+      await orchestration.settle();
+      expect(
+        requests.some((request) => request.kind === 'probe-short-link'),
+      ).toBe(false);
+    });
   });
 });

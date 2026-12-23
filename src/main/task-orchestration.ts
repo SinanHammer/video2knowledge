@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { canonicalizeVideoInput } from '../pipeline/canonical-url.js';
 import type { TaskStore } from '../pipeline/task-store.js';
 import type {
   CreateTaskResult,
@@ -28,6 +29,7 @@ const CHAIN_ORDER: readonly DownloadStageName[] = [
   'material',
 ];
 const ATTEMPT_PATH_PATTERN = /^source\/attempt-(\d+)\//;
+const SHORT_LINK_PATTERN = /^https:\/\/b23\.tv\//i;
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -110,12 +112,112 @@ export class TaskOrchestration {
   }
 
   async createLocalTask(input: string): Promise<CreateTaskResult> {
+    const trimmed = input.trim();
+    if (SHORT_LINK_PATTERN.test(trimmed)) {
+      const episodeResult = this.shortLinkEpisode(trimmed);
+      if (!episodeResult.ok) {
+        return {
+          ok: false,
+          code: episodeResult.code,
+          message: episodeResult.message,
+        };
+      }
+      const job: Bili23JobRequest = {
+        jobId: `probe:${trimmed}:${episodeResult.episodeNumber}`,
+        kind: 'probe-short-link',
+        source: trimmed,
+        episodeNumber: episodeResult.episodeNumber,
+      };
+      let event: Bili23WorkerEvent;
+      try {
+        event = await this.deps.runJob(job);
+      } catch {
+        event = {
+          jobId: job.jobId,
+          kind: 'done',
+          ok: false,
+          error: getDownloadError('WORKER_CRASHED')!,
+          artifacts: [],
+        };
+      }
+      if (!event.ok) {
+        const info = getDownloadError(event.error.code) ?? {
+          code: event.error.code,
+          message: event.error.message,
+        };
+        return { ok: false, code: info.code, message: info.message };
+      }
+      if (event.outcome.kind !== 'probe-short-link') {
+        const failure = getDownloadError('LINK_PARSE_FAILED')!;
+        return { ok: false, code: failure.code, message: failure.message };
+      }
+      const canonicalUrl = `https://www.bilibili.com/video/${encodeURIComponent(event.outcome.bvid)}?p=${episodeResult.episodeNumber}`;
+      const normalized = canonicalizeVideoInput(canonicalUrl);
+      if (!normalized.ok) {
+        return {
+          ok: false,
+          code: normalized.code,
+          message: normalized.message,
+        };
+      }
+      const result = await this.deps.taskStore.createTask(
+        normalized.value.canonicalUrl,
+      );
+      if (!result.ok) {
+        return result;
+      }
+      result.task.source.input = trimmed;
+      await this.deps.taskStore.updateTask(result.task);
+      this.scheduleChain(result.task.id, 0, false);
+      return result;
+    }
+
     const result = await this.deps.taskStore.createTask(input);
     if (!result.ok) {
       return result;
     }
     this.scheduleChain(result.task.id, 0, false);
     return result;
+  }
+
+  private shortLinkEpisode(
+    source: string,
+  ):
+    | { ok: true; episodeNumber: number }
+    | { ok: false; code: string; message: string } {
+    let url: URL;
+    try {
+      url = new URL(source);
+    } catch {
+      return {
+        ok: false,
+        code: 'EMPTY_INPUT',
+        message: '请输入有效的 B 站短链。',
+      };
+    }
+    const values = url.searchParams.getAll('p');
+    if (values.length > 1) {
+      return {
+        ok: false,
+        code: 'INVALID_EPISODE',
+        message: 'URL 中包含多个 p 参数，请只保留一个分 P。',
+      };
+    }
+    const value = values[0];
+    const episodeNumber = value === undefined ? 1 : Number(value);
+    if (
+      value !== undefined &&
+      (!/^[1-9][0-9]*$/.test(value) ||
+        !Number.isSafeInteger(episodeNumber) ||
+        episodeNumber < 1)
+    ) {
+      return {
+        ok: false,
+        code: 'INVALID_EPISODE',
+        message: 'p 参数必须是大于 0 的整数。',
+      };
+    }
+    return { ok: true, episodeNumber };
   }
 
   async continueTask(taskId: string): Promise<OrchestrationResult> {

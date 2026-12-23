@@ -41,7 +41,7 @@
 
 ## 3. 短链与收尾（CP3）
 
-- [ ] 3.1 短链探测接线与创建集成
+- [x] 3.1 短链探测接线与创建集成
   - Files: `src/main/task-orchestration.ts`、`src/main/ipc.ts`、`tests/integration/task-orchestration.test.ts`、`tests/integration/external-boundary.test.ts`
   - Steps: 先写失败测试（`b23.tv` 输入触发 `probe-short-link` 作业且不受单飞守护；探测成功按 `p` query（缺省 1）拼 canonical URL 并照常建任务；探测失败返回映射错误码且不建目录；探测不写 `task.json`；BV/URL 输入行为不变）→ 实现 → `npm test`
   - Verify: `npm test` 全量通过；`external-boundary` 短链正反用例通过
