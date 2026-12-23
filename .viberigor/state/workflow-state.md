@@ -5,14 +5,14 @@
 ## 当前摘要
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
-- 活跃执行段：执行段 4（新项目前置阶段：收尾）。
+- 活跃执行段：执行段 5（首版建设：`project-skeleton`）。
 - 分支：main。
-- 当前阶段与步骤：S4-1 已提交；S4-收尾已完成受管文件更新，待提交。
-- 当前需求及其目录：前置阶段产物已生成；尚未建立需求变更目录。
-- 本任务起点提交与最近一次提交：229cdde32ded2a72e14b8ef4b1fea0ad696f366d / 229cdde32ded2a72e14b8ef4b1fea0ad696f366d。
-- 阻塞与所需输入：无阻塞；用户已同意更新三份受管文件，12 个受管项哈希全部 `ok`。
-- 下一动作：提交收尾更新，然后建立 `project-skeleton` 变更执行段。
-- 最后更新时间：2026-12-23 11:32:58 +08:00。
+- 当前阶段与步骤：S5-1 提案与 L3 等级已通过用户确认，待提交阶段 1 产物。
+- 当前需求及其目录：`project-skeleton`；`.viberigor/changes/project-skeleton/`。
+- 本任务起点提交与最近一次提交：0128dc90978aba2ccf1f9897690b929eb6db1144 / 0128dc90978aba2ccf1f9897690b929eb6db1144。
+- 阻塞与所需输入：无阻塞；用户确认提案及三项假设，roadmap 已标为进行中。
+- 下一动作：提交阶段 1 产物，随后留在执行段 5 进入 S5-2 方案。
+- 最后更新时间：2026-12-23 11:44:02 +08:00。
 
 ## 安装结果
 
@@ -48,7 +48,7 @@
 | vr-security | 已安装 | 待验证 | 名称与目录一致 |
 | vr-simplify | 已安装 | 待验证 | 名称与目录一致 |
 | vr-spec-archive | 已安装 | 待验证 | 名称与目录一致 |
-| vr-spec-propose | 已安装 | 待验证 | `references/`、`templates/` 完整 |
+| vr-spec-propose | 已安装 | 是 | `references/`、`templates/` 完整；项目骨架阶段已按名称加载并生成提案 |
 | vr-spec-sync | 已安装 | 待验证 | 名称与目录一致 |
 | vr-spec-verify | 已安装 | 待验证 | 名称与目录一致 |
 | vr-task-breakdown | 已安装 | 是 | 首版拆分阶段已按名称加载并生成 roadmap |
@@ -237,9 +237,48 @@
 - `2026-12-23 11:29:27 +08:00` `S4-1`：精确暂存 `roadmap.md` 与执行记录并复核；敏感词扫描无命中；`git diff --staged --check` 无输出。提交 `229cdde32ded2a72e14b8ef4b1fea0ad696f366d` 通过提交信息 hook，工作区在补记前保持干净。
 - `2026-12-23 11:31:14 +08:00` `S4-收尾`：用户回复“同意”；先运行 `manifest.mjs verify`，12 个受管文件全部 `ok`，version `step none`，随后更新流程索引、项目规则与产物索引。
 - `2026-12-23 11:32:58 +08:00` `S4-收尾`：三份受管文件分别写入并即时 `record`；最终 12 个受管项 `ok`，version installed/recorded `1.0.0`、step none。收尾提交号待本记录后续补记。
+- `2026-12-23 11:33:48 +08:00` `S4-收尾`：精确暂存 5 个文件并复核；敏感词扫描只出现 `Cookie` 概念，无真实凭据；`git diff --staged --check` 无输出。提交 `0128dc90978aba2ccf1f9897690b929eb6db1144` 通过提交信息 hook；提交后 12 个受管项重新 `verify` 全部 `ok`，工作区干净。
 
 ### 本次交付
 
-- 已交付范围与证据：生成并确认 `roadmap.md`（提交 `229cdde32ded2a72e14b8ef4b1fea0ad696f366d`）；据前置阶段产物更新流程命令表/文档位置、项目索引、全局架构约束和计划目录规则；12 个受管文件最终哈希全部 `ok`。
-- 剩余事项：提交收尾更新并补记提交号；实际 npm 命令待 `project-skeleton` 接入后才能运行。
+- 已交付范围与证据：生成并确认 `roadmap.md`（提交 `229cdde32ded2a72e14b8ef4b1fea0ad696f366d`）；据前置阶段产物更新流程命令表/文档位置、项目索引、全局架构约束和计划目录规则，提交 `0128dc90978aba2ccf1f9897690b929eb6db1144`；12 个受管文件最终哈希全部 `ok`。
+- 剩余事项：实际 npm 命令待 `project-skeleton` 接入后才能运行；本阶段补记提交号留给任务阶段提交带走。
 - 下次从哪里开始：收尾提交后建立 `project-skeleton` 任务执行段，从任务流程阶段 1 开始。
+
+## 执行段 5
+
+- 类型（接入／升级／前置阶段／首版建设／任务）：任务。
+- 目标与范围：交付 `roadmap.md` 第 1 个变更 `project-skeleton`：可运行的 Electron/TypeScript/Vite 工程、测试/Lint/类型检查入口、本地最小任务链路和状态持久化。不接入 Electron 浏览器、`bili23`、字幕、任务包、结果校验或 zip 打包。
+- 关联需求或任务编号、需求目录：`project-skeleton`；`.viberigor/changes/project-skeleton/`。
+- 任务等级（L0–L4）：待阶段 1 确认。
+- 开始时间：2026-12-23 11:37:27 +08:00。
+- 结束时间：待定。
+
+### 计划文件清单
+
+- 输入：`.viberigor/artifacts/project/product/prd.md`、`.viberigor/artifacts/project/product/roadmap.md`、`.viberigor/artifacts/project/architecture/architecture.md`、`.viberigor/artifacts/project/architecture/domain-model.md`。
+- 阶段 1：`.viberigor/changes/project-skeleton/change.yaml`、`proposal.md`。
+- 后续阶段按任务流程生成；当前不提前写设计、规格、任务或业务代码。
+
+### 步骤表
+
+一步等于一个阶段。状态用：待执行、进行中、已完成、阻塞、待确认、已跳过。重试沿用原步骤 ID。阶段 4 内部的任务进度看需求目录的 `tasks.md`。
+
+| 步骤 ID（`S<执行段>-<阶段号>`） | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
+|---|---|---|---|---|---|---|
+| S5-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 已建立 `.viberigor/changes/project-skeleton/change.yaml` 和 `proposal.md`；定级 L3（C3/R3），新增 3 个能力、12 条可验证验收条件、无正式规格修改；用户回复“确认” | 提交阶段 1 产物并进入阶段 2 |
+| S5-2 | 方案 | 生成 `design.md`，确认模块、接口、兼容、回归范围、回退和 L3 检查点；公共契约与高风险取舍逐项确认 | vr-design-options、vr-module-design、vr-interface-design、vr-official-docs、vr-critique、vr-spec-propose | 待执行 | 阶段 1 产物：`proposal.md`、`change.yaml`；roadmap 状态已改“进行中” | 生成 design.md |
+
+### 事件历史
+
+每次状态变化、用户确认、换 Skill、失败和恢复各追加一行。
+
+- `2026-12-23 11:37:27 +08:00` `S5-1`：用户同意开始 `project-skeleton`；建立执行段 5，进入任务流程阶段 1。
+- `2026-12-23 11:39:16 +08:00` `S5-1`：检查无其他进行中变更；按 `vr-spec-propose` 新建 `change.yaml` 和 `proposal.md`，范围限定本地工程骨架与任务记录，排除浏览器、`bili23`、字幕和任务包。当前等待提案门禁。
+- `2026-12-23 11:44:02 +08:00` `S5-1`：用户回复“确认”，提案范围、验收条件、L3 等级及三项假设通过；roadmap 第 1 项改为“进行中”。
+
+### 本次交付
+
+- 已交付范围与证据：阶段 1 已确认，产物为 `proposal.md`、`change.yaml` 和“进行中”的 roadmap 状态；尚未写设计、规格、任务或业务代码。
+- 剩余事项：提交阶段 1；随后调查 Electron/Forge/Vite 实际兼容组合并生成 `design.md`。
+- 下次从哪里开始：提交后进入执行段 5 的 S5-2 方案阶段。

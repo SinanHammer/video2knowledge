@@ -4,7 +4,7 @@
 
 | 顺序 | 变更名 | 交付内容 | 覆盖的需求 | 前置变更 | 状态 |
 |---|---|---|---|---|---|
-| 1 | `project-skeleton` | Electron Forge + TypeScript + Vite 可运行壳；`npm start`、测试框架、`npm run typecheck`、`npm run lint` 和仓库内规则检查命令；用户选择任务根目录；BV 号/完整 URL 规范化并创建、列出和读取 JSON 任务记录 | R1（部分：BV 号和本地 URL 规范化）、R2（部分：默认第 1 P 与 `p` 参数）、R10（部分：任务状态落盘） | 无 | 未开始 |
+| 1 | `project-skeleton` | Electron Forge + TypeScript + Vite 可运行壳；`npm start`、测试框架、`npm run typecheck`、`npm run lint` 和仓库内规则检查命令；用户选择任务根目录；BV 号/完整 URL 规范化并创建、列出和读取 JSON 任务记录 | R1（部分：BV 号和本地 URL 规范化）、R2（部分：默认第 1 P 与 `p` 参数）、R10（部分：任务状态落盘） | 无 | 进行中 |
 | 2 | `browser-workspace` | 主窗口嵌入 `WebContentsView`；DeepSeek、元宝预设入口和一次性自定义 HTTPS 地址；按 hostname 使用 `persist:v1:<hostname>`；拒绝非 HTTPS、越权窗口和 Node 注入；重启保留站点档案 | R7、R8（部分：用户可登录并在内置浏览器人工上传/粘贴任务包）、R12（部分：站点档案与任务数据隔离） | 1 | 未开始 |
 | 3 | `bili23-link-download` | 调用 `bili23 --version`、`config path`、`parse --json` 和 `download --non-interactive`；目标分 P、独立 attempt 目录、产物差集扫描、SHA-256 清单、退出码映射和失败重试；不读取 Cookie | R1、R2、R3、R4、R11（部分：环境与下载失败可见） | 1 | 未开始 |
 | 4 | `subtitle-evidence-package` | 发现候选 SRT；中文人工→中文 AI→指定语言规则；解析字幕句段；按目标分 P 生成 cue ID 与证据分块；生成 `package/`、规则、模板、校验说明和 `packageRevision/evidenceSha256`；无可用字幕时停在字幕阶段 | R5、R6、R12（部分：本地任务包与来源标记） | 3 | 未开始 |
