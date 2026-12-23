@@ -43,7 +43,7 @@
 
 - [x] 3.2 暴露并校验窄 IPC API
   - Files: `src/main/ipc.ts`、`src/preload/index.ts`、`tests/integration/ipc-security.test.ts`
-  - Steps: 写失败测试断言只注册 `settings:get`、`settings:chooseTaskRoot`、`tasks:create`、`tasks:list`、`tasks:get` 五个 handler，并校验 local packaged/dev origin、拒绝任意 path 参数和未认证 sender；实现 preload wrapper。
+  - Steps: 写失败测试断言只注册 `settings:get`、`settings:chooseTaskRoot`、`settings:repairCorrupt`、`settings:archiveFutureVersion`、`tasks:create`、`tasks:list`、`tasks:get` 七个 handler，并校验 local packaged/dev origin、拒绝任意 path 参数和未认证 sender；实现 preload wrapper。
   - Verify: `npm test -- tests/integration/ipc-security.test.ts`、`npm run lint`、`npm run typecheck` 通过；renderer global 不暴露 `ipcRenderer` 或 Electron。
   - Depends on: 1.2、3.1
 
@@ -52,6 +52,36 @@
   - Steps: 写 jsdom 失败测试，覆盖空设置、取消、选择后启用表单、非法输入错误、创建返回、去重返回、列表倒序和加载失败；接入窄 IPC API 完成真实界面。
   - Verify: `npm test -- tests/unit/renderer-task-panel.test.ts` 通过；`npm start` 中选择目录并创建 `BV12345678901`，重启后该任务仍可见。
   - Depends on: 3.2
+
+- [x] 3.4 修复跨层任务摘要、详情、跳过记录与加载失败界面
+  - Files: `src/main/ipc.ts`、`src/renderer/task-panel.ts`、`tests/unit/renderer-task-panel.test.ts`、`tests/integration/local-scaffold-flow.test.ts`
+  - Steps: 写失败测试断言 create 返回 TaskSummary、详情显示七阶段、skipped 显示损坏/升级提示、listTasks 失败显示错误；让 IPC create 返回摘要，renderer 支持点击详情和渲染 skipped。
+  - Verify: `npm test -- tests/unit/renderer-task-panel.test.ts tests/integration/local-scaffold-flow.test.ts` 通过。
+  - Depends on: 3.3
+
+- [x] 3.5 实现启动根目录校验与显式设置恢复流程
+  - Files: `src/shared/settings-schema.ts`、`src/pipeline/settings-store.ts`、`src/main/ipc.ts`、`src/preload/index.ts`、`src/renderer/settings-panel.ts`、`tests/integration/settings-store.test.ts`、`tests/integration/ipc-security.test.ts`、`tests/unit/renderer-task-panel.test.ts`
+  - Steps: 写失败测试断言 `root-unavailable`、损坏修复和版本过高归档通道及界面动作；在设置加载时校验目录存在可写，接入两个恢复 IPC 与 preload 方法。
+  - Verify: `npm test -- tests/integration/settings-store.test.ts tests/integration/ipc-security.test.ts tests/unit/renderer-task-panel.test.ts` 通过。
+  - Depends on: 3.3
+
+- [x] 3.6 实现特权渲染协议与最小化窗口恢复
+  - Files: `src/main/protocol.ts`、`src/main/window.ts`、`src/main/index.ts`、`tests/unit/protocol.test.ts`、`tests/unit/window-security.test.ts`
+  - Steps: 写失败测试断言 `app://video2knowledge` 服务本地文件、拒绝 `..` 与错误 host，以及第二实例恢复最小化窗口；注册特权协议、受限 handler 与 restore/focus。
+  - Verify: `npm test -- tests/unit/protocol.test.ts tests/unit/window-security.test.ts` 通过；`npm start` 与 `npm run make` 成功。
+  - Depends on: 1.2
+
+- [x] 3.7 加固 URL、taskId 与任务存储边界
+  - Files: `src/pipeline/canonical-url.ts`、`src/main/ipc.ts`、`src/pipeline/task-store.ts`、`tests/unit/canonical-url.test.ts`、`tests/integration/ipc-security.test.ts`、`tests/integration/task-store.test.ts`
+  - Steps: 写失败测试断言拒绝 `http://`、小写 `bv`、目录穿越 taskId 和不可用根目录；实现 HTTPS/大小写校验、taskId 格式与列表白名单、ROOT_UNAVAILABLE 错误码和 UUID 临时文件名。
+  - Verify: `npm test -- tests/unit/canonical-url.test.ts tests/integration/ipc-security.test.ts tests/integration/task-store.test.ts` 通过。
+  - Depends on: 2.1、2.3、3.2
+
+- [x] 3.8 收尾生产编排、Node 版本约束与死配置
+  - Files: `src/main/ipc.ts`、`package.json`、`tests/unit/toolchain.test.ts`、删除 `tsconfig.node.json`
+  - Steps: 让 create 经 `createLocalTask`，移除死导出；添加 `engines.node`；删除未使用的 tsconfig.node.json。
+  - Verify: `npm test -- tests/unit/toolchain.test.ts`、`npm run lint`、`npm run typecheck` 通过。
+  - Depends on: 3.1、3.7
 
 ## 4. 本地链路集成验收（CP3）
 

@@ -101,8 +101,10 @@
 
 - `settings:get() -> SettingsResult`
 - `settings:chooseTaskRoot() -> SettingsResult`
-- `tasks:create(source) -> CreateTaskResult`
-- `tasks:list() -> TaskSummary[]`
+- `settings:repairCorrupt() -> SettingsArchiveResult`
+- `settings:archiveFutureVersion() -> SettingsArchiveResult`
+- `tasks:create(source) -> { ok: true, created: boolean, task: TaskSummary } | { ok: false, code }`
+- `tasks:list() -> TaskListResult`
 - `tasks:get(taskId) -> TaskState`
 - preload 只暴露上述返回结果的函数和只读状态事件；不暴露 `ipcRenderer`、`require`、Electron API、文件或路径选择器。
 - `TaskSummary` 只含 id、canonicalUrl、title/bvid/episode、createdAt、updatedAt、currentStage 或摘要状态，详情继续由 `tasks:get` 获取。

@@ -249,9 +249,11 @@
 
 - 提供方：主进程；依赖方：本地 renderer。远端站点 WebContents 不获得任何 preload API。
 - 固定通道：
-  - `settings:get() -> AppSettings`
-  - `settings:chooseTaskRoot() -> AppSettings`
-  - `tasks:create(source) -> {task: TaskState, created: boolean}`
+  - `settings:get() -> SettingsLoadResult`
+  - `settings:chooseTaskRoot() -> SettingsSaveResult`
+  - `settings:repairCorrupt() -> SettingsArchiveResult`
+  - `settings:archiveFutureVersion() -> SettingsArchiveResult`
+  - `tasks:create(source) -> {task: TaskSummary, created: boolean}`
   - `tasks:list() -> TaskSummary[]`
   - `tasks:get(taskId) -> TaskState`
   - `tasks:retry(taskId, stageName) -> TaskState`
