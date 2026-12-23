@@ -55,7 +55,7 @@
 
 ## 4. 本地链路集成验收（CP3）
 
-- [ ] 4.1 验证本地任务链路的完整用户路径
+- [x] 4.1 验证本地任务链路的完整用户路径
   - Files: `tests/integration/local-scaffold-flow.test.ts`、`verification.md`
   - Steps: 写端到端集成测试，从窄 IPC handler 入口依次执行“未设置 → 选择临时目录 → 创建 BV 和完整 URL → canonical URL 去重 → 重启 store → 任务列表/详情”；临时把 `local-scaffold-flow.test.ts` 依赖的 task store 换回阶段起点提交以确认测试会失败，再恢复实现；运行全部命令并记录人工窗口验证。
   - Verify: `npm test -- tests/integration/local-scaffold-flow.test.ts`、`npm test`、`npm run lint`、`npm run typecheck`、`npm run make` 均退出 0；窗口手工验证无远端页面、单实例和第二实例 focus 行为；验收条件 1–12 在 `verification.md` 有对应命令或观察证据。
