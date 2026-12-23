@@ -7,9 +7,9 @@
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 - 活跃执行段：执行段 6（首版建设：`browser-workspace`）。
 - 分支：main。
-- 当前阶段与步骤：S6-1 阶段 1 提案已生成，等待用户确认范围与验收条件；`project-skeleton` 已归档并提交 `435cad7`。
+- 当前阶段与步骤：S6-1 已完成并提交（`9886d95`）；S6-2 阶段 2 方案进行中（写 `design.md`、修订架构措辞、工程评审）。
 - 当前需求及其目录：`browser-workspace`；`.viberigor/changes/browser-workspace/`。
-- 本任务起点提交与最近一次提交：435cad7（本变更尚未开始实现）。
+- 本任务起点提交与最近一次提交：9886d95（本变更尚未开始实现）。
 - 阻塞与所需输入：等待用户确认 `proposal.md` 的范围、验收条件与 L3 等级；U2/U3 待用户日常验证。
 - 下一动作：用户确认后提交阶段 1 并把 `roadmap.md` 第 2 项标为“进行中”，进入阶段 2 方案与架构措辞修订。
 - 最后更新时间：2026-12-23 20:30:00 +08:00。
@@ -365,7 +365,8 @@
 
 | 步骤 ID（`S<执行段>-<阶段号>`） | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
 |---|---|---|---|---|---|---|
-| S6-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 进行中 | 已建立 `change.yaml` 和 `proposal.md`；经澄清确认独立浏览器面板、按单个 hostname 清除档案、自定义 HTTPS 可选持久化；待用户确认提案 | 用户确认后提交阶段 1 产物并进入阶段 2 |
+| S6-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 已建立 `change.yaml` 和 `proposal.md`；经澄清确认独立浏览器面板、按单个 hostname 清除档案、自定义 HTTPS 可选持久化；用户回复“继续”，阶段 1 提交 `9886d95`；`roadmap.md` 第 2 项标“进行中” | 进入阶段 2 方案 |
+| S6-2 | 方案 | 方案对比与取舍已确认；`design.md` 经独立工程评审并处理问题；架构/契约措辞同步 | vr-spec-propose、vr-design-options、vr-critique | 进行中 | 三轮独立评审（不通过→有条件通过→有条件通过）；已修 M1–M6/S1–S9 与 N1–N3/N7（去 taskId、`syncLocalViewBounds`、统一 `{ok,state}`、完整架构 IPC 清单、preload 接线、session 构造、权限/证书、bounds 语义、sanitize 不变量、AC 验证断言）；待用户确认方案门禁 | 用户确认后进入阶段 3 规格与任务 |
 
 ### 事件历史
 
@@ -373,3 +374,5 @@
 
 - `2026-12-23 20:20 +08:00` `S6-1`：用户回复“继续”；建立执行段 6，进入 `browser-workspace` 阶段 1。
 - `2026-12-23 20:25 +08:00` `S6-1`：按 `vr-clarify` 逐项澄清：用户选择浏览器工作区为主窗口内独立面板；“记住此站点”可选持久化/临时浏览；`browser:clearProfile(hostname)` 仅清除单个 hostname。已写入 `proposal.md` 的 What Changes/AC/Added by clarification，等待用户确认提案。
+- `2026-12-23 20:30 +08:00` `S6-1`：用户回复“继续”；阶段 1 提交 `9886d95`；`roadmap.md` 第 2 项状态改为“进行中”；进入阶段 2，已写 `design.md` 并启动独立工程评审。
+- `2026-12-23 20:35 +08:00` `S6-2`：首轮独立工程评审结论“不通过，需修订后重审”，列 M1–M6 必须解决、S1–S7 建议解决、N1–N4 可以不管；已按意见修订 `design.md`（补齐 5 个必备章节、`browser:open`/`openCustom` 去 `taskId`、`syncLocalViewBounds` 解决 S6/N3、D6 唯一权威通道表、D8 架构修订 before→after、`sanitizeBrowserEntries` 统一写入口与 non-ok 写保护、Verification Map、D1–D3/D5/D7 状态机/重定向/子 frame/hostname 规范化/焦点）；已启动第二轮独立复查。`npm test` 复跑 59/59（当前未改代码，仅基线核对）。
