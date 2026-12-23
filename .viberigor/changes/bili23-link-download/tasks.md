@@ -8,7 +8,7 @@
   - Files: `src/shared/download-contracts.ts`、`tests/unit/download-contracts.test.ts`
   - Steps: 先写失败测试（0/3/4/5/6/7/8/9/70 与未知码 → 错误码全表；每个码的 message/retryAction 非空；`CREDENTIALS_REQUIRED`/`CREDENTIALS_MISSING` 的 `needs_user` 归类；作业/事件/产物分类类型导出）→ 实现 `bili23ExitCodeToError()` 等纯函数与类型 → `npm run typecheck`
   - Verify: `npm test -- download-contracts` 全部通过；`npm run typecheck` 退出 0
-- [ ] 1.2 `bili23` 客户端（探测/解析/下载/产物校验）
+- [x] 1.2 `bili23` 客户端（探测/解析/下载/产物校验）
   - Files: `src/external/bili23-client.ts`、`tests/unit/bili23-client.test.ts`、`tests/fixtures/bili23-fake/`（按 argv 模拟退出码、JSON 输出、落盘文件的 Node 脚本）
   - Steps: 先写失败测试（`probeEnvironment` 版本匹配/ENOENT/版本不匹配；`parseLink` 成功字段/退出 4/JSON 损坏；`downloadEpisode` argv 逐参断言；`verifyArtifacts` 差集/SHA-256/缺视频/字幕可选/不可读；注入 `command`/`argsPrefix` 用 `process.execPath` 跑 fixture；UTF-8 失败回退 GBK 解码；stderr 脱敏——末行截断 200 字符、去控制字符、丢弃含 cookie/credential 的行；成功判定不看 stderr）→ 实现 → `npm test`
   - Verify: `tests/unit/bili23-client.test.ts` 全部通过（覆盖全部退出码与脱敏用例）；不读取 `cookie.json` 内容的 fs spy 断言通过

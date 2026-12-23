@@ -1,0 +1,375 @@
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fsPromises from 'node:fs/promises';
+import path from 'node:path';
+import type { Readable } from 'node:stream';
+import {
+  bili23ExitCodeToError,
+  classifyArtifactFileName,
+  getDownloadError,
+  type Bili23WorkerEvent,
+  type DownloadArtifactManifestEntry,
+  type DownloadErrorInfo,
+  type DownloadStageName,
+} from '../shared/download-contracts.js';
+
+export interface Bili23ClientOptions {
+  command?: string;
+  argsPrefix?: string[];
+  spawnEnv?: NodeJS.ProcessEnv;
+  fileExists?: (target: string) => Promise<boolean>;
+  listDir?: (dir: string) => Promise<string[]>;
+  hashFile?: (target: string) => Promise<{ sha256: string; sizeBytes: number }>;
+}
+
+export type Bili23Failure = {
+  ok: false;
+  error: DownloadErrorInfo;
+  diagnostic: string | null;
+};
+
+export type ProbeEnvironmentOutcome =
+  { ok: true; version: string; cookieConfigured: boolean } | Bili23Failure;
+
+export type ParseLinkOutcome =
+  | {
+      ok: true;
+      title: string;
+      uploader: string;
+      durationSeconds: number | null;
+      bvid: string;
+      episodeNumber: number;
+    }
+  | Bili23Failure;
+
+export type DownloadOutcome = { ok: true } | Bili23Failure;
+
+export type VerifyArtifactsOutcome =
+  | { ok: true; files: DownloadArtifactManifestEntry[] }
+  | {
+      ok: false;
+      error: DownloadErrorInfo;
+      files: DownloadArtifactManifestEntry[];
+    };
+
+interface RunResult {
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  spawnErrno: string | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const VERSION_PATTERN = /bili23\s+(\d+\.\d+\.\d+)/;
+const DIAGNOSTIC_MAX_LENGTH = 200;
+
+export async function defaultHashFile(
+  target: string,
+): Promise<{ sha256: string; sizeBytes: number }> {
+  const stat = await fsPromises.stat(target);
+  const hash = createHash('sha256');
+  const stream: Readable = (await import('node:fs')).createReadStream(target);
+  await new Promise<void>((resolve, reject) => {
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', resolve);
+  });
+  return { sha256: hash.digest('hex'), sizeBytes: stat.size };
+}
+
+function decodeOutput(buffer: Buffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    return new TextDecoder('gbk').decode(buffer);
+  }
+}
+
+export function sanitizeDiagnostic(stderr: string): string | null {
+  const lines = stderr
+    .split(/\r?\n/)
+    // 控制字符清洗是 D9 的明确要求（脱敏），并非误用。
+    .map((line) =>
+      // eslint-disable-next-line no-control-regex
+      line.replace(/[\x00-\x1f\x7f]/g, ''),
+    )
+    .filter(
+      (line) => line.trim().length > 0 && !/cookie|credential/i.test(line),
+    );
+  if (lines.length === 0) {
+    return null;
+  }
+  const last = lines[lines.length - 1];
+  if (last === undefined) {
+    return null;
+  }
+  return last.length > DIAGNOSTIC_MAX_LENGTH
+    ? last.slice(0, DIAGNOSTIC_MAX_LENGTH)
+    : last;
+}
+
+export class Bili23Client {
+  private readonly command: string;
+  private readonly argsPrefix: string[];
+  private readonly spawnEnv: NodeJS.ProcessEnv | undefined;
+  private readonly fileExists: (target: string) => Promise<boolean>;
+  private readonly listDir: (dir: string) => Promise<string[]>;
+  private readonly hashFile: (target: string) => Promise<{
+    sha256: string;
+    sizeBytes: number;
+  }>;
+
+  constructor(options: Bili23ClientOptions = {}) {
+    this.command = options.command ?? 'bili23';
+    this.argsPrefix = options.argsPrefix ?? [];
+    this.spawnEnv = options.spawnEnv;
+    this.fileExists = options.fileExists ?? defaultFileExists;
+    this.listDir = options.listDir ?? defaultListDir;
+    this.hashFile = options.hashFile ?? defaultHashFile;
+  }
+
+  async probeEnvironment(): Promise<ProbeEnvironmentOutcome> {
+    const versionRun = await this.run(['--version']);
+    const notFound = this.notFoundFrom(versionRun);
+    if (notFound) {
+      return notFound;
+    }
+    if (versionRun.exitCode !== 0) {
+      return this.failureFrom(versionRun);
+    }
+    const versionMatch = VERSION_PATTERN.exec(versionRun.stdout);
+    if (!versionMatch) {
+      return this.wrap(getDownloadError('BILI23_VERSION_UNKNOWN')!, versionRun);
+    }
+
+    const configRun = await this.run(['--no-color', 'config', 'path']);
+    const configNotFound = this.notFoundFrom(configRun);
+    if (configNotFound) {
+      return configNotFound;
+    }
+    if (configRun.exitCode !== 0) {
+      return this.failureFrom(configRun);
+    }
+    const configPath = configRun.stdout.trim();
+    if (configPath.length === 0) {
+      return this.wrap(getDownloadError('CONFIG_ERROR')!, configRun);
+    }
+    const cookiePath = path.join(path.dirname(configPath), 'cookie.json');
+    const cookieConfigured = await this.fileExists(cookiePath);
+    return {
+      ok: true,
+      version: versionMatch[1]!,
+      cookieConfigured,
+    };
+  }
+
+  async parseLink(
+    source: string,
+    episodeNumber: number,
+  ): Promise<ParseLinkOutcome> {
+    const run = await this.run(['--no-color', 'parse', source, '--json']);
+    const notFound = this.notFoundFrom(run);
+    if (notFound) {
+      return notFound;
+    }
+    if (run.exitCode !== 0) {
+      return this.failureFrom(run);
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(run.stdout);
+    } catch {
+      return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
+    }
+    if (!isRecord(parsed)) {
+      return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
+    }
+    const title = parsed.title;
+    const uploader = parsed.uploader;
+    const episodes = parsed.episodes;
+    if (
+      typeof title !== 'string' ||
+      typeof uploader !== 'string' ||
+      !Array.isArray(episodes)
+    ) {
+      return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
+    }
+    const episode = episodes.find(
+      (entry) => isRecord(entry) && entry.number === episodeNumber,
+    );
+    if (
+      !isRecord(episode) ||
+      typeof episode.title !== 'string' ||
+      typeof episode.bvid !== 'string' ||
+      typeof episode.duration !== 'number' ||
+      !Number.isFinite(episode.duration)
+    ) {
+      if (
+        episodes.some(
+          (entry) => isRecord(entry) && entry.number === episodeNumber,
+        )
+      ) {
+        return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
+      }
+      return this.wrap(getDownloadError('EPISODE_NOT_FOUND')!, run);
+    }
+    return {
+      ok: true,
+      title,
+      uploader,
+      durationSeconds: episode.duration,
+      bvid: episode.bvid,
+      episodeNumber,
+    };
+  }
+
+  async downloadEpisode(params: {
+    source: string;
+    outputDir: string;
+    episodeNumber: number;
+  }): Promise<DownloadOutcome> {
+    const run = await this.run([
+      '--no-color',
+      'download',
+      params.source,
+      '-o',
+      params.outputDir,
+      '--non-interactive',
+      '--episodes',
+      String(params.episodeNumber),
+      '--video-quality',
+      '80',
+      '--subtitle',
+      'srt',
+      '--metadata',
+      'nfo',
+    ]);
+    const notFound = this.notFoundFrom(run);
+    if (notFound) {
+      return notFound;
+    }
+    if (run.exitCode !== 0) {
+      return this.failureFrom(run);
+    }
+    return { ok: true };
+  }
+
+  async verifyArtifacts(
+    attemptDir: string,
+    beforeNames: string[],
+  ): Promise<VerifyArtifactsOutcome> {
+    const afterNames = await this.listDir(attemptDir);
+    const beforeSet = new Set(beforeNames);
+    const newNames = afterNames.filter((name) => !beforeSet.has(name));
+    const files: DownloadArtifactManifestEntry[] = [];
+    let unreadable = false;
+    for (const name of newNames) {
+      const kind = classifyArtifactFileName(name);
+      if (!kind) {
+        continue;
+      }
+      try {
+        const { sha256, sizeBytes } = await this.hashFile(
+          path.join(attemptDir, name),
+        );
+        files.push({ fileName: name, kind, sizeBytes, sha256 });
+      } catch {
+        unreadable = true;
+      }
+    }
+    if (unreadable) {
+      return {
+        ok: false,
+        error: getDownloadError('ARTIFACT_UNREADABLE')!,
+        files,
+      };
+    }
+    const hasVideo = files.some((entry) => entry.kind === 'video');
+    if (!hasVideo) {
+      return {
+        ok: false,
+        error: getDownloadError('ARTIFACTS_MISSING')!,
+        files,
+      };
+    }
+    return { ok: true, files };
+  }
+
+  private notFoundFrom(run: RunResult): Bili23Failure | null {
+    if (run.spawnErrno === 'ENOENT') {
+      return this.wrap(getDownloadError('BILI23_NOT_FOUND')!, run);
+    }
+    return null;
+  }
+
+  private failureFrom(run: RunResult): Bili23Failure {
+    const mapped =
+      run.exitCode !== null ? bili23ExitCodeToError(run.exitCode) : null;
+    return this.wrap(mapped ?? getDownloadError('DOWNLOAD_FAILED')!, run);
+  }
+
+  private wrap(error: DownloadErrorInfo, run: RunResult): Bili23Failure {
+    return {
+      ok: false,
+      error,
+      diagnostic: sanitizeDiagnostic(run.stderr),
+    };
+  }
+
+  private run(args: string[]): Promise<RunResult> {
+    return new Promise((resolve) => {
+      const child = spawn(this.command, [...this.argsPrefix, ...args], {
+        env: this.spawnEnv,
+        windowsHide: true,
+      });
+      const stdoutChunks: Buffer[] = [];
+      const stderrChunks: Buffer[] = [];
+      let spawnErrno: string | null = null;
+      let settled = false;
+
+      const finish = (exitCode: number | null) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        resolve({
+          exitCode,
+          stdout: decodeOutput(Buffer.concat(stdoutChunks)),
+          stderr: decodeOutput(Buffer.concat(stderrChunks)),
+          spawnErrno,
+        });
+      };
+
+      child.stdout?.on('data', (chunk: Buffer) => stdoutChunks.push(chunk));
+      child.stderr?.on('data', (chunk: Buffer) => stderrChunks.push(chunk));
+      child.on('error', (error: NodeJS.ErrnoException) => {
+        spawnErrno = error.code ?? null;
+        finish(null);
+      });
+      child.on('close', (code) => finish(code));
+    });
+  }
+}
+
+async function defaultFileExists(target: string): Promise<boolean> {
+  try {
+    await fsPromises.access(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function defaultListDir(dir: string): Promise<string[]> {
+  try {
+    return await fsPromises.readdir(dir);
+  } catch {
+    return [];
+  }
+}
+
+export type { Bili23WorkerEvent, DownloadStageName };
