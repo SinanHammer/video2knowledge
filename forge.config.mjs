@@ -12,7 +12,10 @@ const config = {
     new VitePlugin({
       build: [
         {
-          entry: { main: 'src/main/index.ts' },
+          entry: {
+            main: 'src/main/index.ts',
+            worker: 'src/worker/stage-worker.ts',
+          },
           config: 'vite.main.config.mts',
           target: 'main',
         },

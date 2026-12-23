@@ -216,7 +216,12 @@ export interface DownloadArtifactManifestEntry {
 }
 
 export type Bili23JobRequest =
-  | { jobId: string; kind: 'probe-short-link'; source: string }
+  | {
+      jobId: string;
+      kind: 'probe-short-link';
+      source: string;
+      episodeNumber: number;
+    }
   | {
       jobId: string;
       kind: 'run-stage';
@@ -245,4 +250,10 @@ export type Bili23JobOutcome =
 
 export type Bili23WorkerEvent =
   | { jobId: string; kind: 'done'; ok: true; outcome: Bili23JobOutcome }
-  | { jobId: string; kind: 'done'; ok: false; error: DownloadErrorInfo };
+  | {
+      jobId: string;
+      kind: 'done';
+      ok: false;
+      error: DownloadErrorInfo;
+      artifacts: DownloadArtifactManifestEntry[];
+    };

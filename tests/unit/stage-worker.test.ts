@@ -1,0 +1,408 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { startStageWorker } from '../../src/worker/stage-worker.js';
+import type {
+  Bili23WorkerEvent,
+  DownloadErrorInfo,
+} from '../../src/shared/download-contracts.js';
+
+interface FakePort {
+  on(_event: 'message', listener: (message: unknown) => void): void;
+  start(): void;
+  postMessage(message: Bili23WorkerEvent): void;
+  emitted: Bili23WorkerEvent[];
+  started: boolean;
+  deliver(message: unknown): void;
+}
+
+function createFakePort(): FakePort {
+  const listeners: Array<(message: unknown) => void> = [];
+  const port: FakePort = {
+    emitted: [],
+    started: false,
+    on(_event, listener) {
+      listeners.push(listener);
+    },
+    start() {
+      port.started = true;
+    },
+    postMessage(message) {
+      port.emitted.push(message);
+    },
+    deliver(message) {
+      for (const listener of listeners) {
+        listener(message);
+      }
+    },
+  };
+  return port;
+}
+
+interface FakeClient {
+  probeEnvironment: () => Promise<
+    | { ok: true; version: string; cookieConfigured: boolean }
+    | { ok: false; error: DownloadErrorInfo; diagnostic: string | null }
+  >;
+  parseLink: (
+    source: string,
+    episodeNumber: number,
+  ) => Promise<
+    | {
+        ok: true;
+        title: string;
+        uploader: string;
+        durationSeconds: number | null;
+        bvid: string;
+        episodeNumber: number;
+      }
+    | { ok: false; error: DownloadErrorInfo; diagnostic: string | null }
+  >;
+  downloadEpisode: (params: {
+    source: string;
+    outputDir: string;
+    episodeNumber: number;
+  }) => Promise<
+    | { ok: true }
+    | { ok: false; error: DownloadErrorInfo; diagnostic: string | null }
+  >;
+  snapshotAttemptDir: (dir: string) => Promise<string[]>;
+  verifyArtifacts: (
+    dir: string,
+    before: string[],
+  ) => Promise<
+    | { ok: true; files: unknown[] }
+    | { ok: false; error: DownloadErrorInfo; files: unknown[] }
+  >;
+}
+
+function errorInfo(code: string, needsUser = false): DownloadErrorInfo {
+  return {
+    code,
+    needsUser,
+    message: `message-${code}`,
+    retryAction: `retry-${code}`,
+  };
+}
+
+function createFakeClient(overrides: Partial<FakeClient> = {}): FakeClient {
+  return {
+    probeEnvironment: async () => ({
+      ok: true,
+      version: '3.0.0',
+      cookieConfigured: true,
+    }),
+    parseLink: async (_source, episodeNumber) => ({
+      ok: true,
+      title: '测试视频',
+      uploader: 'UP主',
+      durationSeconds: 120,
+      bvid: 'BV12345678901',
+      episodeNumber,
+    }),
+    downloadEpisode: async () => ({ ok: true }),
+    snapshotAttemptDir: async () => [],
+    verifyArtifacts: async () => ({ ok: true, files: [] }),
+    ...overrides,
+  };
+}
+
+let tempRoot: string;
+
+beforeEach(async () => {
+  tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'stage-worker-'));
+});
+
+afterEach(async () => {
+  await fs.rm(tempRoot, { recursive: true, force: true });
+});
+
+async function runJob(
+  request: unknown,
+  client: FakeClient,
+): Promise<{ port: FakePort; exits: number[] }> {
+  const port = createFakePort();
+  const exits: number[] = [];
+  startStageWorker({
+    port,
+    client: client as never,
+    exit: (code) => {
+      exits.push(code);
+    },
+  });
+  port.deliver(request);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  return { port, exits };
+}
+
+describe('stage worker', () => {
+  it('starts the parent port when it exposes start()', async () => {
+    const port = createFakePort();
+    startStageWorker({
+      port,
+      client: createFakeClient() as never,
+      exit: () => {},
+    });
+    expect(port.started).toBe(true);
+  });
+
+  it('posts the version summary on environment success (spec R1: Version is recorded)', async () => {
+    const { port, exits } = await runJob(
+      {
+        jobId: 'job-1',
+        kind: 'run-stage',
+        stage: 'environment',
+        canonicalUrl: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        taskRootDir: tempRoot,
+        attemptDirName: 'attempt-001',
+        episodeNumber: 1,
+      },
+      createFakeClient(),
+    );
+    expect(port.emitted).toEqual([
+      {
+        jobId: 'job-1',
+        kind: 'done',
+        ok: true,
+        outcome: {
+          kind: 'run-stage',
+          stage: 'environment',
+          message: 'bili23 3.0.0',
+          metadata: null,
+          artifacts: [],
+        },
+      },
+    ]);
+    expect(exits).toEqual([0]);
+  });
+
+  it('maps a missing cookie.json to the needs_user credential failure (spec R1: Credential missing waits)', async () => {
+    const { port } = await runJob(
+      {
+        jobId: 'job-2',
+        kind: 'run-stage',
+        stage: 'environment',
+        canonicalUrl: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        taskRootDir: tempRoot,
+        attemptDirName: 'attempt-001',
+        episodeNumber: 1,
+      },
+      createFakeClient({
+        probeEnvironment: async () => ({
+          ok: true,
+          version: '3.0.0',
+          cookieConfigured: false,
+        }),
+      }),
+    );
+    expect(port.emitted[0]?.kind).toBe('done');
+    if (port.emitted[0]?.kind === 'done' && !port.emitted[0].ok) {
+      expect(port.emitted[0].error.code).toBe('CREDENTIALS_MISSING');
+      expect(port.emitted[0].error.needsUser).toBe(true);
+    }
+  });
+
+  it('posts metadata on link success (spec R2: Metadata persisted)', async () => {
+    const { port } = await runJob(
+      {
+        jobId: 'job-3',
+        kind: 'run-stage',
+        stage: 'link',
+        canonicalUrl: 'https://www.bilibili.com/video/BV12345678901?p=2',
+        taskRootDir: tempRoot,
+        attemptDirName: 'attempt-001',
+        episodeNumber: 2,
+      },
+      createFakeClient(),
+    );
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && event.ok).toBe(true);
+    if (event?.kind === 'done' && event.ok) {
+      expect(event.outcome).toEqual({
+        kind: 'run-stage',
+        stage: 'link',
+        message: null,
+        metadata: {
+          title: '测试视频',
+          uploader: 'UP主',
+          durationSeconds: 120,
+          bvid: 'BV12345678901',
+          episodeNumber: 2,
+        },
+        artifacts: [],
+      });
+    }
+  });
+
+  it('creates the attempt directory and posts artifacts on material success (spec R4: Manifest written)', async () => {
+    const artifacts = [
+      { fileName: 'video.mp4', kind: 'video', sizeBytes: 4, sha256: 'aa' },
+    ];
+    const { port } = await runJob(
+      {
+        jobId: 'job-4',
+        kind: 'run-stage',
+        stage: 'material',
+        canonicalUrl: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        taskRootDir: tempRoot,
+        attemptDirName: 'attempt-002',
+        episodeNumber: 1,
+      },
+      createFakeClient({
+        verifyArtifacts: async () => ({ ok: true, files: artifacts }),
+      }),
+    );
+    const attemptDir = path.join(tempRoot, 'source', 'attempt-002');
+    await expect(fs.stat(attemptDir)).resolves.toBeTruthy();
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && event.ok).toBe(true);
+    if (event?.kind === 'done' && event.ok) {
+      expect(event.outcome).toEqual({
+        kind: 'run-stage',
+        stage: 'material',
+        message: null,
+        metadata: null,
+        artifacts,
+      });
+    }
+  });
+
+  it('carries partial artifact candidates when the download exits non-zero (spec R3/R5 + architecture partial)', async () => {
+    const partials = [
+      { fileName: 'video.mp4', kind: 'video', sizeBytes: 4, sha256: 'aa' },
+    ];
+    const { port } = await runJob(
+      {
+        jobId: 'job-5',
+        kind: 'run-stage',
+        stage: 'material',
+        canonicalUrl: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        taskRootDir: tempRoot,
+        attemptDirName: 'attempt-001',
+        episodeNumber: 1,
+      },
+      createFakeClient({
+        downloadEpisode: async () => ({
+          ok: false,
+          error: errorInfo('NETWORK_ERROR'),
+          diagnostic: 'connection refused',
+        }),
+        verifyArtifacts: async () => ({
+          ok: false,
+          error: errorInfo('ARTIFACTS_MISSING'),
+          files: partials,
+        }),
+      }),
+    );
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && !event.ok).toBe(true);
+    if (event?.kind === 'done' && !event.ok) {
+      expect(event.error.code).toBe('NETWORK_ERROR');
+      expect(event.artifacts).toEqual(partials);
+    }
+  });
+
+  it('posts the verification failure when no video appeared (spec R4: Missing video fails the stage)', async () => {
+    const partials = [
+      {
+        fileName: 'subtitle.srt',
+        kind: 'subtitle',
+        sizeBytes: 3,
+        sha256: 'bb',
+      },
+    ];
+    const { port } = await runJob(
+      {
+        jobId: 'job-6',
+        kind: 'run-stage',
+        stage: 'material',
+        canonicalUrl: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        taskRootDir: tempRoot,
+        attemptDirName: 'attempt-001',
+        episodeNumber: 1,
+      },
+      createFakeClient({
+        verifyArtifacts: async () => ({
+          ok: false,
+          error: errorInfo('ARTIFACTS_MISSING'),
+          files: partials,
+        }),
+      }),
+    );
+    const event = port.emitted[0];
+    if (event?.kind === 'done' && !event.ok) {
+      expect(event.error.code).toBe('ARTIFACTS_MISSING');
+      expect(event.artifacts).toEqual(partials);
+    } else {
+      expect.unreachable('material verify failure must post an error event');
+    }
+  });
+
+  it('posts bvid for a short-link probe job (spec local-task-workspace: Short link probe)', async () => {
+    const { port } = await runJob(
+      {
+        jobId: 'job-7',
+        kind: 'probe-short-link',
+        source: 'https://b23.tv/abc123',
+        episodeNumber: 2,
+      },
+      createFakeClient(),
+    );
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && event.ok).toBe(true);
+    if (event?.kind === 'done' && event.ok) {
+      expect(event.outcome).toEqual({
+        kind: 'probe-short-link',
+        bvid: 'BV12345678901',
+        episodeNumber: 2,
+      });
+    }
+  });
+
+  it('rejects an unknown job kind with STAGE_NOT_AVAILABLE (tasks 1.3)', async () => {
+    const { port, exits } = await runJob(
+      { jobId: 'job-8', kind: 'bogus' },
+      createFakeClient(),
+    );
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && !event.ok).toBe(true);
+    if (event?.kind === 'done' && !event.ok) {
+      expect(event.error.code).toBe('STAGE_NOT_AVAILABLE');
+    }
+    expect(exits).toEqual([0]);
+  });
+
+  it('ignores malformed messages without a jobId (defensive, design D2)', async () => {
+    const { port } = await runJob('not-a-job', createFakeClient());
+    expect(port.emitted).toEqual([]);
+  });
+
+  it('passes client failures through with the client error code (spec R2: Parse failure)', async () => {
+    const { port } = await runJob(
+      {
+        jobId: 'job-9',
+        kind: 'run-stage',
+        stage: 'link',
+        canonicalUrl: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        taskRootDir: tempRoot,
+        attemptDirName: 'attempt-001',
+        episodeNumber: 1,
+      },
+      createFakeClient({
+        parseLink: async () => ({
+          ok: false,
+          error: errorInfo('LINK_PARSE_FAILED'),
+          diagnostic: 'at line 1',
+        }),
+      }),
+    );
+    const event = port.emitted[0];
+    if (event?.kind === 'done' && !event.ok) {
+      expect(event.error.code).toBe('LINK_PARSE_FAILED');
+      expect(event.artifacts).toEqual([]);
+    } else {
+      expect.unreachable('parse failure must post an error event');
+    }
+  });
+});

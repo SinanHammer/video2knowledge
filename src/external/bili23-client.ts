@@ -299,6 +299,10 @@ export class Bili23Client {
     return { ok: true, files };
   }
 
+  async snapshotAttemptDir(attemptDir: string): Promise<string[]> {
+    return this.listDir(attemptDir);
+  }
+
   private notFoundFrom(run: RunResult): Bili23Failure | null {
     if (run.spawnErrno === 'ENOENT') {
       return this.wrap(getDownloadError('BILI23_NOT_FOUND')!, run);

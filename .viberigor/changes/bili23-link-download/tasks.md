@@ -13,7 +13,7 @@
   - Steps: 先写失败测试（`probeEnvironment` 版本匹配/ENOENT/版本不匹配；`parseLink` 成功字段/退出 4/JSON 损坏；`downloadEpisode` argv 逐参断言；`verifyArtifacts` 差集/SHA-256/缺视频/字幕可选/不可读；注入 `command`/`argsPrefix` 用 `process.execPath` 跑 fixture；UTF-8 失败回退 GBK 解码；stderr 脱敏——末行截断 200 字符、去控制字符、丢弃含 cookie/credential 的行；成功判定不看 stderr）→ 实现 → `npm test`
   - Verify: `tests/unit/bili23-client.test.ts` 全部通过（覆盖全部退出码与脱敏用例）；不读取 `cookie.json` 内容的 fs spy 断言通过
   - Depends on: 1.1
-- [ ] 1.3 `stage-worker` 入口与 Forge 构建接线
+- [x] 1.3 `stage-worker` 入口与 Forge 构建接线
   - Files: `src/worker/stage-worker.ts`、`forge.config.mjs`、`tests/unit/stage-worker.test.ts`
   - Steps: 先写失败测试（作业分发到下载适配、`process.parentPort` 回传结果/错误事件、作业完成即退出、未知作业类型拒绝）→ 实现（注入 fake parentPort）→ `forge.config.mjs` 主构建 entry 增加 `worker: 'src/worker/stage-worker.ts'` → `npm run make` 确认 `.vite/build/` 含 worker 产物
   - Verify: `npm test` 全量通过；`npm run make` 退出 0 且 worker 产物存在
