@@ -1,14 +1,31 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, dialog, ipcMain } from 'electron';
+import {
+  app,
+  BaseWindow,
+  dialog,
+  ipcMain,
+  session,
+  WebContentsView,
+} from 'electron';
 import { SettingsStore } from '../pipeline/settings-store.js';
 import { TaskStore } from '../pipeline/task-store.js';
+import {
+  BrowserWorkspace,
+  type BrowserViewLike,
+  type BrowserSessionLike,
+  type BrowserViewCreateOptions,
+} from './browser-workspace.js';
 import { registerLocalIpc } from './ipc.js';
 import {
   configureRendererScheme,
   registerRendererProtocol,
 } from './protocol.js';
-import { startApplicationShell } from './window.js';
+import {
+  startApplicationShell,
+  syncLocalViewBounds,
+  type CreatedApplicationWindow,
+} from './window.js';
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 
@@ -40,10 +57,62 @@ void startApplicationShell(async () => {
     ? [new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin]
     : ['app://video2knowledge'];
 
+  // The browser workspace pushes state events only to the local renderer's
+  // webContents; the window is created after IPC registration, so the target
+  // is resolved per event.
+  const browserWorkspace = new BrowserWorkspace({
+    settingsStore,
+    parent: {
+      addChildView: (view) => {
+        const window = BaseWindow.getAllWindows()[0];
+        window?.contentView.addChildView(view as unknown as WebContentsView);
+      },
+      removeChildView: (view) => {
+        const window = BaseWindow.getAllWindows()[0];
+        window?.contentView.removeChildView(view as unknown as WebContentsView);
+      },
+    },
+    createWebContentsView: (options: BrowserViewCreateOptions) =>
+      new WebContentsView({
+        webPreferences: {
+          contextIsolation: options.webPreferences.contextIsolation,
+          sandbox: options.webPreferences.sandbox,
+          nodeIntegration: options.webPreferences.nodeIntegration,
+          session: options.webPreferences.session as never,
+        },
+      }) as unknown as BrowserViewLike,
+    getSession: (partitionKey: string): BrowserSessionLike =>
+      session.fromPartition(partitionKey) as unknown as BrowserSessionLike,
+    getContentSize: () => {
+      const window = BaseWindow.getAllWindows()[0];
+      if (!window) {
+        return { width: 1280, height: 800 };
+      }
+      const bounds = window.getContentBounds();
+      return { width: bounds.width, height: bounds.height };
+    },
+    sendState: (state) => {
+      const window = BaseWindow.getAllWindows()[0];
+      const localView = window?.contentView.children[0] as
+        | {
+            webContents?: {
+              isDestroyed?(): boolean;
+              send?(channel: string, ...args: unknown[]): void;
+            };
+          }
+        | undefined;
+      const webContents = localView?.webContents;
+      if (webContents && !webContents.isDestroyed?.()) {
+        webContents.send?.('browser:state', state);
+      }
+    },
+  });
+
   registerLocalIpc({
     ipcMain,
     settingsStore,
     taskStore,
+    browserWorkspace,
     chooseDirectory: async () => {
       const result = await dialog.showOpenDialog({
         properties: ['openDirectory', 'createDirectory'],
@@ -55,4 +124,18 @@ void startApplicationShell(async () => {
     },
     allowedOrigins,
   });
+
+  return (window: CreatedApplicationWindow) => {
+    syncLocalViewBounds(window, {
+      onHide: () => {
+        void browserWorkspace.setVisible(false);
+      },
+      onShow: () => {
+        void browserWorkspace.setVisible(true);
+      },
+      onClose: () => {
+        browserWorkspace.closeActiveView();
+      },
+    });
+  };
 });

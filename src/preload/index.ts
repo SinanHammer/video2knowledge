@@ -1,7 +1,22 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { BrowserState } from '../shared/browser-schema.js';
+
+const BROWSER_STATE_CHANNEL = 'browser:state';
 
 interface IpcRendererLike {
   invoke(channel: string, ...args: unknown[]): Promise<unknown>;
+  on?(
+    channel: string,
+    listener: (event: unknown, ...args: unknown[]) => void,
+  ): unknown;
+  off?(
+    channel: string,
+    listener: (event: unknown, ...args: unknown[]) => void,
+  ): unknown;
+  removeListener?(
+    channel: string,
+    listener: (event: unknown, ...args: unknown[]) => void,
+  ): unknown;
 }
 
 export function createPreloadApi(ipc: IpcRendererLike) {
@@ -13,6 +28,36 @@ export function createPreloadApi(ipc: IpcRendererLike) {
     createTask: (source: string) => ipc.invoke('tasks:create', source),
     listTasks: () => ipc.invoke('tasks:list'),
     getTask: (taskId: string) => ipc.invoke('tasks:get', taskId),
+    getBrowserState: () => ipc.invoke('browser:getState'),
+    openBrowser: (entryId: string) => ipc.invoke('browser:open', entryId),
+    openCustomBrowser: (input: {
+      url: string;
+      remember: boolean;
+      label?: string;
+    }) => ipc.invoke('browser:openCustom', input),
+    clearBrowserProfile: (hostname: string) =>
+      ipc.invoke('browser:clearProfile', hostname),
+    setBrowserBounds: (rect: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }) => ipc.invoke('browser:setBounds', rect),
+    setBrowserVisible: (visible: boolean) =>
+      ipc.invoke('browser:setVisible', visible),
+    onBrowserStateChanged: (callback: (state: BrowserState) => void) => {
+      const listener = (_event: unknown, state: unknown) => {
+        callback(state as BrowserState);
+      };
+      ipc.on?.(BROWSER_STATE_CHANNEL, listener);
+      return () => {
+        if (ipc.removeListener) {
+          ipc.removeListener(BROWSER_STATE_CHANNEL, listener);
+        } else {
+          ipc.off?.(BROWSER_STATE_CHANNEL, listener);
+        }
+      };
+    },
   };
 }
 

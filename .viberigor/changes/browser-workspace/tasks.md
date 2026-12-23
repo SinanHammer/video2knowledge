@@ -24,7 +24,7 @@
   - Steps: 导出 `syncLocalViewBounds(window)` 监听 `resize`/`minimize`/`restore`/`hide`/`show`/`closed`，把 `localView` 设为 `getContentBounds()` 并通知工作区；先写失败测试
   - Verify: `npm test -- tests/unit/window-security.test.ts`（resize 后 localView bounds 等于窗口内容 bounds；minimize/hide 隐藏远端视图；closed 销毁）
   - Depends on: 2.1
-- [ ] 2.3 注册浏览器 IPC 通道与 preload 白名单
+- [x] 2.3 注册浏览器 IPC 通道与 preload 白名单
   - Files: `src/main/ipc.ts`、`src/preload/index.ts`、`src/main/index.ts`、`tests/integration/ipc-security.test.ts`
   - Steps: 新增 `browser:getState/open/openCustom/clearProfile/setBounds/setVisible` 通道并经 `trusted()` origin 校验；`createPreloadApi(ipc)` 扩展 `on/off` 并追加 7 个方法与 `onBrowserStateChanged`（仅 `browser:state`）；`index.ts` 构造 `BrowserWorkspace` 并注入 `localView.webContents.send`；同步更新 7→13 通道断言与 preload `Object.keys` 断言；先写失败测试
   - Verify: `npm test -- tests/integration/ipc-security.test.ts`（13 通道精确断言、preload 方法精确断言、远端 sender 返回 `UNTRUSTED_SENDER` 且不收到 `browser:state`）

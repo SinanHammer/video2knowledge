@@ -25,6 +25,8 @@ export interface ShellController {
   sendToRenderer: (channel: string, ...args: unknown[]) => void;
 }
 
+export type CreatedApplicationWindow = BaseWindow;
+
 export function createApplicationShell(): BaseWindow {
   const window = new BaseWindow({ width: 1280, height: 800, show: false });
   const localView = new WebContentsView({
@@ -94,7 +96,12 @@ export function syncLocalViewBounds(
 }
 
 export async function startApplicationShell(
-  onShellReady?: () => ShellController | void | Promise<ShellController | void>,
+  onShellReady?: (
+    window: CreatedApplicationWindow | undefined,
+  ) =>
+    | Promise<((window: CreatedApplicationWindow) => void) | void>
+    | ((window: CreatedApplicationWindow) => void)
+    | void,
 ): Promise<void> {
   if (!app.requestSingleInstanceLock()) {
     app.exit(0);
@@ -109,10 +116,11 @@ export async function startApplicationShell(
   });
 
   await app.whenReady();
-  await onShellReady?.();
+  const registerHooks = await onShellReady?.(activeWindow);
 
   if (!activeWindow) {
-    createApplicationShell();
+    const window = createApplicationShell();
+    registerHooks?.(window);
   }
 
   app.on('activate', () => {

@@ -1,5 +1,6 @@
 import type { SettingsStore } from '../pipeline/settings-store.js';
 import type { TaskStore } from '../pipeline/task-store.js';
+import type { BrowserWorkspace } from './browser-workspace.js';
 import { createLocalTask } from './task-orchestration-seed.js';
 import { toTaskSummary } from '../shared/task-schema.js';
 
@@ -22,6 +23,7 @@ export interface IpcDependencies {
   ipcMain: IpcMainLike;
   settingsStore: SettingsStore;
   taskStore: TaskStore;
+  browserWorkspace?: BrowserWorkspace;
   chooseDirectory: () => Promise<DirectorySelection>;
   allowedOrigins: string[];
 }
@@ -63,12 +65,36 @@ function settingsErrorCode(status: string): string {
   }
 }
 
+function isRect(value: unknown): value is {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.x === 'number' &&
+    typeof record.y === 'number' &&
+    typeof record.width === 'number' &&
+    typeof record.height === 'number'
+  );
+}
+
 export function registerLocalIpc(dependencies: IpcDependencies): void {
   const trusted = <T extends unknown[]>(
     event: IpcEvent,
     handler: (...args: T) => Promise<unknown>,
     ...args: T
   ) => onlyLocal(event, dependencies.allowedOrigins, handler, ...args);
+  const browser = dependencies.browserWorkspace;
+  const unavailable = async () => ({
+    ok: false,
+    code: 'BROWSER_UNAVAILABLE',
+    message: '浏览器工作区不可用。',
+  });
 
   dependencies.ipcMain.handle('settings:get', (event) =>
     trusted(event, () => dependencies.settingsStore.load()),
@@ -139,6 +165,107 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
           : { ok: false, code: 'TASK_NOT_FOUND' };
       },
       taskId,
+    ),
+  );
+
+  dependencies.ipcMain.handle('browser:getState', (event) =>
+    trusted(event, async () => (browser ? browser.getState() : unavailable())),
+  );
+
+  dependencies.ipcMain.handle('browser:open', (event, entryId: unknown) =>
+    trusted(
+      event,
+      async (id) => {
+        if (!browser) {
+          return unavailable();
+        }
+        if (typeof id !== 'string') {
+          return {
+            ok: false,
+            code: 'UNKNOWN_ENTRY',
+            message: '未知的浏览器入口。',
+          };
+        }
+        return browser.openEntry(id);
+      },
+      entryId,
+    ),
+  );
+
+  dependencies.ipcMain.handle('browser:openCustom', (event, input: unknown) =>
+    trusted(
+      event,
+      async (raw) => {
+        if (!browser) {
+          return unavailable();
+        }
+        if (typeof raw !== 'object' || raw === null) {
+          return {
+            ok: false,
+            code: 'INVALID_URL',
+            message: '自定义地址输入无效。',
+          };
+        }
+        const record = raw as Record<string, unknown>;
+        const inputRecord: { url: string; remember: boolean; label?: string } =
+          {
+            url: typeof record.url === 'string' ? record.url : '',
+            remember: record.remember === true,
+          };
+        if (typeof record.label === 'string') {
+          inputRecord.label = record.label;
+        }
+        return browser.openCustom(inputRecord);
+      },
+      input,
+    ),
+  );
+
+  dependencies.ipcMain.handle(
+    'browser:clearProfile',
+    (event, hostname: unknown) =>
+      trusted(
+        event,
+        async (raw) => {
+          if (!browser) {
+            return unavailable();
+          }
+          return browser.clearProfile(typeof raw === 'string' ? raw : '');
+        },
+        hostname,
+      ),
+  );
+
+  dependencies.ipcMain.handle('browser:setBounds', (event, rect: unknown) =>
+    trusted(
+      event,
+      async (raw) => {
+        if (!browser) {
+          return unavailable();
+        }
+        if (!isRect(raw)) {
+          return {
+            ok: false,
+            code: 'INVALID_BOUNDS',
+            message: '无效的区域参数。',
+          };
+        }
+        return browser.setBounds(raw);
+      },
+      rect,
+    ),
+  );
+
+  dependencies.ipcMain.handle('browser:setVisible', (event, visible: unknown) =>
+    trusted(
+      event,
+      async (raw) => {
+        if (!browser) {
+          return unavailable();
+        }
+        return browser.setVisible(raw === true);
+      },
+      visible,
     ),
   );
 }

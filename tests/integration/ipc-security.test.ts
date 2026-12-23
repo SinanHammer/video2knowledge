@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+﻿import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
@@ -21,7 +21,11 @@ interface RegisteredHandler {
   ) => Promise<unknown>;
 }
 
-async function register() {
+async function register(
+  options: {
+    withBrowser?: boolean;
+  } = {},
+) {
   const handlers: RegisteredHandler[] = [];
   const ipcMain = {
     handle: vi.fn(
@@ -39,8 +43,52 @@ async function register() {
   const taskRoot = path.join(directory, 'tasks');
   await settingsStore.saveTaskRoot(taskRoot);
   const taskStore = new TaskStore(taskRoot);
+  const { BrowserWorkspace } =
+    await import('../../src/main/browser-workspace.js');
+  const sentStates: unknown[] = [];
+  const browserWorkspace = new BrowserWorkspace({
+    settingsStore,
+    parent: { addChildView: vi.fn(), removeChildView: vi.fn() },
+    createWebContentsView: (viewOptions) => ({
+      webContents: {
+        loadURL: vi.fn(async () => undefined),
+        close: vi.fn(),
+        on: vi.fn(),
+        setWindowOpenHandler: vi.fn(),
+        isDestroyed: vi.fn(() => false),
+        options: viewOptions,
+      },
+      setBounds: vi.fn(),
+      setVisible: vi.fn(),
+    }),
+    getSession: () => ({
+      clearStorageData: vi.fn(async () => undefined),
+      clearCache: vi.fn(async () => undefined),
+      flushStorageData: vi.fn(),
+      setPermissionRequestHandler: vi.fn(),
+      setPermissionCheckHandler: vi.fn(),
+    }),
+    getContentSize: () => ({ width: 1280, height: 800 }),
+    sendState: (state) => sentStates.push(state),
+  });
 
-  return { directory, handlers, ipcMain, settingsStore, taskStore };
+  return {
+    directory,
+    handlers,
+    ipcMain,
+    settingsStore,
+    taskStore,
+    browserWorkspace,
+    sentStates,
+    dependencies: {
+      ipcMain,
+      settingsStore,
+      taskStore,
+      ...(options.withBrowser === false ? {} : { browserWorkspace }),
+      chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
+      allowedOrigins: ['app://video2knowledge'],
+    },
+  };
 }
 
 describe('local IPC security', () => {
@@ -59,15 +107,15 @@ describe('local IPC security', () => {
   it('registers exactly the approved narrow local channels', async () => {
     const setup = await register();
     const { registerLocalIpc } = await import('../../src/main/ipc.js');
-    registerLocalIpc({
-      ipcMain: setup.ipcMain,
-      settingsStore: setup.settingsStore,
-      taskStore: setup.taskStore,
-      chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
-      allowedOrigins: ['app://video2knowledge'],
-    });
+    registerLocalIpc(setup.dependencies);
 
     expect(setup.handlers.map((handler) => handler.channel).sort()).toEqual([
+      'browser:clearProfile',
+      'browser:getState',
+      'browser:open',
+      'browser:openCustom',
+      'browser:setBounds',
+      'browser:setVisible',
       'settings:archiveFutureVersion',
       'settings:chooseTaskRoot',
       'settings:get',
@@ -81,13 +129,7 @@ describe('local IPC security', () => {
   it('rejects IPC messages from a remote sender frame', async () => {
     const setup = await register();
     const { registerLocalIpc } = await import('../../src/main/ipc.js');
-    registerLocalIpc({
-      ipcMain: setup.ipcMain,
-      settingsStore: setup.settingsStore,
-      taskStore: setup.taskStore,
-      chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
-      allowedOrigins: ['app://video2knowledge'],
-    });
+    registerLocalIpc(setup.dependencies);
 
     const handler = setup.handlers.find(
       (candidate) => candidate.channel === 'tasks:list',
@@ -109,26 +151,128 @@ describe('local IPC security', () => {
     expect(Object.keys(api).sort()).toEqual([
       'archiveFutureVersion',
       'chooseTaskRoot',
+      'clearBrowserProfile',
       'createTask',
+      'getBrowserState',
       'getSettings',
       'getTask',
       'listTasks',
+      'onBrowserStateChanged',
+      'openBrowser',
+      'openCustomBrowser',
       'repairCorrupt',
+      'setBrowserBounds',
+      'setBrowserVisible',
     ]);
     expect(invoke).not.toHaveBeenCalled();
     expect(api).not.toHaveProperty('ipcRenderer');
   });
 
+  it('rejects browser channels from a remote sender without touching state', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const remote = {
+      senderFrame: { origin: 'https://chat.deepseek.com' },
+    };
+
+    const channels = [
+      ['browser:getState', []],
+      ['browser:open', ['deepseek']],
+      ['browser:openCustom', [{ url: 'https://example.com/', remember: true }]],
+      ['browser:clearProfile', ['chat.deepseek.com']],
+      ['browser:setBounds', [{ x: 0, y: 0, width: 100, height: 100 }]],
+      ['browser:setVisible', [true]],
+    ] as const;
+
+    for (const [channel, args] of channels) {
+      const handler = setup.handlers.find(
+        (candidate) => candidate.channel === channel,
+      );
+      expect(handler).toBeDefined();
+      await expect(
+        (handler as RegisteredHandler).listener(remote, ...args),
+      ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
+    }
+    expect(setup.sentStates).toHaveLength(0);
+    const settings = await setup.settingsStore.load();
+    expect(settings.ok && settings.value.browserEntries).toHaveLength(2);
+  });
+
+  it('exposes browser state events only through the allowlisted channel and returns an unsubscribe', async () => {
+    const { createPreloadApi } = await import('../../src/preload/index.js');
+    const invoke = vi.fn(async () => ({ ok: true }));
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    const on = vi.fn(
+      (channel: string, listener: (...args: unknown[]) => void) => {
+        const list = listeners.get(channel) ?? [];
+        list.push(listener);
+        listeners.set(channel, list);
+      },
+    );
+    const removeListener = vi.fn(
+      (channel: string, listener: (...args: unknown[]) => void) => {
+        const list = (listeners.get(channel) ?? []).filter(
+          (item) => item !== listener,
+        );
+        listeners.set(channel, list);
+      },
+    );
+    const api = createPreloadApi({ invoke, on, removeListener });
+    const callback = vi.fn();
+    const unsubscribe = api.onBrowserStateChanged(callback);
+
+    expect(on).toHaveBeenCalledWith('browser:state', expect.any(Function));
+    const state = {
+      entries: [],
+      active: null,
+      lastError: null,
+    };
+    listeners.get('browser:state')?.[0]?.({}, state);
+    expect(callback).toHaveBeenCalledWith(state);
+
+    unsubscribe();
+    expect(removeListener).toHaveBeenCalledWith(
+      'browser:state',
+      expect.any(Function),
+    );
+    expect(listeners.get('browser:state')).toHaveLength(0);
+  });
+
+  it('sends browser state only from the main process to the local renderer webContents', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const local = { senderFrame: { origin: 'app://video2knowledge' } };
+    const getState = setup.handlers.find(
+      (handler) => handler.channel === 'browser:getState',
+    );
+    const open = setup.handlers.find(
+      (handler) => handler.channel === 'browser:open',
+    );
+
+    await expect(getState?.listener(local)).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(open?.listener(local, 'deepseek')).resolves.toMatchObject({
+      ok: true,
+      state: { active: expect.objectContaining({ entryId: 'deepseek' }) },
+    });
+    expect(setup.sentStates.length).toBeGreaterThan(0);
+
+    const invalid = await open?.listener(local, 'unknown');
+    expect(invalid).toMatchObject({ ok: false, code: 'UNKNOWN_ENTRY' });
+
+    const badBounds = await setup.handlers
+      .find((handler) => handler.channel === 'browser:setBounds')
+      ?.listener(local, { x: 'nope' });
+    expect(badBounds).toMatchObject({ ok: false, code: 'INVALID_BOUNDS' });
+  });
+
   it('exposes explicit corrupt and future-version recovery actions', async () => {
     const setup = await register();
     const { registerLocalIpc } = await import('../../src/main/ipc.js');
-    registerLocalIpc({
-      ipcMain: setup.ipcMain,
-      settingsStore: setup.settingsStore,
-      taskStore: setup.taskStore,
-      chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
-      allowedOrigins: ['app://video2knowledge'],
-    });
+    registerLocalIpc(setup.dependencies);
     const event = { senderFrame: { origin: 'app://video2knowledge' } };
     const settingsPath = path.join(setup.directory, 'settings.json');
     const repair = setup.handlers.find(
@@ -154,13 +298,7 @@ describe('local IPC security', () => {
   it('returns root-unavailable when the configured task root disappears', async () => {
     const setup = await register();
     const { registerLocalIpc } = await import('../../src/main/ipc.js');
-    registerLocalIpc({
-      ipcMain: setup.ipcMain,
-      settingsStore: setup.settingsStore,
-      taskStore: setup.taskStore,
-      chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
-      allowedOrigins: ['app://video2knowledge'],
-    });
+    registerLocalIpc(setup.dependencies);
     await rm(path.join(setup.directory, 'tasks'), {
       recursive: true,
       force: true,
@@ -179,13 +317,7 @@ describe('local IPC security', () => {
   it('rejects taskId traversal and returns a task summary on create', async () => {
     const setup = await register();
     const { registerLocalIpc } = await import('../../src/main/ipc.js');
-    registerLocalIpc({
-      ipcMain: setup.ipcMain,
-      settingsStore: setup.settingsStore,
-      taskStore: setup.taskStore,
-      chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
-      allowedOrigins: ['app://video2knowledge'],
-    });
+    registerLocalIpc(setup.dependencies);
     const event = { senderFrame: { origin: 'app://video2knowledge' } };
     const create = setup.handlers.find(
       (handler) => handler.channel === 'tasks:create',
