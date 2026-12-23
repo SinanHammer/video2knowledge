@@ -1,4 +1,4 @@
-# Tasks
+﻿# Tasks
 
 ## 1. 契约与策略基础
 
@@ -19,7 +19,7 @@
   - Steps: 注入 `createWebContentsView`/`getSession`/`sendState`；构造远端视图固定 `nodeIntegration:false/contextIsolation:true/sandbox:true` 无 preload、`session.fromPartition('persist:v1:<hostname>')`；实现 `openEntry`/`openCustom`/`clearProfile`/`closeActiveView`/`getState`/`setBounds`/`setVisible`；注册 `will-navigate`/`will-redirect`/`will-frame-navigate`/`setWindowOpenHandler`/`will-attach-webview`/`certificate-error`/权限拒绝；单队列串行写 settings；先写失败测试
   - Verify: `npm test -- tests/unit/browser-workspace.test.ts`（安全参数断言、未知 entry 不建视图、5 类非法 URL、`will-*` 拦截、window.open deny、权限拒绝、证书错误、清除仅目标 partition、清除后 active null、bounds clamp 与 setVisible 独立、重启后同 partition key）
   - Depends on: 1.1、1.2
-- [ ] 2.2 主窗口 resize 同步与 localView bounds（覆盖 S6/N3 视图尺寸部分）
+- [x] 2.2 主窗口 resize 同步与 localView bounds（覆盖 S6/N3 视图尺寸部分）
   - Files: `src/main/window.ts`、`tests/unit/window-security.test.ts`
   - Steps: 导出 `syncLocalViewBounds(window)` 监听 `resize`/`minimize`/`restore`/`hide`/`show`/`closed`，把 `localView` 设为 `getContentBounds()` 并通知工作区；先写失败测试
   - Verify: `npm test -- tests/unit/window-security.test.ts`（resize 后 localView bounds 等于窗口内容 bounds；minimize/hide 隐藏远端视图；closed 销毁）

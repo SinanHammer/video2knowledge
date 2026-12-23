@@ -7,6 +7,24 @@ declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let activeWindow: BaseWindow | undefined;
 
+export interface BrowserWindowLifecycleHooks {
+  onResize?: (bounds: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }) => void;
+  onHide?: () => void;
+  onShow?: () => void;
+  onClose?: () => void;
+}
+
+export interface ShellController {
+  window: BaseWindow;
+  localView: WebContentsView;
+  sendToRenderer: (channel: string, ...args: unknown[]) => void;
+}
+
 export function createApplicationShell(): BaseWindow {
   const window = new BaseWindow({ width: 1280, height: 800, show: false });
   const localView = new WebContentsView({
@@ -19,7 +37,7 @@ export function createApplicationShell(): BaseWindow {
   });
 
   window.contentView.addChildView(localView);
-  window.contentView.children[0]?.setBounds({
+  localView.setBounds({
     x: 0,
     y: 0,
     width: 1280,
@@ -42,8 +60,41 @@ export function createApplicationShell(): BaseWindow {
   return window;
 }
 
+/**
+ * Keeps the local view's bounds aligned with the main window's content bounds
+ * on resize (fixes the fixed 1280x800 view from the skeleton), and forwards
+ * minimize/restore/hide/show/closed lifecycle events to the browser workspace.
+ */
+export function syncLocalViewBounds(
+  window: BaseWindow,
+  hooks: BrowserWindowLifecycleHooks = {},
+): void {
+  const localView = window.contentView.children[0] as
+    WebContentsView | undefined;
+
+  const applyBounds = (): void => {
+    const content = window.getContentBounds();
+    const bounds = {
+      x: 0,
+      y: 0,
+      width: content.width,
+      height: content.height,
+    };
+    localView?.setBounds(bounds);
+    hooks.onResize?.(bounds);
+  };
+
+  applyBounds();
+  window.on('resize', applyBounds);
+  window.on('minimize', () => hooks.onHide?.());
+  window.on('restore', () => hooks.onShow?.());
+  window.on('hide', () => hooks.onHide?.());
+  window.on('show', () => hooks.onShow?.());
+  window.on('closed', () => hooks.onClose?.());
+}
+
 export async function startApplicationShell(
-  onShellReady?: () => void | Promise<void>,
+  onShellReady?: () => ShellController | void | Promise<ShellController | void>,
 ): Promise<void> {
   if (!app.requestSingleInstanceLock()) {
     app.exit(0);

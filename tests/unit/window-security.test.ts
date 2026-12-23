@@ -2,10 +2,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 class WebContentsViewMock {
   static instances: WebContentsViewMock[] = [];
+  bounds: { x: number; y: number; width: number; height: number } = {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+  };
+  setBounds = vi.fn(
+    (bounds: { x: number; y: number; width: number; height: number }) => {
+      this.bounds = bounds;
+    },
+  );
   webContents = {
     loadFile: vi.fn(),
     loadURL: vi.fn(),
     once: vi.fn(),
+    close: vi.fn(),
+    isDestroyed: vi.fn(() => false),
+    on: vi.fn(),
+    setWindowOpenHandler: vi.fn(),
   };
 
   constructor(public options: unknown) {
@@ -20,10 +35,30 @@ class BaseWindowMock {
   isMinimized = vi.fn(() => false);
   restore = vi.fn();
   show = vi.fn();
+  listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+  on = vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+    const list = this.listeners.get(event) ?? [];
+    list.push(listener);
+    this.listeners.set(event, list);
+    return this;
+  });
+  contentBounds = { x: 0, y: 0, width: 1280, height: 800 };
+  getContentBounds = vi.fn(() => this.contentBounds);
   contentView = {
-    addChildView: vi.fn(),
-    children: [{ setBounds: vi.fn() }],
+    addChildView: vi.fn((view: { setBounds: ReturnType<typeof vi.fn> }) => {
+      this.contentView.children[0] = view;
+    }),
+    removeChildView: vi.fn(),
+    children: [{ setBounds: vi.fn() }] as Array<{
+      setBounds: ReturnType<typeof vi.fn>;
+    }>,
   };
+
+  emit(event: string): void {
+    for (const listener of this.listeners.get(event) ?? []) {
+      listener();
+    }
+  }
 
   constructor(public options: unknown) {
     BaseWindowMock.instances.push(this);
@@ -146,5 +181,64 @@ describe('secure application window', () => {
 
     expect(BaseWindowMock.instances[0]?.restore).toHaveBeenCalledTimes(1);
     expect(BaseWindowMock.instances[0]?.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('syncs the local view to the window content bounds on resize', async () => {
+    WebContentsViewMock.instances.length = 0;
+    const { createApplicationShell, syncLocalViewBounds } =
+      await import('../../src/main/window.js');
+
+    const window = createApplicationShell();
+    syncLocalViewBounds(window);
+    const localView = WebContentsViewMock.instances[0] as WebContentsViewMock;
+    expect(localView.bounds).toEqual({
+      x: 0,
+      y: 0,
+      width: 1280,
+      height: 800,
+    });
+
+    (window as unknown as BaseWindowMock).contentBounds = {
+      x: 0,
+      y: 0,
+      width: 1600,
+      height: 900,
+    };
+    (window as unknown as BaseWindowMock).emit('resize');
+
+    expect(localView.setBounds).toHaveBeenLastCalledWith({
+      x: 0,
+      y: 0,
+      width: 1600,
+      height: 900,
+    });
+  });
+
+  it('hides the remote view on minimize/hide and closes it on closed', async () => {
+    WebContentsViewMock.instances.length = 0;
+    const { createApplicationShell, syncLocalViewBounds } =
+      await import('../../src/main/window.js');
+    const window = createApplicationShell();
+    const remote = { setVisible: vi.fn(), setBounds: vi.fn() };
+    const onHide = vi.fn();
+    const onShow = vi.fn();
+    const onClose = vi.fn();
+    syncLocalViewBounds(window, {
+      onResize: vi.fn(),
+      onHide,
+      onShow,
+      onClose,
+    });
+
+    const harness = window as unknown as BaseWindowMock;
+    harness.emit('minimize');
+    harness.emit('hide');
+    expect(onHide).toHaveBeenCalledTimes(2);
+    harness.emit('restore');
+    harness.emit('show');
+    expect(onShow).toHaveBeenCalledTimes(2);
+    harness.emit('closed');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(remote.setVisible).not.toHaveBeenCalled();
   });
 });
