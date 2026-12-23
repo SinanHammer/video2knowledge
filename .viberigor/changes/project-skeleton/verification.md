@@ -14,6 +14,7 @@
 | 2.2 | `npm test -- tests/integration/settings-store.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：settings store 6/6、全量 29/29、Lint/typecheck 无输出退出 0 | 空导出先使 6 项测试断言失败；覆盖缺失/有效/非法路径/未知字段/损坏/未来版本，损坏和未来版本仅显式归档，不静默覆盖 |
 | 2.3 | `npm test -- tests/integration/task-store.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：task store 5/5、全量 34/34、Lint/typecheck 无输出退出 0 | 空导出先使 5 项测试断言失败；覆盖七阶段 pending、canonical URL 去重、倒序列表、损坏/未来版本只跳过且不改文件 |
 | 3.1 | `npm test -- tests/integration/external-boundary.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：外部边界 2/2、全量 36/36、Lint/typecheck 无输出退出 0 | 空导出使行为测试先断言失败；依赖边界测试覆盖 child_process、net、fetch、bili23 禁令；行为测试确认创建后仍全 pending |
+| 3.2 | `npm test -- tests/integration/ipc-security.test.ts`、`npm test`、`npm run lint`、`npm run typecheck`、`npm run make` | 通过：IPC 安全 3/3、全量 39/39、Lint/typecheck/make 成功 | 空导出先使测试断言失败；确认仅 5 个 approved channel、remote sender 返回 `UNTRUSTED_SENDER`、preload factory 不暴露内部对象；真实 renderer 注入由任务 3.3 验证 |
 
 ## 规格一致性
 

@@ -41,7 +41,7 @@
   - Verify: `npm test -- tests/integration/external-boundary.test.ts` 通过；任务创建后七阶段仍全部 pending。
   - Depends on: 2.3
 
-- [ ] 3.2 暴露并校验窄 IPC API
+- [x] 3.2 暴露并校验窄 IPC API
   - Files: `src/main/ipc.ts`、`src/preload/index.ts`、`tests/integration/ipc-security.test.ts`
   - Steps: 写失败测试断言只注册 `settings:get`、`settings:chooseTaskRoot`、`tasks:create`、`tasks:list`、`tasks:get` 五个 handler，并校验 local packaged/dev origin、拒绝任意 path 参数和未认证 sender；实现 preload wrapper。
   - Verify: `npm test -- tests/integration/ipc-security.test.ts`、`npm run lint`、`npm run typecheck` 通过；renderer global 不暴露 `ipcRenderer` 或 Electron。
