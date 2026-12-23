@@ -21,6 +21,13 @@
 | PRD | [prd-template.md](workflow/templates/prd-template.md) |
 | 首版拆分 | [roadmap-template.md](workflow/templates/roadmap-template.md) |
 
+## 项目产物
+
+- [PRD](artifacts/project/product/prd.md)：已确认的产品目标、MVP 范围和核心需求。
+- [首版拆分](artifacts/project/product/roadmap.md)：已确认的变更顺序、覆盖范围和状态。
+- [架构](artifacts/project/architecture/architecture.md)：已确认的技术栈、模块、数据流、接口和兼容约束。
+- [领域模型](artifacts/project/architecture/domain-model.md)：业务术语的唯一正式名称和定义。
+
 ## 接入清单
 
 - [manifest.json](manifest.json)：目标 Agent、实际路径、受管文件哈希和接入版本。

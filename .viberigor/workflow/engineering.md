@@ -4,16 +4,18 @@
 
 | 项目 | 命令或路径 | 状态 |
 |---|---|---|
-| 构建 | 待前置阶段确定 | 待接入 |
-| 测试 | 待前置阶段确定 | 待接入 |
-| Lint | 待前置阶段确定 | 待接入 |
-| 类型检查 | 待前置阶段确定 | 待接入 |
-| 架构 | `.viberigor/artifacts/project/architecture/architecture.md` | 待前置阶段生成 |
+| 开发启动 | `npm start` | 架构已确认，待第一个变更接入 |
+| 构建打包 | `npm run make` | 架构已确认，待 `portable-package` 变更接入 |
+| 测试 | `npm test` | 架构已确认，待第一个变更接入 |
+| Lint | `npm run lint` | 架构已确认，待第一个变更接入 |
+| 类型检查 | `npm run typecheck` | 架构已确认，待第一个变更接入 |
+| 架构 | `.viberigor/artifacts/project/architecture/architecture.md` | 已生成并通过门禁 |
+| 领域模型 | `.viberigor/artifacts/project/architecture/domain-model.md` | 已生成并通过门禁 |
 | 测试基线 | `.viberigor/artifacts/project/context/baseline.md` | 第一个变更交付后生成 |
-| 规则正文 | `.viberigor/rules/project.md` | 接入时生成 |
+| 规则正文 | `.viberigor/rules/project.md` | 前置阶段收尾更新 |
 | PR 模板 | `.viberigor/workflow/templates/pr-template.md` | 已接入 |
-| PRD | `.viberigor/artifacts/project/product/prd.md` | 待前置阶段生成 |
-| 首版拆分 | `.viberigor/artifacts/project/product/roadmap.md` | 待前置阶段生成 |
+| PRD | `.viberigor/artifacts/project/product/prd.md` | 已生成并通过门禁 |
+| 首版拆分 | `.viberigor/artifacts/project/product/roadmap.md` | 已生成并通过门禁 |
 
 ## 前置阶段
 
