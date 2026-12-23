@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   normalizeBrowserHostname,
   parseHttpsUrl,
+  sanitizeRejectedUrl,
 } from '../../src/shared/browser-schema.js';
 
 describe('browser policy', () => {
@@ -62,5 +63,13 @@ describe('browser policy', () => {
       code: 'INVALID_HOSTNAME',
       message: expect.any(String),
     });
+  });
+
+  it('sanitizeRejectedUrl keeps only scheme and hostname', () => {
+    expect(
+      sanitizeRejectedUrl('http://evil.example.com/secret?token=abc'),
+    ).toBe('http://evil.example.com');
+    expect(sanitizeRejectedUrl('not a url')).toBe('invalid-url');
+    expect(sanitizeRejectedUrl('file:///C:/secret.txt')).toBe('file://');
   });
 });

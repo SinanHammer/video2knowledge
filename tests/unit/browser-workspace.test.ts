@@ -15,6 +15,9 @@ class FakeWebContents {
   close = vi.fn();
   destroy = vi.fn();
   focus = vi.fn();
+  getTitle = vi.fn(() => '');
+  canGoBack = vi.fn(() => false);
+  canGoForward = vi.fn(() => false);
   on = vi.fn((event: string, listener: (...args: unknown[]) => void) => {
     const list = this.listeners.get(event) ?? [];
     list.push(listener);
@@ -358,7 +361,7 @@ describe('BrowserWorkspace', () => {
         'data:text/html,hi',
       ]) {
         const event = sessionEvent(url);
-        view.webContents.emit(eventName, event);
+        view.webContents.emit(eventName, event, url);
         expect(event.preventDefault).toHaveBeenCalledTimes(1);
       }
     }
@@ -370,6 +373,206 @@ describe('BrowserWorkspace', () => {
     expect(JSON.stringify(state)).not.toContain('secret');
     expect(JSON.stringify(state)).not.toContain('token');
     expect(state.ok && state.state.active?.hostname).toBe('chat.deepseek.com');
+
+    // Rejections (including from subframes) are pushed with a sanitised URL.
+    const pushed = JSON.stringify(
+      h.sent.filter((s) => {
+        const state = s as { lastError: { code: string } | null };
+        return state.lastError?.code === 'UNSUPPORTED_SCHEME';
+      }),
+    );
+    expect(h.sent.length).toBeGreaterThan(1);
+    expect(pushed).toContain('http://evil.example.com');
+    expect(pushed).not.toContain('secret');
+    expect(pushed).not.toContain('token');
+  });
+
+  it('updates loading, title, navigation and history state from view events', async () => {
+    const h = track(await setup());
+    await h.workspace.openEntry('deepseek');
+    const view = h.views[0] as FakeView;
+
+    view.webContents.getTitle.mockReturnValue('DeepSeek - Into the Unknown');
+    view.webContents.canGoBack.mockReturnValue(true);
+    view.webContents.emit('did-start-loading');
+    expect(h.sent.at(-1)).toMatchObject({
+      active: { loading: true, error: null },
+    });
+
+    view.webContents.emit('did-finish-load');
+    expect(h.sent.at(-1)).toMatchObject({
+      active: {
+        loading: false,
+        title: 'DeepSeek - Into the Unknown',
+        canGoBack: true,
+        canGoForward: false,
+        error: null,
+      },
+    });
+
+    view.webContents.emit('did-navigate', {}, 'https://chat.deepseek.com/c/1');
+    expect(h.sent.at(-1)).toMatchObject({
+      active: {
+        url: 'https://chat.deepseek.com/c/1',
+        loading: false,
+        error: null,
+      },
+    });
+
+    view.webContents.emit('page-title-updated', {}, 'Chat');
+    expect(h.sent.at(-1)).toMatchObject({
+      active: { title: 'Chat' },
+    });
+
+    // Non-HTTPS did-navigate is ignored and keeps the last valid URL.
+    view.webContents.emit('did-navigate', {}, 'http://evil.example.com/');
+    const state = await h.workspace.getState();
+    expect(state.ok && state.state.active?.url).toBe(
+      'https://chat.deepseek.com/c/1',
+    );
+  });
+
+  it('records did-fail-load and did-fail-provisional-load while ignoring ERR_ABORTED', async () => {
+    const h = track(await setup());
+    await h.workspace.openEntry('deepseek');
+    const view = h.views[0] as FakeView;
+
+    view.webContents.emit(
+      'did-fail-load',
+      {},
+      -3,
+      'ERR_ABORTED',
+      'https://chat.deepseek.com/',
+      true,
+    );
+    expect(h.sent.at(-1)).toMatchObject({
+      active: { loading: true, error: null },
+    });
+
+    view.webContents.emit(
+      'did-fail-load',
+      {},
+      -105,
+      'ERR_NAME_NOT_RESOLVED',
+      'https://chat.deepseek.com/',
+      true,
+    );
+    expect(h.sent.at(-1)).toMatchObject({
+      active: {
+        loading: false,
+        error: { code: 'LOAD_FAILED' },
+        url: 'https://chat.deepseek.com/',
+      },
+    });
+
+    view.webContents.emit('did-start-loading');
+    view.webContents.emit(
+      'did-fail-provisional-load',
+      {},
+      -6,
+      'ERR_FILE_NOT_FOUND',
+      'https://chat.deepseek.com/',
+      true,
+    );
+    expect(h.sent.at(-1)).toMatchObject({
+      active: { loading: false, error: { code: 'LOAD_FAILED' } },
+    });
+  });
+
+  it('pushes subframe navigation rejections', async () => {
+    const h = track(await setup());
+    await h.workspace.openEntry('deepseek');
+    const view = h.views[0] as FakeView;
+    const before = h.sent.length;
+
+    const event = sessionEvent('http://evil.example.com/x?token=abc', false);
+    view.webContents.emit('will-frame-navigate', event);
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(h.sent.length).toBe(before + 1);
+    expect(h.sent.at(-1)).toMatchObject({
+      lastError: {
+        code: 'UNSUPPORTED_SCHEME',
+        message: expect.stringContaining('http://evil.example.com'),
+      },
+      active: { hostname: 'chat.deepseek.com' },
+    });
+    expect(JSON.stringify(h.sent.at(-1))).not.toContain('token');
+  });
+
+  it('re-syncs remote bounds on window resize without changing visibility', async () => {
+    const h = track(await setup({ contentSize: { width: 1000, height: 600 } }));
+    await h.workspace.openEntry('deepseek');
+    const view = h.views[0] as FakeView;
+    await h.workspace.setBounds({ x: 0, y: 100, width: 900, height: 500 });
+
+    await h.workspace.handleWindowResize({ width: 1400, height: 900 });
+    expect(view.bounds).toEqual({ x: 0, y: 100, width: 900, height: 500 });
+
+    await h.workspace.setVisible(false);
+    await h.workspace.handleWindowResize({ width: 500, height: 400 });
+    expect(view.bounds).toEqual({ x: 0, y: 100, width: 500, height: 300 });
+    expect(view.visible).toBe(false);
+  });
+
+  it('reuses the saved custom entry id when remembering the same hostname twice', async () => {
+    const h = track(await setup());
+    const first = await h.workspace.openCustom({
+      url: 'https://example.com/a',
+      remember: true,
+    });
+    const second = await h.workspace.openCustom({
+      url: 'https://example.com/b',
+      remember: true,
+    });
+    expect(first.ok && first.state.active?.entryId).toBe('custom-example.com');
+    expect(second.ok && second.state.active?.entryId).toBe(
+      'custom-example.com',
+    );
+  });
+
+  it('keeps settings in sync on getState and clears current active state with a pushed frame', async () => {
+    const h = track(await setup());
+    const initial = await h.workspace.getState();
+    expect(initial.ok && initial.state.active).toBeNull();
+    expect(initial.ok && initial.state.entries.map((e) => e.id)).toEqual([
+      'deepseek',
+      'yuanbao',
+    ]);
+
+    await h.workspace.openEntry('deepseek');
+    const before = h.sent.length;
+    const result = await h.workspace.clearProfile('chat.deepseek.com');
+    expect(result).toEqual({ ok: true, hostname: 'chat.deepseek.com' });
+    expect(h.sent.length).toBe(before + 1);
+    expect(h.sent.at(-1)).toMatchObject({
+      active: null,
+      lastError: null,
+      entries: expect.arrayContaining([
+        expect.objectContaining({ id: 'deepseek' }),
+      ]),
+    });
+  });
+
+  it('keeps visibility controlled only by setVisible when setBounds runs', async () => {
+    const h = track(await setup({ contentSize: { width: 1000, height: 600 } }));
+    await h.workspace.openEntry('deepseek');
+    const view = h.views[0] as FakeView;
+    await h.workspace.setBounds({ x: 0, y: 0, width: 400, height: 300 });
+    await h.workspace.setVisible(true);
+    expect(view.visible).toBe(true);
+    await h.workspace.setBounds({ x: 0, y: 0, width: 400, height: 300 });
+    expect(view.visible).toBe(true);
+    await h.workspace.setVisible(false);
+    await h.workspace.setBounds({ x: 0, y: 0, width: 200, height: 200 });
+    expect(view.visible).toBe(false);
+  });
+
+  it('configures permissions when clearing an unloaded hostname', async () => {
+    const h = track(await setup());
+    await h.workspace.clearProfile('never-loaded.example.com');
+    const session = h.sessionFor('persist:v1:never-loaded.example.com');
+    expect(session.setPermissionRequestHandler).toHaveBeenCalledTimes(1);
+    expect(session.setPermissionCheckHandler).toHaveBeenCalledTimes(1);
   });
 
   it('denies window.open and never registers did-create-window', async () => {

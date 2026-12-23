@@ -2,6 +2,35 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SettingsApi } from '../../src/renderer/settings-panel.js';
 
+// Every legacy task-panel mock is completed with the browser preload API so
+// `renderApplication` can always render the browser panel beside tasks.
+function withBrowserApi<T extends Record<string, unknown>>(api: T) {
+  return {
+    getBrowserState: vi.fn(async () => ({
+      ok: true as const,
+      state: { entries: [], active: null, lastError: null },
+    })),
+    openBrowser: vi.fn(async () => ({
+      ok: false as const,
+      code: 'UNKNOWN_ENTRY',
+      message: '未知的浏览器入口。',
+    })),
+    openCustomBrowser: vi.fn(async () => ({
+      ok: false as const,
+      code: 'INVALID_URL',
+      message: '无法打开该地址。',
+    })),
+    clearBrowserProfile: vi.fn(async () => ({
+      ok: true as const,
+      hostname: '',
+    })),
+    setBrowserBounds: vi.fn(async () => ({ ok: true })),
+    setBrowserVisible: vi.fn(async () => ({ ok: true })),
+    onBrowserStateChanged: vi.fn(() => () => undefined),
+    ...api,
+  };
+}
+
 describe('renderer task workspace', () => {
   beforeEach(() => {
     document.body.innerHTML = '<main id="root"></main>';
@@ -29,7 +58,7 @@ describe('renderer task workspace', () => {
 
     await renderApplication(
       document.getElementById('root') as HTMLElement,
-      api,
+      withBrowserApi(api),
     );
 
     expect(document.querySelector('[data-testid="task-form"]')).toBeNull();
@@ -107,7 +136,7 @@ describe('renderer task workspace', () => {
 
     await renderApplication(
       document.getElementById('root') as HTMLElement,
-      api,
+      withBrowserApi(api),
     );
     const input = document.querySelector<HTMLInputElement>(
       '[data-testid="source-input"]',
@@ -149,7 +178,7 @@ describe('renderer task workspace', () => {
 
     await renderApplication(
       document.getElementById('root') as HTMLElement,
-      api,
+      withBrowserApi(api),
     );
     const input = document.querySelector<HTMLInputElement>(
       '[data-testid="source-input"]',
@@ -200,7 +229,7 @@ describe('renderer task workspace', () => {
 
     await renderApplication(
       document.getElementById('root') as HTMLElement,
-      api,
+      withBrowserApi(api),
     );
 
     await document
@@ -250,7 +279,7 @@ describe('renderer task workspace', () => {
 
     await renderApplication(
       document.getElementById('root') as HTMLElement,
-      api,
+      withBrowserApi(api),
     );
 
     await vi.waitFor(() =>
@@ -315,7 +344,7 @@ describe('renderer task workspace', () => {
 
     await renderApplication(
       document.getElementById('root') as HTMLElement,
-      api,
+      withBrowserApi(api),
     );
     await vi.waitFor(() =>
       expect(
@@ -382,7 +411,7 @@ describe('renderer task workspace', () => {
 
     await renderApplication(
       document.getElementById('root') as HTMLElement,
-      api,
+      withBrowserApi(api),
     );
     document
       .querySelector<HTMLButtonElement>('[data-testid="repair-corrupt"]')

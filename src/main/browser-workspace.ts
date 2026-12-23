@@ -1,6 +1,7 @@
 import {
-  parseHttpsUrl,
   normalizeBrowserHostname,
+  parseHttpsUrl,
+  sanitizeRejectedUrl,
   toPartitionKey,
   type BrowserActiveState,
   type BrowserState,
@@ -16,6 +17,10 @@ export interface BrowserWebContentsLike {
   close(): void;
   destroy?(): void;
   focus?(): void;
+  isDestroyed?(): boolean;
+  getTitle?(): string;
+  canGoBack?(): boolean;
+  canGoForward?(): boolean;
   on(event: string, listener: (...args: unknown[]) => void): unknown;
   setWindowOpenHandler?(
     handler: (details: { url: string }) => { action: string },
@@ -66,6 +71,7 @@ export interface BrowserWorkspaceDependencies {
   parent: {
     addChildView(view: BrowserViewLike): void;
     removeChildView(view: BrowserViewLike): void;
+    focusLocalView?: () => void;
   };
   createWebContentsView: BrowserViewFactory;
   getSession: (partitionKey: string) => BrowserSessionLike;
@@ -188,8 +194,8 @@ export class BrowserWorkspace {
           partitionKey: active.partitionKey,
           title: active.title,
           loading: active.loading,
-          canGoBack: false,
-          canGoForward: false,
+          canGoBack: active.view.webContents.canGoBack?.() ?? false,
+          canGoForward: active.view.webContents.canGoForward?.() ?? false,
           error: active.error,
         }
       : null;
@@ -197,6 +203,7 @@ export class BrowserWorkspace {
   }
 
   private notify(entries: BrowserEntry[]): void {
+    this.latestEntries = entries;
     this.sendState(this.buildState(entries));
   }
 
@@ -205,6 +212,7 @@ export class BrowserWorkspace {
     if (!readable.ok) {
       return readable;
     }
+    this.latestEntries = readable.entries;
     return { ok: true, state: this.buildState(readable.entries) };
   }
 
@@ -215,6 +223,16 @@ export class BrowserWorkspace {
     this.parent.removeChildView(this.active.view);
     this.active.view.webContents.close();
     this.active = null;
+    this.lastError = null;
+  }
+
+  private configureSessionPermissions(session: BrowserSessionLike): void {
+    session.setPermissionRequestHandler(
+      (_webContents, _permission, callback) => {
+        callback(false);
+      },
+    );
+    session.setPermissionCheckHandler(() => false);
   }
 
   private installSecurityHandlers(
@@ -222,25 +240,127 @@ export class BrowserWorkspace {
     session: BrowserSessionLike,
     active: ActiveView,
   ): void {
-    const reject = (event: { preventDefault(): void }, url: unknown): void => {
-      const parsed = parseHttpsUrl(typeof url === 'string' ? url : '');
-      if (!parsed.ok) {
-        event.preventDefault();
-        this.lastError = { code: parsed.code, message: parsed.message };
+    const reject = (
+      event: { preventDefault(): void },
+      url: unknown,
+      isMainFrame = true,
+    ): void => {
+      const rawUrl = typeof url === 'string' ? url : '';
+      const parsed = parseHttpsUrl(rawUrl);
+      if (parsed.ok) {
+        return;
+      }
+      event.preventDefault();
+      const sanitized = sanitizeRejectedUrl(rawUrl);
+      this.lastError = {
+        code: parsed.code,
+        message: `已阻止不符合 HTTPS 要求的导航（${sanitized}）。`,
+      };
+      if (isMainFrame) {
+        if (this.latestEntries) {
+          this.notify(this.latestEntries);
+        } else {
+          this.notifyActive();
+        }
       }
     };
+    const rejectFrame = (event: unknown, url: unknown): void => {
+      const details = event as {
+        url?: unknown;
+        isMainFrame?: boolean;
+        preventDefault(): void;
+      };
+      reject(details, url ?? details.url, details.isMainFrame !== false);
+    };
 
-    webContents.on('will-navigate', (event: unknown) => {
-      const details = event as { url?: unknown; preventDefault(): void };
-      reject(details, details.url);
+    webContents.on('will-navigate', (event: unknown, url?: unknown) => {
+      rejectFrame(event, url);
     });
-    webContents.on('will-redirect', (event: unknown) => {
-      const details = event as { url?: unknown; preventDefault(): void };
-      reject(details, details.url);
+    webContents.on('will-redirect', (event: unknown, url?: unknown) => {
+      rejectFrame(event, url);
     });
-    webContents.on('will-frame-navigate', (event: unknown) => {
-      const details = event as { url?: unknown; preventDefault(): void };
-      reject(details, details.url);
+    webContents.on('will-frame-navigate', (event: unknown, url?: unknown) => {
+      const details = event as {
+        url?: unknown;
+        isMainFrame?: boolean;
+        preventDefault(): void;
+      };
+      reject(details, url ?? details.url, true);
+    });
+    const handleLoadFailure = (args: unknown[]): void => {
+      if (this.active !== active || active.certificateError) {
+        return;
+      }
+      const errorCode = args.find(
+        (candidate): candidate is number => typeof candidate === 'number',
+      );
+      if (errorCode === -3) {
+        return;
+      }
+      active.loading = false;
+      active.error = { code: 'LOAD_FAILED', message: '页面加载失败。' };
+      this.notifyActive();
+    };
+    webContents.on('did-fail-load', (...args: unknown[]) => {
+      handleLoadFailure(args);
+    });
+    webContents.on('did-fail-provisional-load', (...args: unknown[]) => {
+      handleLoadFailure(args);
+    });
+    webContents.on('render-process-gone', () => {
+      if (this.active !== active) {
+        return;
+      }
+      active.loading = false;
+      active.error = {
+        code: 'RENDER_PROCESS_GONE',
+        message: '页面进程已退出。',
+      };
+      this.notifyActive();
+    });
+    webContents.on('did-start-loading', () => {
+      if (this.active !== active) {
+        return;
+      }
+      active.loading = true;
+      active.error = null;
+      active.certificateError = false;
+      this.notifyActive();
+    });
+    webContents.on('did-finish-load', () => {
+      if (this.active !== active) {
+        return;
+      }
+      active.loading = false;
+      active.error = null;
+      active.title = active.view.webContents.getTitle?.() ?? active.title;
+      this.notifyActive();
+    });
+    webContents.on('did-navigate', (_event: unknown, url?: unknown) => {
+      if (this.active !== active) {
+        return;
+      }
+      const parsed = parseHttpsUrl(typeof url === 'string' ? url : '');
+      if (!parsed.ok) {
+        return;
+      }
+      active.url = parsed.url;
+      active.hostname = parsed.hostname;
+      active.partitionKey = parsed.partitionKey;
+      active.title = active.view.webContents.getTitle?.() ?? active.title;
+      active.error = null;
+      active.loading = false;
+      this.notifyActive();
+    });
+    webContents.on('page-title-updated', (_event: unknown, title?: unknown) => {
+      if (this.active !== active) {
+        return;
+      }
+      active.title =
+        typeof title === 'string'
+          ? title
+          : (active.view.webContents.getTitle?.() ?? active.title);
+      this.notifyActive();
     });
     webContents.on('will-attach-webview', (event: unknown) => {
       (event as { preventDefault(): void }).preventDefault();
@@ -257,19 +377,10 @@ export class BrowserWorkspace {
       }
     });
     webContents.on('did-fail-load', (...args: unknown[]) => {
-      if (this.active !== active || active.certificateError) {
-        return;
-      }
-      const errorCode =
-        typeof args[0] === 'number'
-          ? args[0]
-          : (args[0] as { errorCode?: number } | undefined)?.errorCode;
-      if (errorCode === -3) {
-        return;
-      }
-      active.loading = false;
-      active.error = { code: 'LOAD_FAILED', message: '页面加载失败。' };
-      this.notifyActive();
+      handleLoadFailure(args);
+    });
+    webContents.on('did-fail-provisional-load', (...args: unknown[]) => {
+      handleLoadFailure(args);
     });
     webContents.on('render-process-gone', () => {
       if (this.active !== active) {
@@ -284,13 +395,7 @@ export class BrowserWorkspace {
     });
 
     webContents.setWindowOpenHandler?.(() => ({ action: 'deny' }));
-
-    session.setPermissionRequestHandler(
-      (_webContents, _permission, callback) => {
-        callback(false);
-      },
-    );
-    session.setPermissionCheckHandler(() => false);
+    this.configureSessionPermissions(session);
   }
 
   private notifyActive(): void {
@@ -298,6 +403,12 @@ export class BrowserWorkspace {
     const entries = this.latestEntries;
     if (entries) {
       this.sendState(this.buildState(entries));
+    } else {
+      this.sendState({
+        entries: [],
+        active: null,
+        lastError: this.lastError,
+      });
     }
   }
 
@@ -373,7 +484,7 @@ export class BrowserWorkspace {
           return { ok: false, code: saved.code, message: saved.message };
         }
         entries = saved.entries;
-        entryId = built.entry.id;
+        entryId = saved.entry.id;
       }
 
       this.latestEntries = entries;
@@ -474,8 +585,9 @@ export class BrowserWorkspace {
     }
     const hostname = normalized.hostname;
     const partitionKey = toPartitionKey(hostname);
+    let session: BrowserSessionLike;
     try {
-      const session = this.getSession(partitionKey);
+      session = this.getSession(partitionKey);
       await session.clearStorageData();
       await session.clearCache();
       session.flushStorageData();
@@ -486,11 +598,16 @@ export class BrowserWorkspace {
         message: '清除站点档案失败。',
       };
     }
-
+    this.configureSessionPermissions(session);
     const active = this.active;
     if (active && active.hostname === hostname) {
       active.view.webContents.loadURL('about:blank').catch(() => undefined);
       this.closeCurrentView();
+      this.sendState({
+        entries: this.latestEntries ?? [],
+        active: null,
+        lastError: null,
+      });
     }
     return { ok: true, hostname };
   }
@@ -502,6 +619,9 @@ export class BrowserWorkspace {
     const clamped = clampBounds(bounds, this.getContentSize());
     this.active.bounds = clamped;
     this.active.view.setBounds(clamped);
+    if (this.active.visible && clamped.width > 0 && clamped.height > 0) {
+      this.active.view.setVisible(true);
+    }
     // Visibility stays controlled solely by setVisible; a zero-size rect
     // does not flip the visibility flag or restore a hidden view.
     return { ok: true };
@@ -517,8 +637,28 @@ export class BrowserWorkspace {
     this.active.view.setVisible(showable);
     if (showable) {
       this.active.view.setBounds(this.active.bounds);
+    } else if (!visible) {
+      const localView = this.parent as unknown as {
+        focusLocalView?: () => void;
+      };
+      localView.focusLocalView?.();
     }
     return { ok: true };
+  }
+
+  async handleWindowResize(contentSize: {
+    width: number;
+    height: number;
+  }): Promise<void> {
+    if (!this.active) {
+      return;
+    }
+    const clamped = clampBounds(this.active.bounds, contentSize);
+    this.active.bounds = clamped;
+    this.active.view.setBounds(clamped);
+    if (this.active.visible && clamped.width > 0 && clamped.height > 0) {
+      this.active.view.setVisible(true);
+    }
   }
 
   closeActiveView(): void {

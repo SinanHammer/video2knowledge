@@ -71,6 +71,12 @@ void startApplicationShell(async () => {
         const window = BaseWindow.getAllWindows()[0];
         window?.contentView.removeChildView(view as unknown as WebContentsView);
       },
+      focusLocalView: () => {
+        const window = BaseWindow.getAllWindows()[0];
+        const localView = window?.contentView.children[0] as
+          { webContents?: { focus?(): void } } | undefined;
+        localView?.webContents?.focus?.();
+      },
     },
     createWebContentsView: (options: BrowserViewCreateOptions) =>
       new WebContentsView({
@@ -127,6 +133,12 @@ void startApplicationShell(async () => {
 
   return (window: CreatedApplicationWindow) => {
     syncLocalViewBounds(window, {
+      onResize: (bounds) => {
+        void browserWorkspace.handleWindowResize({
+          width: bounds.width,
+          height: bounds.height,
+        });
+      },
       onHide: () => {
         void browserWorkspace.setVisible(false);
       },

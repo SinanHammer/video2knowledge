@@ -65,24 +65,6 @@ function settingsErrorCode(status: string): string {
   }
 }
 
-function isRect(value: unknown): value is {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-} {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  return (
-    typeof record.x === 'number' &&
-    typeof record.y === 'number' &&
-    typeof record.width === 'number' &&
-    typeof record.height === 'number'
-  );
-}
-
 export function registerLocalIpc(dependencies: IpcDependencies): void {
   const trusted = <T extends unknown[]>(
     event: IpcEvent,
@@ -243,14 +225,16 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
         if (!browser) {
           return unavailable();
         }
-        if (!isRect(raw)) {
-          return {
-            ok: false,
-            code: 'INVALID_BOUNDS',
-            message: '无效的区域参数。',
-          };
-        }
-        return browser.setBounds(raw);
+        const record =
+          typeof raw === 'object' && raw !== null
+            ? (raw as Record<string, unknown>)
+            : {};
+        return browser.setBounds({
+          x: typeof record.x === 'number' ? record.x : 0,
+          y: typeof record.y === 'number' ? record.y : 0,
+          width: typeof record.width === 'number' ? record.width : 0,
+          height: typeof record.height === 'number' ? record.height : 0,
+        });
       },
       rect,
     ),

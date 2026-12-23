@@ -19,12 +19,6 @@ export interface BrowserWindowLifecycleHooks {
   onClose?: () => void;
 }
 
-export interface ShellController {
-  window: BaseWindow;
-  localView: WebContentsView;
-  sendToRenderer: (channel: string, ...args: unknown[]) => void;
-}
-
 export type CreatedApplicationWindow = BaseWindow;
 
 export function createApplicationShell(): BaseWindow {
@@ -92,7 +86,10 @@ export function syncLocalViewBounds(
   window.on('restore', () => hooks.onShow?.());
   window.on('hide', () => hooks.onHide?.());
   window.on('show', () => hooks.onShow?.());
-  window.on('closed', () => hooks.onClose?.());
+  window.on('closed', () => {
+    activeWindow = undefined;
+    hooks.onClose?.();
+  });
 }
 
 export async function startApplicationShell(
@@ -120,12 +117,15 @@ export async function startApplicationShell(
 
   if (!activeWindow) {
     const window = createApplicationShell();
+    activeWindow = window;
     registerHooks?.(window);
   }
 
   app.on('activate', () => {
     if (BaseWindow.getAllWindows().length === 0) {
-      createApplicationShell();
+      const window = createApplicationShell();
+      activeWindow = window;
+      registerHooks?.(window);
     }
   });
 

@@ -2,20 +2,7 @@ import { renderBrowserPanel, type BrowserPanelApi } from './browser-panel.js';
 import { renderSettingsPanel, type SettingsApi } from './settings-panel.js';
 import { renderTaskPanel, type TaskApi } from './task-panel.js';
 
-export type ApplicationApi = SettingsApi &
-  TaskApi &
-  Partial<
-    Pick<
-      BrowserPanelApi,
-      | 'getBrowserState'
-      | 'openBrowser'
-      | 'openCustomBrowser'
-      | 'clearBrowserProfile'
-      | 'setBrowserBounds'
-      | 'setBrowserVisible'
-      | 'onBrowserStateChanged'
-    >
-  >;
+export type ApplicationApi = SettingsApi & TaskApi & BrowserPanelApi;
 
 function cleanupBrowserPanel(): void {
   const holder = window as unknown as { __browserPanelCleanup?: () => void };
@@ -48,19 +35,9 @@ export async function renderApplication(
   browserContainer.className = 'browser-panel-container';
   root.replaceChildren(heading, taskContainer, browserContainer);
   renderTaskPanel(taskContainer, api);
-  const canRenderBrowserPanel =
-    typeof api.getBrowserState === 'function' &&
-    typeof api.openBrowser === 'function' &&
-    typeof api.openCustomBrowser === 'function' &&
-    typeof api.clearBrowserProfile === 'function' &&
-    typeof api.setBrowserBounds === 'function' &&
-    typeof api.setBrowserVisible === 'function' &&
-    typeof api.onBrowserStateChanged === 'function';
-  if (canRenderBrowserPanel) {
-    renderBrowserPanel(
-      browserContainer,
-      api as BrowserPanelApi,
-      settings.value.browserEntries,
-    );
-  }
+  renderBrowserPanel(
+    browserContainer,
+    api as BrowserPanelApi,
+    settings.value.browserEntries,
+  );
 }

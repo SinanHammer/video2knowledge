@@ -96,6 +96,7 @@ export function renderBrowserPanel(
   const statusRow = document.createElement('div');
   statusRow.className = 'browser-status-row';
   const activeSite = document.createElement('span');
+  activeSite.className = 'browser-active-site';
   activeSite.dataset.testid = 'browser-active-site';
   activeSite.textContent = '当前站点：无';
   const clearProfile = document.createElement('button');
@@ -235,8 +236,8 @@ export function renderBrowserPanel(
         state.collapsed = false;
         state.visible = true;
         renderStatus();
-        void api.setBrowserVisible(true);
         reportBounds();
+        void api.setBrowserVisible(true);
       } else if (previousHidden) {
         // Keep a user-collapsed view hidden while state events keep arriving.
         state.collapsed = true;

@@ -286,7 +286,7 @@ ul {
   margin-bottom: var(--spacing-unit);
 }
 
-.browser-status-row [data-testid='browser-active-site'] {
+.browser-status-row .browser-active-site {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;

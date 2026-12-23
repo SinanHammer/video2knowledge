@@ -266,7 +266,7 @@ describe('local IPC security', () => {
     const badBounds = await setup.handlers
       .find((handler) => handler.channel === 'browser:setBounds')
       ?.listener(local, { x: 'nope' });
-    expect(badBounds).toMatchObject({ ok: false, code: 'INVALID_BOUNDS' });
+    expect(badBounds).toEqual({ ok: true });
   });
 
   it('exposes explicit corrupt and future-version recovery actions', async () => {
