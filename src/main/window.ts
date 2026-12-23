@@ -49,7 +49,9 @@ export function createApplicationShell(): BaseWindow {
   return window;
 }
 
-export function startApplicationShell(): void {
+export async function startApplicationShell(
+  onShellReady?: () => void | Promise<void>,
+): Promise<void> {
   if (!app.requestSingleInstanceLock()) {
     app.quit();
     return;
@@ -59,16 +61,17 @@ export function startApplicationShell(): void {
     activeWindow?.focus();
   });
 
-  void app.whenReady().then(() => {
-    if (!activeWindow) {
+  await app.whenReady();
+  await onShellReady?.();
+
+  if (!activeWindow) {
+    createApplicationShell();
+  }
+
+  app.on('activate', () => {
+    if (BaseWindow.getAllWindows().length === 0) {
       createApplicationShell();
     }
-
-    app.on('activate', () => {
-      if (BaseWindow.getAllWindows().length === 0) {
-        createApplicationShell();
-      }
-    });
   });
 
   app.on('window-all-closed', () => {

@@ -88,10 +88,20 @@ async function readTaskFile(
 }
 
 export class TaskStore {
-  constructor(private readonly taskRootPath: string) {}
+  private readonly provider: string | (() => string | Promise<string>);
+
+  constructor(taskRootPath: string | (() => string | Promise<string>)) {
+    this.provider = taskRootPath;
+  }
+
+  private async resolveTaskRoot(): Promise<string> {
+    return typeof this.provider === 'function'
+      ? await this.provider()
+      : this.provider;
+  }
 
   private async writeTask(task: TaskRecord): Promise<void> {
-    const taskDirectory = path.join(this.taskRootPath, task.id);
+    const taskDirectory = path.join(await this.resolveTaskRoot(), task.id);
     const filePath = path.join(taskDirectory, 'task.json');
     const temporaryPath = `${filePath}.${Date.now()}.tmp`;
 
@@ -106,9 +116,10 @@ export class TaskStore {
   async listTasks(): Promise<TaskListResult> {
     const tasks: TaskRecord[] = [];
     const skipped: SkippedTask[] = [];
+    const taskRootPath = await this.resolveTaskRoot();
     let entries: Dirent[];
     try {
-      entries = await fs.readdir(this.taskRootPath, { withFileTypes: true });
+      entries = await fs.readdir(taskRootPath, { withFileTypes: true });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         return { tasks: [], skipped: [] };
@@ -121,7 +132,7 @@ export class TaskStore {
         continue;
       }
 
-      const taskDirectory = path.join(this.taskRootPath, entry.name);
+      const taskDirectory = path.join(taskRootPath, entry.name);
       const filePath = path.join(taskDirectory, 'task.json');
       let parsed;
       try {
@@ -180,13 +191,14 @@ export class TaskStore {
       }
     }
 
+    const taskRootPath = await this.resolveTaskRoot();
     let id = createTaskId(
       canonical.value.bvid,
       canonical.value.episodeNumber,
       now,
     );
     try {
-      await fs.mkdir(path.join(this.taskRootPath, id), { recursive: false });
+      await fs.mkdir(path.join(taskRootPath, id), { recursive: false });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
         return {
@@ -196,7 +208,7 @@ export class TaskStore {
         };
       }
       id = `${id}-${randomUUID().slice(0, 6)}`;
-      await fs.mkdir(path.join(this.taskRootPath, id), { recursive: true });
+      await fs.mkdir(path.join(taskRootPath, id), { recursive: true });
     }
 
     const timestamp = now.toISOString();
@@ -258,7 +270,7 @@ export class TaskStore {
   async getTask(taskId: string): Promise<TaskRecord | undefined> {
     try {
       const result = await readTaskFile(
-        path.join(this.taskRootPath, taskId, 'task.json'),
+        path.join(await this.resolveTaskRoot(), taskId, 'task.json'),
       );
       return result.status === 'valid' ? result.value : undefined;
     } catch {

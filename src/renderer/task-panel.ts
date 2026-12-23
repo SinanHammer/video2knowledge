@@ -12,6 +12,10 @@ export interface TaskApi {
     | { ok: true; created: boolean; task: TaskSummary }
     | { ok: false; code: string; message?: string }
   >;
+  listTasks(): Promise<{
+    tasks: TaskSummary[];
+    skipped: Array<{ path: string; reason: string }>;
+  }>;
 }
 
 export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
@@ -63,4 +67,9 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
   });
 
   container.append(form, errorRegion, list);
+
+  void api.listTasks().then((result) => {
+    tasks.push(...result.tasks);
+    renderTasks();
+  });
 }

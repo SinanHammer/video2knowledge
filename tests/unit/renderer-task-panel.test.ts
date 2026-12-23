@@ -20,7 +20,7 @@ describe('renderer task workspace', () => {
       getSettings,
       chooseTaskRoot: vi.fn(async () => ({ ok: true as const })),
       createTask: vi.fn(),
-      listTasks: vi.fn(),
+      listTasks: vi.fn(async () => ({ tasks: [], skipped: [] })),
       getTask: vi.fn(),
     };
     const { renderApplication } = await import('../../src/renderer/app.js');

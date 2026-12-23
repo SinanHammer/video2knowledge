@@ -15,7 +15,7 @@
 | 2.3 | `npm test -- tests/integration/task-store.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：task store 5/5、全量 34/34、Lint/typecheck 无输出退出 0 | 空导出先使 5 项测试断言失败；覆盖七阶段 pending、canonical URL 去重、倒序列表、损坏/未来版本只跳过且不改文件 |
 | 3.1 | `npm test -- tests/integration/external-boundary.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：外部边界 2/2、全量 36/36、Lint/typecheck 无输出退出 0 | 空导出使行为测试先断言失败；依赖边界测试覆盖 child_process、net、fetch、bili23 禁令；行为测试确认创建后仍全 pending |
 | 3.2 | `npm test -- tests/integration/ipc-security.test.ts`、`npm test`、`npm run lint`、`npm run typecheck`、`npm run make` | 通过：IPC 安全 3/3、全量 39/39、Lint/typecheck/make 成功 | 空导出先使测试断言失败；确认仅 5 个 approved channel、remote sender 返回 `UNTRUSTED_SENDER`、preload factory 不暴露内部对象；真实 renderer 注入由任务 3.3 验证 |
-| 3.3 | `npm test -- tests/unit/renderer-task-panel.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：renderer 3/3、全量 42/42、Lint/typecheck 无输出退出 0 | 空导出先使 3 项测试断言失败；覆盖未选择目录隐藏表单、选择后创建任务、非法输入显示稳定错误码且不生成任务项。真实重启显示仍需 CP2 手工验证 |
+| 3.3 | `npm test -- tests/unit/renderer-task-panel.test.ts`、`npm test`、`npm run lint`、`npm run typecheck`、`npm run make`、后台 `npm start` 检查 Electron 进程 | 通过：renderer 3/3、全量 42/42、Lint/typecheck/make 成功，Electron 进程数 4 | 空导出先使 3 项测试断言失败；自动化覆盖未选择目录、选择后创建任务、非法输入和错误显示。用户随后回复“继续”，确认目录选择、任务创建和重启可见的真实 GUI CP2 验收通过 |
 
 ## 规格一致性
 
