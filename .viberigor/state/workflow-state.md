@@ -5,15 +5,15 @@
 ## 当前摘要
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
-- 活跃执行段：无（执行段 6 已关闭）。
+- 活跃执行段：执行段 7（首版建设：`bili23-link-download`）。
 - 分支：main。
-- 当前阶段与步骤：S6-1 已完成（`9886d95`）；S6-2 已完成（`89115f4`）；S6-3 已完成（`6a68de5`）；S6-4 已完成（`a2d8042`…`e4e049a`，CP3 确认 `9e3cdce`）；S6-5 已完成（规格一致性修复 `cdf135a`、独立审查修复 `26ded91`、记录 `1a11e18`，134/134）；S6-6 已完成（正式规格 `browser-workspace` 新建与 `application-settings` 合并、变更说明与交付状态，提交 `547e32b`；`browser-toggle`/`__browserPanelCleanup` 按用户“继续”保留）；S6-7 已完成（`knowledge.md`、归档到 `.viberigor/changes/archive/2026-12-23-browser-workspace/`、`baseline.md` 基于 `547e32b`、roadmap 第 2 项“已完成”）。
-- 当前需求及其目录：`browser-workspace` 已归档至 `.viberigor/changes/archive/2026-12-23-browser-workspace/`。
-- 下一步骤：下一个变更 `bili23-link-download` 回到阶段 1（提案门禁）。
-- 下一动作：等待用户确认阶段 7 小结后关闭；下一变更需用户指示开始。
-- 本任务起点提交与最近一次提交：`6a68de5` / `547e32b`（阶段 6）；阶段 7 提交为归档提交。
-- 阻塞与所需输入：无技术阻塞；真实 GUI 人工验收项（DeepSeek/元宝真实登录态保留、清除后失效、window resize 贴合、U2/U3）尚未由用户执行，保留为未覆盖范围；推送/PR/合并未做（用户未授权）。
-- 最后更新时间：2026-12-23 22:40:00 +08:00。
+- 当前阶段与步骤：执行段 6（`browser-workspace`）S6-1…S6-7 全部已完成并归档（归档目录 `.viberigor/changes/archive/2026-12-23-browser-workspace/`）；执行段 7 的 S7-1（需求与分级）进行中。
+- 当前需求及其目录：`bili23-link-download`；`.viberigor/changes/bili23-link-download/`（`change.yaml`、`proposal.md` 已写，待门禁）。
+- 下一步骤：阶段 1 提案门禁：用户确认范围（What Changes）与验收条件（AC）。
+- 下一动作：用户确认后提交阶段 1 产物、`roadmap.md` 第 3 项标“进行中”，进入阶段 2 方案。
+- 本任务起点提交与最近一次提交：任务起点待阶段 4 首个任务提交前记录；最近一次提交 `e4cc6be`。
+- 阻塞与所需输入：无技术阻塞；真实 GUI 验收项在阶段 4/5 另行列出；推送/PR/合并需用户当次同意。
+- 最后更新时间：2026-12-23 22:50:00 +08:00。
 
 ## 安装结果
 
@@ -396,3 +396,33 @@
 - `2026-12-23 22:34 +08:00` `S6-5`：用户回复“继续”，阶段 5 小结通过，W6 细化（`browser-toggle`、`window.__browserPanelCleanup`）保留；进入阶段 6。
 - `2026-12-23 22:36 +08:00` `S6-6`：`vr-spec-sync` 新建 `.viberigor/specs/browser-workspace/spec.md`（6 条需求），合并 `.viberigor/specs/application-settings/spec.md` 的 `Default browser entries are persisted`（7 个场景）；`verification.md` 写规格同步报告、变更说明与交付状态；提交 `547e32b`；推送/PR/合并/发布均未做（用户未授权）。
 - `2026-12-23 22:40 +08:00` `S6-7`：写 `knowledge.md`；`git mv` 归档到 `.viberigor/changes/archive/2026-12-23-browser-workspace/`；`npm test` 13 文件 134/134 复跑；`baseline.md` 基于 `547e32b` 更新；roadmap 第 2 项改“已完成”；执行段 6 关闭。
+
+## 执行段 7
+
+- 类型（接入／升级／前置阶段／首版建设／任务）：任务。
+- 目标与范围：交付 `roadmap.md` 第 3 个变更 `bili23-link-download`：外部 `bili23` 3.0.0 环境探测与凭据存在性预检、`parse --json` 元数据落盘、目标分 P `download --non-interactive` 到独立 attempt 目录、产物差集扫描与 SHA-256 清单、退出码映射与失败重试；支持 `b23.tv` 短链创建前探测展开。不接入字幕选择、任务包、崩溃自动恢复、Cookie 读取/导入/导出。
+- 关联需求或任务编号、需求目录：`bili23-link-download`（覆盖 R1、R2、R3、R4、R11 部分）；`.viberigor/changes/bili23-link-download/`。
+- 任务等级（L0–L4）：L3（C3/R3，待阶段 1 用户确认）。
+- 开始时间：2026-12-23 22:50:00 +08:00。
+- 结束时间：待定。
+
+### 计划文件清单
+
+- 输入：`.viberigor/artifacts/project/product/prd.md`、`.viberigor/artifacts/project/product/roadmap.md`、`.viberigor/artifacts/project/architecture/architecture.md`、`.viberigor/specs/` 现有正式规格（`local-task-workspace` 等）、`src/pipeline/canonical-url.ts`、`src/pipeline/task-store.ts`、`src/shared/task-schema.ts`、`tests/integration/external-boundary.test.ts`。
+- 阶段 1：`.viberigor/changes/bili23-link-download/change.yaml`、`proposal.md`。
+
+### 步骤表
+
+一步等于一个阶段。状态用：待执行、进行中、已完成、阻塞、待确认、已跳过。重试沿用原步骤 ID。阶段 4 内部的任务进度看需求目录的 `tasks.md`。
+
+| 步骤 ID（`S<执行段>-<阶段号>`） | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
+|---|---|---|---|---|---|---|
+| S7-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 已按 PRD/roadmap/architecture 写 `change.yaml` 与 `proposal.md`（新能力 `bili23-download`、修改 `local-task-workspace` 两条需求、12 条 AC）；用户回复“继续”确认范围、AC、L3 定级与重试边界假设；`roadmap.md` 第 3 项标“进行中” | 提交阶段 1 产物并进入阶段 2 |
+| S7-2 | 方案 | 方案对比与取舍确认；`design.md` 含影响分析、决策、兼容、回归、回退与 L3 检查点；独立工程评审通过 | vr-spec-propose、vr-design-options、vr-module-design、vr-interface-design、vr-security、vr-critique、vr-official-docs | 进行中 | 待写 `design.md` 并经独立工程评审 | 用户确认方案后进入阶段 3 |
+
+### 事件历史
+
+每次状态变化、用户确认、换 Skill、失败和恢复各追加一行。
+
+- `2026-12-23 22:50 +08:00` `S7-1`：用户回复“继续”，开始 `bili23-link-download` 阶段 1；范围已在首版拆分确定，按 `prd.md`/`roadmap.md`/`architecture.md` 直接写提案，未新增澄清追问；调查核实 `local-task-workspace` 正式规格、`task-schema.ts` 契约与 `external-boundary` 边界测试。
+- `2026-12-23 22:55 +08:00` `S7-1`：用户回复“继续”确认提案门禁（范围、12 条 AC、L3 定级、重试边界假设）；`roadmap.md` 第 3 项标“进行中”；进入阶段 2。
