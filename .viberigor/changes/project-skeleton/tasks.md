@@ -7,7 +7,7 @@
   - Steps: 写会失败的 toolchain contract test，断言必需 scripts、依赖和精确版本（Electron 45.8.2、Forge CLI 8.1.2、TypeScript 6.0.3、Vite 8.4.5、Vitest 5.1.2）；建立空模块使测试以断言失败而非加载失败报错；初始化 Forge/Vite/TS 配置并安装锁定依赖；因开发环境继承到无效的 `npm_config_user_agent=npm/undefined`，增加 `scripts/forge.mjs`，仅在 agent 无效时使用 `npm_config_npm_version` 修复后再调用 Forge。
   - Verify: `npm test -- tests/unit/toolchain.test.ts`、`npm run lint`、`npm run typecheck`、`npm run make` 退出 0；`npm start` 打开窗口。
 
-- [ ] 1.2 实现 BaseWindow 本地视图、单实例和安全 webPreferences
+- [x] 1.2 实现 BaseWindow 本地视图、单实例和安全 webPreferences
   - Files: `src/main/window.ts`、`src/main/index.ts`、`src/preload/index.ts`、`tests/unit/window-security.test.ts`
   - Steps: 写失败测试断言 `requestSingleInstanceLock`、second-instance focus、`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false` 和不存在远端 WebContents；实现本地 renderer 视图。
   - Verify: `npm test -- tests/unit/window-security.test.ts` 通过；`npm start` 后启动第二次进程时第一实例获得焦点且第二实例退出。
