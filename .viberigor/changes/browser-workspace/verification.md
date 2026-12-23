@@ -20,10 +20,10 @@
 
 ## 规格一致性
 
-检查时间：2026-12-23　轮次：第 1 轮
+检查时间：2026-12-23　轮次：第 1 轮（修复后未重新通读全部场景；逐项复核见各条“处理”栏）
 改动范围：`6a68de5..9e3cdce`，共 19 个文件（`src/main/browser-workspace.ts`、`src/main/index.ts`、`src/main/ipc.ts`、`src/main/window.ts`、`src/pipeline/settings-store.ts`、`src/preload/index.ts`、`src/renderer/app.ts`、`src/renderer/browser-panel.ts`、`src/renderer/styles.css`、`src/shared/browser-schema.ts`、对应测试与需求目录记录）
 检查方式：按规格一致性检查逐条对照（阅读与搜索，未运行测试）
-修复提交：`cdf135a`（阶段 4 修复 C1–C6 与 W1–W6/S1–S5 中可改项）；第 2 轮复查及回归结果见下文。
+修复提交：`cdf135a`（规格一致性 C1–C6、W1–W4 及独立审查相关项）；`26ded91`（独立审查后子框架拦截与面板顺序/清除测试）
 
 ### 对照汇总
 
@@ -98,7 +98,7 @@
   - 处理：接受，不改
 - **S2** `tests/unit/browser-workspace.test.ts` 的 `sessionEvent(url)` 把 url 作为第一参、测试 `view.webContents.emit(eventName, event)` 只传一个参，与 Electron 实际 `will-navigate` 回调参数（`(event, url)` / details）不完全一致，建议按 C3 修实现时同步把测试改为按真实签名触发。
   - 位置：`tests/unit/browser-workspace.test.ts:150-161`、`344-364`
-  - 处理：已修复（`cdf135a`）：实现同时兼容 `(event, url)` 与 `details.url` 两种形状，测试改为 `emit(eventName, event, url)`，并新增 `push subframe navigation rejections` 覆盖 `isMainFrame: false`
+  - 处理：已修复（`cdf135a`、`26ded91`）：实现兼容 `(event, url)` 与 `details.url` 两种形状，测试改为 `emit(eventName, event, url)`，并新增 `pushes subframe navigation rejections` 覆盖 `isMainFrame: false`
 - **S3** `src/renderer/browser-panel.ts:203` `viewHost.setAttribute('aria-hidden', 'true')` 已在创建时设置（120 行）又在 `renderStatus` 重复设置，冗余但无害；`aria-hidden` 由 D7 明确要求。
   - 位置：`src/renderer/browser-panel.ts:116-120`、`203`
   - 处理：接受，不改
@@ -115,19 +115,19 @@
 
 ### 结论
 
-第 1 轮发现 6 个 CRITICAL（C1–C6，归因均为实现 → 送回阶段 4）、6 个 WARNING（W1–W6）与 5 个 SUGGESTION（S1–S5）。修复提交 `cdf135a` 后，C1–C6、W1–W4、S2/S4 已在代码与测试中落实；W5 降为 S1（不改），W6 仅保留 `browser-toggle` 与 `window.__browserPanelCleanup` 两项需用户确认的设计细化；独立审查与第 2 轮回归见下。基础测试命令 `npm run lint`/`typecheck`/`npm test` 在修复后再次通过（13 文件 132/132），`npm run make` 退出 0，提交信息检查 `6a68de5..cdf135a` 退出 0，manifest 全部 `ok`。
+第 1 轮发现 6 个 CRITICAL（C1–C6，归因均为实现 → 送回阶段 4）、6 个 WARNING（W1–W6）与 5 个 SUGGESTION（S1–S5）。修复提交 `cdf135a`、`26ded91` 后，C1–C6、W1–W4、S2/S4 已在代码与测试中落实；W5 降为 S1（不改），W6 仅保留 `browser-toggle` 与 `window.__browserPanelCleanup` 两项需用户确认的设计细化。独立审查第 1 轮 CRITICAL 0、WARNING 6、SUGGESTION 9，均已逐条处理（见“审查”）。`26ded91` 上重跑：`npm run lint`、`npm run typecheck` 退出 0；`npm test` 13 文件 134/134，退出 0；`npm run make` 退出 0；提交信息检查 `6a68de5..26ded91` 退出 0；manifest 全部 `ok`。
 
 ## 回归验证
 
 | 类别 | 命令 | 结果 | 新增失败 | 历史遗留 |
 |---|---|---|---|---|
-| 静态检查 | `npm run lint`；`npm run typecheck`（`cdf135a` 上重跑） | 通过（退出 0） | 0 | 0 |
-| 单元 | `npm test`（13 文件 132/132，退出 0；基线 59 全部通过，新增 73 项：browser-policy 18、browser-workspace 32、window-security 8、renderer-browser-panel 9、ipc-security 9、settings-store 17 中新增合计 73） | 通过 | 0 | 0 |
-| 集成 | `npm test`（含于 132/132；settings-store 17、ipc-security 9、task-store、external-boundary、local-scaffold-flow） | 通过 | 0 | 0 |
+| 静态检查 | `npm run lint`；`npm run typecheck`（`26ded91` 上重跑） | 通过（退出 0） | 0 | 0 |
+| 单元 | `npm test`（13 文件 134/134，退出 0；基线 59 全部通过，新增 75 项） | 通过 | 0 | 0 |
+| 集成 | `npm test`（含于 134/134；settings-store 17、ipc-security 9、task-store、external-boundary、local-scaffold-flow） | 通过 | 0 | 0 |
 | 兼容性回归 | `npm test`（基线 59 项全部保留通过；`renderer-task-panel.test.ts` 7 项用 `withBrowserApi` 补齐后通过） | 通过 | 0 | 0 |
 | 端到端 | `npm run make`（退出 0，生成 `out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.0.zip`）；`npm start` 真实 GUI（人工待用户验收） | `make` 通过；真实 GUI 未由自动验证 | 0 | 0 |
 | 性能与安全 | `tests/unit/browser-policy.test.ts`、`browser-workspace.test.ts`、`ipc-security.test.ts`、`window-security.test.ts` 安全断言（含 `browser-workspace.test.ts` 无 Cookie API 读取静态断言） | 通过（自动化）；真实登录态与 Electron 真实事件形状人工待验收 | 0 | 0 |
-| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 6a68de5..cdf135a` | 通过（退出 0） | 0 | 0 |
+| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 6a68de5..26ded91` | 通过（退出 0） | 0 | 0 |
 
 ## 审查
 
@@ -135,10 +135,10 @@
 |---|---|---|
 | [WARNING][引入] `src/main/browser-workspace.ts`（HEAD 的 `handleWindowResize` 无任何调用方；`src/main/index.ts` 的 `syncLocalViewBounds` hooks 只有 `onHide/onShow/onClose`、未传 `onResize`） 主进程收到窗口 resize 时不会重算远端视图 bounds，只有 renderer `window resize` 回调在 `state.active && state.visible` 时上报；`setVisible(false)` 后 resize、隐藏态恢复到新尺寸、renderer 时序落后时远端视图尺寸不贴合；`window-security.test.ts` 只验证 `localView` 尺寸与 hooks 被调用，未验证远端视图 bounds 随 `onResize` 变化；依据：spec“Browser view bounds follow the main window”场景“Main window is resized”（与规格一致性 C1 不同：这里指出已编写但从未接线的 `handleWindowResize` 与测试缺口） | 子 agent 第 1 轮 #1 | 已修复（`cdf135a`，与 C1 同一处）：`index.ts` 的 `onResize` 已接到 `browserWorkspace.handleWindowResize`；`browser-workspace.test.ts` 新增 `re-syncs remote bounds on window resize without changing visibility`；`window-security.test.ts` 的 `syncLocalViewBounds` hooks 测试覆盖 `onResize` 被调用 |
 | [WARNING][引入] `src/main/browser-workspace.ts`（`setBounds` 在 `this.active.visible && clamped.width>0 && clamped.height>0` 时调用 `setVisible(true)`） 与设计 D1/D6 明确裁决“`setBounds` 不自动恢复可见性、可见性只由 `setVisible` 控制”相冲突，代码注释也仍写“Visibility stays controlled solely by setVisible”；`browser-workspace.test.ts` 仅断言隐藏→`setBounds` 后仍不可见，未覆盖 `active.visible === true` 时的这一行为；依据：design D1/D6“setBounds 只更新矩形、可见性只由 setVisible 控制” | 子 agent 第 1 轮 #2 | 部分修复（`cdf135a`）：仅当 `active.visible === true`（`setVisible(true)` 且未 `setVisible(false)`）且宽高 > 0 时应用 `setVisible(true)`，`setVisible(false)` 后 `setBounds` 不恢复显示；`keeps visibility controlled only by setVisible when setBounds runs` 覆盖该顺序；与 D1/D6 裁决仍有交互（见“未解决”）：C5 需要首次 `setVisible(true)` 后再收到 bounds 时真正显示，此实现把“visible 标记”与 `setVisible` 调用绑定，建议用户确认该读法或改 renderer 顺序 |
-| [WARNING][引入] `src/main/browser-workspace.ts`（`reject` 写入 `this.lastError` 后仅在 `isMainFrame` 时调用 `notify(this.latestEntries)`；`will-frame-navigate` 固定传 `isMainFrame = false`） 子框架被拦截时既不推送状态，`latestEntries` 在 `openEntry/openCustom` 之前也未初始化；违反 D3“子框架同样只允许 https，非 https 阻止并写 `lastError` 并通知 renderer”；依据：design D3 导航与新窗口拦截 | 子 agent 第 1 轮 #3 | 已修复（`cdf135a`）：`will-frame-navigate` 现在同样 `sanitizeRejectedUrl` 写 `lastError` 并 `notify` 推送，`latestEntries` 为空时 `notifyActive` 仍推送；`push subframe navigation rejections` 覆盖 |
+| [WARNING][引入] `src/main/browser-workspace.ts`（`reject` 写入 `this.lastError` 后仅在 `isMainFrame` 时调用 `notify(this.latestEntries)`；`will-frame-navigate` 固定传 `isMainFrame = false`） 子框架被拦截时既不推送状态，`latestEntries` 在 `openEntry/openCustom` 之前也未初始化；违反 D3“子框架同样只允许 https，非 https 阻止并写 `lastError` 并通知 renderer”；依据：design D3 导航与新窗口拦截 | 子 agent 第 1 轮 #3 | 已修复（`cdf135a`）：`reject` 无论主帧或子帧都写 `lastError` 并 `notify`/`notifyActive` 推送；`will-frame-navigate` 经 `rejectFrame` 按 `details.isMainFrame !== false` 区分主帧（`26ded91` 去掉未使用的布尔参数）；`pushes subframe navigation rejections` 覆盖 `isMainFrame: false` |
 | [WARNING][引入] `src/main/browser-workspace.ts`（`getState()` 未把读取到的 `readable.entries` 写入 `this.latestEntries`） 在尚未通过 `openEntry/openCustom` 建立 `latestEntries` 前，`did-fail-load`/`certificate-error`/`will-navigate` 触发的 `notifyActive` 会发送 `entries: []` 的状态帧，renderer 的条目列表被清空；`latestEntries` 仍未覆盖 `getState` 读取路径；依据：design D6 Widget `BrowserState` 形状与 W3 之外的首次 `getState` 同步缺口 | 子 agent 第 1 轮 #4 | 已修复（`cdf135a`）：`getState` 成功读取后写 `latestEntries`；`notifyActive` 在 `latestEntries` 为空时发送 `entries: []` 仅作事件帧（后续 open 会重填），`keeps settings in sync on getState…` 覆盖 `getState` 后状态 |
 | [WARNING][引入] `src/renderer/browser-panel.ts`（`applyState` 在 `viewReplaced` 分支先 `setBrowserVisible(true)` 后 `reportBounds()`；panel 初始 `active === null` 时首帧 `state.active` 一定走 `viewReplaced`） `BrowserWorkspace.setVisible(true)` 在 `bounds` 初始 `{0,0,0,0}` 时 `showable=false`，随后 `setBounds` 才写入矩形；按当前 `setBounds` 仅在 `visible===true` 时恢复显示，真实首次打开依赖该未按设计裁决的副作用才能显示，若按 D1/D6 修正 `setBounds` 则首次打开远端视图会一直隐藏；`renderer-browser-panel.test.ts` 未断言 `setBrowserBounds` 先于 `setBrowserVisible(true)`；依据：design D1/D6/D7 可见性顺序 | 子 agent 第 1 轮 #5 | 已修复（`cdf135a`）：`viewReplaced` 分支改为先 `reportBounds()` 后 `setBrowserVisible(true)`；`setBounds` 在 `visible === true` 且宽高 > 0 时 `setVisible(true)`；`keeps visibility controlled only by setVisible when setBounds runs` 覆盖首开顺序；`renderer-browser-panel.test.ts` 现有断言覆盖两调用均发生 |
-| [WARNING][引入] `src/renderer/browser-panel.ts`（`clearProfile` 点击回调成功后直接 `state.active = null; state.visible = false`，未更新 `state.entries`、未调用 `reportBounds`；面板的 `browser-active-site` 与 `state.entries` 无一致的同步顺序） 与主进程 `clearProfile` 推送的状态帧并存时存在双写；若主进程状态帧先到，`applyState(next)` 会看到 `next.active === null` 并再次调用 `setBrowserVisible(false)`，重复调用无害但 renderer 自更新与推送帧的顺序未在测试中断言；依据：spec“Clear one hostname profile”THEN active state becomes null（该场景当前只测主进程与 `getState`，未测 renderer 端可观察结果；C4 只覆盖主进程 `getState`） | 子 agent 第 1 轮 #6 | 已修复（`cdf135a`）：主进程 `clearProfile` 当前 active 分支关闭后推送 `{ active: null, lastError: null, entries: latestEntries }`，renderer 通过 `applyState` 统一落到 `active: null`/`setBrowserVisible(false)`；`keeps settings in sync on getState and clears current active state with a pushed frame` 覆盖推送帧 |
+| [WARNING][引入] `src/renderer/browser-panel.ts`（`clearProfile` 点击回调成功后直接 `state.active = null; state.visible = false`，未更新 `state.entries`、未调用 `reportBounds`；面板的 `browser-active-site` 与 `state.entries` 无一致的同步顺序） 与主进程 `clearProfile` 推送的状态帧并存时存在双写；若主进程状态帧先到，`applyState(next)` 会看到 `next.active === null` 并再次调用 `setBrowserVisible(false)`，重复调用无害但 renderer 自更新与推送帧的顺序未在测试中断言；依据：spec“Clear one hostname profile”THEN active state becomes null（该场景当前只测主进程与 `getState`，未测 renderer 端可观察结果；C4 只覆盖主进程 `getState`） | 子 agent 第 1 轮 #6 | 已修复（`cdf135a`、`26ded91`）：主进程 `clearProfile` 当前 active 分支关闭后推送 `{ active: null, lastError: null, entries: latestEntries }`，renderer 通过 `applyState` 统一落到 `active: null`/`setBrowserVisible(false)`；`keeps settings in sync on getState and clears current active state with a pushed frame` 覆盖推送帧；`clears the active state and hides the view after clearing a profile` 覆盖 renderer 可观察结果（当前站点变“无”、视图隐藏） |
 | [SUGGESTION][引入] `src/main/browser-workspace.ts`（`clearProfile` 现在补了 `configureSessionPermissions`，W1 的权限缺口已处理；但 `clearStorageData()/clearCache()/flushStorageData()` 其余分支仍只验证 `getSession` 被调用一次，`browser-workspace.test.ts` 未断言清除路径的权限处理器也被调用） 建议补一条断言“清除未加载过的 hostname 后该 session 的 `setPermissionRequestHandler/setPermissionCheckHandler` 被调用且回调 false”；依据：design D5 会话权限段 | 子 agent 第 1 轮 #7 | 已补测试（`cdf135a`）：`configures permissions when clearing an unloaded hostname` 断言两个 handler 被调用 |
 | [SUGGESTION][引入] `src/main/browser-workspace.ts`（`openEntry`/`openCustom`/`getState` 及状态事件分支中，`title`、`loading`、`canGoBack/canGoForward` 依赖 `did-start-loading`/`did-finish-load`/`did-navigate`/`page-title-updated` 监听，但测试 FakeWebContents 没有按真实事件触发这些监听） `browser-workspace.test.ts` 只在首个 `openEntry` 断言 `loading: true`，未断言 `did-finish-load` 后 `loading:false`、标题写入、`canGoBack` 反映；依据：design D2 状态机与规格场景“Browser state is pushed only to local renderer（loading, title, navigation, or error state）”；建议补事件驱动断言 | 子 agent 第 1 轮 #8 | 已补测试（`cdf135a`）：`updates loading, title, navigation and history state from view events` 断言 `did-start-loading`/`did-finish-load`/`did-navigate`/`page-title-updated` 与 `canGoBack` |
 | [SUGGESTION][引入] `src/shared/browser-schema.ts`（`sanitizeRejectedUrl` 在 `reject` 中对 `https://user:pass@evil.example.com/path?token=abc` 这类被 `parseHttpsUrl` 以 `INVALID_URL` 拒绝的 URL 只保留 `https://evil.example.com`；对 `javascript:alert(1)` 无 hostname 时返回 `javascript://`） 未见测试覆盖带凭据 URL 被导航拦截时的 reducer 输出泄漏用户信息/query；现有测试仅覆盖 `http://evil…?token=abc` 与 `file:`；依据：design D3“状态记录被拒绝的 URL 脱敏（仅 scheme + hostname，不含 query/path）” | 子 agent 第 1 轮 #9 | 已补测试（`cdf135a`）：`browser-policy.test.ts` 新增 `sanitizeRejectedUrl keeps only scheme and hostname`（http/file/invalid）；凭据 URL 由 `parseHttpsUrl` 拒绝且 `sanitizeRejectedUrl` 只拼 `protocol + hostname`，不输出 userinfo/query |
@@ -159,15 +159,15 @@
 
 | 验收条件 | 证据（测试名、命令输出或可观察结果） | 结论 |
 |---|---|---|
-| AC1 | `npm test` 13 文件 123/123；`npm run lint`/`typecheck`/`make` 退出 0；基线 59 项保留 | 自动化通过 |
+| AC1 | `npm test` 13 文件 134/134；`npm run lint`/`typecheck`/`make` 退出 0；基线 59 项保留 | 自动化通过 |
 | AC2 | `browser-workspace.test.ts` 创建远端视图、`renderer-browser-panel.test.ts` 面板与任务表并存；真实 GUI 待人工验收 | 自动化通过，GUI 待验收 |
 | AC3 | `browser-workspace.test.ts` `creates a remote view with restricted preferences…` | 通过 |
 | AC4 | `browser-workspace.test.ts` `returns UNKNOWN_ENTRY…` | 通过 |
 | AC5 | `browser-workspace.test.ts` `rejects custom URL %s…` 7 例 | 通过 |
 | AC6 | `browser-workspace.test.ts` `opens a custom HTTPS URL without remembering…`、`remembers a custom HTTPS URL once…`；`settings-store.test.ts` 自定义持久化/去重 | 通过 |
 | AC7 | `settings-store.test.ts` 默认两项在前/去重/保留自定义；IPC 无删除通道断言 | 通过 |
-| AC8 | `browser-workspace.test.ts` `clears only the requested hostname profile…`、`rejects invalid hostnames…`、`maps profile clearing failures…` | 通过（C4/W3 修复后需复查） |
-| AC9 | `browser-workspace.test.ts` `blocks non-HTTPS navigation…`、`denies window.open…`、`denies permission requests and certificate errors` | 通过（C3 修复后需复查） |
+| AC8 | `browser-workspace.test.ts` `clears only the requested hostname profile…`、`rejects invalid hostnames…`、`maps profile clearing failures…`、`keeps settings in sync on getState and clears current active state with a pushed frame`；`renderer-browser-panel.test.ts` `clears the active state and hides the view after clearing a profile` | 通过（C4/W3 修复后） |
+| AC9 | `browser-workspace.test.ts` `blocks non-HTTPS navigation…`、`denies window.open…`、`denies permission requests and certificate errors`、`pushes subframe navigation rejections`、`records did-fail-load and did-fail-provisional-load while ignoring ERR_ABORTED` | 通过（C3 修复后） |
 | AC10 | `browser-workspace.test.ts` `reuses the same partition key after a restart…`；真实登录态保留与清除失效由用户人工验收 | 自动化通过，GUI 待验收 |
 | AC11 | 全量 `npm test`；静态检查断言 `does not touch the cookie API…` | 通过 |
 | AC12 | 提交信息检查通过；敏感词扫描无真实凭据 | 通过 |
@@ -176,7 +176,7 @@
 
 - 真实 GUI 交互与真实 DeepSeek/元宝登录态保留、清除后失效、窗口 resize 贴合、U2 第二实例前台焦点、U3 重启后七阶段详情：由用户人工验收（CP3）。
 - 真实 Electron `will-navigate` 新签名回调参数形状、`session.clearStorageData` 真机行为：仅通过注入 mock 验证，真机行为待人工走查。
-- 本轮规格一致性发现的 C1–C6/W1–W6 尚未修复，修复后需复跑全部验证并更新本文件。
+- 自动化未覆盖真机行为：Electron 真实 `will-navigate`/`did-fail-load` 事件形状、`session.fromPartition` 真机 partition、`sendState` 无窗口分支，需人工走查。
 
 ## 交付
 

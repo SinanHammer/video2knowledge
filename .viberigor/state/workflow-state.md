@@ -7,8 +7,10 @@
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 - 活跃执行段：执行段 6（首版建设：`browser-workspace`）。
 - 分支：main。
-- 当前阶段与步骤：S6-1 已完成（`9886d95`）；S6-2 已完成（用户确认方案，提交 `89115f4`）；S6-3 已完成（`6a68de5`）；S6-4 进行中：任务 1.1–3.3 全部完成（`a2d8042`/`20dede7`/`63cbab3`/`a821e36`/`4bbf725`/`39dbed2`/`e4e049a`），已到达 CP3 检查点，自动化回归通过，待用户人工验收确认后进入阶段 5。
+- 当前阶段与步骤：S6-1 已完成（`9886d95`）；S6-2 已完成（用户确认方案，提交 `89115f4`）；S6-3 已完成（`6a68de5`）；S6-4 已完成（`a2d8042`…`e4e049a`，CP3 经用户确认 `9e3cdce`）；S6-5 待用户确认阶段小结：规格一致性 C1–C6/W1–W4 已修（`cdf135a`），独立代码审查第 1 轮 0 CRITICAL/6 WARNING/9 SUGGESTION 已逐条处理（`26ded91`），`npm test` 134/134，lint/typecheck/make/commit-msg/manifest 通过。
 - 当前需求及其目录：`browser-workspace`；`.viberigor/changes/browser-workspace/`。
+- 下一步骤：阶段小结获用户确认后进入阶段 6（`vr-spec-sync` 同步正式规格 → 变更说明与交付状态 → 阶段 7 `knowledge.md`、`vr-spec-archive` 归档、`vr-test-baseline` 更新 `baseline.md`、roadmap 第 2 项改“已完成”）。
+- 下一动作：等待用户确认阶段 5 小结，并确认 W6 设计细化（`browser-toggle` 隐藏/显示入口与 `window.__browserPanelCleanup` 清理钩子）保留或回退。
 - 本任务起点提交与最近一次提交：`6a68de5` / `e4e049a`（CP3 代码恢复点）。
 - 阻塞与所需输入：无技术阻塞；等待用户人工验收 CP3（真实 GUI `npm start`：DeepSeek/元宝入口打开且本地任务面板保留、真实登录态保留与清除后失效、窗口 resize 贴合、U2/U3）。
 - 下一动作：用户确认 CP3 后进入阶段 5（规格一致性、六类验证、独立代码审查、QA），随后阶段 6/7。
@@ -368,7 +370,8 @@
 | S6-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 已建立 `change.yaml` 和 `proposal.md`；经澄清确认独立浏览器面板、按单个 hostname 清除档案、自定义 HTTPS 可选持久化；用户回复“继续”，阶段 1 提交 `9886d95`；`roadmap.md` 第 2 项标“进行中” | 进入阶段 2 方案 |
 | S6-2 | 方案 | 方案对比与取舍已确认；`design.md` 经独立工程评审并处理问题；架构/契约措辞同步 | vr-spec-propose、vr-design-options、vr-critique | 已完成 | 三轮独立评审（不通过→有条件通过→有条件通过）；已修 M1–M6/S1–S9 与 N1–N3/N7；提交 `89115f4`；用户回复“确认” | 进入阶段 3 |
 | S6-3 | 规格与任务 | 每个能力一份规格变更、`tasks.md` 可执行；架构修订同步（本阶段已执行） | vr-spec-propose | 已完成 | 已写 `specs/browser-workspace/spec.md`（ADDED）、`specs/application-settings/spec.md`（MODIFIED `Default browser entries are persisted`）、`tasks.md`（3 组 8 任务，含 CP1/CP2/CP3）；已同步修订 `architecture.md` 并 `manifest.mjs record/verify` 全部 ok；用户回复“继续”，提交 `6a68de5` | 进入阶段 4 实现 |
-| S6-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 待确认 | 1.1–3.3 全部完成：共享策略 `a2d8042`、settings 规范化 `20dede7`、`BrowserWorkspace` `63cbab3`、resize 同步 `a821e36`、IPC/preload `4bbf725`、浏览器面板 `39dbed2`、面板样式 `e4e049a`；全量 13 文件 123/123（基线 59 保留）、lint/typecheck/make 退出 0；CP1/CP2 已由用户确认（`9393cd1`）；到达 CP3 检查点，代码恢复点 `e4e049a` | 等待用户人工验收 CP3 后进入阶段 5 |
+| S6-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 已完成 | 1.1–3.3 全部完成：共享策略 `a2d8042`、settings 规范化 `20dede7`、`BrowserWorkspace` `63cbab3`、resize 同步 `a821e36`、IPC/preload `4bbf725`、浏览器面板 `39dbed2`、面板样式 `e4e049a`；规格一致性回修 `cdf135a`；CP1/CP2 已确认（`9393cd1`），CP3 已由用户回复“继续”确认（`9e3cdce`） | 进入阶段 5 |
+| S6-5 | 回归与审查 | 规格一致→六类验证→提交信息→独立审查→QA→`verification.md` 齐全 | vr-spec-verify、vr-code-review、vr-browser-qa | 待确认 | 规格一致性第 1 轮 C1–C6/W1–W4 已修（`cdf135a`）；独立审查 0 CRITICAL/6 WARNING/9 SUGGESTION 已逐条处理（`26ded91`）；`npm run lint`、`npm run typecheck`、`npm test`（13 文件 134/134）、`npm run make` 退出 0；提交信息检查 `6a68de5..26ded91` 退出 0；`manifest.mjs verify` 全部 ok；`verification.md` 含规格一致性/回归/审查/QA/AC1–AC12/未覆盖范围 | 等用户确认阶段小结（含 W6 设计细化）后进入阶段 6 |
 
 ### 事件历史
 
@@ -387,3 +390,5 @@
 - `2026-12-23 22:00 +08:00` `S6-4`：任务 3.1 完成（先写测试空导出 8/9 失败后实现，9/9 通过），提交 `39dbed2`；全量 123/123、lint/typecheck 退出 0。
 - `2026-12-23 22:02 +08:00` `S6-4`：任务 3.2 完成：`styles.css` 新增浏览器面板样式（`style:` 被提交信息检查拒绝，改用 `feat:` 提交 `e4e049a`）；lint/typecheck/test 通过。
 - `2026-12-23 22:06 +08:00` `S6-4`：任务 3.3 到达 CP3 检查点：`npm run lint`、`npm run typecheck`、`npm test`（13 文件 123/123）、`npm run make` 退出 0；提交信息检查 `9393cd1..HEAD` 退出 0；`manifest.mjs verify` 全部 `ok`；代码恢复点 `e4e049a`；待用户人工验收 CP3（真实 GUI 登录态保留与清除后失效、resize 贴合、U2/U3）后进入阶段 5。
+- `2026-12-23 22:15 +08:00` `S6-4`：用户回复“继续”，确认 CP3（`9e3cdce`）并进入阶段 5；规格一致性检查发现 C1–C6 与 W1–W6/S1–S5，已按 `cdf135a` 修复 C1–C6/W1–W4，`npm run lint`/`typecheck`/`npm test`（134/134）/`npm run make` 通过。
+- `2026-12-23 22:30 +08:00` `S6-5`：独立代码审查子 agent 第 1 轮（范围 `6a68de5..9e3cdce`）返回 0 CRITICAL、6 WARNING、9 SUGGESTION，已逐条写入 `verification.md` 审查表并以 `26ded91` 修复可改项（子框架拦截、面板顺序与清除测试），全量 134/134；提交信息检查 `6a68de5..26ded91`、`manifest.mjs verify` 通过；阶段小结待用户确认（含 W6 的 `browser-toggle`/`window.__browserPanelCleanup` 设计细化）。
