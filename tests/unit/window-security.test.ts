@@ -63,6 +63,27 @@ describe('secure application window', () => {
     vi.unstubAllGlobals();
   });
 
+  it('loads the renderer entry from the dev server in development', async () => {
+    vi.stubGlobal('MAIN_WINDOW_VITE_DEV_SERVER_URL', 'http://localhost:5173');
+    const { createApplicationShell } = await import('../../src/main/window.js');
+
+    createApplicationShell();
+
+    expect(
+      WebContentsViewMock.instances[0]?.webContents.loadURL,
+    ).toHaveBeenCalledWith('http://localhost:5173/src/renderer/index.html');
+  });
+
+  it('loads the renderer entry through the local app protocol when packaged', async () => {
+    const { createApplicationShell } = await import('../../src/main/window.js');
+
+    createApplicationShell();
+
+    expect(
+      WebContentsViewMock.instances[0]?.webContents.loadURL,
+    ).toHaveBeenCalledWith('app://video2knowledge/src/renderer/index.html');
+  });
+
   it('creates a local view with Electron security defaults', async () => {
     const { createApplicationShell } = await import('../../src/main/window.js');
 

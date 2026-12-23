@@ -29,7 +29,9 @@ export function createApplicationShell(): BaseWindow {
   localView.webContents.once('did-finish-load', () => window.show());
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    localView.webContents.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
+    localView.webContents.loadURL(
+      `${MAIN_WINDOW_VITE_DEV_SERVER_URL}/src/renderer/index.html`,
+    );
   } else {
     localView.webContents.loadURL(
       'app://video2knowledge/src/renderer/index.html',
