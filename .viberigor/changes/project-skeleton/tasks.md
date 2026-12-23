@@ -27,7 +27,7 @@
   - Verify: `npm test -- tests/integration/settings-store.test.ts` 通过；损坏和未来版本原文件在断言前后内容一致。
   - Depends on: 2.1
 
-- [ ] 2.3 实现任务目录、七阶段初始记录、去重、列表和重启加载
+- [x] 2.3 实现任务目录、七阶段初始记录、去重、列表和重启加载
   - Files: `src/shared/task-schema.ts`、`src/pipeline/task-store.ts`、`tests/integration/task-store.test.ts`
   - Steps: 写失败测试，覆盖 `<taskRootPath>/<taskId>/task.json` 路径、UTC taskId、七阶段 pending、同 canonical URL 复用、列表按 createdAt 倒序、损坏任务只恢复、未来版本任务排除且不改文件；实现 store。
   - Verify: `npm test -- tests/integration/task-store.test.ts` 通过；重复 create 只返回已有任务且不创建第二目录。

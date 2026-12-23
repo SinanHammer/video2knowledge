@@ -1,0 +1,141 @@
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TaskStore } from '../../src/pipeline/task-store.js';
+
+describe('TaskStore', () => {
+  let taskRoot: string;
+  let store: TaskStore;
+
+  beforeEach(async () => {
+    taskRoot = await mkdtemp(path.join(tmpdir(), 'video2knowledge-tasks-'));
+    store = new TaskStore(taskRoot);
+  });
+
+  afterEach(async () => {
+    await rm(taskRoot, { recursive: true, force: true });
+  });
+
+  it('creates a seven-stage record in the canonical task directory', async () => {
+    const result = await store.createTask(
+      'BV12345678901',
+      new Date('2026-12-23T04:00:00.000Z'),
+    );
+
+    expect(result).toEqual(
+      expect.objectContaining({ ok: true, created: true }),
+    );
+    if (!result.ok) {
+      return;
+    }
+
+    const taskDirectory = path.join(taskRoot, result.task.id);
+    expect(await readdir(taskRoot)).toEqual([result.task.id]);
+    expect(result.task.dedupeKey).toBe(
+      'https://www.bilibili.com/video/BV12345678901?p=1',
+    );
+    expect(result.task.stages.map((stage) => stage.name)).toEqual([
+      'environment',
+      'link',
+      'material',
+      'subtitle',
+      'package',
+      'manual',
+      'result',
+    ]);
+    expect(
+      result.task.stages.every((stage) => stage.status === 'pending'),
+    ).toBe(true);
+
+    const saved = JSON.parse(
+      await readFile(path.join(taskDirectory, 'task.json'), 'utf8'),
+    ) as { schemaVersion: number; stages: unknown[] };
+    expect(saved.schemaVersion).toBe(1);
+    expect(saved.stages).toHaveLength(7);
+  });
+
+  it('returns an existing task for the same canonical URL', async () => {
+    const first = await store.createTask(
+      'BV12345678901',
+      new Date('2026-12-23T04:00:00.000Z'),
+    );
+    const second = await store.createTask(
+      'https://www.bilibili.com/video/BV12345678901?p=1',
+      new Date('2026-12-23T04:01:00.000Z'),
+    );
+
+    expect(first.ok && second.ok).toBe(true);
+    if (!first.ok || !second.ok) {
+      return;
+    }
+    expect(second.created).toBe(false);
+    expect(second.task.id).toBe(first.task.id);
+    expect(await readdir(taskRoot)).toHaveLength(1);
+  });
+
+  it('lists valid tasks ordered by creation time', async () => {
+    await store.createTask('BV12345678901', new Date('2026-01-01T00:00:00Z'));
+    await store.createTask('BV12345678902', new Date('2026-01-03T00:00:00Z'));
+    await store.createTask('BV12345678903', new Date('2026-01-02T00:00:00Z'));
+
+    const result = await store.listTasks();
+
+    expect(result.tasks.map((task) => task.bvid)).toEqual([
+      'BV12345678902',
+      'BV12345678903',
+      'BV12345678901',
+    ]);
+    expect(result.skipped).toEqual([]);
+  });
+
+  it('skips corrupt tasks without modifying their files', async () => {
+    const valid = await store.createTask(
+      'BV12345678901',
+      new Date('2026-01-01T00:00:00Z'),
+    );
+    expect(valid.ok).toBe(true);
+    const corruptDirectory = path.join(taskRoot, 'corrupt-task');
+    await mkdir(corruptDirectory);
+    await writeFile(
+      path.join(corruptDirectory, 'task.json'),
+      '{ broken',
+      'utf8',
+    );
+
+    const result = await store.listTasks();
+
+    expect(result.tasks).toHaveLength(1);
+    expect(result.skipped[0]?.reason).toBe('corrupt');
+    expect(
+      await readFile(path.join(corruptDirectory, 'task.json'), 'utf8'),
+    ).toBe('{ broken');
+    expect(await readdir(corruptDirectory)).toEqual(['task.json']);
+  });
+
+  it('excludes future task versions without modifying their files', async () => {
+    const directory = path.join(taskRoot, 'future-task');
+    await mkdir(directory);
+    await writeFile(
+      path.join(directory, 'task.json'),
+      JSON.stringify({ schemaVersion: 2 }),
+      'utf8',
+    );
+
+    const result = await store.listTasks();
+
+    expect(result.tasks).toHaveLength(0);
+    expect(result.skipped[0]?.reason).toBe('future-version');
+    expect(await readFile(path.join(directory, 'task.json'), 'utf8')).toBe(
+      JSON.stringify({ schemaVersion: 2 }),
+    );
+    expect(await readdir(directory)).toEqual(['task.json']);
+  });
+});

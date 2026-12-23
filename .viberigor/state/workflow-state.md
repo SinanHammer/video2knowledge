@@ -7,12 +7,12 @@
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 - 活跃执行段：执行段 5（首版建设：`project-skeleton`）。
 - 分支：main。
-- 当前阶段与步骤：S5-4 开发进行中；任务 2.1 已提交，准备任务 2.2。
+- 当前阶段与步骤：S5-4 开发进行中；任务 2.2 已提交，准备任务 2.3。
 - 当前需求及其目录：`project-skeleton`；`.viberigor/changes/project-skeleton/`。
-- 本任务起点提交与最近一次提交：85e8df64b7285c016735eca2978407be23a895bb / d8c2fe6e1bca31a327bbf65a705a628fa1ccac87。
+- 本任务起点提交与最近一次提交：85e8df64b7285c016735eca2978407be23a895bb / 73b5f4f28eab25e0a0056c786dca1a2bbc370d0e。
 - 阻塞与所需输入：无阻塞。
-- 下一动作：为 settings store 写集成失败测试并实现。
-- 最后更新时间：2026-12-23 13:35:35 +08:00。
+- 下一动作：为 task store 写集成失败测试并实现。
+- 最后更新时间：2026-12-23 13:42:10 +08:00。
 
 ## 安装结果
 
@@ -269,7 +269,7 @@
 | S5-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 已建立 `.viberigor/changes/project-skeleton/change.yaml` 和 `proposal.md`；定级 L3（C3/R3），新增 3 个能力、12 条可验证验收条件、无正式规格修改；用户回复“确认” | 提交阶段 1 产物并进入阶段 2 |
 | S5-2 | 方案 | 生成 `design.md`，确认模块、接口、兼容、回归范围、回退和 L3 检查点；公共契约与高风险取舍逐项确认 | vr-design-options、vr-module-design、vr-interface-design、vr-official-docs、vr-critique、vr-spec-propose | 已完成 | 已生成并修订 `design.md`；独立工程评审第 1 轮发现 2 项必须解决、2 项建议解决，修订后同一评审者第 2 轮通过并标记 2 项可不管，其中 2 项已顺带修正；用户回复“确认”；架构已同步并登记哈希 | 提交阶段 2 产物并进入阶段 3 |
 | S5-3 | 规格与任务 | 生成三份规格变更和 `tasks.md`；任务逐条可验证、无循环依赖且覆盖全部验收条件；用户确认任务顺序 | vr-spec-propose、vr-task-breakdown | 已完成 | 已生成 `desktop-app-shell`、`application-settings`、`local-task-workspace` 三份规格和 11 个任务；覆盖矩阵逐条对应 AC1–AC12，任务依赖为 1.1→1.2、2.1→2.2→2.3→3.1→3.2→3.3→4.1，无循环；用户回复“确认” | 提交阶段 3 |
-| S5-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 进行中 | CP1 `507e290a195336869eb5b0e0c5beb2e1b97ca9c7`；任务 2.1 提交 `d8c2fe6e1bca31a327bbf65a705a628fa1ccac87`；正在执行任务 2.2 settings store | 编写 settings store 失败测试 |
+| S5-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 进行中 | 任务 2.1 `d8c2fe6`、任务 2.2 `73b5f4f` 已提交；正在执行任务 2.3 task store | 编写 task store 失败测试 |
 
 ### 事件历史
 
@@ -301,6 +301,8 @@
 - `2026-12-23 13:34:40 +08:00` `S5-4`：任务 2.1 完成，canonical URL 16/16、全量 23/23、Lint/typecheck 通过；准备提交。
 - `2026-12-23 13:35:35 +08:00` `S5-4`：任务 2.1 提交为 `d8c2fe6e1bca31a327bbf65a705a628fa1ccac87`；本记录补记提交号留给任务 2.2 提交带走。
 - `2026-12-23 13:41:08 +08:00` `S5-4`：任务 2.2 完成，settings store 6/6、全量 29/29、Lint/typecheck 通过；准备提交。
+- `2026-12-23 13:42:10 +08:00` `S5-4`：任务 2.2 提交为 `73b5f4f28eab25e0a0056c786dca1a2bbc370d0e`；本记录补记提交号留给任务 2.3 提交带走。
+- `2026-12-23 13:49:46 +08:00` `S5-4`：任务 2.3 完成，task store 5/5、全量 34/34、Lint/typecheck 通过；准备提交。
 
 ### 本次交付
 
