@@ -418,7 +418,7 @@
 | 步骤 ID（`S<执行段>-<阶段号>`） | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
 |---|---|---|---|---|---|---|
 | S7-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 已按 PRD/roadmap/architecture 写 `change.yaml` 与 `proposal.md`（新能力 `bili23-download`、修改 `local-task-workspace` 两条需求、12 条 AC）；用户回复“继续”确认范围、AC、L3 定级与重试边界假设；`roadmap.md` 第 3 项标“进行中” | 提交阶段 1 产物并进入阶段 2 |
-| S7-2 | 方案 | 方案对比与取舍确认；`design.md` 含影响分析、决策、兼容、回归、回退与 L3 检查点；独立工程评审通过 | vr-spec-propose、vr-design-options、vr-module-design、vr-interface-design、vr-security、vr-critique、vr-official-docs | 进行中 | 待写 `design.md` 并经独立工程评审 | 用户确认方案后进入阶段 3 |
+| S7-2 | 方案 | 方案对比与取舍确认；`design.md` 含影响分析、决策、兼容、回归、回退与 L3 检查点；独立工程评审通过 | vr-spec-propose、vr-design-options、vr-module-design、vr-interface-design、vr-security、vr-critique、vr-official-docs | 已完成 | 决策点“界面状态更新方式”用户选定轮询；`design.md` D1–D10 + CP1–CP3；独立工程评审 2 轮：第 1 轮 3 必须解决/8 建议/2 可以不管全部采纳修订，第 2 轮复查 F1–F13 全部解决、R1 已当场修复、R2–R5 已折入；用户回复“继续”确认方案门禁（含第三条规格修订、版本入 stage.message、自动续链语义） | 提交阶段 2 产物并进入阶段 3 |
 
 ### 事件历史
 
@@ -426,3 +426,8 @@
 
 - `2026-12-23 22:50 +08:00` `S7-1`：用户回复“继续”，开始 `bili23-link-download` 阶段 1；范围已在首版拆分确定，按 `prd.md`/`roadmap.md`/`architecture.md` 直接写提案，未新增澄清追问；调查核实 `local-task-workspace` 正式规格、`task-schema.ts` 契约与 `external-boundary` 边界测试。
 - `2026-12-23 22:55 +08:00` `S7-1`：用户回复“继续”确认提案门禁（范围、12 条 AC、L3 定级、重试边界假设）；`roadmap.md` 第 3 项标“进行中”；进入阶段 2。
+- `2026-12-23 23:00 +08:00` `S7-2`：决策点排查完成并经官方文档核实 `utilityProcess.fork`/ASAR 行为；决策点“界面状态更新方式”由用户选定：**轮询 `tasks:get`**（不加 `task:state` 推送通道）；沿用架构已确认约束：阶段作业在 `utilityProcess` worker 执行、编排→处理工作进程→下载适配依赖方向、bili23 3.0.0 退出码表；执行者决定的取舍记入 `design.md` D10（无进度条/取消按钮、`tasks:retry` 限三阶段、产物文件名不承诺）。`design.md` 已写（D1–D10、CP1–CP3、错误码表 D3），启动独立工程评审子 agent。
+- `2026-12-23 23:10 +08:00` `S7-2`：真机探测（本机 bili23 3.0.0）：`--version`/`config path` 退出 0；成功命令 stderr 非空（orjson 回退警告）；`parse --json` 对 canonical URL 与 `b23.tv/BV…` 均退出 4、stdout 空、stderr 为 Python traceback（本地 config 缺 WBI key，含本机路径）；控制台输出 GBK。证据写入 design.md Context，派生 D9 解码/脱敏与“本地 config 不可用”风险；短链两事实标待确认。
+- `2026-12-23 23:15 +08:00` `S7-2`：独立工程评审第 1 轮返回：0 CRITICAL 表述下为 3 必须解决（F1 自动链与“创建不做外部工作”规格冲突、F2 AC2 版本记录无落点、F3 needs_user 重试闭环断裂）、8 建议解决（F4–F11）、2 可以不管（F12/F13）、1 项已查无；待补信息 4 条中 2 条已由真机探测直接验证。全部按定级核对采纳：F1–F3（必须解决）与 F4–F11（建议解决，修复成本低）均已修订进 design.md（D4 重试状态机/僵尸 running 归一/边界演进、D5 版本入 stage.message、D3 退出码映射与命令无关 + `WORKER_CRASHED`、F8 验证方式、F9 按 AC 点名测试、F10 注入 command 规避 Windows EINVAL、F11 架构同步声明、F12/F13 文字修正）；无“不采纳”项。已交同一评审者复查。
+- `2026-12-23 23:25 +08:00` `S7-2`：复查（第 2 轮）结论“有条件通过”：F1–F13 全部确认解决，新发现 0 必须解决、1 建议解决（R1 续链语义）、4 可以不管（R2 规格场景时序限定、R3 静态扫描分层落位、R4 探测作业不经单飞、R5 `INVALID_EPISODE` 重名）。R1 当场修复（D4：重试/启动的阶段成功后自动续跑，与创建自动链同语义）；R2–R5 已折入设计（`EPISODE_NOT_FOUND` 改名、探测作业不限飞、`src/main` 不 import `src/external` 静态守卫、阶段 3 为七阶段场景补时序限定）。条件：第三条规格修订经用户门禁确认。阶段 2 小结已交用户。
+- `2026-12-24 00:00 +08:00` `S7-2`：用户回复“继续”，方案门禁通过（确认第三条规格修订、版本记录入 stage.message、自动续链与重试状态机、轮询）；提交阶段 2 产物，进入阶段 3。
