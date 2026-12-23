@@ -178,14 +178,39 @@
 - 真实 Electron `will-navigate` 新签名回调参数形状、`session.clearStorageData` 真机行为：仅通过注入 mock 验证，真机行为待人工走查。
 - 自动化未覆盖真机行为：Electron 真实 `will-navigate`/`did-fail-load` 事件形状、`session.fromPartition` 真机 partition、`sendState` 无窗口分支，需人工走查。
 
+## 阶段 6 规格同步报告
+
+### 一、门禁前要用户处理的
+
+- 阻塞的能力：无。
+- Purpose 仍为 `TBD` 的正式规格：无（新建的 `browser-workspace` Purpose 来自规格变更原文）。
+- 退役的能力：无。
+
+### 二、本次同步的明细
+
+| 能力路径 | 正式规格路径 | 结果 | 新增需求 | 修改需求 | 删除/改名 |
+|---|---|---|---|---|---|
+| `browser-workspace` | `.viberigor/specs/browser-workspace/spec.md` | 新建（6 条需求，15 个场景） | `Browser workspace keeps local task panel intact`、`Remote view uses a restricted Electron context`、`Preset entries are fixed and custom HTTPS entries are opt-in`、`Site profiles are isolated per hostname and cleared individually`、`Browser IPC channels are trusted, narrow, and origin-checked`、`Browser view bounds follow the main window` | — | — |
+| `application-settings` | `.viberigor/specs/application-settings/spec.md` | 合并（原 Purpose 保留，已忽略规格变更 Purpose） | — | `Default browser entries are persisted`（整块替换，新增 6 个场景：Custom entry is remembered and persisted、Custom entry is temporary、Existing settings keep defaults and valid custom entries、Settings write paths keep custom entries、Settings that cannot be loaded are not overwritten、Unknown fields are preserved） | — |
+
+自检：新建的 `browser-workspace/spec.md` 只有标题、Purpose、`## Requirements` 三部分，6 条需求均以 `### Requirement:` 开头、说明含 MUST、每条至少 1 个场景且场景含 WHEN/GIVEN 与 THEN；`application-settings/spec.md` 中修改块与规格变更逐字一致，其余需求块与顺序未动；两份规格均无 `ADDED/MODIFIED/REMOVED/RENAMED` 标题且无同名需求。
+
+门禁：实际交付范围、正式规格与 `tasks.md` 一致（6 条需求覆盖任务 1.1–3.3 的交付行为）；范围外问题清单：无（本轮未新增 `.viberigor/issues.md` 条目）。
+
 ## 交付
 
-变更说明：见后续阶段 6 交付记录（尚未进入阶段 6）。
+变更说明（写给使用者）：
+
+- **改了什么**：应用主窗口新增独立的“浏览器”面板，提供 DeepSeek、元宝两个预设入口和自定义 HTTPS 地址输入，可在“记住此站点”后保存到 `settings.json`（`browserEntries`）供下次使用；每个站点按 `persist:v1:<hostname>` 隔离保存登录态，可单独清除某一站点的站点档案；远端页面使用受限 `WebContentsView`，拒绝非 HTTPS 导航、新窗口、证书错误和敏感权限，本地任务面板不受影响。
+- **对使用有什么影响**：任务根目录配置变为有效后，主窗口会在本地任务面板旁显示浏览器面板；首次打开站点需在远端页面内自行登录。清除站点档案后该站点登录态失效，其它站点和任务文件不受影响。浏览器面板在设置缺失/损坏/未来版本时不渲染，只显示设置恢复面板。
+- **升级时要注意什么**：`settings.json` 的 `schemaVersion` 仍为 1，未知顶层字段原样保留；已有含默认 `deepseek`/`yuanbao` 的设置文件在加载时会自动补齐默认条目，不重写文件；存在重复 id/hostname 或非法自定义条目时会被忽略但不改写文件。无需手工迁移；自定义条目在用户勾选“记住此站点”时才会追加。
+
+规格同步报告：见下节“阶段 6 规格同步”。
 
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
-| 正式规格已同步 | 未做 | 阶段 6 |
-| PR | 未做 | 未推送、未开 PR |
+| 正式规格已同步 | 已完成 | 新建 `.viberigor/specs/browser-workspace/spec.md`（6 条需求）；`.viberigor/specs/application-settings/spec.md` 合并修改后的 `Default browser entries are persisted` |
+| PR | 未做 | 未推送、未开 PR（用户未授权） |
 | 合并 | 未做 | — |
 | 发布 | 未做 | — |
 | 发布后验证 | 未做 | — |
