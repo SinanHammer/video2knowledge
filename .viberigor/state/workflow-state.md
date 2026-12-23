@@ -7,12 +7,12 @@
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 - 活跃执行段：执行段 5（首版建设：`project-skeleton`）。
 - 分支：main。
-- 当前阶段与步骤：S5-3 已通过用户确认，待提交规格变更和 `tasks.md`。
+- 当前阶段与步骤：S5-3 已提交；S5-4 开发进行中，准备建立验证记录。
 - 当前需求及其目录：`project-skeleton`；`.viberigor/changes/project-skeleton/`。
-- 本任务起点提交与最近一次提交：9e02711ef4021bf3c70141d15adcb7ff73e99bba / 9e02711ef4021bf3c70141d15adcb7ff73e99bba。
-- 阻塞与所需输入：无阻塞；用户已确认任务粒度和顺序。
-- 下一动作：提交阶段 3，建立 `verification.md` 和开发执行段后续步骤，然后按任务 1.1 开始 TDD。
-- 最后更新时间：2026-12-23 12:19:32 +08:00。
+- 本任务起点提交与最近一次提交：17f57ace7f6b89da156fe61a5ebf9a1fe95456ef / 17f57ace7f6b89da156fe61a5ebf9a1fe95456ef。
+- 阻塞与所需输入：无阻塞。
+- 下一动作：按验证记录模板建立 `verification.md`，开始任务 1.1。
+- 最后更新时间：2026-12-23 12:20:29 +08:00。
 
 ## 安装结果
 
@@ -269,7 +269,7 @@
 | S5-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 已建立 `.viberigor/changes/project-skeleton/change.yaml` 和 `proposal.md`；定级 L3（C3/R3），新增 3 个能力、12 条可验证验收条件、无正式规格修改；用户回复“确认” | 提交阶段 1 产物并进入阶段 2 |
 | S5-2 | 方案 | 生成 `design.md`，确认模块、接口、兼容、回归范围、回退和 L3 检查点；公共契约与高风险取舍逐项确认 | vr-design-options、vr-module-design、vr-interface-design、vr-official-docs、vr-critique、vr-spec-propose | 已完成 | 已生成并修订 `design.md`；独立工程评审第 1 轮发现 2 项必须解决、2 项建议解决，修订后同一评审者第 2 轮通过并标记 2 项可不管，其中 2 项已顺带修正；用户回复“确认”；架构已同步并登记哈希 | 提交阶段 2 产物并进入阶段 3 |
 | S5-3 | 规格与任务 | 生成三份规格变更和 `tasks.md`；任务逐条可验证、无循环依赖且覆盖全部验收条件；用户确认任务顺序 | vr-spec-propose、vr-task-breakdown | 已完成 | 已生成 `desktop-app-shell`、`application-settings`、`local-task-workspace` 三份规格和 11 个任务；覆盖矩阵逐条对应 AC1–AC12，任务依赖为 1.1→1.2、2.1→2.2→2.3→3.1→3.2→3.3→4.1，无循环；用户回复“确认” | 提交阶段 3 |
-| S5-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 待执行 | 阶段 3 产物待提交；任务起点提交为阶段 3 提交完成后的 HEAD | 提交后建立 verification.md 并开始任务 1.1 |
+| S5-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 进行中 | 阶段 3 提交 `17f57ace7f6b89da156fe61a5ebf9a1fe95456ef`；任务起点为该提交；正在建立 `verification.md` | 执行任务 1.1 |
 
 ### 事件历史
 
@@ -290,6 +290,8 @@
 - `2026-12-23 12:15:20 +08:00` `S5-3`：按已确认能力生成三份规格变更；`change.yaml` 保持不设置 `skip_specs`。
 - `2026-12-23 12:16:34 +08:00` `S5-3`：按设计生成 4 组、11 个任务，逐个检查 Files/Steps/Verify 与前置任务，并用 AC1–AC12 覆盖矩阵核对；CP1 落在 1.2，CP2 落在 3.3，CP3 落在 4.1。
 - `2026-12-23 12:19:32 +08:00` `S5-3`：用户回复“确认”，规格变更和任务顺序门禁通过。
+- `2026-12-23 12:20:29 +08:00` `S5-3`：精确暂存阶段 3 的 4 个规格/任务文件与执行记录；敏感词扫描只有“Cookie”边界说明，无真实凭据；`git diff --staged --check` 无输出。提交 `17f57ace7f6b89da156fe61a5ebf9a1fe95456ef` 通过提交信息 hook。
+- `2026-12-23 12:21:13 +08:00` `S5-4`：按验证记录模板建立 `verification.md`；阶段 3 提交 `17f57ace7f6b89da156fe61a5ebf9a1fe95456ef` 暂作为起点，验证记录初始化提交完成后把真正任务起点改为该提交号。
 
 ### 本次交付
 
