@@ -46,7 +46,7 @@
   - Steps: 先写失败测试（`b23.tv` 输入触发 `probe-short-link` 作业且不受单飞守护；探测成功按 `p` query（缺省 1）拼 canonical URL 并照常建任务；探测失败返回映射错误码且不建目录；探测不写 `task.json`；BV/URL 输入行为不变）→ 实现 → `npm test`
   - Verify: `npm test` 全量通过；`external-boundary` 短链正反用例通过
   - Depends on: 2.3
-- [ ] 3.2 全量验证与人工验收清单
+- [x] 3.2 全量验证与人工验收清单
   - Files: `.viberigor/changes/bili23-link-download/verification.md`
   - Steps: `npm run lint`、`npm run typecheck`、`npm test`、`npm run make`；提交信息检查 `sh tools/check-commit-msg.sh --range <任务起点>..HEAD`；`manifest.mjs verify`；建立 `verification.md`，整理真实 GUI 人工验收项（真实下载需本地 `bili23` 配置可用、登录失效指引、重试入口、短链、attempt 重试）与未覆盖范围
   - Verify: 全部命令退出 0；**CP3** 停下等用户确认人工验收项

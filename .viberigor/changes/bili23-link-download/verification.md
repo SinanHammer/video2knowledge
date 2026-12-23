@@ -16,3 +16,18 @@
 | 2.3 | `npm test -- renderer-task-panel`（新增 4 项先红 → 11/11）；`npm test -- renderer`（browser-panel 11/11 不回归）；`npm run lint`；`npm run typecheck`；`npm test` | 通过：renderer-task-panel 11/11（新增 4 项），全量 17 文件 195/195，lint/typecheck 退出 0 | 实现：状态中文标签（待执行/执行中/已完成/失败/需处理）；`running` 时 ~1s 轮询 `tasks:get`、无 running 即停（`vi.useFakeTimers` + 断言调用次数增长后停止）；`needs_user`/`failed` 渲染 code/message/retryAction 并提供“重试”按钮（链起点 pending 显示“开始处理”，仅链首可点）；重试返回 `STAGE_BUSY` 等在 `task-error` 显示错误码；`window.__taskPanelCleanup` 停止轮询（沿用 browser-panel 先例）。另改 `tests/unit/renderer-browser-panel.test.ts`（`ApplicationApi` 新增 `retryTask` 后既有 api 字面量补 `noopTask` 桩——同一行为的必要文件，任务 `Files` 漏列）。`styles.css` 新增 `needs_user`/`running` 状态标签与 `.stage-code/.stage-message/.stage-action/.stage-retry`，沿用既有 CSS 变量 |
 | CP2 | `npm run lint`；`npm run typecheck`；`npm test`；`npm run make`；asar 内容核验；后台 `npm start` 进程观察；`D:\Git\bin\sh.exe tools/check-commit-msg.sh --range f25f6c2..HEAD` | 通过（检查点）：全量 17 文件 195/195（基线 134 全过，新增 61 项）；`npm run make` 退出 0，Forge 日志出现 `target built main worker`，`out/video2knowledge-win32-x64/resources/app.asar` 内含 `worker.cjs` 与 `main.cjs`；`npm start` 运行期 electron 进程数 4、终止后 0；提交信息检查退出 0 | 到达 CP2 检查点，代码恢复点见执行记录。真实 `bili23` 阶段作业（下载数分钟、worker 内 fork 子进程、打包后运行时 fork 加载）需用户本地 `bili23` 配置可用后在 CP3 人工验收清单中确认，此处完成的是构建/打包/启动层验证 |
 | 3.1 | `npm test -- task-orchestration`（新增 5 项先红 → 19/19）；`npm test -- external-boundary`（新增 2 项 → 6/6）；`npm run lint`；`npm run typecheck`；`npm test` | 通过：全量 17 文件 202/202（基线 134 全过，新增 68 项），lint/typecheck 退出 0 | 实现：`createLocalTask` 识别 `https://b23.tv/`（不区分大小写）→ `shortLinkEpisode` 按短链 `p` query（缺省 1，多个/非正 `p` 返回 `INVALID_EPISODE`）→ 经 `runJob` 发 `probe-short-link`（不受单飞守护、异常兜底 `WORKER_CRASHED`）→ 以 `outcome.bvid` 与短链 `p` 拼 canonical URL 并校验 → 探测成功后才 `taskStore.createTask(normalizedUrl)` 并把 `source.input` 恢复为原始短链 → 照常排自动链；探测失败直接返回映射错误码且不建目录/记录。BV/URL 创建路径不变。边界测试新增短链正反用例（探测时目录为空、失败不建目录） |
+| 3.2 | `npm run lint`；`npm run typecheck`；`npm test`；`npm run make`；`D:\Git\bin\sh.exe tools/check-commit-msg.sh --range f25f6c2..HEAD`；`node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 通过（检查点）：全量 17 文件 202/202；lint/typecheck/make/提交信息检查/manifest 全部退出 0，13 个受管文件 `ok` | 到达 **CP3**，人工验收清单见下节；代码恢复点见执行记录 |
+
+## 人工验收清单（CP3）
+
+自动化验证全部以 fixture 与 fake 注入完成，不依赖真实网络与登录态。以下项目必须由用户在本地 `bili23 3.0.0` 配置可用后人工确认：
+
+1. **前置条件**：命令行先跑通 `bili23 --version`、`bili23 --no-color config path`、`bili23 --no-color parse "<canonicalUrl>" --json`；2026-12-23 本机探测中 `parse` 因本地 config 缺 WBI key 退出 4，需先修复本地配置。
+2. **环境探测与凭据预检**：选择任务根目录，输入 BV 号创建任务；观察 environment 阶段显示 `bili23 3.0.0`；删除/恢复 `cookie.json` 后确认 `needs_user` 与“运行 `bili23 --no-color login qr` 登录后重试。”指引（不读取 Cookie 内容）。
+3. **链接解析与下载**：完成扫码登录后重试 environment，确认 link 写入标题/UP 主/时长，material 在 `<taskRoot>/<taskId>/source/attempt-001/` 生成视频与可选字幕，`task.json.artifacts` 含路径、类型、大小、SHA-256 与 `current` 生命周期；单分 P、无弹幕/封面。
+4. **失败可见与重试入口**：断网或令 `bili23` 返回非零退出码，确认任务详情显示阶段名、错误码、原因与下一步动作；`running` 显示“执行中”、等待登录显示“需处理”而非失败；点击“重试”后自动续跑后续阶段；并发请求出现 `STAGE_BUSY` 时在错误区可见。
+5. **短链**：输入 `https://b23.tv/<code>` 与 `https://b23.tv/<code>?p=2`，确认创建前探测展开到规范 URL 与目标分 P；探测失败时显示映射错误码且无任务目录产生。
+6. **attempt 重试**：令 material 首次失败（保留半成品），确认旧 attempt 标 `partial`；重试后生成 `source/attempt-002`，只有校验成功的 attempt 才把 `paths.source` 指向它并写 `current` 清单。
+7. **重启可见性与 Cookie 边界**：重启应用后已完成阶段与失败原因仍可见但不自动执行；检查代码、日志与任务产物不含 Cookie 内容。
+
+**未覆盖范围**：真实 GUI 人工操作未由 Agent 执行；字幕选择/证据分块/任务包、崩溃后跨重启自动恢复执行、进度条与取消按钮、合集批量均不在本变更范围。
