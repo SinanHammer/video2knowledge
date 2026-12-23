@@ -4,7 +4,7 @@
 
 ## 1. 共享契约与外部层（CP1）
 
-- [ ] 1.1 下载契约与错误码映射表
+- [x] 1.1 下载契约与错误码映射表
   - Files: `src/shared/download-contracts.ts`、`tests/unit/download-contracts.test.ts`
   - Steps: 先写失败测试（0/3/4/5/6/7/8/9/70 与未知码 → 错误码全表；每个码的 message/retryAction 非空；`CREDENTIALS_REQUIRED`/`CREDENTIALS_MISSING` 的 `needs_user` 归类；作业/事件/产物分类类型导出）→ 实现 `bili23ExitCodeToError()` 等纯函数与类型 → `npm run typecheck`
   - Verify: `npm test -- download-contracts` 全部通过；`npm run typecheck` 退出 0

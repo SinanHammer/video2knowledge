@@ -1,0 +1,248 @@
+import type { TaskStageName } from './task-schema.js';
+
+export type DownloadStageName = Extract<
+  TaskStageName,
+  'environment' | 'link' | 'material'
+>;
+
+export const DOWNLOAD_STAGE_NAMES: readonly DownloadStageName[] = [
+  'environment',
+  'link',
+  'material',
+];
+
+export interface DownloadErrorInfo {
+  code: string;
+  needsUser: boolean;
+  message: string;
+  retryAction: string;
+}
+
+export type DownloadArtifactKind = 'video' | 'subtitle' | 'metadata';
+
+const LOGIN_RETRY_ACTION = '运行 bili23 --no-color login qr 登录后重试。';
+
+const DOWNLOAD_ERROR_TABLE: Record<string, DownloadErrorInfo> = {
+  BILI23_NOT_FOUND: {
+    code: 'BILI23_NOT_FOUND',
+    needsUser: false,
+    message: '未找到 bili23 命令行工具。',
+    retryAction:
+      '安装 bili23（pip install bili23-downloader）并确认命令行可运行 bili23 --version 后重试。',
+  },
+  BILI23_VERSION_UNKNOWN: {
+    code: 'BILI23_VERSION_UNKNOWN',
+    needsUser: false,
+    message: '无法识别 bili23 的版本输出。',
+    retryAction: '确认 bili23 已正确安装后重试。',
+  },
+  CREDENTIALS_MISSING: {
+    code: 'CREDENTIALS_MISSING',
+    needsUser: true,
+    message: '未登录或凭据未配置。',
+    retryAction: LOGIN_RETRY_ACTION,
+  },
+  CREDENTIALS_REQUIRED: {
+    code: 'CREDENTIALS_REQUIRED',
+    needsUser: true,
+    message: 'bili23 需要登录凭据才能继续。',
+    retryAction: LOGIN_RETRY_ACTION,
+  },
+  LINK_PARSE_FAILED: {
+    code: 'LINK_PARSE_FAILED',
+    needsUser: false,
+    message: '解析视频信息失败，链接可能失效或返回内容异常。',
+    retryAction: '检查网络与 bili23 配置后重试。',
+  },
+  EPISODE_NOT_FOUND: {
+    code: 'EPISODE_NOT_FOUND',
+    needsUser: false,
+    message: '目标分 P 不在该视频中。',
+    retryAction: '确认分 P 号后重试。',
+  },
+  NETWORK_ERROR: {
+    code: 'NETWORK_ERROR',
+    needsUser: false,
+    message: '网络错误，无法访问 B 站。',
+    retryAction: '检查网络连接后重试。',
+  },
+  DISK_FULL: {
+    code: 'DISK_FULL',
+    needsUser: false,
+    message: '磁盘空间不足。',
+    retryAction: '清理磁盘空间后重试。',
+  },
+  FFMPEG_MISSING: {
+    code: 'FFMPEG_MISSING',
+    needsUser: false,
+    message: '缺少 FFmpeg，无法合并音视频。',
+    retryAction: '安装 FFmpeg 并确认其在 PATH 中后重试。',
+  },
+  CONFIG_ERROR: {
+    code: 'CONFIG_ERROR',
+    needsUser: false,
+    message: 'bili23 配置错误。',
+    retryAction: '检查 bili23 配置后重试。',
+  },
+  DOWNLOAD_CANCELLED: {
+    code: 'DOWNLOAD_CANCELLED',
+    needsUser: false,
+    message: '下载被取消。',
+    retryAction: '重试下载阶段。',
+  },
+  BILI23_OTHER: {
+    code: 'BILI23_OTHER',
+    needsUser: false,
+    message: 'bili23 返回未知错误。',
+    retryAction: '重试；若持续失败请在命令行运行 bili23 查看输出。',
+  },
+  DOWNLOAD_FAILED: {
+    code: 'DOWNLOAD_FAILED',
+    needsUser: false,
+    message: '下载失败。',
+    retryAction: '重试下载阶段。',
+  },
+  ARTIFACTS_MISSING: {
+    code: 'ARTIFACTS_MISSING',
+    needsUser: false,
+    message: '下载产物缺少视频文件。',
+    retryAction: '重试下载阶段。',
+  },
+  ARTIFACT_UNREADABLE: {
+    code: 'ARTIFACT_UNREADABLE',
+    needsUser: false,
+    message: '下载产物存在但无法读取。',
+    retryAction: '重试下载阶段。',
+  },
+  WORKER_CRASHED: {
+    code: 'WORKER_CRASHED',
+    needsUser: false,
+    message: '处理进程异常退出。',
+    retryAction: '重试该阶段。',
+  },
+  INTERRUPTED: {
+    code: 'INTERRUPTED',
+    needsUser: false,
+    message: '上次执行被中断。',
+    retryAction: '从失败阶段重试。',
+  },
+  STAGE_BUSY: {
+    code: 'STAGE_BUSY',
+    needsUser: false,
+    message: '已有任务阶段正在执行，请稍后再试。',
+    retryAction: '等待当前阶段完成后重试。',
+  },
+  STAGE_NOT_AVAILABLE: {
+    code: 'STAGE_NOT_AVAILABLE',
+    needsUser: false,
+    message: '该阶段暂不支持手动执行。',
+    retryAction: '仅环境检查、解析与下载阶段可手动执行。',
+  },
+  STAGE_NOT_RETRYABLE: {
+    code: 'STAGE_NOT_RETRYABLE',
+    needsUser: false,
+    message: '前置阶段尚未成功，无法直接执行该阶段。',
+    retryAction: '先重试未成功的前置阶段。',
+  },
+  TASK_NOT_FOUND: {
+    code: 'TASK_NOT_FOUND',
+    needsUser: false,
+    message: '任务不存在或不可用。',
+    retryAction: '刷新任务列表后重试。',
+  },
+};
+
+export function getDownloadError(code: string): DownloadErrorInfo | null {
+  return DOWNLOAD_ERROR_TABLE[code] ?? null;
+}
+
+export function bili23ExitCodeToError(
+  exitCode: number,
+): DownloadErrorInfo | null {
+  if (exitCode === 0) {
+    return null;
+  }
+  switch (exitCode) {
+    case 3:
+      return getDownloadError('DOWNLOAD_CANCELLED');
+    case 4:
+      return getDownloadError('LINK_PARSE_FAILED');
+    case 5:
+      return getDownloadError('CREDENTIALS_REQUIRED');
+    case 6:
+      return getDownloadError('NETWORK_ERROR');
+    case 7:
+      return getDownloadError('DISK_FULL');
+    case 8:
+      return getDownloadError('FFMPEG_MISSING');
+    case 9:
+      return getDownloadError('CONFIG_ERROR');
+    default:
+      return getDownloadError('BILI23_OTHER');
+  }
+}
+
+const VIDEO_FILE_EXTENSIONS = [
+  '.mp4',
+  '.mkv',
+  '.webm',
+  '.avi',
+  '.flv',
+  '.m4v',
+  '.ts',
+];
+
+export function classifyArtifactFileName(
+  fileName: string,
+): DownloadArtifactKind | null {
+  const lowered = fileName.toLowerCase();
+  if (lowered.endsWith('.srt')) {
+    return 'subtitle';
+  }
+  if (lowered.endsWith('.nfo')) {
+    return 'metadata';
+  }
+  if (VIDEO_FILE_EXTENSIONS.some((extension) => lowered.endsWith(extension))) {
+    return 'video';
+  }
+  return null;
+}
+
+export interface DownloadArtifactManifestEntry {
+  fileName: string;
+  kind: DownloadArtifactKind;
+  sizeBytes: number;
+  sha256: string;
+}
+
+export type Bili23JobRequest =
+  | { jobId: string; kind: 'probe-short-link'; source: string }
+  | {
+      jobId: string;
+      kind: 'run-stage';
+      stage: DownloadStageName;
+      canonicalUrl: string;
+      taskRootDir: string;
+      attemptDirName: string;
+      episodeNumber: number;
+    };
+
+export type Bili23JobOutcome =
+  | { kind: 'probe-short-link'; bvid: string; episodeNumber: number }
+  | {
+      kind: 'run-stage';
+      stage: DownloadStageName;
+      message: string | null;
+      metadata: {
+        title: string;
+        uploader: string;
+        durationSeconds: number | null;
+        bvid: string;
+        episodeNumber: number;
+      } | null;
+      artifacts: DownloadArtifactManifestEntry[];
+    };
+
+export type Bili23WorkerEvent =
+  | { jobId: string; kind: 'done'; ok: true; outcome: Bili23JobOutcome }
+  | { jobId: string; kind: 'done'; ok: false; error: DownloadErrorInfo };
