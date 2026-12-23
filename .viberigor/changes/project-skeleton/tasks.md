@@ -2,9 +2,9 @@
 
 ## 1. 工程壳与可重复检查（CP1）
 
-- [ ] 1.1 初始化 Electron Forge、Vite、TypeScript 和应用检查命令
-  - Files: `package.json`、`package-lock.json`、`.gitignore`、`forge.config.mjs`、`tsconfig.json`、`tsconfig.node.json`、`vitest.config.ts`、`eslint.config.mjs`、`.prettierrc.json`、`src/main/index.ts`、`src/preload/index.ts`、`src/renderer/index.html`、`src/renderer/main.ts`、`tests/unit/toolchain.test.ts`
-  - Steps: 写会失败的 toolchain contract test，断言必需 scripts、依赖和精确版本（Electron 45.8.2、Forge CLI 8.1.2、TypeScript 6.0.3、Vite 8.4.5、Vitest 5.1.2）；建立空模块使测试以断言失败而非加载失败报错；初始化 Forge/Vite/TS 配置并安装锁定依赖。
+- [x] 1.1 初始化 Electron Forge、Vite、TypeScript 和应用检查命令
+  - Files: `package.json`、`package-lock.json`、`.gitignore`、`forge.config.mjs`、`scripts/forge.mjs`、`tsconfig.json`、`tsconfig.node.json`、`vitest.config.ts`、`eslint.config.mjs`、`.prettierrc.json`、`vite.main.config.mts`、`vite.preload.config.mts`、`vite.renderer.config.mts`、`src/main/index.ts`、`src/preload/index.ts`、`src/renderer/index.html`、`src/renderer/main.ts`、`tests/unit/toolchain.test.ts`
+  - Steps: 写会失败的 toolchain contract test，断言必需 scripts、依赖和精确版本（Electron 45.8.2、Forge CLI 8.1.2、TypeScript 6.0.3、Vite 8.4.5、Vitest 5.1.2）；建立空模块使测试以断言失败而非加载失败报错；初始化 Forge/Vite/TS 配置并安装锁定依赖；因开发环境继承到无效的 `npm_config_user_agent=npm/undefined`，增加 `scripts/forge.mjs`，仅在 agent 无效时使用 `npm_config_npm_version` 修复后再调用 Forge。
   - Verify: `npm test -- tests/unit/toolchain.test.ts`、`npm run lint`、`npm run typecheck`、`npm run make` 退出 0；`npm start` 打开窗口。
 
 - [ ] 1.2 实现 BaseWindow 本地视图、单实例和安全 webPreferences

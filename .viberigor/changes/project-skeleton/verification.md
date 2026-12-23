@@ -1,6 +1,6 @@
 # 验证记录：project-skeleton
 
-任务起点提交：17f57ace7f6b89da156fe61a5ebf9a1fe95456ef
+任务起点提交：85e8df64b7285c016735eca2978407be23a895bb
 
 ## 任务验证
 
@@ -8,7 +8,7 @@
 
 | 任务 | 运行的命令或检查 | 结果 | 备注 |
 |---|---|---|---|
-| | | | |
+| 1.1 | `npm test -- tests/unit/toolchain.test.ts`、`npm run lint`、`npm run typecheck`、`npm run make`；后台 `npm start` 后检查 Electron 进程 | 通过：测试 4/4，Lint/typecheck 无输出退出 0，Forge 生成 `out/make` zip，Electron 进程数 4 | 初始 package 字段和源码文件缺失时 toolchain test 以断言失败；开发环境继承 `npm_config_user_agent=npm/undefined`，已用 `scripts/forge.mjs` 在调用 Forge 前修复。实现还补充了 Vite 三配置文件和 `package-lock.json`，原因见 `tasks.md` 1.1 |
 
 ## 规格一致性
 
@@ -26,7 +26,7 @@
 | 兼容性回归 | `npm test`、`npm run make` | 待阶段 5 复跑 | 待记录 | 待记录 |
 | 端到端 | Electron 手工路径；无真实浏览器工具 | 待阶段 5 执行 | 待记录 | 待记录 |
 | 性能与安全 | 本变更性能要求不适用；依赖边界和安全检查见任务 3.1、3.2 | 待阶段 5 复跑 | 待记录 | 待记录 |
-| 提交信息 | `sh tools/check-commit-msg.sh --range 17f57ace7f6b89da156fe61a5ebf9a1fe95456ef..HEAD` | 待阶段 5 执行 | 待记录 | 历史 `Initial commit` 已知不符合新格式 |
+| 提交信息 | `sh tools/check-commit-msg.sh --range 85e8df64b7285c016735eca2978407be23a895bb..HEAD` | 待阶段 5 执行 | 待记录 | 历史 `Initial commit` 已知不符合新格式 |
 
 没有运行的类别写明原因。
 
