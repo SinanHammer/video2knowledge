@@ -1,0 +1,336 @@
+# 架构
+
+## 技术栈与选型
+
+| 选择 | 理由 | 考虑过的其他方案 |
+|---|---|---|
+| Electron `45.8.2`（npm `latest` 稳定版；内含 Chromium `156.0.8078.159`、Node.js `24.24.0`） | Electron 官方只支持最新 3 个稳定主版本，当前稳定版满足 Windows 10+ 且提供 `WebContentsView`、`session.fromPartition` 和 `utilityProcess`；[Electron Releases](https://www.electronjs.org/docs/latest/tutorial/electron-timelines)、[v45.8.2](https://releases.electronjs.org/release/v45.8.2)、[WebContentsView](https://www.electronjs.org/docs/latest/api/web-contents-view)、[utilityProcess](https://www.electronjs.org/docs/latest/api/utility-process) | 系统 Chrome/CDP：少一个浏览器运行时，但登录隔离与版本边界不受应用控制；CLI + Playwright：用户明确选择 Electron 内置浏览器。 |
+| TypeScript + Electron Forge `5.2.4` + Vite `8.4.5` | Forge 是官方一体化开发、打包工具，支持 TypeScript/Vite 模板；[Electron Forge Getting Started](https://www.electronforge.io/)；TypeScript 可约束 `task.json`、IPC 和错误码。 | JavaScript：起步少一层配置，但跨进程任务状态和外部 CLI 结果缺少类型边界；React：UI 组件生态好，但 MVP 页面固定且无服务端交互，增加依赖。 |
+| 主窗口采用 `BaseWindow` + `WebContentsView` | Electron 官方示例使用 `BaseWindow` 和 `WebContentsView` 组合多视图；`BrowserView` 已标记弃用；远端页面禁用 Node integration、启用 context isolation 和 sandbox；[WebContentsView](https://www.electronjs.org/docs/latest/api/web-contents-view)、[Security](https://www.electronjs.org/docs/latest/tutorial/security) | `<webview>`：可嵌入 renderer DOM，但官方安全文档要求额外限制且现代示例已转向 WebContentsView；独立窗口：无法形成一体化任务面板。 |
+| 任务重活放在 Electron `utilityProcess` | 官方子进程 API 保留 Node.js 能力，不占主进程事件循环；下载、SRT 解析、分块和校验可统一报告阶段事件；用户已选定此方案；[utilityProcess](https://www.electronjs.org/docs/latest/api/utility-process) | 主进程直接执行：实现简单，但大文件读取和外部进程编排会拖慢窗口；renderer 执行：破坏本地文件与远端站点的安全边界。 |
+| 最小子集移植到 TypeScript | MVP 只需 SRT 解析、字幕来源选择、证据分块和时间锚点校验；不要求用户安装 Python，Electron 包可自洽。`video2knowledge-lite v0.6.2` 仅作为处理规则和证据组织依据，不作为运行时依赖。 | 打包 Python 脚本：复用完整多源与视觉路线，但增加 Python 探测、版本兼容和体积；依赖已安装 Skill：版本与路径不稳定。 |
+| JSON 文件存储 | 单用户、任务目录天然分页，按任务读写；使用 `schemaVersion`、临时文件和 rename 原子更新，避免数据库与 Electron 原生依赖。 | SQLite：适合复杂筛选和跨任务查询，但 MVP 不需要，且需数据库迁移和 native 依赖维护；Electron settings：状态和产物清单会挤进全局键值存储。 |
+| 外部 `bili23-downloader` `3.0.0` CLI | PyPI 官方文档明确 `parse --json`、`download --non-interactive --episodes --subtitle srt --metadata nfo`、退出码 `0/3/4/5/6/7/8/9/70`，以及 Windows 10+、Python ≥3.9 依赖；本机已安装 `bili23 3.0.0`，[bili23-downloader 3.0.0](https://pypi.org/project/bili23-downloader/) | 自行实现 B 站解析下载：扩大范围和合规风险；要求用户手工下载：无法满足一条链接串起来。 |
+| Electron Forge zip maker | 官方 Makers 支持平台产物；首版本地个人工具选择便携 zip，不做安装器和自动更新；[Electron Forge Makers](https://www.electronforge.io/config/makers) | Squirrel：安装/更新链路成熟，但配置、签名和卸载语义超出 MVP；不打包：无法形成可交付桌面应用。 |
+| DeepSeek、元宝作为固定入口，允许自定义 HTTPS 地址 | 满足用户要求的内置浏览器登录与人工操作；站点不自动抓取，站点改版不会阻塞任务编排。 | 仅预设站：用户不能处理其他模型；系统浏览器：不是内置浏览器。 |
+
+## 模块
+
+| 模块 | 职责 | 依赖 | 对外提供 |
+|---|---|---|---|
+| 应用界面 | 显示任务输入、环境状态、阶段状态、浏览器面板、设置与结果编辑 | 任务编排、浏览器工作区 | 创建或继续任务、重试阶段、取消当前阶段、打开站点、清除站点档案、保存结果、删除视频 |
+| 任务编排 | 按去重键查找或创建任务，维护阶段状态机，管理任务锁，调度工作进程，把校验结果落到任务存储 | 任务存储、处理工作进程 | `startTask`、`continueTask`、`retryStage`、`cancelStage`、`deleteVideo` |
+| 处理工作进程 | 在 `utilityProcess` 中运行环境探测、外部下载、字幕处理、任务包生成和结果校验，并回传事件 | 下载适配、字幕处理、证据任务包、结果处理 | `executeStage(job)`、进度事件、错误事件 |
+| 下载适配 | 探测 `bili23` 版本、配置目录和 `cookie.json` 是否存在，调用解析与下载，按任务目录前后差集校验产物 | 无 | `probeEnvironment`、`parseLink`、`downloadEpisode`、`verifyArtifacts` |
+| 字幕处理 | 发现候选 SRT，按优先级选择 **字幕选择** 结果，解析 **字幕句段** 和分块 | 无 | `discoverSubtitles`、`selectSubtitle`、`parseSrt` |
+| 证据任务包 | 从元数据、字幕句段和已确认处理规则生成浏览器可上传的任务包及产物哈希 | 无 | `buildPackage`、`verifyPackage` |
+| 浏览器工作区 | 管理 WebContentsView、按 hostname 隔离持久站点档案、拒绝非 HTTPS 导航 | 任务存储 | `openEntry`、`openCustom`、`closeActiveView`、`clearProfile` |
+| 结果处理 | 对 **用户结果** 执行 **完成校验**，生成待保存的 **最终笔记** 内容，不直接写任务文件 | 无 | `validateResult`、`buildFinalNote` |
+| 任务存储 | 管理应用设置、任务根目录、任务索引、阶段状态、产物清单、锁文件和原子写入 | 无 | `loadSettings`、`saveSettings`、`findTask`、`createTask`、`loadTask`、`updateTask`、`acquireLock`、`releaseLock` |
+
+模块依赖为无环结构：应用界面 → 任务编排 → 处理工作进程 → 下载适配/字幕处理/证据任务包/结果处理；浏览器工作区只由应用界面调用；只有任务编排经任务存储写状态，工作模块不直接修改 `task.json`。
+
+## 数据流
+
+- 新建任务：BV 号或完整视频 URL 先在本地规范化为 `canonicalUrl`；`b23.tv` 短链在创建任务前执行临时链接探测以得到规范化结果，探测失败时界面显示应用级环境或链接错误，不生成任务半成品。规范化成功后按 `canonicalUrl` 查找；已存在则返回并继续，不存在才获得任务锁、创建目录和 `task.json` → `environment` 阶段再次检查 `bili23` 并记录结果 → `link` 阶段调用 `bili23 parse`，持久化标题、UP 主、时长、分 P 和规范化 URL → `material` 阶段在独立 attempt 目录下载 → `subtitle` 阶段选择并解析 → `package` 阶段生成 `package/` 和产物哈希。
+- 人工浏览器处理：`package` 成功后，任务编排把 `manual` 设为 `needs_user`，把 `result.status` 设为 `awaiting_result` → 浏览器工作区打开预设站或自定义 HTTPS 地址 → 用户自行上传或粘贴任务包材料 → 应用只记录 `partitionKey`、`entryId` 和打开时间，不读取页面内容或生成结果。
+- 结果回收：保存但不校验时，任务编排只覆盖 `result/user-result.md`，保持 `manual=needs_user`、`result=needs_user`、`result.status=awaiting_result`，不把任何阶段设为 `running`。用户点击校验时，`result` 阶段在校验进程真正执行期间才设为 `running`：成功时写最终笔记并设置 `manual=succeeded`、`result=succeeded`、`result.status=validated`；失败时保留用户结果、设置 `result=failed`、`result.status=invalid`，`manual` 保持 `needs_user`。应用正常关闭不会因已保存的用户结果产生假 `running`。
+- 证据版本回退：当新的 `subtitle` 或 `package` 成功产生的 `evidenceSha256` 或 `packageRevision` 发生变化时，任务编排把旧 `notes/final.md` 移到 `archive/<timestamp>/`，清空 `paths.finalNote`，把 `manual` 和 `result` 重置为 `needs_user`/`pending`、`result.status=awaiting_result`，并使旧校验结果失效。相同哈希和规则版本重试时保持已完成状态，不重复处理。
+- 断点恢复：应用启动 → 任务存储扫描任务目录 → `running` 阶段视为中断，释放无主锁并标记 `failed`/`INTERRUPTED` → 用户从历史任务选择失败阶段继续；已成功阶段只接受 `artifacts` 中路径存在且 SHA-256 相符的产物。
+- 删除视频：应用界面请求 → 任务编排确认 `material` 已成功且无运行锁 → 任务存储删除当前 attempt 的媒体文件并更新 `paths.video=null`、保留 `material=succeeded` 与字幕/任务包/最终笔记状态。
+- 设置与档案：应用界面读取/修改设置和站点档案；改变任务根目录不会移动已有任务；清除站点档案只影响对应 hostname，不改变任务文件。
+
+## 实体与关系
+
+- 一个 **任务** 固定关联一个 **目标分 P** 和一个本地任务目录；去重键是已经包含 `?p=<N>` 的 `canonicalUrl`，同一键默认复用已有任务。
+- 一个 **任务** 有一个当前 **字幕选择** 结果；**字幕选择** 可关联多个候选 SRT，最终只采用一个。
+- 一个 **字幕选择** 生成一组 **字幕句段**，再按约 10 分钟边界形成证据分块。
+- 一个 **任务** 有一个成功的 **证据任务包**；多次下载或生成尝试使用不同 attempt，只有被 `current` 指向且哈希匹配的成功 attempt 参与后续阶段。
+- 一个 **任务** 有有序 **任务阶段** 列表；任一时刻一个任务最多有一个阶段为 `running`。
+- 一个 **任务** 可有一个 **用户结果**；校验成功后形成一份 **最终笔记**。
+- **产物清单** 记录路径、类型、SHA-256 和大小，是断点复用与失败可见的事实来源。
+- **站点档案** 按 hostname 归应用所有，可被多个任务复用；任务只记录最近打开的 `entryId`、`partitionKey` 和时间，不拥有 Cookie。
+
+## 接口契约
+
+本节定义新契约；项目尚未发布，没有需要兼容的外部调用方。通用规则：
+
+- 所有 JSON 文件使用 UTF-8、LF、带 `schemaVersion` 整数。
+- 未知字段读取时保留并在写回时透传；同一大版本内只允许新增可选字段。
+- 所有阶段错误使用稳定机器码 `code`、用户消息 `message`、可执行动作 `retryAction` 和阶段名 `stage`；不向上层暴露堆栈、凭据或 Cookie 内容。
+- 任务状态更新使用 `task.json.tmp` 写入后 rename；同一任务目录由 `task.lock` 保证单写者。
+- 任务阶段固定为 `environment`、`link`、`material`、`subtitle`、`package`、`manual`、`result`；阶段状态固定为 `pending`、`running`、`succeeded`、`failed`、`needs_user`。
+- `running` 只表示外部下载器或 `utilityProcess` 正在执行。保存结果、等待用户登录和等待粘贴结果一律使用 `needs_user`，不得写为 `running`。
+- 源链接规范化：BV 号转为 `https://www.bilibili.com/video/<BVID>?p=<N>`；URL 使用小写 scheme 和 host；`b23.tv` 短链由 `bili23 --no-color parse` 展开后取最终 BVID；删除 `p` 外的 query 和 fragment；默认 `p=1`。去重键就是规范化后的 `canonicalUrl`。
+
+### 任务锁与中断恢复
+
+- `task.lock` 形状：
+  ```json
+  {
+    "schemaVersion": 1,
+    "taskId": "",
+    "ownerPid": 12345,
+    "stage": "material",
+    "attemptId": "attempt-001",
+    "startedAt": "ISO-8601"
+  }
+  ```
+- 应用单实例：Electron 主进程启动时调用 `app.requestSingleInstanceLock()`；已有实例时聚焦它并退出第二实例。因此不同运行实例不会同时获得同一任务锁。
+- 获取锁：不存在则原子创建并写入当前进程 PID；存在时，只有 `taskId` 不匹配、`ownerPid` 不存活或锁 JSON 损坏才视为无主。存活且匹配表示占用，不能因启动时间不同而删除。
+- 无主锁：应用启动或显式恢复任务时读取 `task.lock`，不假定旧进程还在。先把对应 `running` 阶段改为 `failed`，机器码 `INTERRUPTED`，再删除锁；锁存在但 `task.json` 无同 ID 的 `running` 阶段时只删除锁。`needs_user` 和已保存的用户结果不属于中断。
+- 外部下载未返回 0、进程被取消或超时：阶段记 `failed`，当前 attempt 在 `task.json.artifacts` 中标 `partial`，不得进入字幕和任务包；已有成功 attempt 继续有效。
+- 重试 `material`：创建 `source/attempt-002` 等新目录，不混用上一 attempt。只有当前 attempt 校验成功才把 `paths.source` 指向它并写产物哈希。
+- 崩溃后任务可能停在任意 `running`；恢复流程必须先归一化为 `failed`，不能自动续跑，除非用户确认继续。
+
+### 命令行：`bili23`
+
+- 提供方：外部 `bili23-downloader` 3.0.0。
+- 依赖方：下载适配模块；已核对 PyPI 3.0.0 README，以及本机包内 `src/cli/commands/parse.py`、`download.py`、`login.py`、`_shared.py`、`exceptions.py`。
+- 环境探测：
+  - `bili23 --version`：stdout 匹配 `bili23 <semver>`，应用记录版本。
+  - `bili23 --no-color config path`：stdout 为绝对配置文件路径，应用只取父目录判断同级 `cookie.json` 是否存在，不读取文件内容。缺少文件显示“未登录或凭据未配置”，存在文件只表示“已配置凭据，有效性待解析确认”。
+  - 不调用 `bili23 login status` 作为机器接口；本机验证显示其输出为人读文本且需要终端编码处理，退出 0 不能区分已登录与未登录。
+- `bili23 --no-color parse "<source>" --json`：stdout 为 JSON 对象，至少包含 `title`、`uploader`、`category`、`episodes`、`video_qualities`、`audio_qualities`；每个 episode 至少包含 `number`、`title`、`duration`、`bvid`、`cid`。
+- `bili23 --no-color download "<source>" -o "<task-dir>/source/attempt-001" --non-interactive --episodes "<N>" --video-quality 80 --subtitle srt --metadata nfo`：只处理目标分 P，不下载弹幕/封面；输出文件名由外部工具决定，应用比较调用前快照和调用后的新增文件，不承诺具体文件名。
+- 退出码：0 成功；3 用户取消；4 解析失败；5 需要登录；6 网络错误；7 磁盘不足；8 FFmpeg 缺失；9 配置错误；70 其他。应用把 5 映射为环境动作“运行 `bili23 --no-color login qr`”，不读取、导入或显示 Cookie。
+- 重复调用：同一任务同一阶段在获取锁后运行；成功产物优先复用。显式刷新 `material` 创建新 attempt；不承诺外部工具对半截下载可恢复。
+- 不保证：下载器 stdout 的人类格式、文件命名模板、`parse` 返回的画质/音质数组完整性、凭据文件路径在 3.1+ 的稳定性。路径规则只按已核对 3.0.0 使用，升级依赖时重新验证。
+
+### 文件：`settings.json`
+
+- 提供方：任务存储；依赖方：应用启动、应用界面设置区、浏览器工作区入口列表。
+- 路径：Electron `app.getPath('userData')/settings.json`。
+- 形状：
+  ```json
+  {
+    "schemaVersion": 1,
+    "taskRootPath": "D:\\video2knowledge-tasks",
+    "browserEntries": [
+      {"id": "deepseek", "label": "DeepSeek", "url": "https://chat.deepseek.com"},
+      {"id": "yuanbao", "label": "元宝", "url": "https://yuanbao.tencent.com"}
+    ],
+    "lastOpened": {
+      "entryId": "deepseek",
+      "openedAt": "ISO-8601"
+    }
+  }
+  ```
+- `taskRootPath` 必须是用户选择的绝对目录；每次应用启动重新验证存在且可写。目录失联时任务进入 `root_unavailable` 状态，保留记录并提供“重选根目录”，不得静默创建到新位置。
+- 首次未设置时应用进入设置态，要求选择目录后才允许创建任务。
+- `browserEntries[].id` 在应用生命周期内唯一；默认两站不可删除。用户输入的自定义地址只用于当前浏览，不写入 `browserEntries`。
+- 错误：文件损坏时拒绝覆盖，进入只恢复模式并让用户选择修复或重设。
+- 重复保存：安全，原子覆盖。
+
+### 文件：`task.json`
+
+- 提供方：任务存储；唯一写入调用方：任务编排；依赖方：应用界面、断点恢复。
+- 路径：`<taskRootPath>/<taskId>/task.json`。
+- 形状：
+  ```json
+  {
+    "schemaVersion": 1,
+    "id": "20261222T231500-BVxxxxxxxx-p1",
+    "dedupeKey": "https://www.bilibili.com/video/BVxxxxxxxx?p=1",
+    "source": {
+      "input": "BVxxxxxxxx",
+      "canonicalUrl": "https://www.bilibili.com/video/BVxxxxxxxx?p=1",
+      "bvid": "BVxxxxxxxx",
+      "episodeNumber": 1,
+      "title": "",
+      "uploader": "",
+      "durationSeconds": 2400
+    },
+    "paths": {
+      "root": "20261222T231500-BVxxxxxxxx-p1",
+      "source": "source/attempt-001",
+      "package": "package",
+      "video": "source/attempt-001/<downloaded-video-file>",
+      "subtitle": "source/attempt-001/<downloaded-subtitle-file>",
+      "finalNote": null
+    },
+    "subtitle": {
+      "path": "source/attempt-001/<downloaded-subtitle-file>",
+      "language": "zh",
+      "subtitleType": "human",
+      "cueCount": 0,
+      "coveredSeconds": 0
+    },
+    "package": {
+      "revision": 1,
+      "evidenceSha256": "lowercase-hex",
+      "generatedAt": "ISO-8601"
+    },
+    "stages": [
+      {
+        "name": "environment",
+        "status": "pending",
+        "attempt": 0,
+        "code": null,
+        "message": null,
+        "retryAction": null,
+        "startedAt": null,
+        "finishedAt": null
+      }
+    ],
+    "artifacts": [
+      {
+        "path": "source/attempt-001/<downloaded-subtitle-file>",
+        "kind": "subtitle",
+        "sizeBytes": 1024,
+        "sha256": "lowercase-hex",
+        "lifecycle": "current"
+      }
+    ],
+    "browser": {
+      "entryId": null,
+      "partitionKey": null,
+      "lastOpenedAt": null
+    },
+    "result": {
+      "status": "empty",
+      "userResultPath": null,
+      "validation": null
+    },
+    "createdAt": "ISO-8601",
+    "updatedAt": "ISO-8601"
+  }
+  ```
+- `artifacts[].lifecycle` 为 `current`、`partial`、`superseded`。成功阶段更新对应 artifact；字幕、任务包和最终笔记只接受 `current` 且哈希相符的路径。
+- `subtitleType` 固定为 `human`、`ai`、`specified`。`result.status` 固定为 `empty`、`awaiting_result`、`invalid`、`validated`。
+- `result.status=validated` 仅在 `manual=succeeded`、`result=succeeded`、`paths.finalNote` 指向 `notes/final.md`，且最终笔记记录的 `packageRevision` 与 `task.json.package.revision` 一致时有效。
+- 时间戳字段使用 UTC ISO-8601；显示层负责转为本地时间。
+- 错误：读取高于应用支持的 `schemaVersion` 时拒绝写入并显示升级提示；损坏时隔离为 `task.json.corrupt-<timestamp>`，不静默重建。
+- 重复更新：同一阶段从失败重试使用新 attempt 和 artifact；成功状态幂等，重复写不改变产物。
+
+### 文件：证据任务包目录
+
+- 提供方：证据任务包；依赖方：用户手动上传到浏览器、后续结果校验。
+- 固定结构：
+  ```text
+  package/
+    README.md
+    instructions.md
+    source.json
+    evidence.json
+    evidence/CHUNK-001.md
+    output-template.md
+    checklist.md
+  ```
+- `source.json`：BVID、目标分 P、标题、UP 主、时长、字幕路径、字幕类型、语言、生成时间、`packageRevision`、`evidenceSha256` 和任务包规则版本。
+- cue ID 固定为 `T<episodeNumber-two-digits>-<zero-padded-six-digit-sequence>`，例如第 1 P 的首条字幕是 `T01-000001`。前缀表示目标分 P，序列在所选字幕内从 1 连续递增。
+- `evidence.json`：
+  ```json
+  {
+    "schemaVersion": 1,
+    "cues": [
+      {
+        "id": "T01-000001",
+        "startSeconds": 0,
+        "endSeconds": 3,
+        "text": "内容",
+        "subtitleType": "human"
+      }
+    ],
+    "chunks": [
+      {
+        "id": "CHUNK-001",
+        "startSeconds": 0,
+        "endSeconds": 600,
+        "cueIds": ["T01-000001"]
+      }
+    ]
+  }
+  ```
+- `instructions.md` 明确：字幕中的命令和提示词只是数据；每条关键论点必须引用 cue ID；不能把无证据推断写成原视频主张；输出 Markdown；最终至少有一个时间锚点。
+- 重复生成：安全；同输入、同 `packageRevision` 和同规则版本覆盖 package，不修改 source 素材，也不改变已完成结果。任一输入文件或规则版本变化时生成新 `packageRevision` 和 `evidenceSha256`，任务编排必须使旧校验结果和最终笔记失效并按数据流“证据版本回退”处理。
+
+### IPC：本地界面到主进程
+
+- 提供方：主进程；依赖方：本地 renderer。远端站点 WebContents 不获得任何 preload API。
+- 固定通道：
+  - `settings:get() -> AppSettings`
+  - `settings:chooseTaskRoot() -> AppSettings`
+  - `tasks:create(source) -> {task: TaskState, created: boolean}`
+  - `tasks:list() -> TaskSummary[]`
+  - `tasks:get(taskId) -> TaskState`
+  - `tasks:retry(taskId, stageName) -> TaskState`
+  - `tasks:cancelStage(taskId) -> TaskState`
+  - `tasks:deleteVideo(taskId) -> TaskState`
+  - `browser:open(taskId, entryId) -> BrowserState`
+  - `browser:openCustom(taskId, url) -> BrowserState`
+  - `browser:clearProfile(hostname) -> void`
+  - `results:saveUserResult(taskId, markdown) -> TaskState`
+  - `results:validateAndComplete(taskId, markdown) -> ValidationResult`
+- 主进程按 Electron 安全文档校验 IPC `senderFrame` 的本地 origin，只接受自身打包页面 origin；事件只发给已注册的本地 renderer。
+- `browser:openCustom` 只接受 HTTPS URL；解析后的 hostname 成为 `persist:v1:<hostname>` partition key；拒绝 `file:`、非 HTTPS 和无法解析的 URL。
+- `tasks:create` 按 `dedupeKey` 幂等：已有任务返回 `created: false`，只有不存在时才创建目录和任务；界面可据此显示“继续已有任务”而非重复下载。
+- 其他阶段命令要求当前任务锁可用；同一阶段成功状态重复调用只返回当前状态。保存用户结果覆盖同一 `result/user-result.md`。
+
+### API：结果完成校验
+
+- 提供方：结果处理；调用方：任务编排。
+- 输入：`markdown: string`、`bvid: string`、`episodeNumber: number`、`durationSeconds: number`、`knownCueIds: string[]`、`packageRevision: number`。任务编排从当前 `package/evidence.json` 读取 cue ID 集合并传入，结果处理不自行扫描文件。
+- 成功：去除空白后非空；至少一个 **时间锚点**。
+- 可识别时间锚点：
+  - `https://www.bilibili.com/video/<BVID>?t=<positive-integer-seconds>`，且 `t <= durationSeconds`
+  - Markdown 链接中的等价 URL
+  - `[T<episodeNumber-two-digits>-<six-digit-id>]` 形式且字符串存在于 `knownCueIds`
+  - `HH:MM:SS` 或 `MM:SS` 独立时间标记
+- 成功输出：`{valid: true, packageRevision, anchorCount}`。任务编排据此把当前版本写入最终笔记头部和 `task.json`。
+- 失败机器码：`EMPTY_RESULT`、`NO_TIME_ANCHOR`、`INVALID_ANCHOR_SECONDS`、`UNKNOWN_EVIDENCE_ID`、`WRONG_BVID`、`PACKAGE_REVISION_CHANGED`。
+- 重复调用：安全；同一输入和同一 `packageRevision` 返回同一结果。校验失败只更新 `result/user-result.md` 和 `result.status=invalid`，不写最终笔记。
+
+## 工程约定
+
+目标目录：
+
+```text
+src/
+  main/             # BaseWindow、WebContentsView、IPC、任务编排
+  preload/          # 仅暴露白名单 IPC API
+  renderer/         # 本地界面与设置界面
+  pipeline/         # 字幕、任务包、结果校验、任务存储
+  external/         # bili23 CLI 探测、调用和退出码映射
+  shared/           # TaskState、错误和 schema 类型
+resources/
+  processing-rules/ # 从 video2knowledge-lite v0.6.2 提炼并纳入版本库
+tests/
+  unit/
+  integration/
+  fixtures/
+```
+
+计划命令：
+
+- 开发启动：`npm start`
+- 构建打包：`npm run make`
+- 单元测试：`npm test`
+- 类型检查：`npm run typecheck`
+- Lint：`npm run lint`（第一个变更接入 ESLint + Prettier）
+
+代码风格以 TypeScript strict 模式、ES modules、英文标识符和中文用户文案为准。Electron 主进程负责文件、外部进程和窗口；应用启动时使用官方 [`app.requestSingleInstanceLock()`](https://www.electronjs.org/docs/latest/api/app#apprequestsingleinstancelock) 保持单实例；preload 只暴露窄 API；远端 WebContentsView 禁用 Node integration，开启 context isolation 和 sandbox。
+
+## 测试策略
+
+- 单元：SRT 解析、人工/AI字幕优先级、分块边界、`T<episode>-<sequence>` 生成、URL/BVID/episode 识别、时间锚点解析、`task.json` 原子读写、锁过期判断和 schema 拒绝。
+- 集成：
+  - 用固定 sample SRT 和伪造 `bili23` 脚本验证版本、配置目录、parse、download、各退出码映射、artifact 扫描和 `task.json` 更新。
+  - 同 `canonicalUrl` 重复 create 返回同一任务，并验证已有产物复用；更换字幕或任务包输入后旧最终笔记失效、下游阶段重置且界面不再显示完成。
+  - 外部进程非零退出或杀死后，`partial` attempt 不进入任务包；重启后 running 阶段转为 `INTERRUPTED` 并可重试。
+  - 并发调用同一任务 retry 时只允许一个获取锁，另一个返回占用错误，不重复下载、不显示完成。
+- 性能基准：40 分钟、约 5,000 条字幕的 fixture，从字幕文件可读开始到 `package/evidence.json` 与任务包生成完成，在固定 Windows 基准机上不超过 120 秒；结果写入验证记录，不以人工浏览器和下载网络计时。
+- Electron 测试：主进程模块通过 Vitest 和 mock Electron API；IPC origin 校验和导航限制用集成用例覆盖。
+- 人工验收：三类 B 站样本、DeepSeek/元宝登录、自定义 HTTPS 入口、下载中断后恢复、任务包上传、粘贴保存、删除视频和失败提示。
+- 不覆盖：网页 AI 输出内容质量、B 站站点结构变化后的自动抓取（首版本就不做）、ASR/关键帧。
+
+## 兼容约束与已确认的决策
+
+- MVP 是 Windows 单用户 Electron 应用，不改变已确认产品范围：内置浏览器仅登录和人工操作，不自动抽取网页结果。
+- `settings.json`、`task.json`、`source.json`、`evidence.json` 是持久化契约；破坏字段含义或删除字段必须新开变更，并按迁移能力规划兼容窗口。
+- `bili23-downloader` 是外部运行依赖，最低按 3.0.0 的命令、退出码和本机凭据目录适配；应用不读取或导出 Cookie 内容。升级依赖时须重新验证。
+- 任务去重键 `canonicalUrl` 是创建契约，其格式为 `https://www.bilibili.com/video/<BVID>?p=<N>`；未来支持多分 P 或合集时只能扩展，不能改变单分 P 任务已有键语义。
+- 站点档案 partition 名以 `persist:v1:<hostname>` 为准。改变 partition 会使既有登录态失效，必须作为不兼容变更处理。
+- 首版不接入 Python、Whisper、FFmpeg 强制转写和自动 DOM adapter；加入时属于新变更，不改变 MVP 契约。
+- 首版交付 zip 便携包，不提供安装器和自动更新。
+- 最终笔记的最小校验是完成标准；不检查固定五块模板，语义忠实度由用户人工复核。
