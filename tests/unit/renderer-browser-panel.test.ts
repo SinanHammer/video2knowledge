@@ -1,0 +1,456 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BrowserState } from '../../src/shared/browser-schema.js';
+import type { BrowserEntry } from '../../src/shared/settings-schema.js';
+import type { SettingsLoadResult } from '../../src/shared/settings-schema.js';
+import type { BrowserPanelApi } from '../../src/renderer/browser-panel.js';
+
+const defaultEntries: BrowserEntry[] = [
+  { id: 'deepseek', label: 'DeepSeek', url: 'https://chat.deepseek.com' },
+  { id: 'yuanbao', label: '元宝', url: 'https://yuanbao.tencent.com' },
+];
+
+function activeState(
+  overrides: Partial<NonNullable<BrowserState['active']>> = {},
+): NonNullable<BrowserState['active']> {
+  return {
+    entryId: 'deepseek',
+    custom: false,
+    url: 'https://chat.deepseek.com/',
+    hostname: 'chat.deepseek.com',
+    partitionKey: 'persist:v1:chat.deepseek.com',
+    title: '',
+    loading: false,
+    canGoBack: false,
+    canGoForward: false,
+    error: null,
+    ...overrides,
+  };
+}
+
+interface ApiOverrides {
+  getSettings?: () => Promise<SettingsLoadResult>;
+  openBrowser?: BrowserPanelApi['openBrowser'];
+  openCustomBrowser?: BrowserPanelApi['openCustomBrowser'];
+  clearBrowserProfile?: BrowserPanelApi['clearBrowserProfile'];
+  setBrowserBounds?: BrowserPanelApi['setBrowserBounds'];
+  setBrowserVisible?: BrowserPanelApi['setBrowserVisible'];
+  onBrowserStateChanged?: BrowserPanelApi['onBrowserStateChanged'];
+}
+
+function createApi(overrides: ApiOverrides = {}) {
+  const browserListeners: Array<(state: BrowserState) => void> = [];
+  const noopTask = () => Promise.reject(new Error('not used in browser tests'));
+  const api: BrowserPanelApi & {
+    getSettings: () => Promise<SettingsLoadResult>;
+    chooseTaskRoot: () => Promise<{ ok: true }>;
+    repairCorrupt: () => Promise<{ ok: true }>;
+    archiveFutureVersion: () => Promise<{ ok: true }>;
+    createTask: () => Promise<never>;
+    listTasks: () => Promise<{ tasks: []; skipped: [] }>;
+    getTask: () => Promise<never>;
+    openBrowser: BrowserPanelApi['openBrowser'];
+    openCustomBrowser: BrowserPanelApi['openCustomBrowser'];
+    clearBrowserProfile: BrowserPanelApi['clearBrowserProfile'];
+    setBrowserBounds: BrowserPanelApi['setBrowserBounds'];
+    setBrowserVisible: BrowserPanelApi['setBrowserVisible'];
+    onBrowserStateChanged: BrowserPanelApi['onBrowserStateChanged'];
+  } = {
+    getSettings:
+      overrides.getSettings ??
+      (async () => ({
+        ok: true as const,
+        value: {
+          schemaVersion: 1 as const,
+          taskRootPath: 'D:/tasks',
+          browserEntries: structuredClone(defaultEntries),
+          lastOpened: { entryId: null, openedAt: null },
+        },
+      })),
+    chooseTaskRoot: async () => ({ ok: true as const }),
+    repairCorrupt: async () => ({ ok: true as const }),
+    archiveFutureVersion: async () => ({ ok: true as const }),
+    createTask: noopTask,
+    listTasks: async () => ({ tasks: [] as [], skipped: [] as [] }),
+    getTask: noopTask,
+    getBrowserState: vi.fn(async () => ({
+      ok: true as const,
+      state: {
+        entries: structuredClone(defaultEntries),
+        active: null,
+        lastError: null,
+      },
+    })),
+    openBrowser:
+      overrides.openBrowser ??
+      vi.fn(async () => ({
+        ok: false as const,
+        code: 'BROWSER_UNAVAILABLE',
+        message: '浏览器不可用。',
+      })),
+    openCustomBrowser:
+      overrides.openCustomBrowser ??
+      vi.fn(async () => ({
+        ok: false as const,
+        code: 'BROWSER_UNAVAILABLE',
+        message: '浏览器不可用。',
+      })),
+    clearBrowserProfile:
+      overrides.clearBrowserProfile ??
+      vi.fn(async () => ({
+        ok: false as const,
+        code: 'BROWSER_UNAVAILABLE',
+        message: '浏览器不可用。',
+      })),
+    setBrowserBounds:
+      overrides.setBrowserBounds ?? vi.fn(async () => ({ ok: true })),
+    setBrowserVisible:
+      overrides.setBrowserVisible ?? vi.fn(async () => ({ ok: true })),
+    onBrowserStateChanged:
+      overrides.onBrowserStateChanged ??
+      vi.fn((callback: (state: BrowserState) => void) => {
+        browserListeners.push(callback);
+        return vi.fn();
+      }),
+  };
+  return { api, browserListeners };
+}
+
+async function render(api: ReturnType<typeof createApi>['api']) {
+  const { renderApplication } = await import('../../src/renderer/app.js');
+  await renderApplication(document.getElementById('root') as HTMLElement, api);
+}
+
+class FakeResizeObserver {
+  static instances: FakeResizeObserver[] = [];
+  observed: Element[] = [];
+  constructor(public callback: () => void) {
+    FakeResizeObserver.instances.push(this);
+  }
+  observe = vi.fn((target: Element) => {
+    this.observed.push(target);
+  });
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+  trigger(): void {
+    this.callback();
+  }
+}
+
+function rect(
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): DOMRect {
+  return {
+    x: left,
+    y: top,
+    width,
+    height,
+    top,
+    left,
+    right: left + width,
+    bottom: top + height,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+describe('browser panel', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="root"></main>';
+    FakeResizeObserver.instances = [];
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('does not render the browser panel when settings are not ok', async () => {
+    const { api } = createApi({
+      getSettings: async () => ({
+        ok: false as const,
+        status: 'missing' as const,
+        path: 'D:/settings.json',
+        message: '尚未选择任务根目录。',
+      }),
+    });
+    await render(api);
+    expect(document.querySelector('[data-testid="browser-panel"]')).toBeNull();
+    expect(
+      document.querySelector('[data-testid="browser-view-host"]'),
+    ).toBeNull();
+    expect(
+      document.querySelector('[data-testid="settings-status"]'),
+    ).not.toBeNull();
+    expect(api.getBrowserState).not.toHaveBeenCalled();
+  });
+
+  it('renders the local task panel beside the browser entries and a hidden view host', async () => {
+    const { api } = createApi();
+    await render(api);
+
+    await vi.waitFor(() =>
+      expect(api.getBrowserState).toHaveBeenCalledTimes(1),
+    );
+    expect(document.querySelector('[data-testid="task-form"]')).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid="browser-panel"]'),
+    ).not.toBeNull();
+    const entries = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="browser-entry"]',
+      ),
+    ];
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      'DeepSeek',
+      '元宝',
+    ]);
+    expect(
+      document.querySelector('[data-testid="browser-custom-url"]'),
+    ).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid="browser-remember"]'),
+    ).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid="browser-open-custom"]'),
+    ).not.toBeNull();
+    expect(
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="browser-clear-profile"]',
+      )?.disabled,
+    ).toBe(true);
+    expect(
+      document
+        .querySelector('[data-testid="browser-view-host"]')
+        ?.getAttribute('aria-hidden'),
+    ).toBe('true');
+    expect(api.getBrowserState).toHaveBeenCalledTimes(1);
+    expect(api.onBrowserStateChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a preset entry via openBrowser and shows the active site', async () => {
+    const { api } = createApi({
+      openBrowser: vi.fn(async () => ({
+        ok: true as const,
+        state: {
+          entries: structuredClone(defaultEntries),
+          active: activeState({ loading: true }),
+          lastError: null,
+        },
+      })),
+    });
+    await render(api);
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="browser-entry"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(api.openBrowser).toHaveBeenCalledWith('deepseek'),
+    );
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="browser-active-site"]')
+          ?.textContent,
+      ).toContain('chat.deepseek.com'),
+    );
+    expect(document.querySelector('[data-testid="task-form"]')).not.toBeNull();
+    expect(
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="browser-clear-profile"]',
+      )?.disabled,
+    ).toBe(false);
+  });
+
+  it('submits a custom URL with the remember flag and surfaces validation errors', async () => {
+    const openCustomBrowser = vi.fn(async () => ({
+      ok: false as const,
+      code: 'INVALID_URL' as const,
+      message: '请输入 HTTPS 地址。',
+    }));
+    const { api } = createApi({ openCustomBrowser });
+    await render(api);
+    const input = document.querySelector<HTMLInputElement>(
+      '[data-testid="browser-custom-url"]',
+    ) as HTMLInputElement;
+    const remember = document.querySelector<HTMLInputElement>(
+      '[data-testid="browser-remember"]',
+    ) as HTMLInputElement;
+    input.value = 'https://example.com/path';
+    remember.checked = true;
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="browser-open-custom"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(openCustomBrowser).toHaveBeenCalledWith({
+        url: 'https://example.com/path',
+        remember: true,
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="browser-error"]')?.textContent,
+      ).toContain('INVALID_URL'),
+    );
+    expect(input.value).toBe('https://example.com/path');
+    expect(remember.checked).toBe(true);
+  });
+
+  it('sends the active hostname when clearing the site profile', async () => {
+    const clearBrowserProfile = vi.fn(async (hostname: string) => ({
+      ok: true as const,
+      hostname,
+    }));
+    const { api, browserListeners } = createApi({ clearBrowserProfile });
+    await render(api);
+    browserListeners[0]?.({
+      entries: structuredClone(defaultEntries),
+      active: activeState({
+        entryId: 'yuanbao',
+        url: 'https://yuanbao.tencent.com/',
+        hostname: 'yuanbao.tencent.com',
+      }),
+      lastError: null,
+    });
+
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>(
+          '[data-testid="browser-clear-profile"]',
+        )?.disabled,
+      ).toBe(false),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="browser-clear-profile"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(clearBrowserProfile).toHaveBeenCalledWith('yuanbao.tencent.com'),
+    );
+  });
+
+  it('shows the clear-profile error and keeps the active state', async () => {
+    const { api, browserListeners } = createApi({
+      clearBrowserProfile: vi.fn(async () => ({
+        ok: false as const,
+        code: 'PROFILE_CLEAR_FAILED',
+        message: '清除站点档案失败。',
+      })),
+    });
+    await render(api);
+    browserListeners[0]?.({
+      entries: structuredClone(defaultEntries),
+      active: activeState(),
+      lastError: null,
+    });
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>(
+          '[data-testid="browser-clear-profile"]',
+        )?.disabled,
+      ).toBe(false),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="browser-clear-profile"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="browser-error"]')?.textContent,
+      ).toContain('PROFILE_CLEAR_FAILED'),
+    );
+    expect(
+      document.querySelector('[data-testid="browser-active-site"]')
+        ?.textContent,
+    ).toContain('chat.deepseek.com');
+  });
+
+  it('reports the view host bounds on ResizeObserver and window resize for an active view', async () => {
+    const setBrowserBounds = vi.fn(async () => ({ ok: true }));
+    const { api, browserListeners } = createApi({ setBrowserBounds });
+    await render(api);
+    const host = document.querySelector<HTMLElement>(
+      '[data-testid="browser-view-host"]',
+    ) as HTMLElement;
+    host.getBoundingClientRect = () => rect(12, 34, 640, 480);
+
+    FakeResizeObserver.instances[0]?.trigger();
+    expect(setBrowserBounds).not.toHaveBeenCalled();
+
+    browserListeners[0]?.({
+      entries: structuredClone(defaultEntries),
+      active: activeState(),
+      lastError: null,
+    });
+    await vi.waitFor(() =>
+      expect(setBrowserBounds).toHaveBeenCalledWith({
+        x: 12,
+        y: 34,
+        width: 640,
+        height: 480,
+      }),
+    );
+
+    const countAfterObserver = setBrowserBounds.mock.calls.length;
+    host.getBoundingClientRect = () => rect(0, 50, 800, 600);
+    window.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() =>
+      expect(setBrowserBounds).toHaveBeenCalledWith({
+        x: 0,
+        y: 50,
+        width: 800,
+        height: 600,
+      }),
+    );
+    expect(setBrowserBounds.mock.calls.length).toBeGreaterThan(
+      countAfterObserver,
+    );
+  });
+
+  it('toggles browser visibility when an active view exists', async () => {
+    const setBrowserVisible = vi.fn(async () => ({ ok: true }));
+    const { api, browserListeners } = createApi({ setBrowserVisible });
+    await render(api);
+
+    browserListeners[0]?.({
+      entries: structuredClone(defaultEntries),
+      active: activeState(),
+      lastError: null,
+    });
+    await vi.waitFor(() =>
+      expect(setBrowserVisible).toHaveBeenCalledWith(true),
+    );
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="browser-toggle"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(setBrowserVisible).toHaveBeenLastCalledWith(false),
+    );
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="browser-toggle"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(setBrowserVisible).toHaveBeenLastCalledWith(true),
+    );
+  });
+
+  it('unsubscribes from browser state changes when the panel is replaced', async () => {
+    const unsubscribe = vi.fn();
+    const { api } = createApi({
+      onBrowserStateChanged: vi.fn(() => unsubscribe),
+    });
+    await render(api);
+    const { renderApplication } = await import('../../src/renderer/app.js');
+    await renderApplication(
+      document.getElementById('root') as HTMLElement,
+      api,
+    );
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});

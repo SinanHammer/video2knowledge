@@ -37,7 +37,7 @@
 
 ## 3. 浏览器界面与样式
 
-- [ ] 3.1 新增浏览器面板渲染与交互
+- [x] 3.1 新增浏览器面板渲染与交互
   - Files: `src/renderer/browser-panel.ts`、`src/renderer/app.ts`、`tests/unit/renderer-browser-panel.test.ts`
   - Steps: 仅 `settings.ok === true` 时渲染浏览器面板；条目按钮（DeepSeek/元宝/自定义）、当前站点、自定义地址输入+“记住此站点”+打开、清除当前站点档案、错误提示、`#browser-view-host`（`aria-hidden`）；面板可见性切换调用 `setBrowserVisible`、`ResizeObserver`/`resize` 上报 `setBrowserBounds`；先写失败测试
   - Verify: `npm test -- tests/unit/renderer-browser-panel.test.ts`（jsdom：条目渲染、记住开关状态、清除按钮 hostname、错误提示、bounds 上报）
