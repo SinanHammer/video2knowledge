@@ -13,6 +13,7 @@
 | 2.1 | `npm test -- tests/unit/canonical-url.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：canonical URL 16/16、全量 23/23、Lint/typecheck 无输出退出 0 | 空导出使 16 项测试先断言失败；覆盖 BV/三域名/大小写/p 参数及六类错误码 |
 | 2.2 | `npm test -- tests/integration/settings-store.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：settings store 6/6、全量 29/29、Lint/typecheck 无输出退出 0 | 空导出先使 6 项测试断言失败；覆盖缺失/有效/非法路径/未知字段/损坏/未来版本，损坏和未来版本仅显式归档，不静默覆盖 |
 | 2.3 | `npm test -- tests/integration/task-store.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：task store 5/5、全量 34/34、Lint/typecheck 无输出退出 0 | 空导出先使 5 项测试断言失败；覆盖七阶段 pending、canonical URL 去重、倒序列表、损坏/未来版本只跳过且不改文件 |
+| 3.1 | `npm test -- tests/integration/external-boundary.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：外部边界 2/2、全量 36/36、Lint/typecheck 无输出退出 0 | 空导出使行为测试先断言失败；依赖边界测试覆盖 child_process、net、fetch、bili23 禁令；行为测试确认创建后仍全 pending |
 
 ## 规格一致性
 

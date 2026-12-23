@@ -35,7 +35,7 @@
 
 ## 3. 主进程编排与本地界面（CP2）
 
-- [ ] 3.1 增加无外部依赖的任务编排 seed
+- [x] 3.1 增加无外部依赖的任务编排 seed
   - Files: `src/main/task-orchestration-seed.ts`、`tests/integration/external-boundary.test.ts`
   - Steps: 写失败测试扫描本变更的 settings-store、task-store、canonical-url 和编排 seed，禁止引用 `child_process`、`net`、`bili23`、`fetch` 或外部进程 helper；实现只负责本地状态读取和任务创建的 seed。
   - Verify: `npm test -- tests/integration/external-boundary.test.ts` 通过；任务创建后七阶段仍全部 pending。
