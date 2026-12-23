@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+﻿import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -163,5 +163,279 @@ describe('SettingsStore', () => {
     const repaired = await store.saveTaskRoot(taskRoot);
     expect(repaired.ok).toBe(true);
     await expect(store.load()).resolves.toMatchObject({ ok: true });
+  });
+
+  describe('browser entries', () => {
+    const defaultIds = ['deepseek', 'yuanbao'];
+
+    async function readRawSettings(): Promise<{
+      browserEntries: Array<{ id: string; label: string; url: string }>;
+      lastOpened: { entryId: string | null; openedAt: string | null };
+      [key: string]: unknown;
+    }> {
+      return JSON.parse(await readFile(settingsPath, 'utf8')) as never;
+    }
+
+    async function writeSettingsWithEntries(entries: unknown): Promise<void> {
+      const taskRoot = path.join(directory, 'tasks');
+      await store.saveTaskRoot(taskRoot);
+      const raw = await readRawSettings();
+      raw.browserEntries = entries as never;
+      await writeFile(settingsPath, JSON.stringify(raw), 'utf8');
+    }
+
+    it('keeps the two defaults first and appends a valid custom entry (3 entries)', async () => {
+      const custom = {
+        id: 'custom-example.com',
+        label: 'example.com',
+        url: 'https://example.com/',
+      };
+      await writeSettingsWithEntries([
+        { id: 'deepseek', label: 'DeepSeek', url: 'https://chat.deepseek.com' },
+        { id: 'yuanbao', label: '元宝', url: 'https://yuanbao.tencent.com' },
+        custom,
+      ]);
+
+      const loaded = await store.load();
+      expect(loaded.ok).toBe(true);
+      if (loaded.ok) {
+        expect(loaded.value.browserEntries.map((entry) => entry.id)).toEqual([
+          ...defaultIds,
+          'custom-example.com',
+        ]);
+        expect(loaded.value.browserEntries[2]).toEqual(custom);
+      }
+    });
+
+    it('restores the two defaults when the file has one default and one valid custom entry', async () => {
+      await writeSettingsWithEntries([
+        { id: 'deepseek', label: 'DeepSeek', url: 'https://chat.deepseek.com' },
+        {
+          id: 'custom-example.com',
+          label: 'example.com',
+          url: 'https://example.com/',
+        },
+      ]);
+
+      const loaded = await store.load();
+      expect(loaded.ok).toBe(true);
+      if (loaded.ok) {
+        expect(loaded.value.browserEntries.map((entry) => entry.id)).toEqual([
+          ...defaultIds,
+          'custom-example.com',
+        ]);
+      }
+    });
+
+    it('ignores duplicate ids, duplicate hostnames, and invalid custom entries without rewriting the file', async () => {
+      const originalEntries = [
+        { id: 'deepseek', label: 'DeepSeek', url: 'https://chat.deepseek.com' },
+        { id: 'yuanbao', label: '元宝', url: 'https://yuanbao.tencent.com' },
+        {
+          id: 'custom-example.com',
+          label: 'example.com',
+          url: 'https://example.com/',
+        },
+        {
+          id: 'custom-example.com',
+          label: 'dup id',
+          url: 'https://other.example.com/',
+        },
+        {
+          id: 'custom-example-host',
+          label: 'dup host',
+          url: 'https://example.com/other',
+        },
+        { id: 'custom-http', label: 'http', url: 'http://bad.example.com/' },
+        { id: '', label: 'empty id', url: 'https://empty.example.com/' },
+        {
+          id: 'custom-no-label',
+          label: '',
+          url: 'https://nolabel.example.com/',
+        },
+        'not-an-object',
+      ];
+      await writeSettingsWithEntries(originalEntries);
+      const before = await readFile(settingsPath, 'utf8');
+
+      const loaded = await store.load();
+      expect(loaded.ok).toBe(true);
+      if (loaded.ok) {
+        expect(loaded.value.browserEntries.map((entry) => entry.id)).toEqual([
+          ...defaultIds,
+          'custom-example.com',
+        ]);
+      }
+      expect(await readFile(settingsPath, 'utf8')).toBe(before);
+    });
+
+    it('saveTaskRoot keeps valid custom entries instead of falling back to defaults', async () => {
+      await writeSettingsWithEntries([
+        { id: 'deepseek', label: 'DeepSeek', url: 'https://chat.deepseek.com' },
+        { id: 'yuanbao', label: '元宝', url: 'https://yuanbao.tencent.com' },
+        {
+          id: 'custom-example.com',
+          label: 'example.com',
+          url: 'https://example.com/',
+        },
+      ]);
+
+      const saved = await store.saveTaskRoot(path.join(directory, 'tasks2'));
+      expect(saved.ok).toBe(true);
+      const raw = await readRawSettings();
+      expect(raw.browserEntries.map((entry) => entry.id)).toEqual([
+        ...defaultIds,
+        'custom-example.com',
+      ]);
+    });
+
+    it('upsertBrowserEntry appends a new custom entry and deduplicates by hostname', async () => {
+      await store.saveTaskRoot(path.join(directory, 'tasks'));
+
+      const first = await store.upsertBrowserEntry({
+        id: 'custom-example.com',
+        label: 'example.com',
+        url: 'https://example.com/',
+      });
+      expect(first.ok).toBe(true);
+
+      const second = await store.upsertBrowserEntry({
+        id: 'custom-example-other',
+        label: 'other label',
+        url: 'https://example.com/another',
+      });
+      expect(second.ok).toBe(true);
+
+      const raw = await readRawSettings();
+      expect(raw.browserEntries.map((entry) => entry.id)).toEqual([
+        ...defaultIds,
+        'custom-example.com',
+      ]);
+      expect(raw.browserEntries[2]).toEqual({
+        id: 'custom-example.com',
+        label: 'example.com',
+        url: 'https://example.com/',
+      });
+    });
+
+    it('upsertBrowserEntry reuses an existing entry for the same hostname', async () => {
+      await store.saveTaskRoot(path.join(directory, 'tasks'));
+
+      const result = await store.upsertBrowserEntry({
+        id: 'custom-chat-deepseek-com',
+        label: '重复',
+        url: 'https://chat.deepseek.com/new',
+      });
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          ok: true,
+          entry: expect.objectContaining({ id: 'deepseek' }),
+        }),
+      );
+      const raw = await readRawSettings();
+      expect(raw.browserEntries).toHaveLength(2);
+    });
+
+    it('does not overwrite corrupt or future-version settings when upserting or updating lastOpened', async () => {
+      const corrupt = '{ broken';
+      await writeFile(settingsPath, corrupt, 'utf8');
+      await expect(
+        store.upsertBrowserEntry({
+          id: 'custom-example.com',
+          label: 'example.com',
+          url: 'https://example.com/',
+        }),
+      ).resolves.toMatchObject({ ok: false, code: 'SETTINGS_CORRUPT' });
+      await expect(
+        store.updateLastOpened('deepseek', '2026-12-23T00:00:00.000Z'),
+      ).resolves.toMatchObject({
+        ok: false,
+        code: 'SETTINGS_CORRUPT',
+      });
+      expect(await readFile(settingsPath, 'utf8')).toBe(corrupt);
+
+      const future = JSON.stringify({
+        schemaVersion: 2,
+        taskRootPath: 'D:\\future',
+      });
+      await writeFile(settingsPath, future, 'utf8');
+      await expect(
+        store.upsertBrowserEntry({
+          id: 'custom-example.com',
+          label: 'example.com',
+          url: 'https://example.com/',
+        }),
+      ).resolves.toMatchObject({ ok: false, code: 'SETTINGS_TOO_NEW' });
+      await expect(
+        store.updateLastOpened(null, '2026-12-23T00:00:00.000Z'),
+      ).resolves.toMatchObject({
+        ok: false,
+        code: 'SETTINGS_TOO_NEW',
+      });
+      expect(await readFile(settingsPath, 'utf8')).toBe(future);
+    });
+
+    it('updateLastOpened persists entryId/openedAt and keeps custom entries and unknown fields', async () => {
+      await store.saveTaskRoot(path.join(directory, 'tasks'));
+      await store.upsertBrowserEntry({
+        id: 'custom-example.com',
+        label: 'example.com',
+        url: 'https://example.com/',
+      });
+      const raw = await readRawSettings();
+      raw.futureField = { keep: true };
+      await writeFile(settingsPath, JSON.stringify(raw), 'utf8');
+
+      const updated = await store.updateLastOpened(
+        'custom-example.com',
+        '2026-12-23T00:00:00.000Z',
+      );
+      expect(updated).toEqual({ ok: true });
+
+      const loaded = await store.load();
+      expect(loaded.ok).toBe(true);
+      if (loaded.ok) {
+        expect(loaded.value.lastOpened).toEqual({
+          entryId: 'custom-example.com',
+          openedAt: '2026-12-23T00:00:00.000Z',
+        });
+        expect(loaded.value.browserEntries.map((entry) => entry.id)).toEqual([
+          ...defaultIds,
+          'custom-example.com',
+        ]);
+        expect(loaded.value.futureField).toEqual({ keep: true });
+      }
+
+      const temporary = await store.updateLastOpened(
+        null,
+        '2026-12-23T01:00:00.000Z',
+      );
+      expect(temporary).toEqual({ ok: true });
+      const reloaded = await store.load();
+      expect(reloaded.ok && reloaded.value.lastOpened.entryId).toBeNull();
+    });
+
+    it('exports a sanitizer invariant for arbitrary input', async () => {
+      const { sanitizeBrowserEntries } =
+        await import('../../src/pipeline/settings-store.js');
+      const result = sanitizeBrowserEntries([
+        {
+          id: 'yuanbao',
+          label: '替换',
+          url: 'https://not-yuanbao.example.com/',
+        },
+        {
+          id: 'custom-b.example.com',
+          label: 'b',
+          url: 'https://b.example.com/',
+        },
+      ]);
+      expect(result.map((entry) => entry.id)).toEqual([
+        ...defaultIds,
+        'custom-b.example.com',
+      ]);
+      expect(result[1]?.url).toBe('https://yuanbao.tencent.com');
+    });
   });
 });

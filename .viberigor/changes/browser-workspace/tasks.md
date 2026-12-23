@@ -6,7 +6,7 @@
   - Files: `src/shared/browser-schema.ts`
   - Steps: 定义 `BrowserState`、`BrowserEntry` 复用、错误码常量与 `parseHttpsUrl`/`normalizeBrowserHostname` 纯函数；先写失败测试 → 实现
   - Verify: `npm test -- tests/unit/browser-policy.test.ts`（`parseHttpsUrl` 拒绝 `http:`/`file:`/`javascript:`/`data:`/空串/带凭据 URL，`normalizeBrowserHostname` 小写去尾点、拒绝端口与非法字符）
-- [ ] 1.2 扩展 settings 存储的浏览器条目规范化与写入
+- [x] 1.2 扩展 settings 存储的浏览器条目规范化与写入
   - Files: `src/shared/settings-schema.ts`、`src/pipeline/settings-store.ts`、`tests/integration/settings-store.test.ts`
   - Steps: 将 `cloneBrowserEntries` 改为 `sanitizeBrowserEntries`（默认两项在前 + 合法自定义按 id/hostname 去重）；新增 `upsertBrowserEntry` 与 `updateLastOpened`（non-ok 不写文件）；`saveTaskRoot` 改用新入口；先写失败测试
   - Verify: `npm test -- tests/integration/settings-store.test.ts`（1 条默认+1 合法自定义、3 条、重复 id/hostname、非法自定义、`saveTaskRoot` 保留自定义、损坏/未来版本不覆盖）

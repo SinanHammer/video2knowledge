@@ -6,8 +6,9 @@ import {
   type SettingsLoadResult,
 } from '../shared/settings-schema.js';
 import type { BrowserEntry } from '../shared/settings-schema.js';
+import { parseHttpsUrl } from '../shared/browser-schema.js';
 
-const DEFAULT_BROWSER_ENTRIES: BrowserEntry[] = [
+export const DEFAULT_BROWSER_ENTRIES: readonly BrowserEntry[] = [
   {
     id: 'deepseek',
     label: 'DeepSeek',
@@ -27,6 +28,13 @@ export type SettingsSaveResult =
   | { ok: true; value: AppSettings }
   | { ok: false; code: string; message: string };
 
+export type BrowserEntrySaveResult =
+  | { ok: true; entry: BrowserEntry; entries: BrowserEntry[] }
+  | { ok: false; code: string; message: string };
+
+export type LastOpenedSaveResult =
+  { ok: true } | { ok: false; code: string; message: string };
+
 function timestampSuffix(): string {
   return new Date().toISOString().replaceAll(/[:.]/g, '-');
 }
@@ -35,21 +43,105 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function cloneBrowserEntries(value: unknown): BrowserEntry[] {
+function hostnameOfUrl(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const parsed = parseHttpsUrl(value);
+  return parsed.ok ? parsed.hostname : null;
+}
+
+/**
+ * The single write-path invariant for `browserEntries`: always the two
+ * immutable defaults (in their canonical form) followed by valid custom
+ * entries, deduplicated by id and hostname. Any input — including arrays
+ * missing defaults, unknown orders, or invalid/duplicated custom entries —
+ * is normalised to this shape; callers that need the raw file untouched
+ * (e.g. `load()`) only read the result and never write it back.
+ */
+export function sanitizeBrowserEntries(value: unknown): BrowserEntry[] {
+  const result: BrowserEntry[] = structuredClone([...DEFAULT_BROWSER_ENTRIES]);
+  const seenIds = new Set(result.map((entry) => entry.id));
+  const seenHostnames = new Set(
+    result
+      .map((entry) => hostnameOfUrl(entry.url))
+      .filter((host): host is string => host !== null),
+  );
+
   if (!Array.isArray(value)) {
-    return structuredClone(DEFAULT_BROWSER_ENTRIES);
+    return result;
   }
 
-  const entries = value.filter(
-    (entry): entry is BrowserEntry =>
-      isRecord(entry) &&
-      typeof entry.id === 'string' &&
-      typeof entry.label === 'string' &&
-      typeof entry.url === 'string',
+  for (const candidate of value) {
+    if (
+      !isRecord(candidate) ||
+      typeof candidate.id !== 'string' ||
+      typeof candidate.label !== 'string' ||
+      typeof candidate.url !== 'string'
+    ) {
+      continue;
+    }
+    const id = candidate.id.trim();
+    const label = candidate.label.trim();
+    if (id === '' || label === '' || seenIds.has(id)) {
+      continue;
+    }
+    const parsed = parseHttpsUrl(candidate.url);
+    if (!parsed.ok) {
+      continue;
+    }
+    if (seenHostnames.has(parsed.hostname)) {
+      continue;
+    }
+    seenIds.add(id);
+    seenHostnames.add(parsed.hostname);
+    result.push({ id, label, url: parsed.url });
+  }
+
+  return result;
+}
+
+export function entryHostname(entry: BrowserEntry): string | null {
+  return hostnameOfUrl(entry.url);
+}
+
+export function buildCustomEntry(
+  input: { url: string; label?: string },
+  existing: BrowserEntry[],
+):
+  | { ok: true; entry: BrowserEntry }
+  | { ok: false; code: string; message: string } {
+  const parsed = parseHttpsUrl(input.url);
+  if (!parsed.ok) {
+    return { ok: false, code: parsed.code, message: parsed.message };
+  }
+
+  const existingByHostname = existing.find(
+    (entry) => hostnameOfUrl(entry.url) === parsed.hostname,
   );
-  return entries.length === 2
-    ? structuredClone(entries)
-    : structuredClone(DEFAULT_BROWSER_ENTRIES);
+  if (existingByHostname) {
+    return { ok: true, entry: existingByHostname };
+  }
+
+  const label =
+    typeof input.label === 'string' && input.label.trim() !== ''
+      ? input.label.trim()
+      : parsed.hostname;
+  const baseId = `custom-${parsed.hostname.replaceAll(/[^a-z0-9.-]/g, '-')}`;
+  const existingIds = new Set(existing.map((entry) => entry.id));
+  let id = baseId;
+  let suffix = 2;
+  while (existingIds.has(id)) {
+    id = `${baseId}-${suffix}`;
+    suffix += 1;
+  }
+
+  const urlWithoutFragment = new URL(parsed.url);
+  urlWithoutFragment.hash = '';
+  return {
+    ok: true,
+    entry: { id, label, url: urlWithoutFragment.toString() },
+  };
 }
 
 function normalizeSettings(raw: Record<string, unknown>): AppSettings {
@@ -66,7 +158,7 @@ function normalizeSettings(raw: Record<string, unknown>): AppSettings {
     ...unknown,
     schemaVersion: 1,
     taskRootPath: typeof taskRootPath === 'string' ? taskRootPath : '',
-    browserEntries: cloneBrowserEntries(browserEntries),
+    browserEntries: sanitizeBrowserEntries(browserEntries),
     lastOpened: {
       entryId:
         typeof safeLastOpened.entryId === 'string'
@@ -271,7 +363,7 @@ export class SettingsStore {
       ...(existing ?? {}),
       schemaVersion: 1,
       taskRootPath: candidatePath,
-      browserEntries: cloneBrowserEntries(existing?.browserEntries),
+      browserEntries: sanitizeBrowserEntries(existing?.browserEntries),
       lastOpened: {
         entryId: existing?.lastOpened.entryId ?? null,
         openedAt: existing?.lastOpened.openedAt ?? null,
@@ -280,6 +372,111 @@ export class SettingsStore {
 
     await writeAtomic(this.settingsPath, settings);
     return { ok: true, value: settings };
+  }
+
+  /**
+   * Reads the raw settings object when it is a loadable schemaVersion 1
+   * document. Returns a stable error code for corrupt / future-version files
+   * so callers never overwrite them.
+   */
+  private async readWritableSettings(): Promise<
+    | { ok: true; raw: Record<string, unknown>; settings: AppSettings }
+    | {
+        ok: false;
+        code:
+          | 'SETTINGS_CORRUPT'
+          | 'SETTINGS_TOO_NEW'
+          | 'SETTINGS_MISSING'
+          | 'ROOT_UNAVAILABLE';
+        message: string;
+      }
+  > {
+    const current = await this.load();
+    if (!current.ok) {
+      if (current.status === 'corrupt') {
+        return {
+          ok: false,
+          code: 'SETTINGS_CORRUPT',
+          message: current.message,
+        };
+      }
+      if (current.status === 'future-version') {
+        return {
+          ok: false,
+          code: 'SETTINGS_TOO_NEW',
+          message: current.message,
+        };
+      }
+      return {
+        ok: false,
+        code:
+          current.status === 'root-unavailable'
+            ? 'ROOT_UNAVAILABLE'
+            : 'SETTINGS_MISSING',
+        message: current.message,
+      };
+    }
+
+    const parsed = await readJsonObject(this.settingsPath);
+    if (parsed.status !== 'valid' || !isRecord(parsed.value)) {
+      return {
+        ok: false,
+        code: 'SETTINGS_CORRUPT',
+        message: '设置文件无法解析；原文件已保留。',
+      };
+    }
+    return { ok: true, raw: parsed.value, settings: current.value };
+  }
+
+  async upsertBrowserEntry(candidate: {
+    id?: string;
+    label?: string;
+    url: string;
+  }): Promise<BrowserEntrySaveResult> {
+    const readable = await this.readWritableSettings();
+    if (!readable.ok) {
+      return { ok: false, code: readable.code, message: readable.message };
+    }
+
+    const built = buildCustomEntry(
+      {
+        url: candidate.url,
+        ...(candidate.label !== undefined ? { label: candidate.label } : {}),
+      },
+      readable.settings.browserEntries,
+    );
+    if (!built.ok) {
+      return { ok: false, code: built.code, message: built.message };
+    }
+
+    const entries = sanitizeBrowserEntries([
+      ...readable.settings.browserEntries,
+      built.entry,
+    ]);
+    const settings: AppSettings = {
+      ...readable.settings,
+      browserEntries: entries,
+    };
+    await writeAtomic(this.settingsPath, settings);
+    return { ok: true, entry: built.entry, entries };
+  }
+
+  async updateLastOpened(
+    entryId: string | null,
+    openedAt: string,
+  ): Promise<LastOpenedSaveResult> {
+    const readable = await this.readWritableSettings();
+    if (!readable.ok) {
+      return { ok: false, code: readable.code, message: readable.message };
+    }
+
+    const settings: AppSettings = {
+      ...readable.settings,
+      browserEntries: sanitizeBrowserEntries(readable.settings.browserEntries),
+      lastOpened: { entryId, openedAt },
+    };
+    await writeAtomic(this.settingsPath, settings);
+    return { ok: true };
   }
 
   async repairCorruptSettings(): Promise<SettingsArchiveResult> {
