@@ -2,7 +2,7 @@
 
 ## 1. 契约与策略基础
 
-- [ ] 1.1 新增浏览器共享契约与纯策略函数
+- [x] 1.1 新增浏览器共享契约与纯策略函数
   - Files: `src/shared/browser-schema.ts`
   - Steps: 定义 `BrowserState`、`BrowserEntry` 复用、错误码常量与 `parseHttpsUrl`/`normalizeBrowserHostname` 纯函数；先写失败测试 → 实现
   - Verify: `npm test -- tests/unit/browser-policy.test.ts`（`parseHttpsUrl` 拒绝 `http:`/`file:`/`javascript:`/`data:`/空串/带凭据 URL，`normalizeBrowserHostname` 小写去尾点、拒绝端口与非法字符）
