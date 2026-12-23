@@ -29,7 +29,7 @@
   - Steps: 新增 `browser:getState/open/openCustom/clearProfile/setBounds/setVisible` 通道并经 `trusted()` origin 校验；`createPreloadApi(ipc)` 扩展 `on/off` 并追加 7 个方法与 `onBrowserStateChanged`（仅 `browser:state`）；`index.ts` 构造 `BrowserWorkspace` 并注入 `localView.webContents.send`；同步更新 7→13 通道断言与 preload `Object.keys` 断言；先写失败测试
   - Verify: `npm test -- tests/integration/ipc-security.test.ts`（13 通道精确断言、preload 方法精确断言、远端 sender 返回 `UNTRUSTED_SENDER` 且不收到 `browser:state`）
   - Depends on: 2.1、2.2
-- [ ] 2.4 阶段 5 前置检查点 CP1/CP2
+- [x] 2.4 阶段 5 前置检查点 CP1/CP2
   - Files: 无（验证记录）
   - Steps: 运行安全边界、IPC、settings 兼容三组测试并停下确认
   - Verify: `npm test`（浏览器相关与基线 59 项全部通过）、`npm run typecheck`
