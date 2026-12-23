@@ -24,16 +24,16 @@
 | 下载适配 | 探测 `bili23` 版本、配置目录和 `cookie.json` 是否存在，调用解析与下载，按任务目录前后差集校验产物 | 无 | `probeEnvironment`、`parseLink`、`downloadEpisode`、`verifyArtifacts` |
 | 字幕处理 | 发现候选 SRT，按优先级选择 **字幕选择** 结果，解析 **字幕句段** 和分块 | 无 | `discoverSubtitles`、`selectSubtitle`、`parseSrt` |
 | 证据任务包 | 从元数据、字幕句段和已确认处理规则生成浏览器可上传的任务包及产物哈希 | 无 | `buildPackage`、`verifyPackage` |
-| 浏览器工作区 | 管理 WebContentsView、按 hostname 隔离持久站点档案、拒绝非 HTTPS 导航 | 任务存储 | `openEntry`、`openCustom`、`closeActiveView`、`clearProfile` |
+| 浏览器工作区 | 管理 WebContentsView、按 hostname 隔离持久站点档案、拒绝非 HTTPS 导航 | 应用界面（不依赖任务存储） | `openEntry`、`openCustom`、`closeActiveView`、`clearProfile`、`getState`、`setBounds`、`setVisible` |
 | 结果处理 | 对 **用户结果** 执行 **完成校验**，生成待保存的 **最终笔记** 内容，不直接写任务文件 | 无 | `validateResult`、`buildFinalNote` |
 | 任务存储 | 管理应用设置、任务根目录、任务索引、阶段状态、产物清单、锁文件和原子写入 | 无 | `loadSettings`、`saveSettings`、`findTask`、`createTask`、`loadTask`、`updateTask`、`acquireLock`、`releaseLock` |
 
-模块依赖为无环结构：应用界面 → 任务编排 → 处理工作进程 → 下载适配/字幕处理/证据任务包/结果处理；浏览器工作区只由应用界面调用；只有任务编排经任务存储写状态，工作模块不直接修改 `task.json`。
+模块依赖为无环结构：应用界面 → 任务编排 → 处理工作进程 → 下载适配/字幕处理/证据任务包/结果处理；浏览器工作区只由应用界面调用且不依赖任务存储；只有任务编排经任务存储写状态，工作模块不直接修改 `task.json`。
 
 ## 数据流
 
 - 新建任务：BV 号或完整视频 URL 先在本地规范化为 `canonicalUrl`；`b23.tv` 短链在创建任务前执行临时链接探测以得到规范化结果，探测失败时界面显示应用级环境或链接错误，不生成任务半成品。规范化成功后按 `canonicalUrl` 查找；已存在则返回并继续，不存在才获得任务锁、创建目录和 `task.json` → `environment` 阶段再次检查 `bili23` 并记录结果 → `link` 阶段调用 `bili23 parse`，持久化标题、UP 主、时长、分 P 和规范化 URL → `material` 阶段在独立 attempt 目录下载 → `subtitle` 阶段选择并解析 → `package` 阶段生成 `package/` 和产物哈希。
-- 人工浏览器处理：`package` 成功后，任务编排把 `manual` 设为 `needs_user`，把 `result.status` 设为 `awaiting_result` → 浏览器工作区打开预设站或自定义 HTTPS 地址 → 用户自行上传或粘贴任务包材料 → 应用只记录 `partitionKey`、`entryId` 和打开时间，不读取页面内容或生成结果。
+- 人工浏览器处理：`package` 成功后，任务编排把 `manual` 设为 `needs_user`，把 `result.status` 设为 `awaiting_result` → 浏览器工作区打开预设站或自定义 HTTPS 地址 → 用户自行上传或粘贴任务包材料 → 浏览器工作区只更新 `settings.lastOpened`（`entryId`/`openedAt`），任务记录的 `browser` 字段由后续任务编排变更写入；期间不读取页面内容或生成结果。
 - 结果回收：保存但不校验时，任务编排只覆盖 `result/user-result.md`，保持 `manual=needs_user`、`result=needs_user`、`result.status=awaiting_result`，不把任何阶段设为 `running`。用户点击校验时，`result` 阶段在校验进程真正执行期间才设为 `running`：成功时写最终笔记并设置 `manual=succeeded`、`result=succeeded`、`result.status=validated`；失败时保留用户结果、设置 `result=failed`、`result.status=invalid`，`manual` 保持 `needs_user`。应用正常关闭不会因已保存的用户结果产生假 `running`。
 - 证据版本回退：当新的 `subtitle` 或 `package` 成功产生的 `evidenceSha256` 或 `packageRevision` 发生变化时，任务编排把旧 `notes/final.md` 移到 `archive/<timestamp>/`，清空 `paths.finalNote`，把 `manual` 和 `result` 重置为 `needs_user`/`pending`、`result.status=awaiting_result`，并使旧校验结果失效。相同哈希和规则版本重试时保持已完成状态，不重复处理。
 - 断点恢复：应用启动 → 任务存储扫描任务目录 → `running` 阶段视为中断，释放无主锁并标记 `failed`/`INTERRUPTED` → 用户从历史任务选择失败阶段继续；已成功阶段只接受 `artifacts` 中路径存在且 SHA-256 相符的产物。
@@ -49,7 +49,7 @@
 - 一个 **任务** 有有序 **任务阶段** 列表；任一时刻一个任务最多有一个阶段为 `running`。
 - 一个 **任务** 可有一个 **用户结果**；校验成功后形成一份 **最终笔记**。
 - **产物清单** 记录路径、类型、SHA-256 和大小，是断点复用与失败可见的事实来源。
-- **站点档案** 按 hostname 归应用所有，可被多个任务复用；任务只记录最近打开的 `entryId`、`partitionKey` 和时间，不拥有 Cookie。
+- **站点档案** 按 hostname 归应用所有，可被多个任务复用；任务只记录最近打开的 `entryId`、`partitionKey` 和时间，不拥有 Cookie（`browser-workspace` 变更不写 `task.json`，仅更新 `settings.lastOpened`）。
 
 ## 接口契约
 
@@ -118,7 +118,7 @@
   ```
 - `taskRootPath` 必须是用户选择的绝对目录；每次应用启动重新验证存在且可写。目录失联时任务进入 `root_unavailable` 状态，保留记录并提供“重选根目录”，不得静默创建到新位置。
 - 首次未设置时应用进入设置态，要求选择目录后才允许创建任务。
-- `browserEntries[].id` 在应用生命周期内唯一；默认两站不可删除。用户输入的自定义地址只用于当前浏览，不写入 `browserEntries`。
+- `browserEntries[].id` 在应用生命周期内唯一；默认两站不可删除。用户输入的自定义 HTTPS 地址默认只用于当前浏览；勾选“记住此站点”时持久化到 `browserEntries`（唯一 `id`、`label`、`url`，按 hostname 去重），未勾选时不写入。
 - 错误：文件损坏时拒绝覆盖，进入只恢复模式并让用户选择修复或重设。
 - 重复保存：安全，原子覆盖。
 
@@ -259,13 +259,18 @@
   - `tasks:retry(taskId, stageName) -> TaskState`
   - `tasks:cancelStage(taskId) -> TaskState`
   - `tasks:deleteVideo(taskId) -> TaskState`
-  - `browser:open(taskId, entryId) -> BrowserState`
-  - `browser:openCustom(taskId, url) -> BrowserState`
-  - `browser:clearProfile(hostname) -> void`
+  - `browser:open(entryId) -> { ok: true; state: BrowserState } | { ok: false; code; message }`
+  - `browser:openCustom({ url, remember, label? }) -> { ok: true; state: BrowserState } | { ok: false; code; message }`
+  - `browser:clearProfile(hostname) -> { ok: true; hostname } | { ok: false; code; message }`
+  - `browser:getState() -> { ok: true; state: BrowserState }`
+  - `browser:setBounds(rect) -> { ok: true }`（rect 为窗口内容区坐标）
+  - `browser:setVisible(visible) -> { ok: true }`
+  - 推送事件 `browser:state`：主进程只发给已注册本地 renderer 的 `localView.webContents.send`，远端页面不获得
+  - 浏览器通道错误码：`UNKNOWN_ENTRY`、`INVALID_URL`、`UNSUPPORTED_SCHEME`、`INVALID_HOSTNAME`、`PROFILE_CLEAR_FAILED`、`SETTINGS_MISSING`、`SETTINGS_CORRUPT`、`SETTINGS_TOO_NEW`、`ROOT_UNAVAILABLE`、`SETTINGS_UNAVAILABLE`、`BROWSER_UNAVAILABLE`、`UNTRUSTED_SENDER`；`browser:open`/`browser:openCustom` 不携带 `taskId`
   - `results:saveUserResult(taskId, markdown) -> TaskState`
   - `results:validateAndComplete(taskId, markdown) -> ValidationResult`
 - 主进程按 Electron 安全文档校验 IPC `senderFrame` 的本地 origin，只接受自身打包页面 origin；事件只发给已注册的本地 renderer。
-- `browser:openCustom` 只接受 HTTPS URL；解析后的 hostname 成为 `persist:v1:<hostname>` partition key；拒绝 `file:`、非 HTTPS 和无法解析的 URL。
+- `browser:openCustom` 只接受 HTTPS URL；解析后的 hostname 成为 `persist:v1:<hostname>` partition key；拒绝 `file:`、非 HTTPS 和无法解析的 URL；`browser:open`/`browser:openCustom` 不携带 `taskId`，无任务时也可打开预设或自定义入口。
 - `tasks:create` 按 `dedupeKey` 幂等：已有任务返回 `created: false`，只有不存在时才创建目录和任务；界面可据此显示“继续已有任务”而非重复下载。
 - 其他阶段命令要求当前任务锁可用；同一阶段成功状态重复调用只返回当前状态。保存用户结果覆盖同一 `result/user-result.md`。
 

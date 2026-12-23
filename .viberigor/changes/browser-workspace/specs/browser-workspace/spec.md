@@ -1,0 +1,122 @@
+# Spec Delta
+
+## Purpose
+
+定义主窗口内独立浏览器面板的远端视图安全边界、预设与自定义 HTTPS 入口、按 hostname 隔离的站点档案，以及按单个 hostname 清除档案的行为与错误码。
+
+## ADDED Requirements
+
+### Requirement: Browser workspace keeps local task panel intact
+The application MUST render the browser panel beside the local task panel in the main window and MUST NOT replace the local task UI with remote page content.
+
+#### Scenario: Open preset entry without any task
+- **GIVEN** settings are valid and no task exists yet
+- **WHEN** the user clicks the DeepSeek or Yuanbao entry in the browser panel
+- **THEN** the remote page loads in a WebContentsView while the local task panel remains visible
+- **AND** the menu bar and local renderer stay operable
+
+#### Scenario: Browser panel unavailable without valid settings
+- **GIVEN** settings are missing, corrupt, or future-version
+- **WHEN** the application renders
+- **THEN** only the settings recovery panel is shown and the browser panel is not rendered
+
+### Requirement: Remote view uses a restricted Electron context
+The remote WebContentsView MUST use `nodeIntegration: false`, `contextIsolation: true`, and `sandbox: true`, MUST NOT set a preload script, and MUST reject every non-HTTPS navigation and new window.
+
+#### Scenario: Remote view preferences are inspected
+- **WHEN** the browser workspace creates a remote WebContentsView
+- **THEN** its `webPreferences` contain `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`, and no `preload`
+- **AND** the session is created from `persist:v1:<hostname>`
+
+#### Scenario: Page attempts non-HTTPS navigation
+- **GIVEN** a remote page is loaded
+- **WHEN** it navigates or redirects to an `http:`, `file:`, `javascript:`, or `data:` URL in the main frame or a subframe
+- **THEN** the navigation is prevented and an error state is recorded without loading the target
+
+#### Scenario: Page requests a new window
+- **GIVEN** a remote page is loaded
+- **WHEN** it calls `window.open` or opens a link in a new window
+- **THEN** the window open handler denies the request and no additional application window is created
+
+#### Scenario: Page requests sensitive permissions
+- **GIVEN** a remote page is loaded
+- **WHEN** it requests camera, microphone, notification, or other permissions
+- **THEN** the permission request and check handlers deny the request
+
+### Requirement: Preset entries are fixed and custom HTTPS entries are opt-in
+The application MUST provide immutable `deepseek` and `yuanbao` entries and MUST allow a custom HTTPS URL to be opened temporarily or saved to `settings.browserEntries` only when the user opts in.
+
+#### Scenario: Unknown entry is rejected without creating a view
+- **WHEN** the browser open channel receives an entry id not present in `browserEntries`
+- **THEN** it returns `UNKNOWN_ENTRY` and does not create a WebContentsView
+
+#### Scenario: Custom URL is not HTTPS
+- **WHEN** the custom URL is `file:`, `http:`, `javascript:`, `data:`, empty, or unparseable
+- **THEN** the request is rejected with `UNSUPPORTED_SCHEME` or `INVALID_URL` and no view is created
+
+#### Scenario: Custom site is opened without remembering
+- **GIVEN** a valid HTTPS URL and the remember option is false
+- **WHEN** the user opens the custom site
+- **THEN** the page loads with `persist:v1:<hostname>` and `settings.browserEntries` is not modified
+- **AND** after restart the entry is not listed
+
+#### Scenario: Custom site is remembered
+- **GIVEN** a valid HTTPS URL and the remember option is true
+- **WHEN** the user opens the custom site
+- **THEN** an entry with a unique `id`, `label`, and URL without fragment is appended to `settings.browserEntries` atomically
+- **AND** opening the same hostname again reuses the existing entry without duplicate entries
+- **AND** after restart the entry is still listed
+
+#### Scenario: Default entries cannot be removed
+- **WHEN** settings are loaded from any valid or partially invalid file
+- **THEN** the `deepseek` and `yuanbao` entries are present first and no API exists to remove them
+
+### Requirement: Site profiles are isolated per hostname and cleared individually
+The application MUST isolate site profiles by `persist:v1:<hostname>` and MUST clear only the requested hostname's profile without modifying settings or task files.
+
+#### Scenario: Profiles are isolated across hostnames
+- **GIVEN** two different hostnames are opened in the browser workspace
+- **THEN** each uses its own `persist:v1:<hostname>` session
+- **AND** opening the same hostname after an application restart reuses the same partition key
+
+#### Scenario: Clear one hostname profile
+- **GIVEN** profiles exist for two hostnames
+- **WHEN** the user clears the profile for one hostname
+- **THEN** only that hostname's session storage, cache, and cookies are cleared
+- **AND** the other hostname's session is not cleared
+- **AND** `settings.json` and task files are unchanged
+- **AND** if that hostname was active, the view navigates to `about:blank` and active state becomes null
+
+#### Scenario: Invalid hostname is rejected
+- **WHEN** the clear profile channel receives an empty, uppercase-port, or malformed hostname
+- **THEN** it is normalized or rejected with `INVALID_HOSTNAME` and no session is cleared
+
+### Requirement: Browser IPC channels are trusted, narrow, and origin-checked
+The preload bridge MUST expose only the browser methods and `browser:state` event subscription; the main process MUST reject requests from untrusted sender origins and MUST NOT send state events to remote pages.
+
+#### Scenario: Untrusted sender invokes browser channel
+- **GIVEN** an IPC event whose `senderFrame.origin` is not in the allowed origins
+- **WHEN** any browser channel is invoked
+- **THEN** the main process returns `UNTRUSTED_SENDER` without touching settings or views
+
+#### Scenario: Browser state is pushed only to local renderer
+- **WHEN** the remote view changes loading, title, navigation, or error state
+- **THEN** the main process sends `browser:state` to the local renderer webContents only
+- **AND** the remote WebContents receives no preload API or state event
+
+#### Scenario: Settings corruption blocks writes
+- **GIVEN** `settings.json` is corrupt or has a future schema version
+- **WHEN** the user opens an entry or clears a profile
+- **THEN** the settings file is not overwritten and the channel returns `SETTINGS_CORRUPT` or `SETTINGS_TOO_NEW`
+
+### Requirement: Browser view bounds follow the main window
+The main window MUST keep the local view synced to the window content bounds on resize, and MUST apply the browser view bounds and visibility reported by the local renderer after clamping.
+
+#### Scenario: Main window is resized
+- **WHEN** the main window is resized, minimized, restored, or closed
+- **THEN** the local view bounds match the window content bounds and the remote view is hidden or closed as appropriate
+
+#### Scenario: Bounds are clamped to the content area
+- **WHEN** the renderer reports a rectangle outside the window content bounds or containing invalid numbers
+- **THEN** the main process clamps x/y to non-negative and width/height to the remaining content area before applying it
+- **AND** rendering the bounds does not change the visibility flag

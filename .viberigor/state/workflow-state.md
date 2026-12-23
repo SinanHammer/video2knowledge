@@ -7,12 +7,12 @@
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 - 活跃执行段：执行段 6（首版建设：`browser-workspace`）。
 - 分支：main。
-- 当前阶段与步骤：S6-1 已完成（`9886d95`）；S6-2 阶段 2 方案已提交 `89115f4`（三轮独立评审、问题已修订），等待用户确认方案门禁。
+- 当前阶段与步骤：S6-1 已完成（`9886d95`）；S6-2 已完成（用户确认方案，提交 `89115f4`）；S6-3 阶段 3 规格与任务已生成（架构修订已同步，待用户确认）。
 - 当前需求及其目录：`browser-workspace`；`.viberigor/changes/browser-workspace/`。
 - 本任务起点提交与最近一次提交：9886d95 / 89115f4（本变更尚未开始实现）。
-- 阻塞与所需输入：等待用户确认 `design.md` 方案（含架构措辞修订与 IPC 契约变更）；U2/U3 待用户日常验证。
-- 下一动作：用户确认后进入阶段 3（规格变更与任务清单），并同步修订 `architecture.md`。
-- 最后更新时间：2026-12-23 20:50:00 +08:00。
+- 阻塞与所需输入：等待用户确认阶段 3 规格变更与任务清单（`tasks.md` 任务顺序、CP1–CP3）；U2/U3 待用户日常验证。
+- 下一动作：用户确认后提交阶段 3，进入阶段 4 按 `tasks.md` 实现并写验证记录。
+- 最后更新时间：2026-12-23 21:05:00 +08:00。
 
 ## 安装结果
 
@@ -366,7 +366,8 @@
 | 步骤 ID（`S<执行段>-<阶段号>`） | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
 |---|---|---|---|---|---|---|
 | S6-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 已建立 `change.yaml` 和 `proposal.md`；经澄清确认独立浏览器面板、按单个 hostname 清除档案、自定义 HTTPS 可选持久化；用户回复“继续”，阶段 1 提交 `9886d95`；`roadmap.md` 第 2 项标“进行中” | 进入阶段 2 方案 |
-| S6-2 | 方案 | 方案对比与取舍已确认；`design.md` 经独立工程评审并处理问题；架构/契约措辞同步 | vr-spec-propose、vr-design-options、vr-critique | 待确认 | 三轮独立评审（不通过→有条件通过→有条件通过）；已修 M1–M6/S1–S9 与 N1–N3/N7（去 taskId、`syncLocalViewBounds`、统一 `{ok,state}`、完整架构 IPC 清单、preload 接线、session 构造、权限/证书、bounds 语义、sanitize 不变量、AC 验证断言）；提交 `89115f4`；待用户确认方案门禁 | 用户确认后进入阶段 3 规格与任务 |
+| S6-2 | 方案 | 方案对比与取舍已确认；`design.md` 经独立工程评审并处理问题；架构/契约措辞同步 | vr-spec-propose、vr-design-options、vr-critique | 已完成 | 三轮独立评审（不通过→有条件通过→有条件通过）；已修 M1–M6/S1–S9 与 N1–N3/N7；提交 `89115f4`；用户回复“确认” | 进入阶段 3 |
+| S6-3 | 规格与任务 | 每个能力一份规格变更、`tasks.md` 可执行；架构修订同步（本阶段已执行） | vr-spec-propose | 待确认 | 已写 `specs/browser-workspace/spec.md`（ADDED）、`specs/application-settings/spec.md`（MODIFIED `Default browser entries are persisted`）、`tasks.md`（3 组 8 任务，含 CP1/CP2/CP3）；已同步修订 `architecture.md` 第 27/31/36/52/121/262–268 行并 `manifest.mjs record/verify` 全部 ok | 用户确认后提交阶段 3，进入阶段 4 |
 
 ### 事件历史
 
@@ -376,3 +377,6 @@
 - `2026-12-23 20:25 +08:00` `S6-1`：按 `vr-clarify` 逐项澄清：用户选择浏览器工作区为主窗口内独立面板；“记住此站点”可选持久化/临时浏览；`browser:clearProfile(hostname)` 仅清除单个 hostname。已写入 `proposal.md` 的 What Changes/AC/Added by clarification，等待用户确认提案。
 - `2026-12-23 20:30 +08:00` `S6-1`：用户回复“继续”；阶段 1 提交 `9886d95`；`roadmap.md` 第 2 项状态改为“进行中”；进入阶段 2，已写 `design.md` 并启动独立工程评审。
 - `2026-12-23 20:35 +08:00` `S6-2`：首轮独立工程评审结论“不通过，需修订后重审”，列 M1–M6 必须解决、S1–S7 建议解决、N1–N4 可以不管；已按意见修订 `design.md`（补齐 5 个必备章节、`browser:open`/`openCustom` 去 `taskId`、`syncLocalViewBounds` 解决 S6/N3、D6 唯一权威通道表、D8 架构修订 before→after、`sanitizeBrowserEntries` 统一写入口与 non-ok 写保护、Verification Map、D1–D3/D5/D7 状态机/重定向/子 frame/hostname 规范化/焦点）；已启动第二轮独立复查。`npm test` 复跑 59/59（当前未改代码，仅基线核对）。
+- `2026-12-23 20:40 +08:00` `S6-2`：第二轮复查“有条件通过”（M1/M2/S1–S9），第三轮复查“有条件通过”（N1–N3/N7）；已按意见修订并提交 `89115f4`、`ed65ae6`，S6-2 待用户确认。
+- `2026-12-23 20:55 +08:00` `S6-2`：用户回复“确认”方案门禁；进入阶段 3，按 `design.md` 修订 `architecture.md`（模块表/数据流/实体/`browserEntries` 持久化/浏览器 IPC 与错误码）并 `manifest.mjs record/verify` 全部 ok。
+- `2026-12-23 21:00 +08:00` `S6-3`：生成 `specs/browser-workspace/spec.md`（新能力 ADDED，6 个需求 + 场景覆盖 AC2–AC12）、`specs/application-settings/spec.md`（MODIFIED `Default browser entries are persisted`）、`tasks.md`（3 组 8 任务，依赖顺序与 CP1–CP3）；待用户确认任务顺序与规格门禁。
