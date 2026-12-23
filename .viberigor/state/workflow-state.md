@@ -7,12 +7,12 @@
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 - 活跃执行段：执行段 5（首版建设：`project-skeleton`）。
 - 分支：main。
-- 当前阶段与步骤：S5-4 开发进行中；任务 1.2 已完成，CP1 待提交确认。
+- 当前阶段与步骤：S5-4 开发进行中；CP1 已确认，正在执行任务 2.1。
 - 当前需求及其目录：`project-skeleton`；`.viberigor/changes/project-skeleton/`。
-- 本任务起点提交与最近一次提交：85e8df64b7285c016735eca2978407be23a895bb / d88e3d02809d3e426cb79c1d7f349099acb1645d。
-- 阻塞与所需输入：无阻塞；CP1 提交后需用户确认是否进入存储内核任务。
-- 下一动作：提交任务 1.2，报告 CP1 并等待确认。
-- 最后更新时间：2026-12-23 13:27:34 +08:00。
+- 本任务起点提交与最近一次提交：85e8df64b7285c016735eca2978407be23a895bb / 507e290a195336869eb5b0e0c5beb2e1b97ca9c7。
+- 阻塞与所需输入：无阻塞。
+- 下一动作：为 canonical URL 写会失败的测试并实现。
+- 最后更新时间：2026-12-23 13:31:26 +08:00。
 
 ## 安装结果
 
@@ -269,7 +269,7 @@
 | S5-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 已建立 `.viberigor/changes/project-skeleton/change.yaml` 和 `proposal.md`；定级 L3（C3/R3），新增 3 个能力、12 条可验证验收条件、无正式规格修改；用户回复“确认” | 提交阶段 1 产物并进入阶段 2 |
 | S5-2 | 方案 | 生成 `design.md`，确认模块、接口、兼容、回归范围、回退和 L3 检查点；公共契约与高风险取舍逐项确认 | vr-design-options、vr-module-design、vr-interface-design、vr-official-docs、vr-critique、vr-spec-propose | 已完成 | 已生成并修订 `design.md`；独立工程评审第 1 轮发现 2 项必须解决、2 项建议解决，修订后同一评审者第 2 轮通过并标记 2 项可不管，其中 2 项已顺带修正；用户回复“确认”；架构已同步并登记哈希 | 提交阶段 2 产物并进入阶段 3 |
 | S5-3 | 规格与任务 | 生成三份规格变更和 `tasks.md`；任务逐条可验证、无循环依赖且覆盖全部验收条件；用户确认任务顺序 | vr-spec-propose、vr-task-breakdown | 已完成 | 已生成 `desktop-app-shell`、`application-settings`、`local-task-workspace` 三份规格和 11 个任务；覆盖矩阵逐条对应 AC1–AC12，任务依赖为 1.1→1.2、2.1→2.2→2.3→3.1→3.2→3.3→4.1，无循环；用户回复“确认” | 提交阶段 3 |
-| S5-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 进行中 | 任务 1.1 提交 `d88e3d02809d3e426cb79c1d7f349099acb1645d`；任务 1.2 实现与测试完成，CP1 待提交；全量测试 7/7、Lint、typecheck、make、Electron 启动检查通过 | 提交任务 1.2 后向用户确认 CP1 |
+| S5-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 进行中 | CP1 `507e290a195336869eb5b0e0c5beb2e1b97ca9c7` 已获用户确认；正在执行任务 2.1 canonical URL 失败测试 | 运行任务 2.1 测试 |
 
 ### 事件历史
 
@@ -296,6 +296,9 @@
 - `2026-12-23 13:18:01 +08:00` `S5-4`：任务 1.1 完成。初始断言失败后安装并配置工具链；发现开发环境继承无效 `npm_config_user_agent=npm/undefined`，改用 `scripts/forge.mjs` 修复 agent 再调用 Forge。测试、Lint、typecheck、make 和 Electron 启动均通过。
 - `2026-12-23 13:19:22 +08:00` `S5-4`：任务 1.1 提交为 `d88e3d02809d3e426cb79c1d7f349099acb1645d`；本记录补记提交号留给任务 1.2 提交带走。
 - `2026-12-23 13:27:34 +08:00` `S5-4`：任务 1.2 完成，CP1 开发检查点到达。空导出使测试断言失败后实现本地视图、单实例和第二实例焦点处理；全量测试 7/7、Lint、typecheck、make 和 Electron 启动检查通过。
+- `2026-12-23 13:29:48 +08:00` `S5-4`：任务 1.2 提交为 `507e290a195336869eb5b0e0c5beb2e1b97ca9c7`；该提交是 CP1 代码恢复点。本记录补记提交号留给 CP2 后续提交带走。
+- `2026-12-23 13:31:26 +08:00` `S5-4`：用户回复“继续”，确认 CP1 并授权进入 CP2；开始任务 2.1。
+- `2026-12-23 13:34:40 +08:00` `S5-4`：任务 2.1 完成，canonical URL 16/16、全量 23/23、Lint/typecheck 通过；准备提交。
 
 ### 本次交付
 

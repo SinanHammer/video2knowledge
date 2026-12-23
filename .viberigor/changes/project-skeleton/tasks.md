@@ -15,7 +15,7 @@
 
 ## 2. 纯逻辑与持久化存储（CP2）
 
-- [ ] 2.1 实现 canonical URL 规范化与稳定错误码
+- [x] 2.1 实现 canonical URL 规范化与稳定错误码
   - Files: `src/shared/task-contracts.ts`、`src/pipeline/canonical-url.ts`、`tests/unit/canonical-url.test.ts`
   - Steps: 写表驱动失败测试，覆盖 BV 号、三个支持域名、默认 p、显式 p、空 query/fragment、多 p、非法 p、av、短链、空输入和大小写；实现纯函数。
   - Verify: `npm test -- tests/unit/canonical-url.test.ts` 通过，六种错误码均有测试名称和断言。
