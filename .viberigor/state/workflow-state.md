@@ -5,14 +5,14 @@
 ## 当前摘要
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
-- 活跃执行段：执行段 5（首版建设：`project-skeleton`）。
+- 活跃执行段：执行段 6（首版建设：`browser-workspace`）。
 - 分支：main。
-- 当前阶段与步骤：S5-5 完成（第 2 轮复查通过、空白窗口修复 `2569eb6`、界面样式优化 `71b1e9c`）；阶段 6 规格同步完成（三份正式规格）；阶段 7 经验记录与测试基线已写入，正在归档需求目录。
-- 当前需求及其目录：`project-skeleton`；`.viberigor/changes/project-skeleton/`。
-- 本任务起点提交与最近一次提交：85e8df64b7285c016735eca2978407be23a895bb / 71b1e9c377118aa93f3dda049e28467aa6beb08e。
-- 阻塞与所需输入：无阻塞；U2 前台焦点、U3 真实 GUI 详情待用户日常验证；推送/合并需用户当次同意。
-- 下一动作：用 `git mv` 把需求目录归档到 `.viberigor/changes/archive/2026-12-23-project-skeleton/`，复核正式规格为已同步，提交阶段 7，并更新命令表/索引/规则后重新登记受管哈希；关闭执行段 5。
-- 最后更新时间：2026-12-23 20:10:00 +08:00。
+- 当前阶段与步骤：S6-1 阶段 1 提案已生成，等待用户确认范围与验收条件；`project-skeleton` 已归档并提交 `435cad7`。
+- 当前需求及其目录：`browser-workspace`；`.viberigor/changes/browser-workspace/`。
+- 本任务起点提交与最近一次提交：435cad7（本变更尚未开始实现）。
+- 阻塞与所需输入：等待用户确认 `proposal.md` 的范围、验收条件与 L3 等级；U2/U3 待用户日常验证。
+- 下一动作：用户确认后提交阶段 1 并把 `roadmap.md` 第 2 项标为“进行中”，进入阶段 2 方案与架构措辞修订。
+- 最后更新时间：2026-12-23 20:30:00 +08:00。
 
 ## 安装结果
 
@@ -272,7 +272,7 @@
 | S5-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 已完成 | 全部 11 个任务打勾；任务起点 `85e8df6`，CP1 `507e290`、CP2 `437ee68`、CP3 `b667886`；全量 43/43、Lint/typecheck/make/start 通过 | 用户确认 CP3 后进入阶段 5 |
 | S5-5 | 回归与审查 | 规格一致性、六类验证、提交信息、独立代码审查和 QA 全部记录并有证据 | vr-spec-verify、vr-code-review、vr-verify-done、vr-browser-qa | 已完成 | 第 1 轮问题已全部修复（任务 3.4–3.8，提交 `27a1666`/`ab607b8`）；第 2 轮独立复查 0 新 CRITICAL、N1/N2/N4 当场修复；空白窗口修复 `2569eb6`、界面样式 `71b1e9c`；回归 59/59、lint/typecheck/make/启动关闭/提交信息全部通过；AC1–AC12 证据齐全 | 进入阶段 6 规格同步 |
 | S5-6 | 交付 | 规格变更同步进正式规格，写变更说明并提交 | vr-spec-sync、vr-git | 已完成 | 三份正式规格已建：`.viberigor/specs/desktop-app-shell/spec.md`、`application-settings/spec.md`、`local-task-workspace/spec.md`；`verification.md` 交付节已写变更说明与 PR/合并/发布状态 | 进入阶段 7 沉淀与归档 |
-| S5-7 | 沉淀与归档 | 写 knowledge.md、归档需求目录、更新 baseline.md、更新命令表/规则并关闭执行段 | vr-spec-archive、vr-test-baseline、vr-decision-record | 进行中 | `knowledge.md` 与 `baseline.md` 已写；待归档移动与提交 | 归档后关闭执行段 5 |
+| S5-7 | 沉淀与归档 | 写 knowledge.md、归档需求目录、更新 baseline.md、更新命令表/规则并关闭执行段 | vr-spec-archive、vr-test-baseline、vr-decision-record | 已完成 | `knowledge.md` 与 `baseline.md` 已写；`git mv` 归档到 `.viberigor/changes/archive/2026-12-23-project-skeleton/`；三份正式规格复核为已一致；`manifest.mjs verify` 全部 ok；阶段 7 提交 `435cad7`；执行段 5 关闭 | 下一个变更 `browser-workspace` 回到阶段 1 |
 
 ### 事件历史
 
@@ -331,6 +331,7 @@
 - `2026-12-23 19:41 +08:00` `S5-5`：用户反馈裸 HTML 样式差；新增 `src/renderer/styles.css`、面板 class 与阶段状态标签，交互/testid 不变；全量 59/59、lint/typecheck/make 通过，提交 `71b1e9c feat: 优化本地任务界面样式`。
 - `2026-12-23 20:10 +08:00` `S5-6`：`vr-spec-sync` 判定三份规格变更为新建（正式规格不存在、仅 ADDED 需求与 Purpose）；新建 `.viberigor/specs/` 三份正式规格，逐条自检通过（无 ADDED 标题、每条需求有 SHALL/MUST 与 WHEN/THEN 场景）；`verification.md` 交付节写变更说明与 PR/合并/发布状态。同步报告：无阻塞；无 TBD Purpose；无退役。
 - `2026-12-23 20:10 +08:00` `S5-7`：`knowledge.md`（modules/tags 已填）与 `baseline.md`（基于 `71b1e9c`，59/59 等实测结果）已写入；重新跑 `npm test` 59/59、`npm run lint`、`npm run typecheck`、`npm run make` 均退出 0；按 `vr-spec-archive`：需求目录文件齐全（proposal/tasks/specs/design/verification/knowledge）、tasks 全部 `[x]`、三份正式规格与规格变更逐条一致（已一致）、目标目录不存在；准备 `git mv` 归档。
+- `2026-12-23 20:15 +08:00` `S5-7`：`git mv` 归档到 `.viberigor/changes/archive/2026-12-23-project-skeleton/`；更新 `.viberigor/README.md`、`engineering.md` 命令表、`project.md` 验证命令状态与测试基线，`manifest.mjs record` 后 `verify` 全部 `ok`；阶段 7 提交 `435cad7`（19 文件，+324/-31）；执行段 5 关闭。
 
 ### 归档结果（阶段 7）
 
@@ -343,3 +344,32 @@
 - 已交付范围与证据：返修任务 3.4–3.8 完成（create TaskSummary、恢复通道、app:// 协议、安全校验、单实例 exit、engines/死配置），提交 `27a1666`、`ab607b8`；第 2 轮独立复查通过（0 新 CRITICAL、N1/N2 当场修复）；开发模式空白窗口修复提交 `2569eb6`；界面样式优化提交 `71b1e9c`（`src/renderer/styles.css`、面板 class、阶段状态标签）。阶段 6 已同步三份正式规格（`desktop-app-shell`、`application-settings`、`local-task-workspace`）到 `.viberigor/specs/`；阶段 7 经验已写入 `knowledge.md`，需求目录待 git mv 归档到 `.viberigor/changes/archive/2026-12-23-project-skeleton/`；基线已写入 `.viberigor/artifacts/project/context/baseline.md`（基于 `71b1e9c`）。全量验证：`npm test` 59/59、`npm run lint`、`npm run typecheck`、`npm run make` 均通过（2026-12-23 20:10 复跑）。
 - 剩余事项：`engineering.md` 命令表/索引与 `project.md` 验证命令状态待补并重新登记受管哈希（归档提交后进行）；U2（前台焦点）、U3（重启点击七阶段详情）待用户 GUI 复认；S1/S6/N3/S7/N5 不阻塞留后续变更；推送/合并未做，需用户另行同意。执行段 5 归档后关闭。
 - 下次从这里开始：执行段 5 已关闭；按 roadmap 顺序开始第 2 个变更 `browser-workspace`（先阶段 1 确立提案门禁）。
+
+## 执行段 6
+
+- 类型（接入／升级／前置阶段／首版建设／任务）：任务。
+- 目标与范围：交付 `roadmap.md` 第 2 个变更 `browser-workspace`：主窗口内独立浏览器面板、远端 `WebContentsView` 安全边界、DeepSeek/元宝预设入口与自定义 HTTPS 地址（可选持久化）、按 hostname 隔离的 `persist:v1:<hostname>` 站点档案和按单个 hostname 清除档案。不接入 `bili23`、下载、字幕、任务包、结果校验或自动 DOM 抓取。
+- 关联需求或任务编号、需求目录：`browser-workspace`；`.viberigor/changes/browser-workspace/`。
+- 任务等级（L0–L4）：L3（C3/R3，待阶段 1 用户确认）。
+- 开始时间：2026-12-23 20:30:00 +08:00。
+- 结束时间：待定。
+
+### 计划文件清单
+
+- 输入：`.viberigor/artifacts/project/product/prd.md`、`.viberigor/artifacts/project/product/roadmap.md`、`.viberigor/artifacts/project/architecture/architecture.md`、`.viberigor/artifacts/project/architecture/domain-model.md`、`.viberigor/specs/` 现有正式规格。
+- 阶段 1：`.viberigor/changes/browser-workspace/change.yaml`、`proposal.md`。
+
+### 步骤表
+
+一步等于一个阶段。状态用：待执行、进行中、已完成、阻塞、待确认、已跳过。重试沿用原步骤 ID。阶段 4 内部的任务进度看需求目录的 `tasks.md`。
+
+| 步骤 ID（`S<执行段>-<阶段号>`） | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
+|---|---|---|---|---|---|---|
+| S6-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 进行中 | 已建立 `change.yaml` 和 `proposal.md`；经澄清确认独立浏览器面板、按单个 hostname 清除档案、自定义 HTTPS 可选持久化；待用户确认提案 | 用户确认后提交阶段 1 产物并进入阶段 2 |
+
+### 事件历史
+
+每次状态变化、用户确认、换 Skill、失败和恢复各追加一行。
+
+- `2026-12-23 20:20 +08:00` `S6-1`：用户回复“继续”；建立执行段 6，进入 `browser-workspace` 阶段 1。
+- `2026-12-23 20:25 +08:00` `S6-1`：按 `vr-clarify` 逐项澄清：用户选择浏览器工作区为主窗口内独立面板；“记住此站点”可选持久化/临时浏览；`browser:clearProfile(hostname)` 仅清除单个 hostname。已写入 `proposal.md` 的 What Changes/AC/Added by clarification，等待用户确认提案。
