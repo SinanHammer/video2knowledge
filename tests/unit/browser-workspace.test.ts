@@ -486,7 +486,11 @@ describe('BrowserWorkspace', () => {
     const before = h.sent.length;
 
     const event = sessionEvent('http://evil.example.com/x?token=abc', false);
-    view.webContents.emit('will-frame-navigate', event);
+    view.webContents.emit(
+      'will-frame-navigate',
+      event,
+      'http://evil.example.com/x?token=abc',
+    );
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
     expect(h.sent.length).toBe(before + 1);
     expect(h.sent.at(-1)).toMatchObject({

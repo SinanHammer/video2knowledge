@@ -440,6 +440,76 @@ describe('browser panel', () => {
     );
   });
 
+  it('reports bounds before showing the view when replacing the active view', async () => {
+    const calls: string[] = [];
+    const setBrowserBounds = vi.fn(async () => {
+      calls.push('bounds');
+      return { ok: true };
+    });
+    const setBrowserVisible = vi.fn(async (visible: boolean) => {
+      calls.push(`visible:${visible}`);
+      return { ok: true };
+    });
+    const { api, browserListeners } = createApi({
+      setBrowserBounds,
+      setBrowserVisible,
+    });
+    await render(api);
+    const host = document.querySelector<HTMLElement>(
+      '[data-testid="browser-view-host"]',
+    ) as HTMLElement;
+    host.getBoundingClientRect = () => rect(12, 34, 640, 480);
+
+    browserListeners[0]?.({
+      entries: structuredClone(defaultEntries),
+      active: activeState(),
+      lastError: null,
+    });
+    await vi.waitFor(() => expect(calls).toContain('visible:true'));
+    expect(calls.indexOf('bounds')).toBeGreaterThanOrEqual(0);
+    expect(calls.indexOf('bounds')).toBeLessThan(calls.indexOf('visible:true'));
+  });
+
+  it('clears the active state and hides the view after clearing a profile', async () => {
+    const setBrowserVisible = vi.fn(async () => ({ ok: true }));
+    const clearBrowserProfile = vi.fn(async (hostname: string) => ({
+      ok: true as const,
+      hostname,
+    }));
+    const { api, browserListeners } = createApi({
+      clearBrowserProfile,
+      setBrowserVisible,
+    });
+    await render(api);
+    browserListeners[0]?.({
+      entries: structuredClone(defaultEntries),
+      active: activeState({
+        entryId: 'yuanbao',
+        url: 'https://yuanbao.tencent.com/',
+        hostname: 'yuanbao.tencent.com',
+      }),
+      lastError: null,
+    });
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>(
+          '[data-testid="browser-clear-profile"]',
+        )?.disabled,
+      ).toBe(false),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="browser-clear-profile"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(setBrowserVisible).toHaveBeenLastCalledWith(false),
+    );
+    expect(
+      document.querySelector('[data-testid="browser-active-site"]')
+        ?.textContent,
+    ).toBe('当前站点：无');
+    expect(clearBrowserProfile).toHaveBeenCalledWith('yuanbao.tencent.com');
+  });
+
   it('unsubscribes from browser state changes when the panel is replaced', async () => {
     const unsubscribe = vi.fn();
     const { api } = createApi({

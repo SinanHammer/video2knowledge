@@ -240,11 +240,7 @@ export class BrowserWorkspace {
     session: BrowserSessionLike,
     active: ActiveView,
   ): void {
-    const reject = (
-      event: { preventDefault(): void },
-      url: unknown,
-      isMainFrame = true,
-    ): void => {
+    const reject = (event: { preventDefault(): void }, url: unknown): void => {
       const rawUrl = typeof url === 'string' ? url : '';
       const parsed = parseHttpsUrl(rawUrl);
       if (parsed.ok) {
@@ -256,12 +252,12 @@ export class BrowserWorkspace {
         code: parsed.code,
         message: `已阻止不符合 HTTPS 要求的导航（${sanitized}）。`,
       };
-      if (isMainFrame) {
-        if (this.latestEntries) {
-          this.notify(this.latestEntries);
-        } else {
-          this.notifyActive();
-        }
+      // Design D3: main-frame and subframe rejections both record lastError
+      // and notify the local renderer.
+      if (this.latestEntries) {
+        this.notify(this.latestEntries);
+      } else {
+        this.notifyActive();
       }
     };
     const rejectFrame = (event: unknown, url: unknown): void => {
@@ -270,7 +266,7 @@ export class BrowserWorkspace {
         isMainFrame?: boolean;
         preventDefault(): void;
       };
-      reject(details, url ?? details.url, details.isMainFrame !== false);
+      reject(details, url ?? details.url);
     };
 
     webContents.on('will-navigate', (event: unknown, url?: unknown) => {
@@ -280,12 +276,7 @@ export class BrowserWorkspace {
       rejectFrame(event, url);
     });
     webContents.on('will-frame-navigate', (event: unknown, url?: unknown) => {
-      const details = event as {
-        url?: unknown;
-        isMainFrame?: boolean;
-        preventDefault(): void;
-      };
-      reject(details, url ?? details.url, true);
+      rejectFrame(event, url);
     });
     const handleLoadFailure = (args: unknown[]): void => {
       if (this.active !== active || active.certificateError) {
