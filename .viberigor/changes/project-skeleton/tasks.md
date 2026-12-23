@@ -21,7 +21,7 @@
   - Verify: `npm test -- tests/unit/canonical-url.test.ts` 通过，六种错误码均有测试名称和断言。
   - Depends on: 1.1
 
-- [ ] 2.2 实现 settings.json 原子读写与损坏/未来版本恢复状态
+- [x] 2.2 实现 settings.json 原子读写与损坏/未来版本恢复状态
   - Files: `src/shared/settings-schema.ts`、`src/pipeline/settings-store.ts`、`tests/integration/settings-store.test.ts`
   - Steps: 在临时目录写失败测试，覆盖首次选择、取消不写、有效目录保存、重启读取、不可写目录、非法 JSON、用户显式隔离损坏文件、schemaVersion 2 只提示升级且不改文件、未知字段透传；实现 store。
   - Verify: `npm test -- tests/integration/settings-store.test.ts` 通过；损坏和未来版本原文件在断言前后内容一致。

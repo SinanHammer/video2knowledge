@@ -11,6 +11,7 @@
 | 1.1 | `npm test -- tests/unit/toolchain.test.ts`、`npm run lint`、`npm run typecheck`、`npm run make`；后台 `npm start` 后检查 Electron 进程 | 通过：测试 4/4，Lint/typecheck 无输出退出 0，Forge 生成 `out/make` zip，Electron 进程数 4 | 初始 package 字段和源码文件缺失时 toolchain test 以断言失败；开发环境继承 `npm_config_user_agent=npm/undefined`，已用 `scripts/forge.mjs` 在调用 Forge 前修复。实现还补充了 Vite 三配置文件和 `package-lock.json`，原因见 `tasks.md` 1.1 |
 | 1.2 | `npm test -- tests/unit/window-security.test.ts`、`npm test`、`npm run lint`、`npm run typecheck`、`npm run make`；后台 `npm start` 后检查 Electron 进程 | 通过：窗口安全与单实例 3 项测试、全量 7 项测试、Lint/typecheck/make 均成功，Electron 进程数 4 | 首次实现前 `window.ts` 只有空导出，测试因函数不存在断言失败；真实“第二实例获得焦点”行为由 mock 集成测试证明，GUI 前台焦点留待 CP1 人工确认 |
 | 2.1 | `npm test -- tests/unit/canonical-url.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：canonical URL 16/16、全量 23/23、Lint/typecheck 无输出退出 0 | 空导出使 16 项测试先断言失败；覆盖 BV/三域名/大小写/p 参数及六类错误码 |
+| 2.2 | `npm test -- tests/integration/settings-store.test.ts`、`npm test`、`npm run lint`、`npm run typecheck` | 通过：settings store 6/6、全量 29/29、Lint/typecheck 无输出退出 0 | 空导出先使 6 项测试断言失败；覆盖缺失/有效/非法路径/未知字段/损坏/未来版本，损坏和未来版本仅显式归档，不静默覆盖 |
 
 ## 规格一致性
 
