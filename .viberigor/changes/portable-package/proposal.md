@@ -16,10 +16,10 @@
 
 - **Windows zip 便携构建**：保持 `MakerZIP` 输出 `out/make/zip/win32/x64/<产品名>-win32-x64-0.1.0.zip`，不引入安装器、自动更新、代码签名或云发布；补充离线环境下可复现的打包验证入口（优先在 `scripts/forge.mjs`/配置中支持使用本机 Electron 缓存，不修改已有 `npm start`/`npm test` 语义；若 Forge 的 `electronZipDir` 不可直接配置，则用仓库内辅助脚本读取本机缓存 Electron zip 调用 `@electron/packager` 并生成同构 zip，同时在 `README`/验证记录说明）。
 - **应用图标**：新增应用图标资源（`resources/icon.ico` 及构建用的 PNG/ICO 源或仓库内脚本可再生成），在 `forge.config.mjs` 的 `packagerConfig.icon` 与主窗口/任务栏图标处使用；不依赖网络或运行时生成。
-- **产品名**：`packagerConfig.name` / `productName` 与 `package.json` 展示名定为正式中文产品名（与 `README.md`「video2knowledge · 视频知识速览」及 `package.json.description` 对齐：窗口标题与本地页面 `<title>` 用「video2knowledge · 视频知识速览」或等价中文名；可执行文件名与 zip 名保持 ASCII 可移植，或明确采用产品名——在阶段 2 设计里定一并测试）。
+- **产品名**：`packagerConfig.name` 保持 ASCII 可执行名与 zip 目录名（`video2knowledge`），与 `package.json` 展示名对齐；窗口标题与本地页面 `<title>` 用正式中文产品名（「video2knowledge · 视频知识速览」）；可执行文件名与 zip 名保持 ASCII 可移植（`video2knowledge`）；各展示处与配置一并断言。
 - **包内容边界**：打包产物根目录只含 Electron 运行必需文件、`resources/app.asar`（主进程/preload/renderer/worker 构建产物与 `package.json` 运行依赖）与 `resources/processing-rules`（4 个 Markdown 规则文件）及必要静态资源；**不包含** `tests/`、`docs/`、`.viberigor/`、`.agents/`、`src/` 源码、`tools/`、`scripts/`、日志、`node_modules` 源码树、任何用户任务目录、Cookie/配置、真实样本或开发缓存；产物清单测试断言这些禁入项不存在、必备项存在。
 - **资源解析**：主进程与打包后运行路径核对 `resources/processing-rules` 从 `process.resourcesPath` 可读（开发态从仓库 `resources/processing-rules`），缺失时给出明确错误而不是静默使用空模板。
-- **`bili23` 缺失指引**：打包运行（或干净环境无 `bili23`）时，任务环境阶段失败为 `failed`、机器码 `BILI23_UNAVAILABLE`（沿用既有契约与文案），界面在任务详情与环境提示中显示可执行指引：安装 `bili23` 3.0.0、确认在 `PATH` 中、`bili23 --version` 验证、登录命令 `bili23 --no-color login qr`，并提供重试入口；指引文案可复制/可读，不自动下载或安装 `bili23`。
+- **`bili23` 缺失指引**：打包运行（或干净环境无 `bili23`）时，任务环境阶段失败为 `failed`，机器码 `BILI23_NOT_FOUND`（沿用既有契约与文案），界面在任务详情显示可执行指引：安装 `bili23`（`pip install bili23-downloader`）、确认 `bili23 --version` 可运行且在 `PATH` 中、登录命令 `bili23 --no-color login qr`，并提供重试入口；指引文案可读，不自动下载或安装 `bili23`。
 - **干净 Windows 环境运行验收**：从 zip 解压到干净临时目录运行一次，确认窗口启动、首次选择任务根目录、创建任务、环境阶段检测到 `bili23` 缺失并显示指引；验收清单写入 `verification.md`（本机无法提供干净 Windows 虚拟机/用户本机人工步骤时，记录自动化可验证部分与待用户人工执行清单，不谎称已跑干净机）。
 - **保留既有行为**：`npm start`、`npm run package`、`npm run make`（联网时）、`npm test`、`npm run lint`、`npm run typecheck` 及 337 项测试基线不回归。
 
@@ -34,12 +34,12 @@
 ## Acceptance Criteria
 
 1. `npm run typecheck`、`npm run lint`、`npm test -- --maxWorkers=4` 全部退 0，337 项现有基线不回归。
-2. `forge.config.mjs` 配置应用图标、正式产品名与 `resources/processing-rules` 静态资源；构建产物 zip 名与解压目录使用产品名（ASCII/可移植性在阶段 2 定并断言），zip 存在且含可执行文件、`resources/app.asar`、`resources/processing-rules/{README,instructions,output-template,checklist}.md`、应用图标资源。
-3. 打包产物内容清单测试断言：`tests/`、`docs/`、`.viberigor/`、`.agents/`、`src/`、`tools/`、`scripts/`、`*.log`、`nodes_modules` 源码树、用户任务目录、`settings.json`、`cookie.json` 等禁入项均不在 zip 中；必需项均存在。
+2. `forge.config.mjs` 配置应用图标、正式产品名与 `resources/processing-rules` 静态资源；构建产物 zip 名（`video2knowledge-win32-x64-0.1.0.zip`）与解压目录（`video2knowledge-win32-x64`）保持 ASCII 可移植并在测试中断言，zip 存在且含可执行文件、`resources/app.asar`、`resources/processing-rules/{README,instructions,output-template,checklist}.md`、应用图标资源 `resources/icon.ico`。
+3. 打包产物内容清单测试断言：`tests/`、`docs/`、`.viberigor/`、`.agents/`、`src/`、`tools/`、`scripts/`、`*.log`、`node_modules` 源码树、用户任务目录、`settings.json`、`cookie.json` 等禁入项均不在 zip 与 `app.asar` 中；必需项均存在。
 4. 窗口标题与本地页面 `<title>` 显示正式产品名；应用图标在主窗口与可执行文件资源中生效（自动化断言配置与文件存在，真机图标观感由用户人工确认）。
 5. `process.resourcesPath` 解析 `resources/processing-rules` 的测试覆盖打包态路径与缺失时错误；开发态与打包态均能读取四个规则文件。
-6. 在 `bili23` 缺失（PATH 中无 `bili23`）时，环境阶段失败为 `BILI23_UNAVAILABLE`（或既有等价机器码，阶段 2 核对契约），任务详情与界面显示中文可执行指引（含安装 `bili23` 3.0.0、`PATH`、`bili23 --version` 验证、`bili23 --no-color login qr` 登录、重试入口），且应用不自动下载/安装 `bili23`，不读取 Cookie 内容。
-7. 提供离线可复现的打包验证路径（本机缓存 Electron zip），并在 `verification.md` 记录：联网 `npm run make` 通过或离线替代验证通过、zip 产物大小、内容清单、从解压目录启动的自动化/人工结果。
+6. 在 `bili23` 缺失（PATH 中无 `bili23`）时，环境阶段失败为 `BILI23_NOT_FOUND`（`needsUser:false`），任务详情阶段行显示中文可执行指引（含 `pip install bili23-downloader` 安装、`bili23 --version` 验证、`bili23 --no-color login qr` 登录、点击重试），且应用不自动下载/安装 `bili23`，不读取 Cookie 内容。
+7. 提供离线可复现的打包验证路径（本机缓存 Electron zip），并在 `verification.md` 记录：联网 `npm run make` 通过或离线替代验证通过、zip 产物大小、内容清单、从解压目录启动的自动化/人工结果；`README.md` 已更新当前状态、产品名、交付形态与离线打包说明（不再写“立项阶段”或首版范围外的能力）。
 8. 干净 Windows 运行验收清单写入 `verification.md`：解压 zip 到干净目录、首次启动选择任务根目录、创建任务、`bili23` 缺失时显示指引、按指引安装后可重试通过；本机无法执行的部分明确标为待用户人工执行，不虚报。
 
 ## Capabilities

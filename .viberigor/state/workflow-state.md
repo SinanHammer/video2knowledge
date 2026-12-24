@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 11（首版建设：`portable-package`）阶段 1 完成，进入阶段 2；用户已授权“完成全部、推荐优先”自动推进。
+- 活跃执行段：执行段 11（首版建设：`portable-package`）阶段 2 完成（独立评审有条件通过并已修订），进入阶段 3；用户已授权“完成全部、推荐优先”自动推进。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 11 `portable-package` 阶段 1 完成：`change.yaml`、`proposal.md`（L2，新能力 `portable-package`，MODIFIED `desktop-app-shell`、`bili23-download`，8 条 AC）、`roadmap.md` 第 7 项标「进行中」；阶段 1 文件待提交。
+- 当前阶段与步骤：执行段 11 `portable-package` 阶段 2/3：`design.md`（独立工程评审 M1–M4 与建议项已修订）、`specs/portable-package/spec.md`（ADDED）、`specs/desktop-app-shell/spec.md`（MODIFIED）、`specs/bili23-download/spec.md`（MODIFIED）、`tasks.md`（2 组 8 任务，CP1/CP2）已写入；阶段 2/3 文件待提交。
 
-- 当前需求及其目录：`portable-package`；`.viberigor/changes/portable-package/`（阶段 1：`change.yaml`、`proposal.md`）。
+- 当前需求及其目录：`portable-package`；`.viberigor/changes/portable-package/`（阶段 1–3：`change.yaml`、`proposal.md`、`design.md`、`specs/`、`tasks.md`）。
 
-- 下一步骤：阶段 2 方案：读相关代码与归档 `knowledge.md`，写 `design.md`（打包/产品名/图标/资源解析/离线打包入口/bili23 缺失指引/包内容边界/干净 Windows 验收），L2 不做独立工程评审，但关键推断按需反方检查。
+- 下一步骤：提交阶段 2/3 文件，随后进入阶段 4 按 `tasks.md` 逐任务测试先行实现（先 1.1 图标与身份常量，再 1.2 `forge.config.mjs`、1.3 离线缓存 `npm run make` 实测）。
 
-- 下一动作：提交阶段 1 文件，随后写 `design.md` 并提交。
+- 下一动作：提交阶段 2/3 文件并检查提交信息。
 
-- 本任务起点提交与最近一次提交：任务起点 `9211452`（`task-recovery` 归档后）；阶段 1 待提交。
+- 本任务起点提交与最近一次提交：任务起点 `9211452`（`task-recovery` 归档后）；阶段 1 提交 `ad14f66`；阶段 2/3 待提交。
 
-- 阻塞与所需输入：真实样本/网页人工验收清单（`result-validation` 6 项、`subtitle-evidence-package` 8 项、`bili23-link-download` CP3 7 项、`browser-workspace` GUI 验收、`task-recovery` 真机 5 项）仍待用户执行；离线环境 `npm run make` 因 `SHASUMS256.txt` 下载失败（本变更计划提供离线缓存打包验证入口）；干净 Windows 环境真机验收需用户提供或本地执行；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：真实样本/网页人工验收清单（`result-validation` 6 项、`subtitle-evidence-package` 8 项、`bili23-link-download` CP3 7 项、`browser-workspace` GUI 验收、`task-recovery` 真机 5 项）仍待用户执行；离线环境 `npm run make` 因 `SHASUMS256.txt` 下载失败（阶段 4 任务 1.3 以本地 Electron 缓存 zip 验证 Forge `electronZipDir` 透传）；干净 Windows 环境真机验收需用户提供或本地执行；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-24 23:58:00 +08:00。
+- 最后更新时间：2026-12-25 00:20:00 +08:00。
 
 
 
@@ -1096,7 +1096,11 @@
 ### 步骤
 
 | S11-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，门禁通过后提交 | vr-spec-propose | 已完成：按 roadmap 第 7 项与 PRD/架构写 `change.yaml`、`proposal.md`（L2，新能力 `portable-package`，MODIFIED `desktop-app-shell`、`bili23-download`，8 条 AC）；`roadmap.md` 第 7 项标“进行中”；按用户已授权“完成全部、推荐优先”自动推进 | 阶段 2 方案 |
+| S11-2 | 方案 | `design.md` 经工程评审并处理问题，写清决策、影响、兼容、回归、回退与检查点 | vr-critique | 已完成：独立子 agent 评审结论“有条件通过”（M1 ignore 误伤 `package.json`、M2 未声明 `cross-zip` 回退、M3 文案提“安装”、M4 README 无 AC 落点；S1–S10）；已修订 design（ignore 根白名单正则、去掉第二套打包实现、文案改“重新解压或重新下载”、`PROCESSING_RULES_FILES` 取镜像键、不新增 `productName` 防 `userData` 漂移、打包测试 `VIDEO2KNOWLEDGE_PACKAGING=1` 门控）并补齐 proposal 占位 | 阶段 3 规格与任务 |
+| S11-3 | 规格与任务 | 每个能力规格变更有 SHALL/MUST 与场景；`tasks.md` 可验证、依赖无环、覆盖 AC | vr-spec-propose、vr-task-breakdown | 已完成：`specs/portable-package/spec.md`（4 需求）、`specs/desktop-app-shell/spec.md`、`specs/bili23-download/spec.md` 与 `tasks.md`（2 组 8 任务，CP1 在 1.4、CP2 在 2.4）写入 | 阶段 4 开发 |
 
 ### 事件历史
 
 - `2026-12-24 23:56 +08:00` `S11-1`：执行段 10 归档提交 `9211452` 后按 roadmap 开启第 7 个变更 `portable-package`，阶段 1 文件与 roadmap 更新写入；进入阶段 2。
+- `2026-12-25 00:05 +08:00` `S11-2`：写 `design.md`；独立工程评审子 agent `ses_d5734e363ffeOqgi96zHSz5jz8` 结论“有条件通过”（M1–M4、S1–S10），修订 design/proposal 后写阶段 3 规格与任务清单。
+- `2026-12-25 00:20 +08:00` `S11-3`：规格变更与 `tasks.md` 写入，待提交；进入阶段 4。
