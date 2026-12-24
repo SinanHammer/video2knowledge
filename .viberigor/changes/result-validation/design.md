@@ -43,7 +43,7 @@
 1. `markdown` 非字符串 → `INVALID_RESULT`；`Buffer.byteLength(markdown,'utf8') > 1048576` → `RESULT_TOO_LARGE`；去空白后为空 → `EMPTY_RESULT`。按 CommonMark 段落语义，任意非空纯文本都是合法 Markdown，不要求标题/列表等标记。
 2. `package` 阶段未 `succeeded` 或 `task.package.revision < 1` 或 `evidenceSha256 === null` → `PACKAGE_NOT_READY`。
 3. 磁盘旧版本核对（见 D4）不一致 → `PACKAGE_REVISION_CHANGED`。
-4. 证据包完整性：`package/` 全部 7 文件与 `current` package artifacts 的 SHA-256 逐项一致，`package/source.json.packageRevision === task.package.revision`，`package/evidence.json` 的 `cues[].id` 可读；否则 → `PACKAGE_VERIFY_FAILED`。
+4. 证据包完整性：`package/` 全部文件（6 个固定文件与 `evidence.json.chunks[].id` 对应的 `evidence/<chunkId>.md`）与 `current` package artifacts 的 SHA-256 逐项一致且无多余文件，`package/source.json.packageRevision === task.package.revision`、`package/source.json.evidenceSha256 === task.package.evidenceSha256`，`package/evidence.json` 的 `cues[].id` 可读；否则 → `PACKAGE_VERIFY_FAILED`。
 5. 扫描全部候选锚点，按下列致命优先级判定（**致命项无论是否已有合法锚点都立即返回**，忽略项不计入 `anchorCount`）：
    - 致命 1 `WRONG_BVID`：在原文及 `[text](url)` 链接形式中扫描同一 URL 规则，host/path 符合 `https://www.bilibili.com/video/<BVID>?t=<正整数>`（host 大小写不敏感；除可选 `p` 与 `t` 外不接受其他 query），但 BVID 与 `task.source.bvid` 或 `p` 与 `task.source.episodeNumber` 不符；优先于秒数错误。
    - 致命 2 `INVALID_ANCHOR_SECONDS`（BVID URL）：`t` 非正整数，或（`durationSeconds !== null` 且 `t > durationSeconds`）；若 `durationSeconds === null` 且出现 BVID URL `t` → `PACKAGE_NOT_READY`。

@@ -50,6 +50,7 @@
 
 - `bili23-download`: `Stage failures are visible, bounded, and retryable in session`（`result` 阶段全程不设为 `running`；校验失败可见、错误码与重试动作明确，`running` 仅表示外部进程或 `utilityProcess` 执行）。
 - `local-task-workspace`: `Task state persists across restarts and supports resume from failure`（`result.status`、`result.validation`、`paths.finalNote` 与最终笔记 artifact 的持久化与证据版本失效语义）。
+- `subtitle-evidence-package`: `Evidence fingerprint and version rollback invalidate stale final notes`（版本回退时旧 `final-note` artifact 标 `superseded`，与 `result-validation` 共用失效逻辑）。
 
 ## Source
 
