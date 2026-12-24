@@ -45,7 +45,7 @@
 3. 磁盘旧版本核对（见 D4）不一致 → `PACKAGE_REVISION_CHANGED`。
 4. 证据包完整性：`package/` 全部文件（6 个固定文件与 `evidence.json.chunks[].id` 对应的 `evidence/<chunkId>.md`）与 `current` package artifacts 的 SHA-256 逐项一致且无多余文件，`package/source.json.packageRevision === task.package.revision`、`package/source.json.evidenceSha256 === task.package.evidenceSha256`，`package/evidence.json` 的 `cues[].id` 可读；否则 → `PACKAGE_VERIFY_FAILED`。
 5. 扫描全部候选锚点，按下列致命优先级判定（**致命项无论是否已有合法锚点都立即返回**，忽略项不计入 `anchorCount`）：
-   - 致命 1 `WRONG_BVID`：在原文及 `[text](url)` 链接形式中扫描同一 URL 规则，host/path 符合 `https://www.bilibili.com/video/<BVID>?t=<正整数>`（host 大小写不敏感；除可选 `p` 与 `t` 外不接受其他 query），但 BVID 与 `task.source.bvid` 或 `p` 与 `task.source.episodeNumber` 不符；优先于秒数错误。
+   - 致命 1 `WRONG_BVID`：在原文及 `[text](url)` 链接形式中扫描同一 URL 规则，host/path 符合 `https://www.bilibili.com/video/<BVID>?t=<正整数>`（host 大小写不敏感；除可选 `p` 与 `t` 外不接受其他 query），但 BVID 与 `task.source.bvid` 或 `p` 与 `task.source.episodeNumber` 不符；扫描 BVID/p 时不以 `t` 合法性为前置条件，因此「BVID/分 P 不匹配且 `t=0`」也返回 `WRONG_BVID`，优先于秒数错误。
    - 致命 2 `INVALID_ANCHOR_SECONDS`（BVID URL）：`t` 非正整数，或（`durationSeconds !== null` 且 `t > durationSeconds`）；若 `durationSeconds === null` 且出现 BVID URL `t` → `PACKAGE_NOT_READY`。
    - 致命 3 `UNKNOWN_EVIDENCE_ID`：`[T<ep2>-<6位ID>]` 形式的分 P 与当前 `episodeNumber` 不符或字符串不在 `knownCueIds`。
    - 致命 4 `INVALID_ANCHOR_SECONDS`（时间标记）：独立 `HH:MM:SS`/`MM:SS` 词边界匹配且各字段为两位数字、`HH` 00–99、`MM`/`SS` 00–59，但（`durationSeconds !== null` 且总秒数 > `durationSeconds`）。
