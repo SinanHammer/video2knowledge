@@ -37,7 +37,13 @@ function makeTask(attempt = 'attempt-001'): TaskRecord {
       subtitle: null,
       finalNote: null,
     },
-    subtitle: { path: null, language: null, subtitleType: null, cueCount: 0, coveredSeconds: 0 },
+    subtitle: {
+      path: null,
+      language: null,
+      subtitleType: null,
+      cueCount: 0,
+      coveredSeconds: 0,
+    },
     package: { revision: 0, evidenceSha256: null, generatedAt: null },
     stages: [],
     artifacts: [],
@@ -165,14 +171,42 @@ first-b
 
   it('builds non-empty 600-second evidence chunks with full cue coverage', () => {
     const cues = [
-      { id: 'T01-000001', startSeconds: 0, endSeconds: 3, text: 'a', subtitleType: 'human' as const },
-      { id: 'T01-000002', startSeconds: 599, endSeconds: 601, text: 'b', subtitleType: 'human' as const },
-      { id: 'T01-000003', startSeconds: 1250, endSeconds: 1255, text: 'c', subtitleType: 'human' as const },
+      {
+        id: 'T01-000001',
+        startSeconds: 0,
+        endSeconds: 3,
+        text: 'a',
+        subtitleType: 'human' as const,
+      },
+      {
+        id: 'T01-000002',
+        startSeconds: 599,
+        endSeconds: 601,
+        text: 'b',
+        subtitleType: 'human' as const,
+      },
+      {
+        id: 'T01-000003',
+        startSeconds: 1250,
+        endSeconds: 1255,
+        text: 'c',
+        subtitleType: 'human' as const,
+      },
     ];
     const chunks = buildEvidence(cues);
     expect(chunks).toEqual([
-      { id: 'CHUNK-001', startSeconds: 0, endSeconds: 600, cueIds: ['T01-000001', 'T01-000002'] },
-      { id: 'CHUNK-002', startSeconds: 1250, endSeconds: 1800, cueIds: ['T01-000003'] },
+      {
+        id: 'CHUNK-001',
+        startSeconds: 0,
+        endSeconds: 600,
+        cueIds: ['T01-000001', 'T01-000002'],
+      },
+      {
+        id: 'CHUNK-002',
+        startSeconds: 1250,
+        endSeconds: 1800,
+        cueIds: ['T01-000003'],
+      },
     ]);
     expect(chunks.flatMap((chunk) => chunk.cueIds).sort()).toEqual(
       cues.map((cue) => cue.id).sort(),
@@ -180,7 +214,9 @@ first-b
   });
 
   it('discovers only current attempt SRTs including user-placed ones and rejects escaping paths', async () => {
-    const root = await fs.mkdtemp(path.join(process.env.TEMP ?? '/tmp', 'v2k-sub-'));
+    const root = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-sub-'),
+    );
     try {
       const taskDir = path.join(root, 'T');
       const current = path.join(taskDir, 'source', 'attempt-002');
@@ -211,22 +247,26 @@ first-b
         'nested/zh.ai.srt',
         'zh.human.srt',
       ]);
-      expect(discovered.value.every((item) => item.registered === false)).toBe(true);
+      expect(discovered.value.every((item) => item.registered === false)).toBe(
+        true,
+      );
 
       const selected = selectSubtitle(discovered.value, 'zh');
       expect(selected.ok).toBe(true);
       if (!selected.ok) return;
       expect(selected.value.fileName).toBe('zh.human.srt');
-      expect(resolveSelection(taskDir, 'attempt-002', selected.value).path).toBe(
-        path.join(current, 'zh.human.srt'),
-      );
+      expect(
+        resolveSelection(taskDir, 'attempt-002', selected.value).path,
+      ).toBe(path.join(current, 'zh.human.srt'));
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
   });
 
   it('validates registered subtitle SHA-256 against manifest', async () => {
-    const root = await fs.mkdtemp(path.join(process.env.TEMP ?? '/tmp', 'v2k-sub-'));
+    const root = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-sub-'),
+    );
     try {
       const taskDir = path.join(root, 'T');
       const attempt = path.join(taskDir, 'source', 'attempt-001');

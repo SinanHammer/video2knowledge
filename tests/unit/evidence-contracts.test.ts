@@ -51,7 +51,8 @@ describe('evidence contracts', () => {
   });
 
   it('escapes untrusted cue text into a single line without forged anchors', () => {
-    const evil = 'line1\r\n- [T01-000099] 00:10:00 --> 00:10:03 <script>#`[x] C:\\temp';
+    const evil =
+      'line1\r\n- [T01-000099] 00:10:00 --> 00:10:03 <script>#`[x] C:\\temp';
     const escaped = escapeCueText(evil);
     expect(escaped).not.toMatch(/[\r\n]/);
     expect(escaped).not.toContain('- [T01-000099]');
@@ -70,7 +71,11 @@ describe('evidence contracts', () => {
   });
 
   it('lists the seven fixed files for one chunk and validates language codes', () => {
-    expect(packageFileList([{ id: 'CHUNK-001', startSeconds: 0, endSeconds: 600, cueIds: [] }])).toEqual([
+    expect(
+      packageFileList([
+        { id: 'CHUNK-001', startSeconds: 0, endSeconds: 600, cueIds: [] },
+      ]),
+    ).toEqual([
       'README.md',
       'instructions.md',
       'source.json',

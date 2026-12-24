@@ -24,8 +24,7 @@ export interface DiscoverSubtitlesOptions {
 }
 
 export type SubtitleResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; error: StageErrorInfo };
+  { ok: true; value: T } | { ok: false; error: StageErrorInfo };
 
 const TIME_LINE_PATTERN =
   /^(\d{2}):(\d{2}):(\d{2}),(\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2}),(\d{3})$/;
@@ -52,9 +51,15 @@ function inferLanguageAndType(
   fileName: string,
   nfoText: string,
   tracks: SubtitleTrackInfo[],
-): { language: string | null; subtitleType: SubtitleCandidate['subtitleType'] } {
+): {
+  language: string | null;
+  subtitleType: SubtitleCandidate['subtitleType'];
+} {
   const haystack = `${fileName}\n${nfoText}\n${tracks
-    .map((track) => `${track.language ?? ''} ${track.type ?? ''} ${track.subtitleType ?? ''}`)
+    .map(
+      (track) =>
+        `${track.language ?? ''} ${track.type ?? ''} ${track.subtitleType ?? ''}`,
+    )
     .join('\n')}`.toLowerCase();
 
   let language: string | null = null;
@@ -62,7 +67,9 @@ function inferLanguageAndType(
     language = 'zh';
   } else if (/(^|[^a-z])en(?:$|[^a-z])|english|英语|英文/.test(haystack)) {
     language = 'en';
-  } else if (/(^|[^a-z])ja(?:p)?(?:$|[^a-z])|japanese|日语|日文/.test(haystack)) {
+  } else if (
+    /(^|[^a-z])ja(?:p)?(?:$|[^a-z])|japanese|日语|日文/.test(haystack)
+  ) {
     language = 'ja';
   } else if (/(^|[^a-z])ko(?:$|[^a-z])|korean|韩语|韩文/.test(haystack)) {
     language = 'ko';
@@ -136,11 +143,19 @@ export function parseSrt(
   subtitleType: SubtitleCue['subtitleType'] = 'human',
 ): SubtitleResult<{ cues: SubtitleCue[]; coveredSeconds: number }> {
   const normalized = content.replace(/^\uFEFF/, '').replace(/\r\n|\r/g, '\n');
-  const blocks = normalized.split(/\n{2,}/).map((block) => block.trim()).filter(Boolean);
+  const blocks = normalized
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter(Boolean);
   if (blocks.length === 0) {
     return { ok: false, error: getEvidenceError('SUBTITLE_INVALID_FORMAT')! };
   }
-  const parsed: Array<{ startSeconds: number; endSeconds: number; text: string; order: number }> = [];
+  const parsed: Array<{
+    startSeconds: number;
+    endSeconds: number;
+    text: string;
+    order: number;
+  }> = [];
   for (let index = 0; index < blocks.length; index += 1) {
     const lines = blocks[index]!.split('\n');
     if (lines.length < 2 || !/^\d+$/.test(lines[0]!.trim())) {
@@ -197,7 +212,11 @@ export function buildEvidence(cues: SubtitleCue[]): EvidenceChunk[] {
 export async function discoverSubtitles(
   options: DiscoverSubtitlesOptions,
 ): Promise<SubtitleResult<SubtitleCandidate[]>> {
-  const attemptDir = path.resolve(options.taskDir, 'source', options.attemptDirName);
+  const attemptDir = path.resolve(
+    options.taskDir,
+    'source',
+    options.attemptDirName,
+  );
   const expectedPrefix = `source/${options.attemptDirName}/`;
   const registered = new Map<string, TaskArtifact>();
   for (const artifact of options.task.artifacts) {

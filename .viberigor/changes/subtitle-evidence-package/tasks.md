@@ -15,7 +15,7 @@
   - Verify: `npm test -- subtitle-processor` 全通过；`npm run typecheck` 退 0
   - Depends on: 1.1
 
-- [ ] 1.3 证据任务包生成、转义、指纹与性能基准
+- [x] 1.3 证据任务包生成、转义、指纹与性能基准
   - Files: `src/pipeline/evidence-package.ts`、`tests/unit/evidence-package.test.ts`、`tests/fixtures/srt/large-40min-5000cues.srt`
   - Steps: 先写失败测试（固定 7 文件、source.json/evidence.json 字段含 `subtitleType`、chunk Markdown 单行转义防伪造 cue 行、规则镜像一致、`computeEvidenceFingerprint` 覆盖 rulesVersion/元数据/cues/chunks 且不含 generatedAt、`verifyPackage` 逐项 SHA-256 与缺文件失败；40 分钟约 5000 句段 fixture 从文件可读到 staging 生成与校验 ≤120 秒）→ 实现 `buildPackage`/`verifyPackage`/`computeEvidenceFingerprint` → 运行 `npm test -- evidence-package`
   - Verify: `npm test -- evidence-package` 全通过；测试输出包含实测耗时；`npm run typecheck` 退 0

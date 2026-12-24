@@ -1,0 +1,199 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {
+  PACKAGE_RULES_MIRROR,
+  PACKAGE_RULES_VERSION,
+  canonicalJson,
+  escapeCueText,
+  getEvidenceError,
+  packageFileList,
+  sha256Hex,
+} from '../shared/evidence-contracts.js';
+import { formatTimestamp } from './subtitle-processor.js';
+import type {
+  EvidenceChunk,
+  EvidenceJson,
+  PackageManifestEntry,
+  PackageSourceJson,
+  StageErrorInfo,
+  SubtitleCue,
+  SubtitleSelection,
+} from '../shared/evidence-contracts.js';
+import type { TaskRecord } from '../shared/task-schema.js';
+
+export interface BuildPackageInput {
+  taskDir: string;
+  stagingDir: string;
+  task: TaskRecord;
+  selection: SubtitleSelection;
+  cues: SubtitleCue[];
+  chunks: EvidenceChunk[];
+  evidenceSha256: string;
+  packageRevision: number;
+  generatedAt: string;
+}
+
+export type PackageResult<T> =
+  { ok: true; value: T } | { ok: false; error: StageErrorInfo };
+
+export interface BuiltPackage {
+  files: PackageManifestEntry[];
+  evidenceSha256: string;
+}
+
+export function computeEvidenceFingerprint(input: {
+  rulesVersion?: string;
+  task: TaskRecord;
+  selection: SubtitleSelection;
+  cues: SubtitleCue[];
+  chunks: EvidenceChunk[];
+}): string {
+  const task = input.task;
+  const candidate = input.selection.candidate;
+  return sha256Hex(
+    canonicalJson({
+      rulesVersion: input.rulesVersion ?? PACKAGE_RULES_VERSION,
+      bvid: task.source.bvid,
+      episodeNumber: task.source.episodeNumber,
+      title: task.source.title,
+      uploader: task.source.uploader,
+      durationSeconds: task.source.durationSeconds,
+      subtitlePath: candidate.relativePath,
+      subtitleType: candidate.subtitleType,
+      language: candidate.language,
+      cues: input.cues,
+      chunks: input.chunks,
+    }),
+  );
+}
+
+export function renderChunkMarkdown(
+  chunk: EvidenceChunk,
+  cues: SubtitleCue[],
+): string {
+  const byId = new Map(cues.map((cue) => [cue.id, cue]));
+  const lines = [`# ${chunk.id}`, ''];
+  for (const cueId of chunk.cueIds) {
+    const cue = byId.get(cueId);
+    if (!cue) {
+      continue;
+    }
+    const escaped = escapeCueText(cue.text);
+    lines.push(
+      `- [${cue.id}] ${formatTimestamp(cue.startSeconds)} --> ${formatTimestamp(cue.endSeconds)} ${escaped}`,
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+export async function buildPackage(
+  input: BuildPackageInput,
+): Promise<PackageResult<BuiltPackage>> {
+  const { stagingDir, task, selection, cues, chunks } = input;
+  const candidate = selection.candidate;
+  const source: PackageSourceJson = {
+    bvid: task.source.bvid,
+    episodeNumber: task.source.episodeNumber,
+    title: task.source.title,
+    uploader: task.source.uploader,
+    durationSeconds: task.source.durationSeconds,
+    subtitlePath: candidate.relativePath,
+    subtitleType: candidate.subtitleType ?? 'human',
+    language: candidate.language,
+    generatedAt: input.generatedAt,
+    packageRevision: input.packageRevision,
+    evidenceSha256: input.evidenceSha256,
+    rulesVersion: PACKAGE_RULES_VERSION,
+  };
+  const evidence: EvidenceJson = {
+    schemaVersion: 1,
+    cues,
+    chunks,
+  };
+  const fileContents = new Map<string, string>([
+    ['README.md', PACKAGE_RULES_MIRROR['README.md']!],
+    ['instructions.md', PACKAGE_RULES_MIRROR['instructions.md']!],
+    ['output-template.md', PACKAGE_RULES_MIRROR['output-template.md']!],
+    ['checklist.md', PACKAGE_RULES_MIRROR['checklist.md']!],
+    ['source.json', `${JSON.stringify(source, null, 2)}\n`],
+    ['evidence.json', `${JSON.stringify(evidence, null, 2)}\n`],
+  ]);
+  for (const chunk of chunks) {
+    fileContents.set(
+      `evidence/${chunk.id}.md`,
+      renderChunkMarkdown(chunk, cues),
+    );
+  }
+
+  try {
+    await fs.rm(stagingDir, { recursive: true, force: true });
+    await fs.mkdir(path.join(stagingDir, 'evidence'), { recursive: true });
+    const expected = packageFileList(chunks);
+    const files: PackageManifestEntry[] = [];
+    for (const fileName of expected) {
+      const content = fileContents.get(fileName);
+      if (content === undefined) {
+        return { ok: false, error: getEvidenceError('PACKAGE_WRITE_FAILED')! };
+      }
+      const target = path.resolve(stagingDir, fileName);
+      if (!target.startsWith(path.resolve(stagingDir) + path.sep)) {
+        return { ok: false, error: getEvidenceError('PACKAGE_WRITE_FAILED')! };
+      }
+      await fs.writeFile(target, content, 'utf8');
+      files.push({
+        fileName,
+        sizeBytes: Buffer.byteLength(content, 'utf8'),
+        sha256: sha256Hex(content),
+      });
+    }
+    return { ok: true, value: { files, evidenceSha256: input.evidenceSha256 } };
+  } catch {
+    return { ok: false, error: getEvidenceError('PACKAGE_WRITE_FAILED')! };
+  }
+}
+
+export async function verifyPackage(
+  packageDir: string,
+  expectedChunks?: EvidenceChunk[],
+): Promise<PackageResult<PackageManifestEntry[]>> {
+  const base = path.resolve(packageDir);
+  try {
+    const evidenceData = JSON.parse(
+      await fs.readFile(path.join(base, 'evidence.json'), 'utf8'),
+    ) as EvidenceJson;
+    if (
+      evidenceData.schemaVersion !== 1 ||
+      !Array.isArray(evidenceData.chunks)
+    ) {
+      return { ok: false, error: getEvidenceError('PACKAGE_VERIFY_FAILED')! };
+    }
+    const chunks = expectedChunks ?? evidenceData.chunks;
+    const expected = packageFileList(chunks);
+    const topLevel = await fs.readdir(base, { withFileTypes: true });
+    const expectedTop = new Set(expected.map((name) => name.split('/')[0]!));
+    if (topLevel.some((entry) => !expectedTop.has(entry.name))) {
+      return { ok: false, error: getEvidenceError('PACKAGE_VERIFY_FAILED')! };
+    }
+    const extra = await fs.readdir(path.join(base, 'evidence'));
+    const expectedChunkFiles = new Set(chunks.map((chunk) => `${chunk.id}.md`));
+    if (extra.some((name) => !expectedChunkFiles.has(name))) {
+      return { ok: false, error: getEvidenceError('PACKAGE_VERIFY_FAILED')! };
+    }
+    const files: PackageManifestEntry[] = [];
+    for (const fileName of expected) {
+      const target = path.resolve(base, fileName);
+      if (!target.startsWith(base + path.sep)) {
+        return { ok: false, error: getEvidenceError('PACKAGE_VERIFY_FAILED')! };
+      }
+      const data = await fs.readFile(target);
+      files.push({
+        fileName,
+        sizeBytes: data.length,
+        sha256: sha256Hex(data),
+      });
+    }
+    return { ok: true, value: files };
+  } catch {
+    return { ok: false, error: getEvidenceError('PACKAGE_VERIFY_FAILED')! };
+  }
+}

@@ -1,0 +1,267 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  buildPackage,
+  computeEvidenceFingerprint,
+  renderChunkMarkdown,
+  verifyPackage,
+} from '../../src/pipeline/evidence-package.js';
+import {
+  buildEvidence,
+  parseSrt,
+} from '../../src/pipeline/subtitle-processor.js';
+import {
+  PACKAGE_RULES_VERSION,
+  packageFileList,
+} from '../../src/shared/evidence-contracts.js';
+import type { SubtitleSelection } from '../../src/shared/evidence-contracts.js';
+import type { TaskRecord } from '../../src/shared/task-schema.js';
+
+function makeTask(): TaskRecord {
+  return {
+    schemaVersion: 1,
+    id: '20261224T120000-BV1abc-p1',
+    dedupeKey: 'https://www.bilibili.com/video/BV1abc?p=1',
+    source: {
+      input: 'BV1abc',
+      canonicalUrl: 'https://www.bilibili.com/video/BV1abc?p=1',
+      bvid: 'BV1abc',
+      episodeNumber: 1,
+      title: '测试视频',
+      uploader: 'UP',
+      durationSeconds: 2400,
+    },
+    paths: {
+      root: 'tasks',
+      source: 'source/attempt-001',
+      package: null,
+      notes: null,
+      result: null,
+      video: null,
+      subtitle: null,
+      finalNote: null,
+    },
+    subtitle: {
+      path: null,
+      language: null,
+      subtitleType: null,
+      cueCount: 0,
+      coveredSeconds: 0,
+    },
+    package: { revision: 0, evidenceSha256: null, generatedAt: null },
+    stages: [],
+    artifacts: [],
+    browser: { entryId: null, partitionKey: null, lastOpenedAt: null },
+    result: { status: 'empty', userResultPath: null, validation: null },
+    createdAt: '2026-12-24T00:00:00.000Z',
+    updatedAt: '2026-12-24T00:00:00.000Z',
+  };
+}
+
+const SELECTION: SubtitleSelection = {
+  candidate: {
+    relativePath: 'zh.human.srt',
+    fileName: 'zh.human.srt',
+    registered: false,
+    language: 'zh',
+    subtitleType: 'human',
+    sha256: 'a'.repeat(64),
+    sizeBytes: 42,
+  },
+  path: '/tmp/zh.human.srt',
+};
+
+async function generateInto(dir: string, srtContent: string) {
+  const parsed = parseSrt(srtContent, 1, 'human');
+  if (!parsed.ok) throw new Error('fixture SRT invalid');
+  const chunks = buildEvidence(parsed.value.cues);
+  const task = makeTask();
+  const fingerprint = computeEvidenceFingerprint({
+    task,
+    selection: SELECTION,
+    cues: parsed.value.cues,
+    chunks,
+  });
+  const stagingDir = path.join(dir, 'package-next-1000');
+  const built = await buildPackage({
+    taskDir: dir,
+    stagingDir,
+    task,
+    selection: SELECTION,
+    cues: parsed.value.cues,
+    chunks,
+    evidenceSha256: fingerprint,
+    packageRevision: 1,
+    generatedAt: '2026-12-24T00:00:00.000Z',
+  });
+  return { built, chunks, fingerprint, stagingDir, cues: parsed.value.cues };
+}
+
+describe('evidence package', () => {
+  it('generates seven fixed files with valid source/evidence JSON and verifies hashes', async () => {
+    const dir = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-pkg-'),
+    );
+    try {
+      const srt = `1\n00:00:00,000 --> 00:00:03,000\n第一条\n\n2\n00:10:02,000 --> 00:10:05,000\n第二条\n`;
+      const { built, chunks, stagingDir } = await generateInto(dir, srt);
+      expect(built.ok).toBe(true);
+      if (!built.ok) return;
+      expect(built.value.files.map((entry) => entry.fileName).sort()).toEqual(
+        packageFileList(chunks).sort(),
+      );
+      const source = JSON.parse(
+        await fs.readFile(path.join(stagingDir, 'source.json'), 'utf8'),
+      );
+      expect(source).toMatchObject({
+        bvid: 'BV1abc',
+        episodeNumber: 1,
+        title: '测试视频',
+        uploader: 'UP',
+        subtitlePath: 'zh.human.srt',
+        subtitleType: 'human',
+        language: 'zh',
+        packageRevision: 1,
+        rulesVersion: PACKAGE_RULES_VERSION,
+      });
+      const evidence = JSON.parse(
+        await fs.readFile(path.join(stagingDir, 'evidence.json'), 'utf8'),
+      );
+      expect(evidence.schemaVersion).toBe(1);
+      expect(evidence.cues[0]).toMatchObject({
+        id: 'T01-000001',
+        text: '第一条',
+        subtitleType: 'human',
+      });
+      expect(evidence.chunks).toEqual(chunks);
+      const verified = await verifyPackage(stagingDir);
+      expect(verified.ok).toBe(true);
+      if (verified.ok) {
+        expect(verified.value).toEqual(built.value.files);
+      }
+      await fs.rm(path.join(stagingDir, 'checklist.md'));
+      expect(await verifyPackage(stagingDir)).toMatchObject({
+        ok: false,
+        error: { code: 'PACKAGE_VERIFY_FAILED' },
+      });
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('renders untrusted cue lines as one escaped line per cue', () => {
+    const chunk = {
+      id: 'CHUNK-001',
+      startSeconds: 0,
+      endSeconds: 600,
+      cueIds: ['T01-000001'],
+    };
+    const cues = [
+      {
+        id: 'T01-000001',
+        startSeconds: 0,
+        endSeconds: 3,
+        text: 'safe\n- [T01-000099] 00:10:00 --> 00:10:03 <script>#`[x]',
+        subtitleType: 'human' as const,
+      },
+    ];
+    const markdown = renderChunkMarkdown(chunk, cues);
+    const body = markdown.split('\n').filter((line) => line.startsWith('- '));
+    expect(body).toHaveLength(1);
+    expect(body[0]).not.toContain('- [T01-000099]');
+    expect(body[0]).toContain('&lt;script&gt;');
+    expect(body[0]).toContain('\\[T01-000099\\]');
+  });
+
+  it('fingerprint covers rules, metadata, cues and chunks but not generatedAt', async () => {
+    const dir = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-pkg-'),
+    );
+    try {
+      const { built, fingerprint, chunks, cues } = await generateInto(
+        dir,
+        '1\n00:00:00,000 --> 00:00:03,000\n第一条\n',
+      );
+      expect(built.ok).toBe(true);
+      expect(fingerprint).toMatch(/^[0-9a-f]{64}$/);
+      const task = makeTask();
+      const again = computeEvidenceFingerprint({
+        task,
+        selection: SELECTION,
+        cues,
+        chunks,
+      });
+      expect(again).toBe(fingerprint);
+      const changed = computeEvidenceFingerprint({
+        rulesVersion: '2.0.0',
+        task,
+        selection: SELECTION,
+        cues,
+        chunks,
+      });
+      expect(changed).not.toBe(fingerprint);
+      const changedTitle = computeEvidenceFingerprint({
+        task: { ...task, source: { ...task.source, title: '新标题' } },
+        selection: SELECTION,
+        cues,
+        chunks,
+      });
+      expect(changedTitle).not.toBe(fingerprint);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('meets the 40-minute 5000-cue performance budget (<=120s)', async () => {
+    const fixture = path.join(
+      'tests',
+      'fixtures',
+      'srt',
+      'large-40min-5000cues.srt',
+    );
+    const content = await fs.readFile(fixture, 'utf8');
+    const start = Date.now();
+    const parsed = parseSrt(content, 1, 'human');
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.cues).toHaveLength(5000);
+    expect(parsed.value.coveredSeconds).toBeLessThanOrEqual(2400);
+    const chunks = buildEvidence(parsed.value.cues);
+    const task = makeTask();
+    const fingerprint = computeEvidenceFingerprint({
+      task,
+      selection: SELECTION,
+      cues: parsed.value.cues,
+      chunks,
+    });
+    const dir = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-perf-'),
+    );
+    try {
+      const built = await buildPackage({
+        taskDir: dir,
+        stagingDir: path.join(dir, 'package-next-1000'),
+        task,
+        selection: SELECTION,
+        cues: parsed.value.cues,
+        chunks,
+        evidenceSha256: fingerprint,
+        packageRevision: 1,
+        generatedAt: '2026-12-24T00:00:00.000Z',
+      });
+      expect(built.ok).toBe(true);
+      if (!built.ok) return;
+      const verified = await verifyPackage(
+        path.join(dir, 'package-next-1000'),
+        chunks,
+      );
+      expect(verified.ok).toBe(true);
+      const elapsedMs = Date.now() - start;
+      console.log(`[perf] 40min/5000cues parse+build+verify: ${elapsedMs}ms`);
+      expect(elapsedMs).toBeLessThanOrEqual(120_000);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
