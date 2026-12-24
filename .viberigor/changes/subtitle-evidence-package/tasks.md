@@ -4,7 +4,7 @@
 
 ## 1. 字幕与证据契约（CP1）
 
-- [ ] 1.1 证据契约、错误码表与规则镜像
+- [x] 1.1 证据契约、错误码表与规则镜像
   - Files: `src/shared/evidence-contracts.ts`、`resources/processing-rules/README.md`、`resources/processing-rules/instructions.md`、`resources/processing-rules/output-template.md`、`resources/processing-rules/checklist.md`、`forge.config.mjs`、`tests/unit/evidence-contracts.test.ts`
   - Steps: 先写失败测试（`PACKAGE_RULES_VERSION`、`PACKAGE_RULES_MIRROR` 四文件与 `resources/processing-rules/` 一致；`SUBTITLE_NO_AVAILABLE`/`SUBTITLE_INVALID_FORMAT`/`SUBTITLE_UNREADABLE`/`PACKAGE_WRITE_FAILED`/`PACKAGE_ARCHIVE_FAILED`/`PACKAGE_VERIFY_FAILED`/`INVALID_SUBTITLE_LANGUAGE`/`EVIDENCE_VERSION_CHANGED` 均存在且 message/retryAction 非空、不含绝对路径；`escapeCueText` 单行化与转义、无第二个 `- [T..-......]`；支持语言白名单）→ 实现纯函数与常量 → 运行 `npm test -- evidence-contracts`
   - Verify: `npm test -- evidence-contracts` 全通过；`npm run typecheck` 退 0

@@ -6,6 +6,7 @@ const config = {
   packagerConfig: {
     asar: true,
     name: 'video2knowledge',
+    extraResource: ['resources/processing-rules'],
   },
   makers: [new MakerZIP({})],
   plugins: [
