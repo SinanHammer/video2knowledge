@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 9（首版建设：`result-validation`）已完成并归档，待提交阶段 7 归档。
+- 活跃执行段：执行段 10（首版建设：`task-recovery`）阶段 1 已提交，进入阶段 2 设计。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 9 `result-validation` 阶段 1–7 全部完成；需求目录已 `git mv` 至 `.viberigor/changes/archive/2026-12-24-result-validation/`，正式规格已同步，`baseline.md` 已刷新为 278 项基线。
+- 当前阶段与步骤：执行段 10 `task-recovery` 阶段 1 完成（`change.yaml`、`proposal.md`、roadmap 第 6 项标“进行中”），待阶段 2 写 `design.md` 并做独立工程评审。
 
-- 当前需求及其目录：`result-validation`；`.viberigor/changes/archive/2026-12-24-result-validation/`（阶段 1–7 齐全）。
+- 当前需求及其目录：`task-recovery`；`.viberigor/changes/task-recovery/`（阶段 1 `change.yaml`、`proposal.md` 已写）。
 
-- 下一步骤：提交阶段 7 归档后关闭执行段 9，按 `roadmap.md` 顺序开启第 6 个变更 `task-recovery` 阶段 1。
+- 下一步骤：阶段 2 方案：按 `architecture.md`「任务锁与中断恢复」「数据流：断点恢复/删除视频」写 `design.md`，并做 L3 独立工程评审。
 
-- 下一动作：提交已暂存的归档、`baseline.md`、`roadmap.md` 与执行记录更新，复验提交信息，然后按推荐方案推进 `task-recovery`。
+- 下一动作：提交阶段 1 文件（`change.yaml`、`proposal.md`、roadmap 第 6 项、执行段 10 记录），随后进入阶段 2。
 
-- 本任务起点提交与最近一次提交：任务起点 `415a8e3`，阶段 5 修复 `a3ec1e2`、QA `352cce1`、阶段 6 规格同步 `49caf7b`，阶段 7 归档待提交。
+- 本任务起点提交与最近一次提交：任务起点 `1f98bed`（`task-recovery` 阶段 1 提交待记）。
 
 - 阻塞与所需输入：真实样本/网页人工验收清单（`result-validation` 6 项、`subtitle-evidence-package` 8 项、`bili23-link-download` CP3 7 项、`browser-workspace` GUI 验收）仍待用户执行；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-24 21:00:00 +08:00。
+- 最后更新时间：2026-12-24 21:00:29 +08:00。
 
 
 
@@ -1018,3 +1018,31 @@
 - `2026-12-24 20:45 +08:00` `S9-5`：完成规格一致性、六类验证、提交信息检查与独立审查；1 CRITICAL / 4 WARNING / 1 SUGGESTION 全部修复（`a3ec1e2`），全量 278/278；补 QA 与阶段小结（`352cce1`）。
 - `2026-12-24 20:55 +08:00` `S9-6`：规格同步与交付节提交 `49caf7b`；PR/合并/发布未执行。
 - `2026-12-24 21:00 +08:00` `S9-7`：写 `knowledge.md` 并归档至 `.viberigor/changes/archive/2026-12-24-result-validation/`，刷新 `baseline.md` 与 `roadmap.md` 第 5 项；执行段 9 关闭。
+
+## 执行段 10
+
+- 类型（首版建设）：首版建设。
+
+- 目标与范围：交付 `roadmap.md` 第 6 个变更 `task-recovery`：任务列表、阶段时间线、应用单实例、任务锁、无主锁归一化、崩溃后从失败阶段继续、取消当前阶段、删除视频、产物哈希校验和根目录失联处理。
+
+- 关联需求或任务编号、需求目录：`task-recovery`（覆盖 R4 部分、R10、R11、R12 部分）；`.viberigor/changes/task-recovery/`。
+
+- 任务等级（L0–L4）：L3（C3/R3，提案已按推荐定级）。
+
+- 开始时间：2026-12-24 21:00:29 +08:00。
+
+- 结束时间：待定。
+
+### 计划文件清单
+
+- 输入：`prd.md` R4/R10/R11/R12、`architecture.md`「任务锁与中断恢复」「数据流：断点恢复/删除视频」「IPC」、`roadmap.md` 第 6 项、归档 `knowledge.md`、现有 `src/main/task-orchestration.ts`、`src/main/ipc.ts`、`src/preload/index.ts`、`src/renderer/task-panel.ts`、`src/main/window.ts`、`src/pipeline/task-store.ts`、测试基线 278/278。
+- 阶段 1：`.viberigor/changes/task-recovery/change.yaml`、`proposal.md`。
+- 阶段 2：`.viberigor/changes/task-recovery/design.md`。
+
+### 步骤
+
+| S10-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，用户确认提交 | vr-spec-propose | 已完成 | 按已确认 PRD/架构/roadmap 写 `change.yaml` 与 `proposal.md`（新能力 `task-recovery`，MODIFIED `bili23-download`、`local-task-workspace`、`desktop-app-shell`、`application-settings`，12 条 AC，L3）；`roadmap.md` 第 6 项标“进行中”；按用户已授权“完成全部、推荐优先”自动推进 | 阶段 2 方案 |
+
+### 事件历史
+
+- `2026-12-24 21:00 +08:00` `S10-1`：执行段 9 归档提交 `1f98bed` 后按 roadmap 开启第 6 个变更 `task-recovery`，阶段 1 文件与 roadmap 更新写入；进入阶段 2。
