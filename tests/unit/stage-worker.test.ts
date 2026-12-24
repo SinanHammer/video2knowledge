@@ -9,21 +9,30 @@ import type {
 } from '../../src/shared/download-contracts.js';
 
 interface FakePort {
-  on(_event: 'message', listener: (message: unknown) => void): void;
+  on(
+    _event: 'message' | 'close',
+    listener: ((message: unknown) => void) | (() => void),
+  ): void;
   start(): void;
   postMessage(message: Bili23WorkerEvent): void;
   emitted: Bili23WorkerEvent[];
   started: boolean;
   deliver(message: unknown): void;
+  close(): void;
 }
 
 function createFakePort(): FakePort {
   const listeners: Array<(message: unknown) => void> = [];
+  const closeListeners: Array<() => void> = [];
   const port: FakePort = {
     emitted: [],
     started: false,
     on(_event, listener) {
-      listeners.push(listener);
+      if (_event === 'close') {
+        closeListeners.push(listener as () => void);
+        return;
+      }
+      listeners.push(listener as (message: unknown) => void);
     },
     start() {
       port.started = true;
@@ -34,6 +43,11 @@ function createFakePort(): FakePort {
     deliver(message) {
       for (const listener of listeners) {
         listener(message);
+      }
+    },
+    close() {
+      for (const listener of closeListeners) {
+        listener();
       }
     },
   };
@@ -273,7 +287,7 @@ describe('stage worker', () => {
     }
   });
 
-  it('carries partial artifact candidates when the download exits non-zero (spec R3/R5 + architecture partial)', async () => {
+  it('does not register unverified artifacts when the download exits non-zero (spec R3/R5 + CRITICAL #2)', async () => {
     const partials = [
       { fileName: 'video.mp4', kind: 'video', sizeBytes: 4, sha256: 'aa' },
     ];
@@ -304,7 +318,8 @@ describe('stage worker', () => {
     expect(event?.kind === 'done' && !event.ok).toBe(true);
     if (event?.kind === 'done' && !event.ok) {
       expect(event.error.code).toBe('NETWORK_ERROR');
-      expect(event.artifacts).toEqual(partials);
+      expect(event.artifacts).toEqual([]);
+      expect(partials.length).toBeGreaterThan(0);
     }
   });
 
@@ -376,6 +391,23 @@ describe('stage worker', () => {
       expect(event.error.code).toBe('STAGE_NOT_AVAILABLE');
     }
     expect(exits).toEqual([0]);
+  });
+
+  it('kills the in-flight child process when the parent port closes (design Risks: orphan bili23)', async () => {
+    const port = createFakePort();
+    let killed = 0;
+    startStageWorker({
+      port,
+      client: {
+        ...createFakeClient(),
+        killChild: () => {
+          killed += 1;
+        },
+      } as never,
+      exit: () => {},
+    });
+    port.close();
+    expect(killed).toBe(1);
   });
 
   it('ignores malformed messages without a jobId (defensive, design D2)', async () => {

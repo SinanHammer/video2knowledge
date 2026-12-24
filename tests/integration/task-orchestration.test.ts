@@ -192,6 +192,64 @@ describe('task orchestration', () => {
     expect(stageOf(stored, 'environment').finishedAt).not.toBeNull();
   });
 
+  it('leaves metadata unwritten when the link stage fails (spec R2: Parse failure leaves metadata unwritten / W1)', async () => {
+    const orchestration = createOrchestration(async (request) => {
+      if (request.kind === 'run-stage' && request.stage === 'link') {
+        return failure('LINK_PARSE_FAILED');
+      }
+      return eventFor(request);
+    });
+
+    const created = await orchestration.createLocalTask('BV12345678901');
+    await orchestration.settle();
+    if (!created.ok) {
+      return;
+    }
+    const stored = await tasks.getTask(created.task.id);
+    expect(stored).toBeDefined();
+    if (!stored) {
+      return;
+    }
+    expect(stageOf(stored, 'link').status).toBe('failed');
+    expect(stageOf(stored, 'link').code).toBe('LINK_PARSE_FAILED');
+    expect(stored.source.title).toBe('');
+    expect(stored.source.uploader).toBe('');
+    expect(stored.source.durationSeconds).toBeNull();
+    expect(stageOf(stored, 'material').status).toBe('pending');
+  });
+
+  it('succeeds with paths.subtitle null when no subtitle is downloaded (spec R4: Subtitle absence still succeeds / W2)', async () => {
+    const orchestration = createOrchestration(async (request) => {
+      if (request.kind === 'run-stage' && request.stage === 'material') {
+        return materialDone([
+          {
+            fileName: 'video.mp4',
+            kind: 'video',
+            sizeBytes: 10,
+            sha256: 'a'.repeat(64),
+          },
+          {
+            fileName: 'meta.nfo',
+            kind: 'metadata',
+            sizeBytes: 3,
+            sha256: 'c'.repeat(64),
+          },
+        ]);
+      }
+      return eventFor(request);
+    });
+
+    const created = await orchestration.createLocalTask('BV12345678901');
+    await orchestration.settle();
+    if (!created.ok) {
+      return;
+    }
+    const stored = await tasks.getTask(created.task.id);
+    expect(stored?.paths.subtitle).toBeNull();
+    expect(stored?.paths.video).toBe('source/attempt-001/video.mp4');
+    expect(stageOf(stored!, 'material').status).toBe('succeeded');
+  });
+
   it('skips stages that already succeeded and does not run their jobs again (spec R6 chain semantics)', async () => {
     const base = await tasks.createTask('BV12345678901');
     expect(base.ok).toBe(true);
@@ -215,7 +273,7 @@ describe('task orchestration', () => {
       return eventFor(request);
     });
 
-    await orchestration.continueTask(seeded.id);
+    await orchestration.retryStage(seeded.id, 'material');
     await orchestration.settle();
     expect(stagesRun).toEqual(['material']);
   });
@@ -450,10 +508,11 @@ describe('task orchestration', () => {
     const first = await tasks.getTask(created.task.id);
     expect(first && stageOf(first, 'material').status).toBe('succeeded');
 
-    const continued = await orchestration.continueTask(
+    const started = await orchestration.retryStage(
       other.ok ? other.task.id : '',
+      'environment',
     );
-    expect(continued.ok).toBe(true);
+    expect(started.ok).toBe(true);
     await drainAndSettle();
     const second = await tasks.getTask(other.ok ? other.task.id : '');
     expect(second && stageOf(second, 'material').status).toBe('succeeded');
@@ -538,6 +597,9 @@ describe('task orchestration', () => {
     if (!base.ok) {
       return;
     }
+    const taskDir = path.join(taskRoot, base.task.id, 'source');
+    await fs.mkdir(path.join(taskDir, 'attempt-001'), { recursive: true });
+    await fs.writeFile(path.join(taskDir, 'attempt-001', 'half.mp4'), 'HALF');
     const seeded: TaskRecord = structuredClone(base.task);
     stageOf(seeded, 'environment').status = 'succeeded';
     stageOf(seeded, 'link').status = 'succeeded';
@@ -578,6 +640,38 @@ describe('task orchestration', () => {
     expect(stored && stageOf(stored, 'material').status).toBe('succeeded');
     expect(stored && stageOf(stored, 'material').attempt).toBe(2);
     expect(stored && stored.paths.source).toBe('source/attempt-002');
+  });
+
+  it('assigns a fresh attempt directory on material retry even when task.json has no partial artifacts (WARNING #6: disk-derived attempt)', async () => {
+    const base = await tasks.createTask('BV12345678901');
+    if (!base.ok) {
+      return;
+    }
+    const taskDir = path.join(taskRoot, base.task.id, 'source');
+    await fs.mkdir(path.join(taskDir, 'attempt-001'), { recursive: true });
+    await fs.writeFile(path.join(taskDir, 'attempt-001', 'half.mp4'), 'HALF');
+    const seeded: TaskRecord = structuredClone(base.task);
+    stageOf(seeded, 'environment').status = 'succeeded';
+    stageOf(seeded, 'link').status = 'succeeded';
+    stageOf(seeded, 'material').status = 'failed';
+    stageOf(seeded, 'material').code = 'WORKER_CRASHED';
+    await tasks.updateTask(seeded);
+
+    const materialRequests: Bili23JobRequest[] = [];
+    const orchestration = createOrchestration(async (request) => {
+      if (request.kind === 'run-stage' && request.stage === 'material') {
+        materialRequests.push(request);
+      }
+      return eventFor(request);
+    });
+
+    await orchestration.retryStage(seeded.id, 'material');
+    await orchestration.settle();
+    expect(materialRequests.length).toBe(1);
+    expect(
+      materialRequests[0]?.kind === 'run-stage' &&
+        materialRequests[0].attemptDirName,
+    ).toBe('attempt-002');
   });
 
   describe('short link probe', () => {
@@ -687,6 +781,26 @@ describe('task orchestration', () => {
         });
         expect(await fs.readdir(taskRoot)).toEqual([]);
       }
+    });
+
+    it('rejects an invalid short-link p parameter with INVALID_EPISODE (W3)', async () => {
+      const orchestration = createOrchestration(async () => {
+        throw new Error('probe must not run for invalid p');
+      });
+      await expect(
+        orchestration.createLocalTask('https://b23.tv/abc123?p=0'),
+      ).resolves.toMatchObject({ ok: false, code: 'INVALID_EPISODE' });
+      expect(await fs.readdir(taskRoot)).toEqual([]);
+    });
+
+    it('rejects multiple p parameters on a short link with INVALID_EPISODE (W3)', async () => {
+      const orchestration = createOrchestration(async () => {
+        throw new Error('probe must not run for invalid p');
+      });
+      await expect(
+        orchestration.createLocalTask('https://b23.tv/abc123?p=1&p=2'),
+      ).resolves.toMatchObject({ ok: false, code: 'INVALID_EPISODE' });
+      expect(await fs.readdir(taskRoot)).toEqual([]);
     });
 
     it('runs the short-link probe even while a stage job holds the single-flight lane (design D8)', async () => {

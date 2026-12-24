@@ -336,8 +336,27 @@ describe('bili23 client', () => {
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.error.code).toBe('ARTIFACT_UNREADABLE');
-        expect(result.files.map((entry) => entry.fileName)).toEqual([
-          'good.srt',
+        expect(result.files).toEqual([]);
+      }
+    });
+
+    it('discovers files in nested subdirectories (CRITICAL #2: recursive snapshot diff)', async () => {
+      const attemptDir = path.join(temp.root, 'attempt-001');
+      await fs.mkdir(path.join(attemptDir, 'nested'), { recursive: true });
+      await fs.writeFile(path.join(attemptDir, 'nested', 'video.mp4'), 'V');
+      const client = createClient();
+      const before = await client.snapshotAttemptDir(attemptDir);
+      expect(before).toEqual(['nested/video.mp4']);
+      const result = await client.verifyArtifacts(attemptDir, []);
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.files).toEqual([
+          {
+            fileName: 'nested/video.mp4',
+            kind: 'video',
+            sizeBytes: 1,
+            sha256: createHash('sha256').update('V').digest('hex'),
+          },
         ]);
       }
     });
@@ -375,6 +394,7 @@ describe('bili23 client', () => {
       const stderr = [
         'Traceback (most recent call last):',
         '  File "C:\\secret\\cookie_loader.py" cookie jar loaded',
+        '  File "C:\\Users\\ThinkPad\\AppData\\Local\\bili23\\cli.py", line 12',
         `\t${longLine}`,
         '',
       ].join('\n');
@@ -386,9 +406,23 @@ describe('bili23 client', () => {
       if (!result.ok) {
         expect(result.diagnostic).not.toBeNull();
         expect(result.diagnostic).not.toContain('cookie');
+        expect(result.diagnostic).not.toContain('C:\\');
+        expect(result.diagnostic).not.toContain('ThinkPad');
         expect(result.diagnostic).not.toContain('\t');
         expect(result.diagnostic?.length).toBeLessThanOrEqual(200);
         expect(result.diagnostic?.startsWith('E: ')).toBe(true);
+      }
+    });
+
+    it('returns null diagnostic when stderr contains only cookie lines (WARNING #4 / S1)', async () => {
+      const client = createClient({
+        env: { FAKE_EXIT: '4', FAKE_STDERR: 'cookie=TOPSECRET\n' },
+      });
+      const result = await client.parseLink('https://example.com', 1);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.diagnostic).toBeNull();
+        expect(JSON.stringify(result)).not.toContain('TOPSECRET');
       }
     });
 
@@ -409,6 +443,18 @@ describe('bili23 client', () => {
         expect(result.error.code).toBe('NETWORK_ERROR');
         expect(result.diagnostic).toContain('网络错误');
       }
+    });
+
+    it('killChild terminates an in-flight child process (design Risks: orphan bili23)', async () => {
+      const client = new Bili23Client({
+        command: process.execPath,
+        argsPrefix: ['-e', 'setInterval(() => {}, 1000)'],
+      });
+      const pending = client.probeEnvironment();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      client.killChild();
+      const result = await pending;
+      expect(result.ok).toBe(false);
     });
   });
 });

@@ -17,6 +17,97 @@
 | CP2 | `npm run lint`；`npm run typecheck`；`npm test`；`npm run make`；asar 内容核验；后台 `npm start` 进程观察；`D:\Git\bin\sh.exe tools/check-commit-msg.sh --range f25f6c2..HEAD` | 通过（检查点）：全量 17 文件 195/195（基线 134 全过，新增 61 项）；`npm run make` 退出 0，Forge 日志出现 `target built main worker`，`out/video2knowledge-win32-x64/resources/app.asar` 内含 `worker.cjs` 与 `main.cjs`；`npm start` 运行期 electron 进程数 4、终止后 0；提交信息检查退出 0 | 到达 CP2 检查点，代码恢复点见执行记录。真实 `bili23` 阶段作业（下载数分钟、worker 内 fork 子进程、打包后运行时 fork 加载）需用户本地 `bili23` 配置可用后在 CP3 人工验收清单中确认，此处完成的是构建/打包/启动层验证 |
 | 3.1 | `npm test -- task-orchestration`（新增 5 项先红 → 19/19）；`npm test -- external-boundary`（新增 2 项 → 6/6）；`npm run lint`；`npm run typecheck`；`npm test` | 通过：全量 17 文件 202/202（基线 134 全过，新增 68 项），lint/typecheck 退出 0 | 实现：`createLocalTask` 识别 `https://b23.tv/`（不区分大小写）→ `shortLinkEpisode` 按短链 `p` query（缺省 1，多个/非正 `p` 返回 `INVALID_EPISODE`）→ 经 `runJob` 发 `probe-short-link`（不受单飞守护、异常兜底 `WORKER_CRASHED`）→ 以 `outcome.bvid` 与短链 `p` 拼 canonical URL 并校验 → 探测成功后才 `taskStore.createTask(normalizedUrl)` 并把 `source.input` 恢复为原始短链 → 照常排自动链；探测失败直接返回映射错误码且不建目录/记录。BV/URL 创建路径不变。边界测试新增短链正反用例（探测时目录为空、失败不建目录） |
 | 3.2 | `npm run lint`；`npm run typecheck`；`npm test`；`npm run make`；`D:\Git\bin\sh.exe tools/check-commit-msg.sh --range f25f6c2..HEAD`；`node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 通过（检查点）：全量 17 文件 202/202；lint/typecheck/make/提交信息检查/manifest 全部退出 0，13 个受管文件 `ok` | 到达 **CP3**，人工验收清单见下节；代码恢复点见执行记录 |
+| 5.x | 规格一致性检查 + 独立代码审查（子 agent）+ 修复后全量回归 | 通过：初检 3 CRITICAL/8 WARNING/3 SUGGESTION + 6 WARNING/3 SUGGESTION；修复后 17 文件 211/211、lint/typecheck/make/启动关闭通过 | 详见“规格一致性”“审查”“回归验证”“QA”各节；2 项真机依赖 WARNING 列为阶段小结“未解决” |
+
+## 规格一致性
+
+检查时间：2026-12-24　轮次：第 2 轮
+改动范围：`f25f6c2..3b51986`（HEAD 同 3b51986，后续修复在工作区），共 27 个文件
+检查方式：按规格一致性检查逐条对照，只读产物与代码，不运行测试
+
+### 对照汇总
+
+| 承诺来源 | 行数 | 符合 | 有问题 | 不适用 | 未核实 |
+|---|---|---|---|---|---|
+| 任务 | 8 | 8 | 0 | 0 | 0 |
+| 需求（新增、修改） | 11 | 11 | 0 | 0 | 0 |
+| 需求（删除） | 0 | — | — | 0（本次无 DELETED 小节） | — |
+| 需求（改名） | 0 | — | — | 0（本次无 RENAMED 小节） | — |
+| 场景 | 34（初检 32 符合 + 2 缺断言；修复后 36，含补记 2 个规格外行为场景） | 36 | 0 | 0 | 0 |
+| 设计决定 | 14（D1–D10 + Compatibility + Rollback 3 项） | 14 | 0 | 0 | 0 |
+| 规格外行为 | — | — | 0 | — | — |
+
+### CRITICAL
+
+无。
+
+### WARNING
+
+- **W1** 场景“Parse failure leaves metadata unwritten”缺少失败不写半成品元数据的断言 → 已修复：`tests/integration/task-orchestration.test.ts` 新增 link 阶段 `LINK_PARSE_FAILED` 用例，断言 `source.title/uploader/durationSeconds` 保持初始值。
+- **W2** 场景“Subtitle absence still succeeds”在编排层缺少 `paths.subtitle===null` 断言 → 已修复：`tests/integration/task-orchestration.test.ts` 新增无字幕用例，断言 material `succeeded` 且 `paths.subtitle === null`。
+- **W3** 规格外行为：`tasks:create` 对 `b23.tv` 非法/多个 `p` 返回 `INVALID_EPISODE`，短链仅支持 HTTPS → 已修复：在 `specs/local-task-workspace/spec.md` 补记 HTTPS 限定与 `Invalid short-link episode parameter` 场景，并补两个 `INVALID_EPISODE` 测试。
+- **W4** 规格外行为：`tasks:retry` 返回形状 `{ok,task}` / `{ok:false,code,message}` 与 `INVALID_TASK_ID` → 已修复：在 `specs/bili23-download/spec.md` 补记 `Retry channel responses and UI presentation` 场景，`src/main/ipc.ts` 使用错误码表文案。
+- **W5** 规格外行为：renderer 中文状态标签、按钮文案、错误区展示与 `window.__taskPanelCleanup` → 已修复：同上场景补记界面呈现；`startedAt` 展示已落实（原 S1）。
+- **W6** 规格外行为：未接线的 `continueTask(taskId)` → 已修复：删除该方法，两处测试改用 `retryStage`。
+
+### SUGGESTION
+
+- **S1** D10(a) 阶段开始时间未显示 → 已修复：`renderDetail` 对 `running` 阶段显示 `startedAt`，补 `.stage-started` 样式。
+- **S2** D9 替换符回退 → 不修；严格 UTF-8 解码器在非法字节上直接抛错，已覆盖真机 GBK 输出。
+- **S3** `detail_region` 命名 → 已修复：改为 `detailRegion`。
+
+### 未核实
+
+无（静态证据核对；真实 `bili23` 下载与 GUI 重试/短链/attempt 行为依“人工验收清单”由用户确认）。
+
+### 结论
+
+第 1 轮 0 CRITICAL、6 WARNING、3 SUGGESTION；第 2 轮全部 WARNING 已修复或折入规格/设计，0 CRITICAL、0 WARNING，可进入阶段 5 门禁。
+
+## 审查
+
+| 意见 | 来源 | 处理 |
+|---|---|---|
+| [CRITICAL][引入] `createLocalTask` 自动链与 `toTaskSummary` 返回时序错位、命中已有任务重启链，界面可能显示过期 `currentStage` | 子 agent 第 1 轮 #1 | 已修复：`createLocalTask` 返回创建时刻 `TaskRecord` 快照；renderer 创建后刷新当前详情并清空输入框；`scheduleChain` 前置同步获取单飞；D11(a) |
+| [CRITICAL][引入] `verifyArtifacts` 顶层扫描漏子目录；CLI 非零退出仍把未校验文件登记为 partial；`ARTIFACT_UNREADABLE` 返回已哈希条目 | 子 agent 第 1 轮 #2 | 已修复：`snapshotAttemptDir`/`verifyArtifacts` 递归扫描并用相对路径作 `fileName`；`stage-worker` 在 `!downloaded.ok` 时事件 `artifacts=[]`；`ARTIFACT_UNREADABLE` 返回 `files: []`；补 3 项测试；D11(b) |
+| [CRITICAL][引入] `runJob` 事件强转、`exit` 早于 `message` 竞态；worker 未实现 `parentPort` 断开时 `kill()` 子进程 | 子 agent 第 1 轮 #3 | 已修复：`runJob` 校验事件结构并对 `exit(0)` 早于 `message` 留 50ms 宽限；`Bili23Client` 记录 `activeChild` 并提供 `killChild()`；`stage-worker` 监听 `close` 并有 `finished` 守卫；补 2 项测试；D11(c)(d) |
+| [WARNING][引入] `sanitizeDiagnostic` 未过滤本机路径；诊断仅留在 `Bili23Failure.diagnostic` 不进事件 | 子 agent 第 1 轮 #4 | 已修复：过滤含盘符或 UNC 路径的行，补“仅 cookie 行→null”与路径过滤断言；按 D9 诊断不进入事件/持久化链路，界面仅显示应用级错误码与文案；D11(b) |
+| [WARNING][引入] 短链 `p` 与 episode `number` 匹配基于待确认假设 | 子 agent 第 1 轮 #5 | 保留设计 D8 的稳妥写法并明确列在 CP3 人工验收清单第 5 项；真机 `parse` 当前不可用，待用户在本地配置可用后复核，进阶段小结“未解决” |
+| [WARNING][引入] `nextAttemptNumber` 仅看 `task.json.artifacts`，worker 崩溃后可能复用磁盘 attempt-001 | 子 agent 第 1 轮 #6 | 已修复：`nextAttemptNumber` 同时扫描磁盘 `source/attempt-*` 最大号；补无 artifacts 场景测试；D11(e) |
+| [WARNING][引入] `markRunning` 与 `scheduleChain` 之间单飞检查非原子 | 子 agent 第 1 轮 #7 | 已修复：`scheduleChain` 改为 `async`，调用点 `void` 不阻塞返回值，但 `this.busy=true` 在首次 `await` 前同步设置，消除窗口；D11(e) |
+| [WARNING][引入] `promoteArtifacts` 的 `superseded` 判定不区分 attempt | 子 agent 第 1 轮 #8 | 已修复：优先仅作废当前 attempt 前缀下的 `current`，再作废同类型遗留 `current`；D6 |
+| [WARNING][引入] 编排/worker/IPC 跨层链路与 `tasks:retry` 成功续跑缺少端到端断言 | 子 agent 第 1 轮 #9 | 部分修复：`ipc-security` 已断言 `tasks:retry` 成功自动续跑链；真实 CLI 与 GUI 跨层链路仍依 CP3 人工验收清单（本地 `bili23` config 不可用）；进阶段小结“未解决” |
+| [WARNING][引入] renderer 重试按钮未校验前置阶段、未显示 `startedAt`、`loadDetail` catch 未停轮询 | 子 agent 第 1 轮 #10 | 已修复：`predecessorsSucceeded` 守卫、`startedAt` 展示与样式、`loadDetail` catch 调 `stopPolling()`；D11(a) |
+| [WARNING][引入] Windows `.exe` spawn EINVAL、Node 小 ICU `TextDecoder('gbk')` 抛错可能卡住阶段 | 子 agent 第 1 轮 #11 | 已修复：Windows `command === 'bili23'` 时 shell 命令行逐参安全引用（真机 `--version` 实测退出 0）；`decodeOutput` 异常在 `finish` 内捕获并映射 `BILI23_OTHER`；D11(b)、design Context |
+| [SUGGESTION][引入] 错误码表集中在共享层 | 子 agent 第 1 轮 #12 | 不修；设计 D3 明确固定一张表，共享消费方仅展示文案，不影响行为 |
+| [SUGGESTION][引入] 诊断仅 cookie 行与 U+FFFD 回退断言缺失；约束类测试红→绿力弱 | 子 agent 第 1 轮 #13 | 已补“仅 cookie 行→null”断言；约束类测试保留为静态守卫（见 `verification.md` 任务 1.3 备注） |
+| [SUGGESTION][引入] `detail_region` 命名、placeholder 未提短链、提交后未清空输入框 | 子 agent 第 1 轮 #14 | 已修复：改为 `detailRegion`、placeholder 增加 `b23.tv 短链`、创建成功清空输入框 |
+
+**门禁提示**：CRITICAL 3 条、WARNING 8 条、SUGGESTION 3 条（初检）；修复后 0 CRITICAL，1 项 WARNING 与 1 项 WARNING 因真机配置依赖保留为阶段小结“未解决”，其余全部关闭。
+
+## 回归验证
+
+| 类别 | 命令 | 结果 | 备注 |
+|---|---|---|---|
+| Lint | `npm run lint` | 通过：退出 0 | `eslint .` |
+| 类型检查 | `npm run typecheck` | 通过：退出 0 | `tsc --noEmit -p tsconfig.json` |
+| 全量测试 | `npm test` | 通过：17 文件 211/211（基线 134 全过，本变更新增 77） | 修复阶段新增 9 项测试（递归差集、killChild、端口关闭、短链 p 校验、无字幕/parse 失败、磁盘 attempt 递增等） |
+| 构建打包 | `npm run make` | 通过：退出 0，生成 zip | 修复后复跑 |
+| 真实启动关闭 | 后台 `npm start` + 进程观察 | 通过：运行期 electron 进程 7，终止后 0 | 2026-12-24；启动日志出现 `[App]`，无未捕获异常 |
+| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range f25f6c2..HEAD` | 待最终提交后复跑（当前工作区阶段 5 修复未提交） | 范围随新提交更新 |
+| 规则清单 | `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 通过：13 个受管文件 `ok`，退出 0 | 2026-12-24 复跑 |
+
+## QA
+
+按用户实际会走的路径检查（静态与自动化覆盖，真实 GUI 由人工验收清单承担）：
+
+| 路径 | 证据 | 结论 |
+|---|---|---|
+| 输入 BV/URL/短链 → 创建任务 → environment/link/material 自动链 | `tests/integration/task-orchestration.test.ts`、`tests/integration/external-boundary.test.ts`、`tests/unit/stage-worker.test.ts`、IPC security | 通过（fake 注入） |
+| 失败/needs_user 展示与重试、单飞 `STAGE_BUSY`、并发创建 | `tests/unit/renderer-task-panel.test.ts`、`tests/integration/ipc-security.test.ts` | 通过（jsdom + fake 注入） |
+| 阶段时间戳、`startedAt` 显示、轮询停止 | `tests/unit/renderer-task-panel.test.ts` | 通过 |
+| 真实 `bili23` CLI、GUI 登录态、短链展开与 attempt 重试 | `verification.md` 人工验收清单 7 项 | 待用户执行（本地 bili23 config 缺 WBI key，2026-12-23 实测 parse 退出 4） |
+| 无障碍 | 任务面板使用原生 `button`/`input`、`role="alert"` 错误区、中文文案与状态标签；未做读屏专项 | 按 VR 流程本变更非界面专项，未跑 vr-accessibility |
 
 ## 人工验收清单（CP3）
 

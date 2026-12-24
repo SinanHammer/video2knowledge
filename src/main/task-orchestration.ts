@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { readdir } from 'node:fs/promises';
 import { canonicalizeVideoInput } from '../pipeline/canonical-url.js';
 import type { TaskStore } from '../pipeline/task-store.js';
 import type {
@@ -57,19 +58,6 @@ function errorResult(code: string): OrchestrationResult {
 
 function attemptDirName(attempt: number): string {
   return `attempt-${String(attempt).padStart(3, '0')}`;
-}
-
-function nextAttemptNumber(task: TaskRecord, stage: DownloadStageName): number {
-  let max = findStage(task, stage).attempt;
-  if (stage === 'material') {
-    for (const artifact of task.artifacts) {
-      const matched = ATTEMPT_PATH_PATTERN.exec(artifact.path);
-      if (matched) {
-        max = Math.max(max, Number.parseInt(matched[1] ?? '0', 10));
-      }
-    }
-  }
-  return max + 1;
 }
 
 export class TaskOrchestration {
@@ -168,16 +156,22 @@ export class TaskOrchestration {
       }
       result.task.source.input = trimmed;
       await this.deps.taskStore.updateTask(result.task);
-      this.scheduleChain(result.task.id, 0, false);
-      return result;
+      void this.scheduleChain(result.task.id, 0, false);
+      return {
+        ...result,
+        task: structuredClone(result.task),
+      };
     }
 
     const result = await this.deps.taskStore.createTask(input);
     if (!result.ok) {
       return result;
     }
-    this.scheduleChain(result.task.id, 0, false);
-    return result;
+    void this.scheduleChain(result.task.id, 0, false);
+    return {
+      ...result,
+      task: structuredClone(result.task),
+    };
   }
 
   private shortLinkEpisode(
@@ -241,7 +235,7 @@ export class TaskOrchestration {
     if (!start) {
       return errorResult('STAGE_NOT_RETRYABLE');
     }
-    this.scheduleChain(taskId, index, true);
+    void this.scheduleChain(taskId, index, true);
     const updated = await this.deps.taskStore.getTask(taskId);
     return { ok: true, task: updated ?? task };
   }
@@ -281,7 +275,7 @@ export class TaskOrchestration {
     if (!started) {
       return errorResult('STAGE_BUSY');
     }
-    this.scheduleChain(taskId, index, true);
+    void this.scheduleChain(taskId, index, true);
     const updated = await this.deps.taskStore.getTask(taskId);
     return { ok: true, task: updated ?? task };
   }
@@ -290,11 +284,11 @@ export class TaskOrchestration {
     await this.chain;
   }
 
-  private scheduleChain(
+  private async scheduleChain(
     taskId: string,
     index: number,
     preStarted: boolean,
-  ): void {
+  ): Promise<void> {
     if (this.busy) {
       return;
     }
@@ -302,6 +296,37 @@ export class TaskOrchestration {
     this.chain = this.runFrom(taskId, index, preStarted).finally(() => {
       this.busy = false;
     });
+    await this.chain;
+  }
+
+  private async nextAttemptNumber(
+    task: TaskRecord,
+    stage: DownloadStageName,
+  ): Promise<number> {
+    let max = findStage(task, stage).attempt;
+    if (stage === 'material') {
+      for (const artifact of task.artifacts) {
+        const matched = ATTEMPT_PATH_PATTERN.exec(artifact.path);
+        if (matched) {
+          max = Math.max(max, Number.parseInt(matched[1] ?? '0', 10));
+        }
+      }
+      try {
+        const sourceDir = await this.deps.taskStore.getTaskRootPath();
+        const entries = await readdir(path.join(sourceDir, task.id, 'source'), {
+          withFileTypes: true,
+        });
+        for (const entry of entries) {
+          const matched = /^attempt-(\d+)$/.exec(entry.name);
+          if (matched && entry.isDirectory()) {
+            max = Math.max(max, Number.parseInt(matched[1] ?? '0', 10));
+          }
+        }
+      } catch {
+        // No source directory yet; rely on recorded attempts.
+      }
+    }
+    return max + 1;
   }
 
   private async markRunning(
@@ -309,7 +334,7 @@ export class TaskOrchestration {
     stage: DownloadStageName,
   ): Promise<boolean> {
     const entry = findStage(task, stage);
-    const attempt = nextAttemptNumber(task, stage);
+    const attempt = await this.nextAttemptNumber(task, stage);
     entry.status = 'running';
     entry.attempt = attempt;
     entry.startedAt = nowIso();
@@ -461,6 +486,15 @@ export class TaskOrchestration {
     entries: DownloadArtifactManifestEntry[],
   ): void {
     const kinds = new Set(['video', 'subtitle', 'metadata']);
+    const prefix = `source/${dir}/`;
+    for (const artifact of task.artifacts) {
+      if (
+        artifact.lifecycle === 'current' &&
+        (artifact.path.startsWith(prefix) || artifact.path === `source/${dir}`)
+      ) {
+        artifact.lifecycle = 'superseded';
+      }
+    }
     for (const artifact of task.artifacts) {
       if (kinds.has(artifact.kind) && artifact.lifecycle === 'current') {
         artifact.lifecycle = 'superseded';

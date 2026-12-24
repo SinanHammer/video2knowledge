@@ -21,6 +21,8 @@ The application SHALL normalize a BV identifier or supported bilibili.com video 
 - **THEN** the canonical URL is `https://www.bilibili.com/video/<BVID>?p=2`, where the episode number comes from the short link's `p` query parameter
 - **AND** a short link without `p` resolves to `p=1`
 
+Short links are recognized only with the `https:` scheme; an `http://b23.tv/...` URL is rejected as an unsupported host.
+
 ### Requirement: Unsupported or ambiguous inputs are rejected
 The application MUST reject empty input, `av` identifiers, unsupported hosts, multiple `p` parameters, and non-positive `p` values with stable machine-readable error codes. A `b23.tv` short link is accepted and resolved by probe; probe failures return stable link or environment error codes and do not create a task.
 
@@ -32,6 +34,12 @@ The application MUST reject empty input, `av` identifiers, unsupported hosts, mu
 - **GIVEN** the `bili23` parse probe fails (exit 4, exit 6, missing CLI, or unusable JSON)
 - **WHEN** the user submits a `b23.tv` URL
 - **THEN** the application shows the mapped error code (`LINK_PARSE_FAILED`, `NETWORK_ERROR`, or `BILI23_NOT_FOUND`)
+- **AND** no task directory or task record is created
+
+#### Scenario: Invalid short-link episode parameter
+- **GIVEN** a `https://b23.tv/<code>` URL with multiple `p` parameters or a non-positive/non-integer `p` value
+- **WHEN** the user submits it
+- **THEN** the application shows `INVALID_EPISODE` and runs no probe
 - **AND** no task directory or task record is created
 
 ### Requirement: Task creation writes the initial seven-stage record

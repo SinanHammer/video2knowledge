@@ -73,6 +73,7 @@ void startApplicationShell(async () => {
         serviceName: 'video2knowledge-stage-worker',
       });
       let settled = false;
+      let messageReceived = false;
       const finish = (event: Bili23WorkerEvent) => {
         if (settled) {
           return;
@@ -87,18 +88,43 @@ void startApplicationShell(async () => {
         error: getDownloadError('WORKER_CRASHED')!,
         artifacts: [],
       });
+      const isWorkerEvent = (value: unknown): value is Bili23WorkerEvent => {
+        if (!value || typeof value !== 'object') {
+          return false;
+        }
+        const event = value as Partial<Bili23WorkerEvent>;
+        if (event.kind !== 'done' || event.jobId !== request.jobId) {
+          return false;
+        }
+        if (event.ok === true) {
+          return (
+            !!event.outcome &&
+            typeof event.outcome === 'object' &&
+            'kind' in event.outcome
+          );
+        }
+        return (
+          event.ok === false &&
+          !!event.error &&
+          typeof event.error.code === 'string' &&
+          Array.isArray(event.artifacts)
+        );
+      };
       child.on('message', (message: unknown) => {
-        const event = message as Bili23WorkerEvent;
-        if (
-          event &&
-          typeof event === 'object' &&
-          event.kind === 'done' &&
-          event.jobId === request.jobId
-        ) {
-          finish(event);
+        if (isWorkerEvent(message)) {
+          messageReceived = true;
+          finish(message);
         }
       });
-      child.on('exit', () => finish(crashEvent()));
+      child.on('exit', (code: number) => {
+        // Electron may deliver `exit` before the queued `message`; a clean
+        // exit right after a result is not a crash.
+        if (code === 0 && !messageReceived) {
+          setTimeout(() => finish(crashEvent()), 50);
+          return;
+        }
+        finish(crashEvent());
+      });
       child.postMessage(request);
     });
 

@@ -7,13 +7,13 @@
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 - 活跃执行段：执行段 7（首版建设：`bili23-link-download`）。
 - 分支：main。
-- 当前阶段与步骤：执行段 6（`browser-workspace`）S6-1…S6-7 全部已完成并归档（归档目录 `.viberigor/changes/archive/2026-12-23-browser-workspace/`）；执行段 7 的 S7-1、S7-2 已完成（阶段 1 提交 `465e078`、阶段 2 提交 `124fb2a`），S7-3（规格与任务）进行中。
-- 当前需求及其目录：`bili23-link-download`；`.viberigor/changes/bili23-link-download/`（change.yaml、proposal.md、design.md 已确认；specs/ 两份规格变更与 tasks.md 已写，待门禁）。
-- 下一步骤：阶段 3 门禁：用户确认规格变更与任务顺序。
-- 下一动作：用户确认后提交阶段 3 产物，进入阶段 4 实现（任务 1.1 起）。
-- 本任务起点提交与最近一次提交：任务起点待阶段 4 首个任务提交前记录；最近一次提交 `e4cc6be`。
-- 阻塞与所需输入：无技术阻塞；真实 GUI 验收项在阶段 4/5 另行列出；推送/PR/合并需用户当次同意。
-- 最后更新时间：2026-12-23 22:50:00 +08:00。
+- 当前阶段与步骤：执行段 7 的 S7-1–S7-4 已完成（阶段 1 `465e078`、阶段 2 `124fb2a`、阶段 3 `f25f6c2`、CP1 `93741af`、CP2 `c13f9c1`、CP3 `3b51986`）；S7-5（回归与审查）修复完成、待阶段小结确认。
+- 当前需求及其目录：`bili23-link-download`；`.viberigor/changes/bili23-link-download/`（规格一致性、独立代码审查、修复、六类验证与 QA 已记入 `verification.md`）。
+- 下一步骤：阶段 5 小结请用户确认（修复提交后）。
+- 下一动作：用户确认后提交阶段 5 修复，进入阶段 6 `vr-spec-sync` 同步正式规格。
+- 本任务起点提交与最近一次提交：任务起点 `f25f6c2`；最近一次提交 `3b51986`（阶段 5 修复待提交）。
+- 阻塞与所需输入：2 项真机依赖 WARNING（短链 D8 取值事实、跨层真实 CLI/GUI 链路）由 CP3 人工验收清单承担；推送/PR/合并需用户当次同意。
+- 最后更新时间：2026-12-24 12:30:00 +08:00。
 
 ## 安装结果
 
@@ -420,7 +420,8 @@
 | S7-1 | 需求与分级 | 范围、需保留行为、验收条件、类型/等级、能力和影响清楚；用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 已按 PRD/roadmap/architecture 写 `change.yaml` 与 `proposal.md`（新能力 `bili23-download`、修改 `local-task-workspace` 两条需求、12 条 AC）；用户回复“继续”确认范围、AC、L3 定级与重试边界假设；`roadmap.md` 第 3 项标“进行中” | 提交阶段 1 产物并进入阶段 2 |
 | S7-2 | 方案 | 方案对比与取舍确认；`design.md` 含影响分析、决策、兼容、回归、回退与 L3 检查点；独立工程评审通过 | vr-spec-propose、vr-design-options、vr-module-design、vr-interface-design、vr-security、vr-critique、vr-official-docs | 已完成 | 决策点“界面状态更新方式”用户选定轮询；`design.md` D1–D10 + CP1–CP3；独立工程评审 2 轮：第 1 轮 3 必须解决/8 建议/2 可以不管全部采纳修订，第 2 轮复查 F1–F13 全部解决、R1 已当场修复、R2–R5 已折入；用户回复“继续”确认方案门禁（含第三条规格修订、版本入 stage.message、自动续链语义） | 提交阶段 2 产物并进入阶段 3 |
 | S7-3 | 规格与任务 | 每个能力一份规格变更、`tasks.md` 可执行；架构修订同步 | vr-spec-propose、vr-task-breakdown | 已完成 | 已写 `specs/bili23-download/spec.md`（新能力，7 条需求 20 场景）、`specs/local-task-workspace/spec.md`（MODIFIED 4 条需求）、`tasks.md`（3 组 8 任务 + CP1/CP2/CP3）；`proposal.md` Capabilities 补记四条修订需求；`architecture.md` 同步（工程约定新增 `src/worker/`、命令行契约补记真机事实），`manifest.mjs record/verify` 全部 ok；用户回复“继续”确认规格与任务门禁 | 提交阶段 3 产物并进入阶段 4 |
-| S7-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 已完成 | CP1 `93741af`、CP2 `c13f9c1` 已确认；8 个任务全部打勾：1.1 `40157a4`、1.2 `1c322c3`、1.3 `93741af`、2.1 `37adea8`、2.2 `0132f9f`、2.3 `c13f9c1`、3.1 `874b229`；3.2 全量 17 文件 202/202、lint/typecheck/make/提交信息检查/manifest 全过，`verification.md` 列 CP3 人工验收清单；到达 **CP3**（恢复点 `874b229` + 待提交记录，待用户确认） | 确认后进入阶段 5 回归与审查 |
+| S7-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 已完成 | CP1 `93741af`、CP2 `c13f9c1`、CP3 `3b51986` 已确认；8 个任务全部打勾：1.1 `40157a4`、1.2 `1c322c3`、1.3 `93741af`、2.1 `37adea8`、2.2 `0132f9f`、2.3 `c13f9c1`、3.1 `874b229`、3.2 `3b51986`；全量 17 文件 202/202、lint/typecheck/make/提交信息检查/manifest 全过，`verification.md` 列 CP3 人工验收清单 | 阶段 5 回归与审查 |
+| S7-5 | 回归与审查 | 规格一致→六类验证→提交信息→独立审查→QA→`verification.md` 齐全 | vr-spec-verify、vr-code-review、vr-verify-done、vr-browser-qa | 已完成（待确认） | 规格一致性 0C/6W/3S、独立代码审查 3C/8W/3S 均已逐条核实并修复；全量 17 文件 211/211、lint/typecheck/make/启动关闭/manifest 通过；修复待提交，阶段小结待用户确认 | 确认后提交修复并进入阶段 6 |
 
 ### 事件历史
 
@@ -438,3 +439,6 @@
 - `2026-12-24 01:10 +08:00` `S7-4`：任务起点 `f25f6c2`，建 `verification.md`；任务 1.1（`40157a4` 下载契约与错误码表 9/9）、1.2（`1c322c3` bili23 客户端 20/20，另改 `eslint.config.mjs` 为 fixtures 补 node 全局）、1.3（`93741af` stage-worker + Forge worker entry，11/11，`npm run make` 产出 `.vite/build/worker.cjs`）逐个测试先行完成并打勾提交；全量 16 文件 174/174、lint/typecheck/make 退出 0、提交信息检查 `f25f6c2..93741af` 退出 0。到达 **CP1**，代码恢复点 `93741af`，停下等用户确认后进入任务 2.1。
 - `2026-12-24 01:55 +08:00` `S7-4`：用户回复“确认”CP1（恢复点 `93741af`）；任务 2.1（`37adea8` 编排状态机 14/14 + 边界演进 4/4，另补 `TaskStore.updateTask/getTaskRootPath`）、2.2（`0132f9f` `tasks:retry`+preload+`utilityProcess` 接线并删 seed，ipc-security 10/10）、2.3（`c13f9c1` 面板轮询/needs_user/重试入口，renderer-task-panel 11/11）逐个测试先行完成；全量 17 文件 195/195、lint/typecheck 退出 0。到达 **CP2**：`npm run make` 退出 0（Forge 日志 `target built main worker`，asar 内含 `worker.cjs`），`npm start` 运行期 electron 进程 4、终止后 0，提交信息检查 `f25f6c2..c13f9c1` 退出 0；代码恢复点 `c13f9c1`，停下等用户确认后进入任务 3.1。
 - `2026-12-24 02:00 +08:00` `S7-4`：用户回复“确认”CP2（恢复点 `c13f9c1`）；任务 3.1 先写 5 项短链失败测试后实现（`874b229`）：`createLocalTask` 识别 `https://b23.tv/`、按 `p` query 取分 P、经 `runJob` 发 `probe-short-link`（不受单飞守护）展开 canonical URL 后才建目录并恢复 `source.input`，探测失败返回映射错误码且不建目录；task-orchestration 19/19、external-boundary 6/6。任务 3.2 全量验证通过：`npm test` 17 文件 202/202、lint/typecheck/make/提交信息检查 `f25f6c2..874b229`/manifest 13 个 `ok` 均退出 0；`verification.md` 列出 CP3 人工验收清单 7 项与未覆盖范围。到达 **CP3**，代码恢复点 `874b229`（加上本记录与 tasks/verification 待提交更新），停下等用户确认后进入阶段 5。
+- `2026-12-24 02:10 +08:00` `S7-4`：3.2 记录提交 `3b51986`（CP3 恢复点）；用户回复“确认”CP3，进入阶段 5 回归与审查；范围 `f25f6c2..3b51986`，27 个文件、+3971/-74。
+
+- `2026-12-24 12:30 +08:00` `S7-5`：用户选择“自动修复并继续”。规格一致性子 agent 报 0 CRITICAL/6 WARNING/3 SUGGESTION，独立代码审查子 agent 报 3 CRITICAL/8 WARNING/3 SUGGESTION；逐条核实后修复 3 CRITICAL 与绝大多数 WARNING（创建返回快照与面板刷新、Windows shell 命令行安全引用、递归差集与未校验产物不登记、parentPort 关闭 kill 子进程、runJob 事件结构校验与 exit 竞态、磁盘 attempt 递增、同步单飞、startedAt 显示、路径脱敏等），删除未接线 `continueTask`，补规格/设计落点及 9 项测试。复跑全量 17 文件 211/211、lint/typecheck/make/启动关闭/manifest/提交信息检查通过。阶段 5 小结待用户确认后提交修复并进入阶段 6。

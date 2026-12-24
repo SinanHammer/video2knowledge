@@ -19,6 +19,7 @@ export interface Bili23ClientOptions {
   spawnEnv?: NodeJS.ProcessEnv;
   fileExists?: (target: string) => Promise<boolean>;
   listDir?: (dir: string) => Promise<string[]>;
+  listDirRecursive?: (dir: string) => Promise<string[]>;
   hashFile?: (target: string) => Promise<{ sha256: string; sizeBytes: number }>;
 }
 
@@ -88,16 +89,33 @@ function decodeOutput(buffer: Buffer): string {
   }
 }
 
+function isWindows(): boolean {
+  return process.platform === 'win32';
+}
+
+function quoteWindowsArg(arg: string): string {
+  if (!/[\s&|<>^%!"]/.test(arg)) {
+    return arg;
+  }
+  return `"${arg.replace(/"/g, '""')}"`;
+}
+
+function quoteWindowsCommandLine(command: string, args: string[]): string {
+  return [command, ...args].map(quoteWindowsArg).join(' ');
+}
+
 export function sanitizeDiagnostic(stderr: string): string | null {
   const lines = stderr
     .split(/\r?\n/)
-    // 控制字符清洗是 D9 的明确要求（脱敏），并非误用。
     .map((line) =>
+      // 控制字符清洗是 D9 的明确要求（脱敏），并非误用。
       // eslint-disable-next-line no-control-regex
       line.replace(/[\x00-\x1f\x7f]/g, ''),
     )
     .filter(
-      (line) => line.trim().length > 0 && !/cookie|credential/i.test(line),
+      (line) =>
+        line.trim().length > 0 &&
+        !/cookie|credential|[A-Za-z]:[\\/]|\\\\[A-Za-z0-9._-]+\\/i.test(line),
     );
   if (lines.length === 0) {
     return null;
@@ -117,10 +135,12 @@ export class Bili23Client {
   private readonly spawnEnv: NodeJS.ProcessEnv | undefined;
   private readonly fileExists: (target: string) => Promise<boolean>;
   private readonly listDir: (dir: string) => Promise<string[]>;
+  private readonly listDirRecursive: (dir: string) => Promise<string[]>;
   private readonly hashFile: (target: string) => Promise<{
     sha256: string;
     sizeBytes: number;
   }>;
+  private activeChild: { kill(): void } | null = null;
 
   constructor(options: Bili23ClientOptions = {}) {
     this.command = options.command ?? 'bili23';
@@ -128,6 +148,7 @@ export class Bili23Client {
     this.spawnEnv = options.spawnEnv;
     this.fileExists = options.fileExists ?? defaultFileExists;
     this.listDir = options.listDir ?? defaultListDir;
+    this.listDirRecursive = options.listDirRecursive ?? defaultListDirRecursive;
     this.hashFile = options.hashFile ?? defaultHashFile;
   }
 
@@ -262,7 +283,7 @@ export class Bili23Client {
     attemptDir: string,
     beforeNames: string[],
   ): Promise<VerifyArtifactsOutcome> {
-    const afterNames = await this.listDir(attemptDir);
+    const afterNames = await this.listDirRecursive(attemptDir);
     const beforeSet = new Set(beforeNames);
     const newNames = afterNames.filter((name) => !beforeSet.has(name));
     const files: DownloadArtifactManifestEntry[] = [];
@@ -285,7 +306,7 @@ export class Bili23Client {
       return {
         ok: false,
         error: getDownloadError('ARTIFACT_UNREADABLE')!,
-        files,
+        files: [],
       };
     }
     const hasVideo = files.some((entry) => entry.kind === 'video');
@@ -300,12 +321,15 @@ export class Bili23Client {
   }
 
   async snapshotAttemptDir(attemptDir: string): Promise<string[]> {
-    return this.listDir(attemptDir);
+    return this.listDirRecursive(attemptDir);
   }
 
   private notFoundFrom(run: RunResult): Bili23Failure | null {
     if (run.spawnErrno === 'ENOENT') {
       return this.wrap(getDownloadError('BILI23_NOT_FOUND')!, run);
+    }
+    if (run.spawnErrno === 'EDECODE') {
+      return this.wrap(getDownloadError('BILI23_OTHER')!, run);
     }
     return null;
   }
@@ -324,12 +348,25 @@ export class Bili23Client {
     };
   }
 
-  private run(args: string[]): Promise<RunResult> {
+  killChild(): void {
+    this.activeChild?.kill();
+  }
+
+  private run(argsInput: string[]): Promise<RunResult> {
     return new Promise((resolve) => {
-      const child = spawn(this.command, [...this.argsPrefix, ...args], {
-        env: this.spawnEnv,
-        windowsHide: true,
-      });
+      const args = [...this.argsPrefix, ...argsInput];
+      const useShell = isWindows() && this.command === 'bili23';
+      const child = spawn(
+        useShell ? quoteWindowsCommandLine(this.command, args) : this.command,
+        useShell ? [] : args,
+        {
+          env: this.spawnEnv,
+          windowsHide: true,
+          shell: useShell,
+          windowsVerbatimArguments: useShell,
+        },
+      );
+      this.activeChild = child;
       const stdoutChunks: Buffer[] = [];
       const stderrChunks: Buffer[] = [];
       let spawnErrno: string | null = null;
@@ -340,12 +377,24 @@ export class Bili23Client {
           return;
         }
         settled = true;
-        resolve({
-          exitCode,
-          stdout: decodeOutput(Buffer.concat(stdoutChunks)),
-          stderr: decodeOutput(Buffer.concat(stderrChunks)),
-          spawnErrno,
-        });
+        if (this.activeChild === child) {
+          this.activeChild = null;
+        }
+        let stdout: string;
+        let stderr: string;
+        try {
+          stdout = decodeOutput(Buffer.concat(stdoutChunks));
+          stderr = decodeOutput(Buffer.concat(stderrChunks));
+        } catch (error) {
+          resolve({
+            exitCode: null,
+            stdout: '',
+            stderr: `decode error: ${(error as Error).message}`,
+            spawnErrno: 'EDECODE',
+          });
+          return;
+        }
+        resolve({ exitCode, stdout, stderr, spawnErrno });
       };
 
       child.stdout?.on('data', (chunk: Buffer) => stdoutChunks.push(chunk));
@@ -374,6 +423,28 @@ async function defaultListDir(dir: string): Promise<string[]> {
   } catch {
     return [];
   }
+}
+
+async function defaultListDirRecursive(dir: string): Promise<string[]> {
+  const results: string[] = [];
+  async function walk(current: string, prefix: string): Promise<void> {
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = await fsPromises.readdir(current, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        await walk(path.join(current, entry.name), relative);
+      } else if (entry.isFile()) {
+        results.push(relative);
+      }
+    }
+  }
+  await walk(dir, '');
+  return results;
 }
 
 export type { Bili23WorkerEvent, DownloadStageName };

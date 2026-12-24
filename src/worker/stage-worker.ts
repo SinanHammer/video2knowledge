@@ -18,6 +18,7 @@ import type {
 
 export interface StageWorkerPort {
   on(_event: 'message', _listener: (message: unknown) => void): unknown;
+  on(_event: 'close', _listener: () => void): unknown;
   start?(): void;
   postMessage(_message: Bili23WorkerEvent): void;
 }
@@ -35,6 +36,7 @@ export interface StageWorkerClient {
     dir: string,
     beforeNames: string[],
   ): Promise<VerifyArtifactsOutcome>;
+  killChild?(): void;
 }
 
 export interface StageWorkerDeps {
@@ -60,14 +62,19 @@ export function startStageWorker(deps: StageWorkerDeps): void {
   const post = (event: Bili23WorkerEvent) => {
     deps.port.postMessage(event);
   };
+  let finished = false;
 
   deps.port.on('message', (raw: unknown) => {
     void handle(raw);
   });
+  deps.port.on('close', () => {
+    finished = true;
+    deps.client.killChild?.();
+  });
   deps.port.start?.();
 
   async function handle(raw: unknown): Promise<void> {
-    if (!isRecord(raw) || typeof raw.jobId !== 'string') {
+    if (finished || !isRecord(raw) || typeof raw.jobId !== 'string') {
       return;
     }
     const jobId = raw.jobId;
@@ -83,6 +90,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
         request.episodeNumber,
       );
       if (!parsed.ok) {
+        finished = true;
         post(failureEvent(jobId, parsed.error));
         exit(0);
         return;
@@ -92,6 +100,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
         bvid: parsed.bvid,
         episodeNumber: parsed.episodeNumber,
       };
+      finished = true;
       post({ jobId, kind: 'done', ok: true, outcome });
       exit(0);
       return;
@@ -103,6 +112,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
         raw.stage !== 'link' &&
         raw.stage !== 'material')
     ) {
+      finished = true;
       post(failureEvent(jobId, getDownloadError('STAGE_NOT_AVAILABLE')!));
       exit(0);
       return;
@@ -117,11 +127,13 @@ export function startStageWorker(deps: StageWorkerDeps): void {
     if (stage === 'environment') {
       const probed = await deps.client.probeEnvironment();
       if (!probed.ok) {
+        finished = true;
         post(failureEvent(jobId, probed.error));
         exit(0);
         return;
       }
       if (!probed.cookieConfigured) {
+        finished = true;
         post(failureEvent(jobId, getDownloadError('CREDENTIALS_MISSING')!));
         exit(0);
         return;
@@ -133,6 +145,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
         metadata: null,
         artifacts: [],
       };
+      finished = true;
       post({ jobId, kind: 'done', ok: true, outcome });
       exit(0);
       return;
@@ -141,6 +154,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
     if (stage === 'link') {
       const parsed = await deps.client.parseLink(canonicalUrl, episodeNumber);
       if (!parsed.ok) {
+        finished = true;
         post(failureEvent(jobId, parsed.error));
         exit(0);
         return;
@@ -158,6 +172,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
         },
         artifacts: [],
       };
+      finished = true;
       post({ jobId, kind: 'done', ok: true, outcome });
       exit(0);
       return;
@@ -173,11 +188,13 @@ export function startStageWorker(deps: StageWorkerDeps): void {
     });
     const verified = await deps.client.verifyArtifacts(attemptDir, before);
     if (!downloaded.ok) {
-      post(failureEvent(jobId, downloaded.error, verified.files));
+      finished = true;
+      post(failureEvent(jobId, downloaded.error, []));
       exit(0);
       return;
     }
     if (!verified.ok) {
+      finished = true;
       post(failureEvent(jobId, verified.error, verified.files));
       exit(0);
       return;
@@ -189,6 +206,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       metadata: null,
       artifacts: verified.files,
     };
+    finished = true;
     post({ jobId, kind: 'done', ok: true, outcome });
     exit(0);
   }

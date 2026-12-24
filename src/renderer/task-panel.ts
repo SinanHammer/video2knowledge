@@ -8,6 +8,7 @@ export interface TaskSummary {
 export interface TaskStageView {
   name: string;
   status: string;
+  startedAt?: string | null;
   code?: string | null;
   message?: string | null;
   retryAction?: string | null;
@@ -74,7 +75,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
   form.className = 'task-form';
   const input = document.createElement('input');
   input.dataset.testid = 'source-input';
-  input.placeholder = 'BV 号或 B 站视频 URL';
+  input.placeholder = 'BV 号、B 站视频 URL 或 b23.tv 短链';
   const submit = document.createElement('button');
   submit.type = 'submit';
   submit.className = 'primary';
@@ -92,9 +93,9 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
   const skippedList = document.createElement('ul');
   skippedList.dataset.testid = 'skipped-task-list';
   skippedList.className = 'skipped-list';
-  const detail_region = document.createElement('section');
-  detail_region.dataset.testid = 'task-detail';
-  detail_region.className = 'task-detail';
+  const detailRegion = document.createElement('section');
+  detailRegion.dataset.testid = 'task-detail';
+  detailRegion.className = 'task-detail';
 
   function renderSkipped(): void {
     skippedList.innerHTML = '';
@@ -145,8 +146,20 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
     return -1;
   }
 
+  function predecessorsSucceeded(
+    stages: TaskStageView[],
+    index: number,
+  ): boolean {
+    for (let i = 0; i < index; i += 1) {
+      if (stages[i]?.status !== 'succeeded') {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function renderDetail(taskId: string, detail: TaskDetail): void {
-    detail_region.innerHTML = '';
+    detailRegion.innerHTML = '';
     const heading = document.createElement('h2');
     heading.textContent = '任务阶段';
     const stages = document.createElement('ul');
@@ -164,6 +177,13 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       status.dataset.testid = `stage-status-${stage.name}`;
       status.textContent = STATUS_LABELS[stage.status] ?? stage.status;
       item.append(name, status);
+      if (stage.status === 'running' && stage.startedAt) {
+        const started = document.createElement('span');
+        started.className = 'stage-started';
+        started.dataset.testid = `stage-started-${stage.name}`;
+        started.textContent = `开始于 ${stage.startedAt}`;
+        item.append(started);
+      }
 
       if (stage.status === 'failed' || stage.status === 'needs_user') {
         if (stage.code) {
@@ -191,6 +211,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
 
       const retryable =
         CHAIN_ORDER.includes(stage.name) &&
+        predecessorsSucceeded(detail.stages, index) &&
         (stage.status === 'failed' ||
           stage.status === 'needs_user' ||
           (stage.status === 'pending' && index === chainStart));
@@ -223,7 +244,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
 
       stages.append(item);
     });
-    detail_region.append(heading, stages);
+    detailRegion.append(heading, stages);
     schedulePolling(detail.stages);
   }
 
@@ -242,6 +263,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         renderDetail(taskId, result.task);
       })
       .catch((error) => {
+        stopPolling();
         errorRegion.textContent = `打开任务失败: ${(error as Error).message}`;
       });
   }
@@ -299,8 +321,14 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
 
         if (result.created) {
           tasks.unshift(result.task);
+          input.value = '';
         }
         renderTasks();
+        if (activeTaskId === null) {
+          openTask(result.task.id);
+        } else if (activeTaskId === result.task.id) {
+          void loadDetail(result.task.id);
+        }
         void refreshList();
       })
       .catch((error) => {
@@ -308,6 +336,6 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       });
   });
 
-  container.append(form, errorRegion, list, skippedList, detail_region);
+  container.append(form, errorRegion, list, skippedList, detailRegion);
   void refreshList();
 }

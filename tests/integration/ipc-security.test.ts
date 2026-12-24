@@ -382,7 +382,7 @@ describe('local IPC security', () => {
     ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
     await expect(
       retry?.listener(event, '../settings.json', 'environment'),
-    ).resolves.toEqual({ ok: false, code: 'INVALID_TASK_ID' });
+    ).resolves.toMatchObject({ ok: false, code: 'INVALID_TASK_ID' });
     await expect(
       retry?.listener(event, '20261223T050000-BV1234567890-p1', 123),
     ).resolves.toMatchObject({ ok: false, code: 'STAGE_NOT_AVAILABLE' });

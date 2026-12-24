@@ -116,6 +116,13 @@ The application MUST display stage name, error code, user message and retry acti
 - **WHEN** the task detail renders
 - **THEN** it shows the stage name, error code, user message and retry action
 
+#### Scenario: Retry channel responses and UI presentation
+- **GIVEN** the renderer calls `tasks:retry(taskId, stageName)`
+- **WHEN** the task ID is invalid, the stage is outside environment/link/material, or the stage cannot be retried
+- **THEN** the handler returns `{ ok: false, code, message }` with `INVALID_TASK_ID`, `STAGE_NOT_AVAILABLE` or `STAGE_NOT_RETRYABLE`
+- **AND** a successful start returns `{ ok: true, task }`
+- **AND** the task detail renders Chinese stage status labels, an error region for `STAGE_BUSY` and other failures, a start/retry button only when predecessors have succeeded, and the stage `startedAt` while running
+
 #### Scenario: Concurrent jobs are refused
 - **GIVEN** a stage job is executing
 - **WHEN** another start or retry request arrives

@@ -12,7 +12,7 @@
   - `bili23 --version`、`bili23 --no-color config path` 退出 0；config 路径为 `C:\Users\ThinkPad\AppData\Local\Bili23-Downloader\Bili23-Downloader\config.json`，凭据预检取其父目录判断 `cookie.json`。
   - **成功命令的 stderr 非空**（“无法导入 orjson 模块，已回退…”警告）：成功与否只看退出码，stderr 只作失败诊断材料。
   - `parse --json` 对 canonical URL 与 `b23.tv/BV…` 形式均退出 4、stdout 为空，stderr 为 Python traceback（本地 config 缺 WBI key，`enc_wbi` 对 `None` 相加报错，且 traceback 含本机路径）：验证了“诊断信息必须脱敏”，也说明真实 E2E 依赖用户修复本地 bili23 配置；JSON 形状契约仍按架构（来源为已核对包内源码）。
-  - 控制台输出为 GBK（乱码可见）：JSON/stderr 解码需 UTF-8 失败后回退 GBK（Node 24 全量 ICU 的 `TextDecoder('gbk')` 可用）。
+  - 控制台输出为 GBK（乱码可见）：JSON/stderr 解码需 UTF-8 失败后回退 GBK（Node 22.23.3 全量 ICU 的 `TextDecoder('gbk')` 已实测可用；解码器抛错时 `run()` 兜底返回 `BILI23_OTHER` 而不让阶段卡在 `running`）。
   - **待确认**（本机 parse 当前不可用，无法实测）：短链 `p` 参数的取值来源（短链 query 还是 parse 结果）、同一视频各 episode 的 `bvid` 是否相同、parse 是否会出现退出码 5。D8/D3 已按最稳妥写法处理并在阶段 4/人工验收复核。
 
 ## Goals / Non-Goals
@@ -59,7 +59,8 @@
 - **D7 界面更新采用轮询 `tasks:get`**（用户选定，2026-12-23）：renderer 在存在 `running` 阶段时以 ~1s 间隔轮询，无运行阶段即停；放弃“新增 `task:state` 推送通道”：要改架构固定通道清单并多一套推送管道，收益仅秒级即时性。
 - **D8 短链探测**：`tasks:create` 识别 `b23.tv` 输入 → 编排向 worker 发 `probe-short-link` 作业 → 下载适配 `parseLink`（`bili23 --no-color parse "<短链>" --json`）→ 目标分 P 优先取短链 URL 的 `p` query（缺省 1）【待确认：以阶段 4 真机探测复核】；episode 取 `episodes.find(e => e.number === p)`，缺失时回退 `episodes[0]` 仅当 `p===1`，否则 `EPISODE_NOT_FOUND`；`bvid` 取该 episode 的 `bvid`【待确认：各 episode 的 bvid 是否恒同】，拼 `https://www.bilibili.com/video/<BVID>?p=<N>` 后走现有 `canonicalizeVideoInput` 校验；元数据（title/uploader/duration）不在创建期落盘，由 link 阶段对 `canonicalUrl` 正式 parse 后写入，保持 link 阶段是元数据唯一权威。探测失败返回 D3 错误码，不创建目录。
 - **D9 输出解码与错误信息脱敏**：stdout/stderr 先按 UTF-8 严格解码，出现替换符或解码失败时回退 `TextDecoder('gbk')`（真机证据：控制台 GBK、成功命令 stderr 也有 orjson 警告）。成功判定只看退出码 + 产物校验，stderr 不参与成功判定。`message` 由应用按退出码生成；失败时诊断信息仅附 stderr 末条非空行（截断 200 字符、去控制字符、丢弃含 `cookie`/`credential` 字样的行——真机 traceback 含本机路径，验证了脱敏必要性）。放弃“转发完整 stdout/stderr”：架构不保证下载器人类可读输出，且可能夹带本机路径。
-- **D10 由执行者决定的取舍**：(a) 不做下载进度条与取消按钮——PRD 只要求显示当前阶段，stdout 人类格式不保证，取消归 `task-recovery`；界面在下载中显示阶段开始时间防“卡死”误判。(b) `tasks:retry` 对 environment/link/material 之外的阶段返回 `STAGE_NOT_AVAILABLE`——守卫而非预埋。(c) attempt 内文件名由外部工具决定，界面显示产物相对路径不承诺具体文件名（架构 98 行“不保证”）。
+- **D10 由执行者决定的取舍**：(a) 不做下载进度条与取消按钮——PRD 只要求显示当前阶段，stdout 人类格式不保证，取消归 `task-recovery`；界面在下载中显示阶段 `startedAt` 防“卡死”误判。(b) `tasks:retry` 对 environment/link/material 之外的阶段返回 `STAGE_NOT_AVAILABLE`——守卫而非预埋。(c) attempt 内文件名由外部工具决定，界面显示产物相对路径不承诺具体文件名（架构 98 行“不保证”）。
+- **D11 阶段 5 审查修复**：(a) `createLocalTask` 返回创建时刻的 `TaskRecord` 快照，避免自动链已把 `environment` 置 `running` 时 IPC 摘要与界面状态错位；renderer 创建任务后主动刷新当前详情并清空输入框。(b) `Bili23Client` 对 Windows `bili23` 启动使用 shell 命令行（逐参安全引用，避免 `.exe` 被当成 `.bat` 的 EINVAL）、递归快照差集、未读文件不返回未校验 partial、诊断行过滤本机路径；(c) `stage-worker` 监听 `parentPort` `close` 并尽力 `kill()` 子进程，作业完成后置 `finished` 防止端口关闭重复派工；(d) `runJob` 校验事件结构并对 `exit` 早于 `message` 的竞态留 50ms 宽限；(e) `nextAttemptNumber` 结合磁盘 `source/attempt-*` 目录取最大号，单飞获取前置同步完成；(f) 删除未接线的 `continueTask`。
 
 ## Compatibility
 
@@ -94,6 +95,6 @@
 - **用户本地 bili23 config 当前不可用**（2026-12-23 实测 parse 退出 4，缺 WBI key）→ 自动化验证全部走 fixture，不依赖真机 parse；`LINK_PARSE_FAILED` 的 retryAction 包含“检查网络与 `bili23` 配置”；真实 E2E（parse/download/短链）列为用户人工验收前置项（先在命令行跑通 `bili23 parse`）。
 - 短链探测的两个事实待确认（`p` 来源、episode `bvid` 同值性）与 parse 退出 5 的可能性 → D8 按“短链 query 优先、episode 按 number 匹配、退出码映射与命令无关”的稳妥写法实现，阶段 4 用真机探测复核，偏差只影响 D8 的取值细节，不改契约。
 - Windows 编码（真机证据：GBK 控制台、成功命令 stderr 非空）→ D9 的 UTF-8 优先 + GBK 回退解码、退出码判定，不依赖 stderr 内容判成败。
-- 应用退出留下孤儿 `bili23` 进程继续写 attempt-001 → worker 在 parentPort 断开时尽力 `kill()` 子进程；残余风险由 attempt 隔离兜底（重试写 attempt-002），`task-recovery` 归一 `running`。
+- 应用退出留下孤儿 `bili23` 进程继续写 attempt-001 → worker 在 `parentPort` `close` 时调用 `Bili23Client.killChild()` 尽力 `kill()` 子进程（D11(c)）；残余风险由 attempt 隔离兜底（重试写 attempt-002），`task-recovery` 归一 `running`。
 - parse 返回的 episodes 缺必需字段（架构 98 行不保证画质数组完整性，episodes 字段按已核对契约要求）→ 必需字段缺失按 `LINK_PARSE_FAILED` 处理，不写半成品元数据。
 - 大文件哈希耗时 → 在 worker 内流式计算，主进程不阻塞；40 分钟视频为秒级，不计入 2 分钟本地处理预算（预算从字幕阶段起算）。

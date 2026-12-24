@@ -3,6 +3,7 @@ import type { TaskStore } from '../pipeline/task-store.js';
 import type { TaskOrchestration } from './task-orchestration.js';
 import type { BrowserWorkspace } from './browser-workspace.js';
 import { TASK_STAGE_NAMES, toTaskSummary } from '../shared/task-schema.js';
+import { getDownloadError } from '../shared/download-contracts.js';
 
 interface IpcEvent {
   senderFrame: { origin: string } | null;
@@ -133,14 +134,18 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
         event,
         async (id, stage) => {
           if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
-            return { ok: false, code: 'INVALID_TASK_ID' };
+            return {
+              ok: false,
+              code: 'INVALID_TASK_ID',
+              message: '任务 ID 无效。',
+            };
           }
           if (
             typeof stage !== 'string' ||
             !(TASK_STAGE_NAMES as readonly string[]).includes(stage)
           ) {
-            const message = '该阶段暂不支持手动执行。';
-            return { ok: false, code: 'STAGE_NOT_AVAILABLE', message };
+            const info = getDownloadError('STAGE_NOT_AVAILABLE')!;
+            return { ok: false, code: info.code, message: info.message };
           }
           return dependencies.taskOrchestration.retryStage(
             id,
