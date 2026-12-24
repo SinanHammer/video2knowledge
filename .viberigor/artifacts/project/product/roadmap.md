@@ -10,7 +10,7 @@
 | 4 | `subtitle-evidence-package` | 发现候选 SRT；中文人工→中文 AI→指定语言规则；解析字幕句段；按目标分 P 生成 cue ID 与证据分块；生成 `package/`、规则、模板、校验说明和 `packageRevision/evidenceSha256`；无可用字幕时停在字幕阶段 | R5、R6、R12（部分：本地任务包与来源标记） | 3 | 已完成 |
 | 5 | `result-validation` | 用户结果面板；覆盖 `result/user-result.md`；按 BVID、时长和 `knownCueIds` 执行最小校验；成功写 `notes/final.md` 并记录 `packageRevision`；失败保留用户结果和稳定错误码；证据版本变化使旧完成状态失效 | R8、R9、R11（部分：结果校验失败可见） | 2、4 | 已完成 |
 | 6 | `task-recovery` | 任务列表、阶段时间线、应用单实例、任务锁、无主锁归一化、崩溃后从失败阶段继续、取消当前阶段、删除视频、产物哈希校验和根目录失联处理 | R4（部分：复用成功产物）、R10、R11、R12（部分：凭据隔离与本地数据边界） | 3、5 | 已完成 |
-| 7 | `portable-package` | Electron Forge Windows zip 构建；应用图标、产品名、只包含 `resources/processing-rules` 和必要静态资源；在干净 Windows 环境安装运行一次，验证 `bili23` 缺失时给出可执行指引 | 架构已确认交付形态（不新增 PRD 核心能力） | 6 | 未开始 |
+| 7 | `portable-package` | Electron Forge Windows zip 构建；应用图标、产品名、只包含 `resources/processing-rules` 和必要静态资源；在干净 Windows 环境安装运行一次，验证 `bili23` 缺失时给出可执行指引 | 架构已确认交付形态（不新增 PRD 核心能力） | 6 | 进行中 |
 
 状态用：未开始、进行中、已完成。变更的阶段 1 通过后标“进行中”，归档后标“已完成”。一个变更只覆盖某条需求的一部分时，写成“R6（部分：<覆盖了什么>）”。
 

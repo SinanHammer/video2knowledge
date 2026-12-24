@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 10（首版建设：`task-recovery`）阶段 5、6、7 已全部完成并归档；下一步为 roadmap 第 7 项 `portable-package` 阶段 1。
+- 活跃执行段：执行段 11（首版建设：`portable-package`）阶段 1 完成，进入阶段 2；用户已授权“完成全部、推荐优先”自动推进。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 10 `task-recovery` 已归档到 `.viberigor/changes/archive/2026-12-24-task-recovery/`；正式规格已同步（新建 `specs/task-recovery/spec.md`，修改 `bili23-download`、`local-task-workspace`、`application-settings`、`desktop-app-shell`）；`knowledge.md` 已写；`baseline.md` 与 `roadmap.md` 第 6 项已刷新为 337 测试/已完成。
+- 当前阶段与步骤：执行段 11 `portable-package` 阶段 1 完成：`change.yaml`、`proposal.md`（L2，新能力 `portable-package`，MODIFIED `desktop-app-shell`、`bili23-download`，8 条 AC）、`roadmap.md` 第 7 项标「进行中」；阶段 1 文件待提交。
 
-- 当前需求及其目录：无活跃需求；最近归档 `task-recovery`；`.viberigor/changes/archive/2026-12-24-task-recovery/`。
+- 当前需求及其目录：`portable-package`；`.viberigor/changes/portable-package/`（阶段 1：`change.yaml`、`proposal.md`）。
 
-- 下一步骤：按 roadmap 开始第 7 项 `portable-package` 阶段 1（需求与分级、提案、`roadmap.md` 标进行中）；用户已授权“完成全部、推荐优先”自动推进。
+- 下一步骤：阶段 2 方案：读相关代码与归档 `knowledge.md`，写 `design.md`（打包/产品名/图标/资源解析/离线打包入口/bili23 缺失指引/包内容边界/干净 Windows 验收），L2 不做独立工程评审，但关键推断按需反方检查。
 
-- 下一动作：读取 `roadmap.md` 第 7 项、`prd.md` 与 `architecture.md` 中便携打包相关约束，写 `portable-package` 的 `proposal.md` 与 `change.yaml`。
+- 下一动作：提交阶段 1 文件，随后写 `design.md` 并提交。
 
-- 本任务起点提交与最近一次提交：任务起点 `1f98bed`，阶段 1 `62a38d2`、阶段 2 `510799e`，阶段 3 `e8e3b41`，阶段 4 任务 `5a2a885`–`499e419`，阶段 5/6 `6d50607`–`321ef7f`，阶段 7 归档提交见下（`baseline.md` 基于 `321ef7f`）。
+- 本任务起点提交与最近一次提交：任务起点 `9211452`（`task-recovery` 归档后）；阶段 1 待提交。
 
-- 阻塞与所需输入：真实样本/网页人工验收清单（`result-validation` 6 项、`subtitle-evidence-package` 8 项、`bili23-link-download` CP3 7 项、`browser-workspace` GUI 验收、`task-recovery` 真机 5 项）仍待用户执行；离线环境 `npm run make` 因 `SHASUMS256.txt` 下载失败（已用本地缓存 zip 验证打包）；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：真实样本/网页人工验收清单（`result-validation` 6 项、`subtitle-evidence-package` 8 项、`bili23-link-download` CP3 7 项、`browser-workspace` GUI 验收、`task-recovery` 真机 5 项）仍待用户执行；离线环境 `npm run make` 因 `SHASUMS256.txt` 下载失败（本变更计划提供离线缓存打包验证入口）；干净 Windows 环境真机验收需用户提供或本地执行；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-24 23:55:00 +08:00。
+- 最后更新时间：2026-12-24 23:58:00 +08:00。
 
 
 
@@ -1071,3 +1071,32 @@
 
 - `2026-12-24 23:31 +08:00` `S10-5-1`：`vr-spec-verify` 第 1 轮报告写入 `verification.md`（6 CRITICAL、5 WARNING、5 SUGGESTION）；回阶段 4 修复并提交 `6d50607`、复查报告与测试名统一提交 `b007693`；第 2 轮复查无 CRITICAL，通过。
 - `2026-12-24 23:45 +08:00` `S10-5-2` `S10-5-3`：代码审查报告写入 `verification.md`「审查」节；R1 修复提交 `d69f228`（8 文件），相关 4 文件 61/61、全量 337/337、typecheck/lint 退 0；审查通过。
+
+## 执行段 11
+
+- 类型（首版建设）：首版建设。
+
+- 目标与范围：交付 `roadmap.md` 第 7 个变更 `portable-package`：Electron Forge Windows zip 便携构建、应用图标与产品名、包内容只含 `resources/processing-rules` 与必要静态资源、离线可复现打包验证入口、干净 Windows 运行验收与 `bili23` 缺失指引。
+
+- 关联需求或任务编号、需求目录：`portable-package`（架构已确认交付形态，不新增 PRD 核心能力）；`.viberigor/changes/portable-package/`。
+
+- 任务等级（L0–L4）：L2（C2/R2，提案已按推荐定级）。
+
+- 开始时间：2026-12-24 23:56:00 +08:00。
+
+- 结束时间：待定。
+
+### 计划文件清单
+
+- 输入：`prd.md` R3 与「约束与依赖」、`architecture.md`「Electron Forge zip maker」「兼容约束与已确认的决策」、`roadmap.md` 第 7 项、`forge.config.mjs`、`package.json`、`scripts/forge.mjs`、`src/main/window.ts`、`src/renderer/index.html`、`resources/processing-rules/`、`baseline.md`（337/337）、归档 `knowledge.md`。
+- 阶段 1：`.viberigor/changes/portable-package/change.yaml`、`proposal.md`、`roadmap.md` 第 7 项状态。
+- 阶段 2：`.viberigor/changes/portable-package/design.md`。
+- 阶段 3：`.viberigor/changes/portable-package/specs/`、`tasks.md`。
+
+### 步骤
+
+| S11-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，门禁通过后提交 | vr-spec-propose | 已完成：按 roadmap 第 7 项与 PRD/架构写 `change.yaml`、`proposal.md`（L2，新能力 `portable-package`，MODIFIED `desktop-app-shell`、`bili23-download`，8 条 AC）；`roadmap.md` 第 7 项标“进行中”；按用户已授权“完成全部、推荐优先”自动推进 | 阶段 2 方案 |
+
+### 事件历史
+
+- `2026-12-24 23:56 +08:00` `S11-1`：执行段 10 归档提交 `9211452` 后按 roadmap 开启第 7 个变更 `portable-package`，阶段 1 文件与 roadmap 更新写入；进入阶段 2。
