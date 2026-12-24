@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 11（首版建设：`portable-package`）阶段 6 已同步正式规格并补「交付」节，下一步阶段 7 归档与刷新基线/路线图；用户已授权“完成全部、推荐优先”自动推进。
+- 活跃执行段：无（执行段 11 首版建设 `portable-package` 已完成并归档到 `.viberigor/changes/archive/2026-12-25-portable-package/`；首版 7 项全部完成，下一步 awaiting 用户）。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 11 `portable-package` 阶段 7：写 `knowledge.md`、`git mv` 归档、刷新 `baseline.md` 与 `roadmap.md` 第 7 项、关闭执行段。
+- 当前阶段与步骤：首版交付完成；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
 
-- 当前需求及其目录：`portable-package`；`.viberigor/changes/portable-package/`（`change.yaml`、`proposal.md`、`design.md`、`specs/`、`tasks.md`、`verification.md`）。
+- 当前需求及其目录：无活跃需求；最近归档 `.viberigor/changes/archive/2026-12-25-portable-package/`（含 `knowledge.md`、`verification.md`）。
 
-- 下一步骤：`vr-spec-archive` 归档到 `.viberigor/changes/archive/2026-12-25-portable-package/`；刷新 `.viberigor/artifacts/project/context/baseline.md`；`roadmap.md` 第 7 项改「已完成」。
+- 下一步骤：等用户决定是否推送、开 PR、合并或发布；用户待办：干净 Windows 人工验收清单（`portable-package` 8 项，及既往人工清单）。
 
-- 下一动作：写 `knowledge.md` 并归档。
+- 下一动作：无。
 
-- 本任务起点提交与最近一次提交：任务起点 `9211452`（`task-recovery` 归档后）；阶段 1 `ad14f66`；阶段 2/3 `b2ca4dc`；阶段 4 任务 1.1–2.4 提交至 `2252090`（`ba584f5`、`4207b9f`、`e6b33e8`、`5a0b8fc`、`424430b`、`8e58e94`、`0841d23`、`2252090`）；阶段 4 收尾 `f74e2b1`；阶段 5 审查修复 `84643da`。
+- 本任务起点提交与最近一次提交：任务起点 `9211452`（`task-recovery` 归档后）；阶段 1 `ad14f66`；阶段 2/3 `b2ca4dc`；阶段 4 任务 1.1–2.4 提交至 `2252090`（`ba584f5`、`4207b9f`、`e6b33e8`、`5a0b8fc`、`424430b`、`8e58e94`、`0841d23`、`2252090`）；阶段 4 收尾 `f74e2b1`；阶段 5 审查修复 `84643da`；阶段 6 规格同步 `a816ae6`；阶段 7 归档提交见 `git log` 最新。
 
 - 阻塞与所需输入：干净 Windows 环境真机验收需用户提供或本地执行（与既往人工清单并列）；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-25 01:22:00 +08:00。
+- 最后更新时间：2026-12-25 01:25:00 +08:00。
 
 
 
@@ -1100,7 +1100,8 @@
 | S11-3 | 规格与任务 | 每个能力规格变更有 SHALL/MUST 与场景；`tasks.md` 可验证、依赖无环、覆盖 AC | vr-spec-propose、vr-task-breakdown | 已完成：`specs/portable-package/spec.md`（4 需求）、`specs/desktop-app-shell/spec.md`、`specs/bili23-download/spec.md` 与 `tasks.md`（2 组 8 任务，CP1 在 1.4、CP2 在 2.4）写入 | 阶段 4 开发 |
 | S11-4 | 开发 | 按 `tasks.md` 逐任务测试先行实现，每任务 Verify 后记录 `verification.md` 并提交；CP1/CP2 通过 | vr-implement | 已完成：1.1 `ba584f5`、1.2 `4207b9f`、1.3 `e6b33e8`（离线 `npm run make` 成功，zip 78 条目/asar 15 条目，禁入项 0 命中）、1.4 `5a0b8fc`（解压冒烟 exe 存活）、2.1 `424430b`、2.2 `8e58e94`、2.3 `0841d23`、2.4 `2252090`；全量 352 passed/2 skipped（31 文件），门控 `VIDEO2KNOWLEDGE_PACKAGING=1` 2 passed/1 skipped，lint/typecheck 退 0 | 阶段 5 验证与审查 |
 | S11-5 | 阶段 5 验证与审查 | 规格一致、六类验证、独立代码审查、QA 与 AC 证据写入 `verification.md` | vr-spec-verify、vr-code-review、vr-verify-done | 已完成：规格一致无 CRITICAL；独立子 agent `ses_d5714c4a7ffe6gmZCSIcEedkIZ` 审查 `ad14f66..HEAD` 报 0 CRITICAL/若干 WARNING，修复 W1–W8/W10/W12（`normalizeUserAgent`、门控测试 `beforeAll` 与 `taskkill exit 0`、asar 精确白名单、`missing` basename、入口判断改 `fileURLToPath`），W9 日志级取舍交用户；门控 `VIDEO2KNOWLEDGE_PACKAGING=1 npm test -- --run tests/integration/portable-package.test.ts` 3 passed/1 skipped，全量 353 passed/3 skipped，lint/typecheck 退 0；AC1–AC8 证据与干净 Windows 人工清单写入 `verification.md` | 阶段 6 同步规格 |
-| S11-6 | 交付 | 规格同步→变更说明→提交→（推送/PR 需用户同意） | vr-spec-sync、vr-git | 已完成：新建 `.viberigor/specs/portable-package/spec.md`（4 需求 11 场景）；合并 `.viberigor/specs/desktop-app-shell/spec.md` 的 `Local application shell starts`（4 场景）与 `.viberigor/specs/bili23-download/spec.md` 的 `Environment probe records version and credential precheck`（4 场景）；`verification.md` 写规格同步报告、变更说明与交付状态（PR/合并/发布未做：未获当次同意）；`manifest.mjs verify` 通过；提交 `fix(packaging)` 后规格同步提交 | 进入阶段 7 |
+| S11-6 | 交付 | 规格同步→变更说明→提交→（推送/PR 需用户同意） | vr-spec-sync、vr-git | 已完成：新建 `.viberigor/specs/portable-package/spec.md`（4 需求 11 场景）；合并 `.viberigor/specs/desktop-app-shell/spec.md` 的 `Local application shell starts`（4 场景）与 `.viberigor/specs/bili23-download/spec.md` 的 `Environment probe records version and credential precheck`（4 场景）；`verification.md` 写规格同步报告、变更说明与交付状态（PR/合并/发布未做：未获当次同意）；`manifest.mjs verify` 通过；规格同步提交 `a816ae6` | 进入阶段 7 |
+| S11-7 | 沉淀与归档 | `knowledge.md`、归档需求目录、刷新 `baseline.md`、关闭执行段 | vr-spec-archive | 已完成：写 `knowledge.md`；`git mv` 归档到 `.viberigor/changes/archive/2026-12-25-portable-package/`；`baseline.md` 刷新为基于 `a816ae6`（353 passed/3 skipped，离线 `make` 通过，已知失败仅并行 `out/` 噪音）；`roadmap.md` 第 7 项改「已完成」；执行段 11 关闭 | 无（首版 7 项全部完成；推送/PR/合并/发布待用户当次同意） |
 
 ### 事件历史
 
@@ -1109,4 +1110,5 @@
 - `2026-12-25 00:20 +08:00` `S11-3`：规格变更与 `tasks.md` 写入并提交 `b2ca4dc`；进入阶段 4。
 - `2026-12-25 00:40 +08:00` `S11-4`：任务 1.1–2.4 全部完成并提交；CP1（1.4）与 CP2（2.4）通过；进入阶段 5。
 - `2026-12-25 01:15 +08:00` `S11-5`：阶段 5 完成——规格一致性核对通过（无 CRITICAL）；独立代码审查子 agent `ses_d5714c4a7ffe6gmZCSIcEedkIZ` 报 0 CRITICAL/若干 WARNING，已修复 W1–W8/W10/W12 并重跑门控 `npm test` 3 passed/1 skipped、全量 353 passed/3 skipped、lint/typecheck 退 0、提交信息与 manifest 通过；`verification.md` 补齐规格一致性、六类验证、审查、QA、AC1–AC8 与干净 Windows 人工清单；进入阶段 6。
-- `2026-12-25 01:20 +08:00` `S11-6`：阶段 5 修复提交 `84643da`；`vr-spec-sync` 新建 `.viberigor/specs/portable-package/spec.md` 并合并 `desktop-app-shell`、`bili23-download` 两条修改需求，写同步报告与「交付」节；提交后进入阶段 7（写 knowledge、归档、刷新 baseline 与 roadmap 第 7 项）。
+- `2026-12-25 01:20 +08:00` `S11-6`：阶段 5 修复提交 `84643da`；`vr-spec-sync` 新建 `.viberigor/specs/portable-package/spec.md` 并合并 `desktop-app-shell`、`bili23-download` 两条修改需求，写同步报告与「交付」节；提交 `a816ae6` 后进入阶段 7。
+- `2026-12-25 01:25 +08:00` `S11-7`：写 `knowledge.md`；需求目录 `git mv` 归档到 `.viberigor/changes/archive/2026-12-25-portable-package/`；刷新 `baseline.md`（基于 `a816ae6`）与 `roadmap.md` 第 7 项「已完成」；执行段 11 关闭，首版 7 项全部完成。
