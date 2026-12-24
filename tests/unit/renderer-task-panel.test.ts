@@ -446,6 +446,7 @@ describe('renderer task workspace', () => {
 interface PanelStage {
   name: string;
   status: string;
+  startedAt?: string | null;
   code?: string | null;
   message?: string | null;
   retryAction?: string | null;
@@ -453,11 +454,26 @@ interface PanelStage {
 
 interface PanelDetail {
   stages: PanelStage[];
+  subtitle?: {
+    path: string | null;
+    language: string | null;
+    subtitleType: string | null;
+    cueCount: number;
+    coveredSeconds: number;
+  };
+  package?: {
+    revision: number;
+    evidenceSha256: string | null;
+    generatedAt: string | null;
+  };
+  paths?: { package: string | null; subtitle: string | null };
+  artifacts?: Array<{ path: string; kind: string; lifecycle: string }>;
 }
 
 type RetryImpl = (
   taskId: string,
   stageName: string,
+  options?: { subtitleLanguage?: string },
 ) => Promise<
   | { ok: true; task: PanelDetail }
   | { ok: false; code: string; message?: string }
@@ -715,6 +731,200 @@ describe('task panel stage feedback', () => {
       expect(
         document.querySelector('[data-testid="task-error"]')?.textContent,
       ).toContain('STAGE_BUSY'),
+    );
+  });
+
+  it('renders Chinese labels for all five chain stages and startedAt while running', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        {
+          name: 'environment',
+          status: 'succeeded',
+          startedAt: '2026-12-24T00:00:00.000Z',
+        },
+        {
+          name: 'link',
+          status: 'succeeded',
+          startedAt: '2026-12-24T00:00:01.000Z',
+        },
+        {
+          name: 'material',
+          status: 'succeeded',
+          startedAt: '2026-12-24T00:00:02.000Z',
+        },
+        {
+          name: 'subtitle',
+          status: 'running',
+          startedAt: '2026-12-24T00:00:03.000Z',
+        },
+        { name: 'package', status: 'pending' },
+        { name: 'manual', status: 'pending' },
+        { name: 'result', status: 'pending' },
+      ],
+    };
+    const api = panelApi(detail);
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="stage-status-subtitle"]')
+          ?.textContent,
+      ).toBe('执行中'),
+    );
+    expect(
+      document.querySelector('[data-testid="stage-status-package"]')
+        ?.textContent,
+    ).toBe('待执行');
+    expect(
+      document.querySelector('[data-testid="stage-started-subtitle"]')
+        ?.textContent,
+    ).toContain('2026-12-24T00:00:03.000Z');
+  });
+
+  it('shows subtitle/package details and a regenerate action for succeeded package', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: ['environment', 'link', 'material', 'subtitle', 'package'].map(
+        (name) => ({ name, status: 'succeeded' }),
+      ),
+      subtitle: {
+        path: 'source/attempt-001/zh.human.srt',
+        language: 'zh',
+        subtitleType: 'human',
+        cueCount: 12,
+        coveredSeconds: 120,
+      },
+      package: {
+        revision: 2,
+        evidenceSha256: 'a'.repeat(64),
+        generatedAt: '2026-12-24T00:01:00.000Z',
+      },
+      paths: {
+        package: 'package',
+        subtitle: 'source/attempt-001/zh.human.srt',
+      },
+      artifacts: [
+        { path: 'package/README.md', kind: 'package', lifecycle: 'current' },
+        {
+          path: 'package/evidence/CHUNK-001.md',
+          kind: 'package',
+          lifecycle: 'current',
+        },
+      ],
+    };
+    const api = panelApi(detail);
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="subtitle-detail"]')?.textContent,
+      ).toContain('human'),
+    );
+    expect(
+      document.querySelector('[data-testid="subtitle-detail"]')?.textContent,
+    ).toContain('zh');
+    expect(
+      document.querySelector('[data-testid="subtitle-detail"]')?.textContent,
+    ).toContain('12');
+    expect(
+      document.querySelector('[data-testid="subtitle-detail"]')?.textContent,
+    ).toContain('120');
+    const packageDetail = document.querySelector(
+      '[data-testid="package-detail"]',
+    )?.textContent;
+    expect(packageDetail).toContain('2');
+    expect(packageDetail).toContain('1 分块');
+    expect(packageDetail).toContain('package');
+    expect(packageDetail).toContain('a'.repeat(64));
+    expect(document.body.textContent).not.toContain('自动转写');
+
+    const regenerate = document.querySelector<HTMLButtonElement>(
+      '[data-testid="package-regenerate"]',
+    );
+    expect(regenerate?.textContent).toBe('重新生成任务包');
+    regenerate?.click();
+    await vi.waitFor(() =>
+      expect(api.retryTask).toHaveBeenCalledWith('t1', 'package'),
+    );
+  });
+
+  it('offers language selection and manual .srt guidance when subtitle needs_user', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        ...['environment', 'link', 'material'].map((name) => ({
+          name,
+          status: 'succeeded',
+        })),
+        {
+          name: 'subtitle',
+          status: 'needs_user',
+          code: 'SUBTITLE_NO_AVAILABLE',
+          message: '当前素材中没有可用的中文字幕，且未指定可用语言的字幕。',
+          retryAction:
+            '在当前素材目录手工放入 .srt 字幕后重试，或选择字幕语言后重试；MVP 不执行 ASR 转写。',
+        },
+        { name: 'package', status: 'pending' },
+        { name: 'manual', status: 'pending' },
+        { name: 'result', status: 'pending' },
+      ],
+    };
+    const api = panelApi(detail);
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('SUBTITLE_NO_AVAILABLE'),
+    );
+    expect(document.body.textContent).toContain('.srt');
+    const select = document.querySelector<HTMLSelectElement>(
+      '[data-testid="subtitle-language"]',
+    );
+    expect(select).not.toBeNull();
+    expect(Array.from(select!.options).map((option) => option.value)).toEqual([
+      'auto',
+      'zh',
+      'en',
+      'ja',
+      'ko',
+    ]);
+    select!.value = 'en';
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="subtitle-language-retry"]',
+      )
+      ?.click();
+    await vi.waitFor(() =>
+      expect(api.retryTask).toHaveBeenCalledWith('t1', 'subtitle', {
+        subtitleLanguage: 'en',
+      }),
     );
   });
 });

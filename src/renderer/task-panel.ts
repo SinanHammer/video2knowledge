@@ -16,6 +16,30 @@ export interface TaskStageView {
 
 export interface TaskDetail {
   stages: TaskStageView[];
+  subtitle?: {
+    path: string | null;
+    language: string | null;
+    subtitleType: string | null;
+    cueCount: number;
+    coveredSeconds: number;
+  };
+  package?: {
+    revision: number;
+    evidenceSha256: string | null;
+    generatedAt: string | null;
+  };
+  paths?: { package?: string | null; subtitle?: string | null };
+  artifacts?: Array<{
+    path: string;
+    kind: string;
+    sizeBytes?: number;
+    sha256?: string;
+    lifecycle?: string;
+  }>;
+}
+
+export interface RetryOptions {
+  subtitleLanguage?: string;
 }
 
 export interface TaskApi {
@@ -35,6 +59,7 @@ export interface TaskApi {
   retryTask(
     taskId: string,
     stageName: string,
+    options?: RetryOptions,
   ): Promise<
     | { ok: true; task: TaskDetail }
     | { ok: false; code: string; message?: string }
@@ -48,7 +73,14 @@ const STATUS_LABELS: Record<string, string> = {
   failed: '失败',
   needs_user: '需处理',
 };
-const CHAIN_ORDER = ['environment', 'link', 'material'];
+const SUBTITLE_LABELS: Record<string, string> = {
+  auto: '自动',
+  zh: '中文',
+  en: '英文',
+  ja: '日文',
+  ko: '韩文',
+};
+const CHAIN_ORDER = ['environment', 'link', 'material', 'subtitle', 'package'];
 const POLL_INTERVAL_MS = 1000;
 
 export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
@@ -214,38 +246,136 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         predecessorsSucceeded(detail.stages, index) &&
         (stage.status === 'failed' ||
           stage.status === 'needs_user' ||
-          (stage.status === 'pending' && index === chainStart));
+          (stage.status === 'pending' && index === chainStart) ||
+          (stage.name === 'package' && stage.status === 'succeeded'));
       if (retryable) {
         const retry = document.createElement('button');
-        retry.dataset.testid = 'stage-retry';
+        retry.dataset.testid =
+          stage.name === 'package' && stage.status === 'succeeded'
+            ? 'package-regenerate'
+            : 'stage-retry';
         retry.className = 'stage-retry';
-        retry.textContent = stage.status === 'pending' ? '开始处理' : '重试';
+        retry.textContent =
+          stage.name === 'package' && stage.status === 'succeeded'
+            ? '重新生成任务包'
+            : stage.status === 'pending'
+              ? '开始处理'
+              : '重试';
         retry.addEventListener('click', () => {
-          errorRegion.textContent = '';
-          void api
-            .retryTask(taskId, stage.name)
-            .then((result) => {
-              if (closed) {
-                return;
-              }
-              if (!result.ok) {
-                errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
-                return;
-              }
-              void loadDetail(taskId);
-              void refreshList();
-            })
-            .catch((error) => {
-              errorRegion.textContent = `重试失败: ${(error as Error).message}`;
-            });
+          callRetry(taskId, stage.name);
         });
         item.append(retry);
       }
 
+      if (
+        stage.name === 'subtitle' &&
+        stage.status === 'needs_user' &&
+        stage.code === 'SUBTITLE_NO_AVAILABLE'
+      ) {
+        const guidance = document.createElement('span');
+        guidance.className = 'stage-action';
+        guidance.dataset.testid = 'subtitle-guidance';
+        guidance.textContent =
+          '在当前素材目录手工放入 .srt 字幕后重试，或选择字幕语言后重试；MVP 不执行 ASR 转写。';
+        item.append(guidance);
+        const languageRow = document.createElement('span');
+        languageRow.className = 'stage-language';
+        const select = document.createElement('select');
+        select.dataset.testid = 'subtitle-language';
+        for (const [value, label] of Object.entries(SUBTITLE_LABELS)) {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = label;
+          select.append(option);
+        }
+        const languageRetry = document.createElement('button');
+        languageRetry.dataset.testid = 'subtitle-language-retry';
+        languageRetry.className = 'stage-retry';
+        languageRetry.textContent = '选择语言后重试';
+        languageRetry.addEventListener('click', () => {
+          callRetry(taskId, 'subtitle', {
+            subtitleLanguage: select.value,
+          });
+        });
+        languageRow.append(select, languageRetry);
+        item.append(languageRow);
+      }
+
       stages.append(item);
     });
-    detailRegion.append(heading, stages);
+    const extraNodes = [
+      renderSubtitleDetail(detail),
+      renderPackageDetail(detail),
+    ].filter((node): node is HTMLElement => node !== null);
+    detailRegion.append(heading, stages, ...extraNodes);
     schedulePolling(detail.stages);
+  }
+
+  function callRetry(
+    taskId: string,
+    stageName: string,
+    options?: { subtitleLanguage?: string },
+  ): void {
+    errorRegion.textContent = '';
+    const request = options
+      ? api.retryTask(taskId, stageName, options)
+      : api.retryTask(taskId, stageName);
+    void request
+      .then((result) => {
+        if (closed) {
+          return;
+        }
+        if (!result.ok) {
+          errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+          return;
+        }
+        void loadDetail(taskId);
+        void refreshList();
+      })
+      .catch((error) => {
+        errorRegion.textContent = `重试失败: ${(error as Error).message}`;
+      });
+  }
+
+  function renderSubtitleDetail(detail: TaskDetail): HTMLElement | null {
+    const subtitle = detail.subtitle;
+    if (!subtitle || subtitle.cueCount === 0) {
+      return null;
+    }
+    const block = document.createElement('div');
+    block.dataset.testid = 'subtitle-detail';
+    block.className = 'stage-detail';
+    const type = subtitle.subtitleType ?? '未知';
+    const language = subtitle.language
+      ? (SUBTITLE_LABELS[subtitle.language] ?? subtitle.language)
+      : '未知';
+    block.textContent = `字幕：${type} / ${language} / ${subtitle.cueCount} 句段 / 覆盖 ${subtitle.coveredSeconds} 秒 / ${subtitle.path ?? '无路径'}`;
+    return block;
+  }
+
+  function renderPackageDetail(detail: TaskDetail): HTMLElement | null {
+    const info = detail.package;
+    if (!info || info.revision <= 0) {
+      return null;
+    }
+    const artifacts = (detail.artifacts ?? []).filter(
+      (entry) => entry.kind === 'package' && entry.lifecycle === 'current',
+    );
+    const cueCount = detail.subtitle?.cueCount ?? 0;
+    const chunkCount = artifacts.filter((entry) =>
+      /^package\/evidence\/CHUNK-\d+\.md$/.test(entry.path),
+    ).length;
+    const block = document.createElement('div');
+    block.dataset.testid = 'package-detail';
+    block.className = 'stage-detail';
+    block.textContent = `任务包：版本 ${info.revision} / ${cueCount} 句段 / ${chunkCount} 分块 / ${detail.paths?.package ?? 'package'}`;
+    if (info.evidenceSha256) {
+      const hash = document.createElement('span');
+      hash.dataset.testid = 'package-evidence-hash';
+      hash.textContent = ` / 证据指纹 ${info.evidenceSha256}`;
+      block.append(hash);
+    }
+    return block;
   }
 
   function loadDetail(taskId: string): Promise<void> {
