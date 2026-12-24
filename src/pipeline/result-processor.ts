@@ -19,9 +19,13 @@ export interface ValidateResultInput {
 const BVID_ANCHOR_PATTERN =
   /https?:\/\/(www\.)?bilibili\.com\/video\/(BV[0-9A-Za-z]+)(?:\?([^\s\]()<>]+))?/gi;
 const CUE_ANCHOR_PATTERN = /\[T(\d{2})-(\d{6})\]/g;
-const TIME_ANCHOR_PATTERN = /(?<![\w:])(?:(\d{2}):(\d{2}):(\d{2})|(\d{2}):(\d{2}))(?![\w:])/g;
+const TIME_ANCHOR_PATTERN =
+  /(?<![\w:])(?:(\d{2}):(\d{2}):(\d{2})|(\d{2}):(\d{2}))(?![\w:])/g;
 
-function errorOutcome(code: string, packageRevision: number): ValidationOutcome {
+function errorOutcome(
+  code: string,
+  packageRevision: number,
+): ValidationOutcome {
   return {
     valid: false,
     code: code as Extract<ValidationOutcome, { valid: false }>['code'],
@@ -56,8 +60,14 @@ function parseBvidQuery(
 }
 
 export function validateResult(input: ValidateResultInput): ValidationOutcome {
-  const { markdown, bvid, episodeNumber, durationSeconds, knownCueIds, packageRevision } =
-    input;
+  const {
+    markdown,
+    bvid,
+    episodeNumber,
+    durationSeconds,
+    knownCueIds,
+    packageRevision,
+  } = input;
   if (typeof markdown !== 'string') {
     return errorOutcome('INVALID_RESULT', packageRevision);
   }

@@ -51,7 +51,9 @@ describe('result contracts', () => {
       evidenceSha256: sha256,
     });
     expect(parseFinalNoteHeader('# 我的笔记\n> packageRevision: 2')).toBeNull();
-    expect(parseFinalNoteHeader('# 视频知识笔记\n> packageRevision: 3')).toBeNull();
+    expect(
+      parseFinalNoteHeader('# 视频知识笔记\n> packageRevision: 3'),
+    ).toBeNull();
   });
 
   it('models precise validation and IPC response shapes', () => {

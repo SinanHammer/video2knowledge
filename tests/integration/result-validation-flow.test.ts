@@ -1,0 +1,617 @@
+import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import path from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SettingsStore } from '../../src/pipeline/settings-store.js';
+import { TaskStore } from '../../src/pipeline/task-store.js';
+import { TaskOrchestration } from '../../src/main/task-orchestration.js';
+import {
+  parseSrt,
+  buildEvidence,
+} from '../../src/pipeline/subtitle-processor.js';
+import {
+  buildPackage,
+  computeEvidenceFingerprint,
+} from '../../src/pipeline/evidence-package.js';
+import {
+  buildFinalNote,
+  getResultError,
+  parseFinalNoteHeader,
+} from '../../src/shared/result-contracts.js';
+import type { TaskRecord } from '../../src/shared/task-schema.js';
+import type {
+  Bili23JobRequest,
+  Bili23WorkerEvent,
+} from '../../src/shared/download-contracts.js';
+
+const SRT =
+  '1\n00:00:00,000 --> 00:00:03,000\n第一条中文\n\n2\n00:00:04,000 --> 00:00:06,000\n第二条中文\n';
+const SRT_CHANGED =
+  '1\n00:00:00,000 --> 00:00:03,000\n第一条中文已更新\n\n2\n00:00:04,000 --> 00:00:06,000\n第二条中文\n';
+
+let directory: string;
+let taskRoot: string;
+let tasks: TaskStore;
+let orchestration: TaskOrchestration;
+let currentSrt: string;
+
+function stageOf(task: TaskRecord, name: string) {
+  const stage = task.stages.find((entry) => entry.name === name);
+  if (!stage) throw new Error(`missing stage ${name}`);
+  return stage;
+}
+
+function sha256Of(data: string | Buffer): string {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+async function atomicWrite(target: string, content: string): Promise<void> {
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  const temp = `${target}.tmp-${process.pid}-${randomUUID().slice(0, 8)}`;
+  await fs.writeFile(temp, content, 'utf8');
+  await fs.rename(temp, target);
+}
+
+async function commitPackageThroughWorker(
+  task: TaskRecord,
+  taskDir: string,
+  srt: string,
+  request?: Bili23JobRequest,
+): Promise<Bili23WorkerEvent> {
+  const chosen = task.subtitle.path ?? 'source/attempt-001/zh.human.srt';
+  const data = await fs.readFile(path.join(taskDir, chosen));
+  const parsed = parseSrt(
+    data.toString('utf8'),
+    task.source.episodeNumber,
+    'human',
+  );
+  if (!parsed.ok) {
+    throw new Error(parsed.error.code);
+  }
+  const chunks = buildEvidence(parsed.value.cues);
+  const relative = chosen.startsWith('source/attempt-001/')
+    ? chosen.slice('source/attempt-001/'.length)
+    : 'zh.human.srt';
+  const selection = {
+    candidate: {
+      relativePath: relative,
+      fileName: path.basename(chosen),
+      registered: true,
+      language: task.subtitle.language,
+      subtitleType: 'human' as const,
+      sha256: sha256Of(data),
+      sizeBytes: data.length,
+    },
+    path: path.join(taskDir, chosen),
+  };
+  const evidenceSha256 = computeEvidenceFingerprint({
+    task,
+    selection,
+    cues: parsed.value.cues,
+    chunks,
+  });
+  const stagingDir = path.join(
+    taskDir,
+    `package-next-${process.pid}-${randomUUID().slice(0, 8)}`,
+  );
+  const generatedAt =
+    request?.kind === 'run-stage' && request.stage === 'package'
+      ? (request.packageGeneratedAt ?? new Date().toISOString())
+      : new Date().toISOString();
+  const built = await buildPackage({
+    taskDir,
+    stagingDir,
+    task,
+    selection,
+    cues: parsed.value.cues,
+    chunks,
+    evidenceSha256,
+    packageRevision: task.package.revision + 1,
+    generatedAt,
+  });
+  if (!built.ok) {
+    throw new Error(built.error.code);
+  }
+  return {
+    jobId: 'job',
+    kind: 'done',
+    ok: true,
+    outcome: {
+      kind: 'run-stage',
+      stage: 'package',
+      message: null,
+      metadata: null,
+      artifacts: [],
+      package: {
+        stagingDir,
+        evidenceSha256,
+        revision: task.package.revision + 1,
+        generatedAt,
+        files: built.value.files,
+      },
+    },
+  };
+}
+
+async function seedReadyTask(): Promise<{
+  taskId: string;
+  taskDir: string;
+  note: string;
+}> {
+  const created = await orchestration.createLocalTask('BV12345678901');
+  expect(created.ok).toBe(true);
+  if (!created.ok) throw new Error(created.code);
+  await orchestration.settle();
+  const taskDir = path.join(taskRoot, created.task.id);
+  const task = (await tasks.getTask(created.task.id))!;
+  const note = buildFinalNote(
+    '# 笔记\n[T01-000001] 00:00:00',
+    1,
+    task.package.evidenceSha256!,
+  );
+  return { taskId: created.task.id, taskDir, note };
+}
+
+beforeEach(async () => {
+  directory = await fs.mkdtemp(
+    path.join(process.env.TEMP ?? '/tmp', 'v2k-resultflow-'),
+  );
+  taskRoot = path.join(directory, 'tasks');
+  const settings = new SettingsStore(path.join(directory, 'settings.json'));
+  await settings.saveTaskRoot(taskRoot);
+  tasks = new TaskStore(taskRoot);
+  currentSrt = SRT;
+  orchestration = new TaskOrchestration({
+    taskStore: tasks,
+    runJob: async (request) => {
+      if (request.kind !== 'run-stage') {
+        throw new Error('unexpected probe job');
+      }
+      const taskId = request.jobId.split(':')[0]!;
+      const taskDir = request.taskRootDir;
+      if (request.stage === 'environment') {
+        return {
+          jobId: 'job',
+          kind: 'done',
+          ok: true,
+          outcome: {
+            kind: 'run-stage',
+            stage: 'environment',
+            message: 'bili23 3.0.0',
+            metadata: null,
+            artifacts: [],
+          },
+        };
+      }
+      if (request.stage === 'link') {
+        return {
+          jobId: 'job',
+          kind: 'done',
+          ok: true,
+          outcome: {
+            kind: 'run-stage',
+            stage: 'link',
+            message: null,
+            metadata: {
+              title: '测试视频',
+              uploader: 'UP主',
+              durationSeconds: 120,
+              bvid: 'BV12345678901',
+              episodeNumber: 1,
+            },
+            artifacts: [],
+          },
+        };
+      }
+      if (request.stage === 'material') {
+        const attemptDir = path.join(taskDir, 'source', request.attemptDirName);
+        await fs.mkdir(attemptDir, { recursive: true });
+        await fs.writeFile(path.join(attemptDir, 'zh.human.srt'), currentSrt);
+        return {
+          jobId: 'job',
+          kind: 'done',
+          ok: true,
+          outcome: {
+            kind: 'run-stage',
+            stage: 'material',
+            message: null,
+            metadata: null,
+            artifacts: [
+              {
+                fileName: 'video.mp4',
+                kind: 'video',
+                sizeBytes: 10,
+                sha256: 'a'.repeat(64),
+              },
+            ],
+          },
+        };
+      }
+      if (request.stage === 'subtitle') {
+        return {
+          jobId: 'job',
+          kind: 'done',
+          ok: true,
+          outcome: {
+            kind: 'run-stage',
+            stage: 'subtitle',
+            message: null,
+            metadata: null,
+            artifacts: [],
+            subtitle: {
+              path: 'source/attempt-001/zh.human.srt',
+              relativePath: 'zh.human.srt',
+              language: 'zh',
+              subtitleType: 'human',
+              cueCount: 2,
+              coveredSeconds: 6,
+              sha256: sha256Of(currentSrt),
+              sizeBytes: Buffer.byteLength(currentSrt),
+            },
+          },
+        };
+      }
+      const current = (await tasks.getTask(taskId))!;
+      return commitPackageThroughWorker(current, taskDir, currentSrt, request);
+    },
+  });
+});
+
+afterEach(async () => {
+  await fs.rm(directory, { recursive: true, force: true });
+  vi.restoreAllMocks();
+});
+
+describe('result validation orchestration flow', () => {
+  it('saves a draft without running or final note, and invalidates an old validated state', async () => {
+    const { taskId, taskDir, note } = await seedReadyTask();
+    await atomicWrite(path.join(taskDir, 'notes', 'final.md'), note);
+    const before = (await tasks.getTask(taskId))!;
+    before.paths.finalNote = 'notes/final.md';
+    before.result = {
+      status: 'validated',
+      userResultPath: 'result/user-result.md',
+      validation: { valid: true, packageRevision: 1, anchorCount: 1 },
+    };
+    before.artifacts.push({
+      path: 'notes/final.md',
+      kind: 'final-note',
+      sizeBytes: Buffer.byteLength(note),
+      sha256: sha256Of(note),
+      lifecycle: 'current',
+    });
+    await tasks.updateTask(before);
+
+    const saved = await orchestration.saveUserResult(taskId, '# 新草稿\n01:30');
+    expect(saved.ok).toBe(true);
+    const after = (await tasks.getTask(taskId))!;
+    expect(after.stages.every((stage) => stage.status !== 'running')).toBe(
+      true,
+    );
+    expect(stageOf(after, 'manual')).toMatchObject({ status: 'needs_user' });
+    expect(stageOf(after, 'result')).toMatchObject({ status: 'needs_user' });
+    expect(after.result).toMatchObject({
+      status: 'awaiting_result',
+      userResultPath: 'result/user-result.md',
+      validation: null,
+    });
+    expect(after.paths.result).toBe('result/user-result.md');
+    expect(after.paths.finalNote).toBeNull();
+    expect(
+      after.artifacts.filter(
+        (entry) => entry.kind === 'final-note' && entry.lifecycle === 'current',
+      ),
+    ).toHaveLength(0);
+    expect(
+      after.artifacts.some(
+        (entry) =>
+          entry.kind === 'final-note' && entry.lifecycle === 'superseded',
+      ),
+    ).toBe(true);
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe('# 新草稿\n01:30');
+    const archives = await fs.readdir(path.join(taskDir, 'archive'));
+    expect(archives).toHaveLength(1);
+    expect(
+      await fs.readFile(
+        path.join(taskDir, 'archive', archives[0]!, 'final.md'),
+        'utf8',
+      ),
+    ).toBe(note);
+  });
+
+  it('reports validation errors on the result stage and retries successfully', async () => {
+    const { taskId, taskDir } = await seedReadyTask();
+    const invalid = await orchestration.validateAndComplete(
+      taskId,
+      '草稿没有锚点',
+    );
+    expect(invalid).toMatchObject({
+      ok: false,
+      code: 'NO_TIME_ANCHOR',
+      message: getResultError('NO_TIME_ANCHOR')?.message,
+    });
+    let after = (await tasks.getTask(taskId))!;
+    expect(stageOf(after, 'result')).toMatchObject({
+      status: 'failed',
+      code: 'NO_TIME_ANCHOR',
+      message: getResultError('NO_TIME_ANCHOR')?.message,
+      retryAction: getResultError('NO_TIME_ANCHOR')?.retryAction,
+    });
+    expect(stageOf(after, 'result').finishedAt).not.toBeNull();
+    expect(stageOf(after, 'manual')).toMatchObject({
+      status: 'needs_user',
+      code: null,
+    });
+    expect(after.result).toMatchObject({
+      status: 'invalid',
+      userResultPath: 'result/user-result.md',
+    });
+    expect(after.result.validation).toMatchObject({
+      valid: false,
+      code: 'NO_TIME_ANCHOR',
+      packageRevision: 1,
+    });
+    expect(after.paths.finalNote).toBeNull();
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe('草稿没有锚点');
+    expect(after.artifacts.some((entry) => entry.kind === 'final-note')).toBe(
+      false,
+    );
+
+    const validMarkdown = '# 修正后的笔记\n[T01-000001] 00:00:00';
+    const success = await orchestration.validateAndComplete(
+      taskId,
+      validMarkdown,
+    );
+    expect(success).toMatchObject({
+      ok: true,
+      validation: { valid: true, packageRevision: 1, anchorCount: 2 },
+    });
+    after = (await tasks.getTask(taskId))!;
+    expect(after.result.status).toBe('validated');
+    expect(stageOf(after, 'result')).toMatchObject({
+      status: 'succeeded',
+      code: null,
+    });
+    expect(stageOf(after, 'manual')).toMatchObject({
+      status: 'succeeded',
+      code: null,
+    });
+    expect(after.paths.finalNote).toBe('notes/final.md');
+    const finalNote = await fs.readFile(
+      path.join(taskDir, 'notes', 'final.md'),
+      'utf8',
+    );
+    expect(finalNote).toBe(
+      buildFinalNote(validMarkdown, 1, after.package.evidenceSha256!),
+    );
+    expect(parseFinalNoteHeader(finalNote)).toEqual({
+      packageRevision: 1,
+      evidenceSha256: after.package.evidenceSha256,
+    });
+    const artifacts = after.artifacts.filter(
+      (entry) => entry.kind === 'final-note' && entry.lifecycle === 'current',
+    );
+    expect(artifacts).toHaveLength(1);
+    expect(artifacts[0]).toMatchObject({
+      path: 'notes/final.md',
+      sizeBytes: Buffer.byteLength(finalNote),
+      sha256: sha256Of(finalNote),
+    });
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe(validMarkdown);
+    expect(after.stages.every((stage) => stage.status !== 'running')).toBe(
+      true,
+    );
+  });
+
+  it('rejects a stale final note after package revision change without writing', async () => {
+    const { taskId, taskDir, note } = await seedReadyTask();
+    const first = await orchestration.validateAndComplete(taskId, note);
+    expect(first.ok).toBe(true);
+    currentSrt = SRT_CHANGED;
+    await fs.writeFile(
+      path.join(taskDir, 'source', 'attempt-001', 'zh.human.srt'),
+      SRT_CHANGED,
+    );
+    const regenerated = await orchestration.retryStage(taskId, 'package');
+    expect(regenerated.ok).toBe(true);
+    await orchestration.settle();
+    const updated = (await tasks.getTask(taskId))!;
+    expect(updated.package.revision).toBe(2);
+    expect(updated.paths.finalNote).toBeNull();
+    expect(updated.result.status).toBe('awaiting_result');
+    expect(
+      updated.artifacts.some(
+        (entry) =>
+          entry.kind === 'final-note' && entry.lifecycle === 'superseded',
+      ),
+    ).toBe(true);
+
+    const stale = await orchestration.validateAndComplete(taskId, note);
+    expect(stale).toMatchObject({
+      ok: false,
+      code: 'PACKAGE_REVISION_CHANGED',
+    });
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe(note);
+    expect(fsSync.existsSync(path.join(taskDir, 'notes', 'final.md'))).toBe(
+      false,
+    );
+
+    const fresh = await orchestration.validateAndComplete(
+      taskId,
+      buildFinalNote('# 新笔记\n01:30', 2, updated.package.evidenceSha256!),
+    );
+    expect(fresh).toMatchObject({
+      ok: true,
+      validation: { valid: true, packageRevision: 2 },
+    });
+  });
+
+  it('detects corrupted evidence packages before writing', async () => {
+    const { taskId, taskDir } = await seedReadyTask();
+    await fs.writeFile(
+      path.join(taskDir, 'package', 'evidence.json'),
+      '{"schemaVersion":1,"cues":[],"chunks":[]}',
+    );
+    const outcome = await orchestration.validateAndComplete(
+      taskId,
+      '# 篡改包\n01:30',
+    );
+    expect(outcome).toMatchObject({
+      ok: false,
+      code: 'PACKAGE_VERIFY_FAILED',
+    });
+    expect(
+      fsSync.existsSync(path.join(taskDir, 'result', 'user-result.md')),
+    ).toBe(false);
+  });
+
+  it('rolls back the archived note and draft when notes/final.md write fails', async () => {
+    const { taskId, taskDir, note } = await seedReadyTask();
+    const valid = await orchestration.validateAndComplete(taskId, note);
+    expect(valid.ok).toBe(true);
+    await atomicWrite(path.join(taskDir, 'result', 'user-result.md'), '旧草稿');
+    const original = (await tasks.getTask(taskId))!;
+    await atomicWrite(path.join(taskDir, 'notes', 'final.md'), '旧最终笔记');
+    original.paths.finalNote = 'notes/final.md';
+    original.result.validation = {
+      valid: true,
+      packageRevision: 1,
+      anchorCount: 1,
+    };
+    await tasks.updateTask(original);
+
+    const originalRename = fs.rename.bind(fs);
+    let failNextFinalNoteRename = true;
+    const renameSpy = vi
+      .spyOn(fs, 'rename')
+      .mockImplementation(async (from, to) => {
+        if (
+          failNextFinalNoteRename &&
+          String(to).replace(/\\/g, '/').endsWith('/notes/final.md')
+        ) {
+          failNextFinalNoteRename = false;
+          throw new Error('simulated final note write failure');
+        }
+        return originalRename(from, to);
+      });
+    const failed = await orchestration.validateAndComplete(
+      taskId,
+      '新草稿 01:30',
+    );
+    expect(failed).toMatchObject({ ok: false, code: 'RESULT_WRITE_FAILED' });
+    expect(renameSpy).toHaveBeenCalled();
+    expect(
+      await fs.readFile(path.join(taskDir, 'notes', 'final.md'), 'utf8'),
+    ).toBe('旧最终笔记');
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe('旧草稿');
+    const restored = (await tasks.getTask(taskId))!;
+    expect(restored.paths.finalNote).toBe('notes/final.md');
+    expect(restored.result.status).toBe('validated');
+    expect(
+      restored.artifacts.some(
+        (entry) => entry.kind === 'final-note' && entry.lifecycle === 'current',
+      ),
+    ).toBe(true);
+  });
+
+  it('rolls back the archived note and draft when task.json write fails', async () => {
+    const { taskId, taskDir, note } = await seedReadyTask();
+    const valid = await orchestration.validateAndComplete(taskId, note);
+    expect(valid.ok).toBe(true);
+    const original = (await tasks.getTask(taskId))!;
+    await atomicWrite(path.join(taskDir, 'notes', 'final.md'), '旧最终笔记');
+    await atomicWrite(path.join(taskDir, 'result', 'user-result.md'), '旧草稿');
+    original.paths.finalNote = 'notes/final.md';
+    original.result.validation = {
+      valid: true,
+      packageRevision: 1,
+      anchorCount: 1,
+    };
+    await tasks.updateTask(original);
+
+    const updateSpy = vi
+      .spyOn(tasks, 'updateTask')
+      .mockRejectedValueOnce(new Error('simulated task.json failure'));
+    const failed = await orchestration.validateAndComplete(
+      taskId,
+      '新草稿 01:30',
+    );
+    expect(failed).toMatchObject({
+      ok: false,
+      code: 'RESULT_WRITE_FAILED',
+    });
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(
+      await fs.readFile(path.join(taskDir, 'notes', 'final.md'), 'utf8'),
+    ).toBe('旧最终笔记');
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe('旧草稿');
+    const restored = (await tasks.getTask(taskId))!;
+    expect(restored.paths.finalNote).toBe('notes/final.md');
+    expect(restored.result.status).toBe('validated');
+  });
+
+  it('returns PACKAGE_ARCHIVE_FAILED without writing when archive fails', async () => {
+    const { taskId, taskDir, note } = await seedReadyTask();
+    await atomicWrite(path.join(taskDir, 'result', 'user-result.md'), '旧草稿');
+    const before = (await tasks.getTask(taskId))!;
+    await atomicWrite(path.join(taskDir, 'notes', 'final.md'), '旧最终笔记');
+    before.paths.finalNote = 'notes/final.md';
+    before.result.status = 'validated';
+    await tasks.updateTask(before);
+
+    const archiveNote = vi.fn(async () => false);
+    const blocked = new TaskOrchestration({
+      taskStore: tasks,
+      archiveNote,
+      runJob: async () => {
+        throw new Error('no worker job expected');
+      },
+    });
+    const outcome = await blocked.validateAndComplete(taskId, note);
+    expect(outcome).toMatchObject({
+      ok: false,
+      code: 'PACKAGE_ARCHIVE_FAILED',
+    });
+    expect(archiveNote).toHaveBeenCalledTimes(1);
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe('旧草稿');
+    expect(
+      await fs.readFile(path.join(taskDir, 'notes', 'final.md'), 'utf8'),
+    ).toBe('旧最终笔记');
+  });
+
+  it('refuses concurrent result operations with STAGE_BUSY', async () => {
+    const { taskId } = await seedReadyTask();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const originalGetTask = TaskStore.prototype.getTask.bind(tasks);
+    vi.spyOn(tasks, 'getTask').mockImplementationOnce(async (...args) => {
+      await gate;
+      return originalGetTask(...args);
+    });
+    const first = orchestration.saveUserResult(taskId, '# 并发\n01:30');
+    const second = await orchestration.saveUserResult(
+      taskId,
+      '# 第二个\n01:30',
+    );
+    expect(second).toMatchObject({ ok: false, code: 'STAGE_BUSY' });
+    release();
+    await first;
+  });
+});

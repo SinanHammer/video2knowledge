@@ -8,3 +8,4 @@
 
 | 1.1 | `npm test -- result-contracts`、`npm run typecheck` | 3/3 通过，typecheck 退 0 | 错误码表、1 MiB 上限、三行头部解析与 IPC 返回形状 |
 | 1.2 | `npm test -- result-processor`、`npm run typecheck` | 6/6 通过，typecheck 退 0 | 四类锚点、固定致命优先级、幂等、1 MiB/5000 cue 实测 6.6ms（<1s）；头部不叠加 |
+| 1.3 | `npm test -- result-validation-flow`、`npm test -- --maxWorkers=4`、`npm run lint`、`npm run typecheck` | 8/8 通过；全量 269/269；lint/typecheck 退 0 | 草稿不设 running、旧笔记归档与 superseded、失败态重试、证据版本失效、包哈希校验、notes/final.md 写失败与 task.json 写失败回滚、归档失败、busy lane 并发 |

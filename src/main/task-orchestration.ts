@@ -3,11 +3,26 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { canonicalizeVideoInput } from '../pipeline/canonical-url.js';
-import { verifyPackage } from '../pipeline/evidence-package.js';
 import {
+  computeEvidenceFingerprint,
+  verifyPackage,
+} from '../pipeline/evidence-package.js';
+import { validateResult } from '../pipeline/result-processor.js';
+import {
+  PACKAGE_RULES_VERSION,
   getEvidenceError,
   isSubtitleLanguage,
+  sha256Hex,
 } from '../shared/evidence-contracts.js';
+import {
+  FINAL_NOTE_HEADER_LINES,
+  MAX_RESULT_BYTES,
+  buildFinalNote,
+  getResultError,
+  parseFinalNoteHeader,
+  type ResultErrorResult,
+  type ValidationSuccess,
+} from '../shared/result-contracts.js';
 import type { TaskStore } from '../pipeline/task-store.js';
 import type {
   CreateTaskResult,
@@ -15,6 +30,11 @@ import type {
   TaskStage,
   TaskStageName,
 } from '../shared/task-schema.js';
+import type {
+  EvidenceChunk,
+  SubtitleCue,
+  SubtitleSelection,
+} from '../shared/evidence-contracts.js';
 import {
   getDownloadError,
   type Bili23JobRequest,
@@ -38,6 +58,12 @@ export interface TaskOrchestrationDeps {
 export type OrchestrationResult =
   { ok: true; task: TaskRecord } | { ok: false; code: string; message: string };
 
+export type ResultOperationResult =
+  | ({ ok: true; task: TaskRecord; userResultText: string } & (
+      { validation?: undefined } | { validation: ValidationSuccess }
+    ))
+  | { ok: false; code: string; message: string };
+
 export interface RetryOptions {
   subtitleLanguage?: unknown;
 }
@@ -51,6 +77,8 @@ const CHAIN_ORDER: readonly PipelineStageName[] = [
 ];
 const ATTEMPT_PATH_PATTERN = /^source\/attempt-(\d+)\//;
 const SHORT_LINK_PATTERN = /^https:\/\/b23\.tv\//i;
+const USER_RESULT_PATH = 'result/user-result.md';
+const FINAL_NOTE_PATH = 'notes/final.md';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -74,6 +102,52 @@ function errorResult(code: string): OrchestrationResult {
     return { ok: false, code, message: '未知错误。' };
   }
   return { ok: false, code: info.code, message: info.message };
+}
+
+function resultError(code: string): ResultErrorResult {
+  const info = getResultError(code);
+  return { ok: false, code, message: info?.message ?? '未知错误。' };
+}
+
+function clearStageError(stage: TaskStage): void {
+  stage.code = null;
+  stage.message = null;
+  stage.retryAction = null;
+}
+
+function applyStageError(stage: TaskStage, code: string): void {
+  const info =
+    getResultError(code) ?? getEvidenceError(code) ?? getDownloadError(code);
+  stage.code = code;
+  stage.message = info?.message ?? '未知错误。';
+  stage.retryAction = info?.retryAction ?? '检查任务状态后重试。';
+  stage.finishedAt = nowIso();
+}
+
+function sha256Of(data: string | Buffer): string {
+  return sha256Hex(data);
+}
+
+async function atomicWriteText(target: string, content: string): Promise<void> {
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  const temp = `${target}.tmp-${process.pid}-${randomUUID().slice(0, 8)}`;
+  await fs.writeFile(temp, content, { encoding: 'utf8', flag: 'wx' });
+  await fs.rename(temp, target);
+}
+
+async function readOptionalText(
+  target: string,
+  maxBytes: number,
+): Promise<string | null> {
+  try {
+    const data = await fs.readFile(target);
+    if (data.length > maxBytes) {
+      return null;
+    }
+    return data.toString('utf8');
+  } catch {
+    return null;
+  }
 }
 
 function attemptDirName(attempt: number): string {
@@ -413,6 +487,491 @@ export class TaskOrchestration {
     }
   }
 
+  async saveUserResult(
+    taskId: string,
+    markdown: unknown,
+  ): Promise<ResultOperationResult> {
+    const input = this.validateRawResult(markdown);
+    if (!input.ok) {
+      return input;
+    }
+    if (!this.acquireLane()) {
+      return resultError('STAGE_BUSY');
+    }
+    try {
+      const task = await this.deps.taskStore.getTask(taskId);
+      if (!task) {
+        return resultError('TASK_NOT_FOUND');
+      }
+      if (task.stages.some((stage) => stage.status === 'running')) {
+        return resultError('STAGE_BUSY');
+      }
+      const readiness = await this.checkPackageReady(task);
+      if (readiness) {
+        return resultError(readiness);
+      }
+      const taskDir = path.join(
+        await this.deps.taskStore.getTaskRootPath(),
+        task.id,
+      );
+      const archivedTarget = await this.invalidateFinalNote(task, taskDir);
+      if (archivedTarget === null && task.paths.finalNote !== null) {
+        return resultError('PACKAGE_ARCHIVE_FAILED');
+      }
+      const previousDraft = await readOptionalText(
+        path.join(taskDir, USER_RESULT_PATH),
+        MAX_RESULT_BYTES,
+      );
+      try {
+        await atomicWriteText(
+          path.join(taskDir, USER_RESULT_PATH),
+          input.value,
+        );
+      } catch {
+        return resultError('RESULT_WRITE_FAILED');
+      }
+      const manual = findStage(task, 'manual');
+      const result = findStage(task, 'result');
+      manual.status = 'needs_user';
+      result.status = 'needs_user';
+      clearStageError(manual);
+      clearStageError(result);
+      manual.finishedAt = null;
+      result.finishedAt = null;
+      task.paths.result = USER_RESULT_PATH;
+      task.result = {
+        status: 'awaiting_result',
+        userResultPath: USER_RESULT_PATH,
+        validation: null,
+      };
+      task.updatedAt = nowIso();
+      try {
+        await this.deps.taskStore.updateTask(task);
+      } catch {
+        await this.restoreFiles(previousDraft, archivedTarget, null, taskDir);
+        return resultError('RESULT_WRITE_FAILED');
+      }
+      return {
+        ok: true,
+        task: structuredClone(task),
+        userResultText: input.value,
+      };
+    } finally {
+      this.releaseLane();
+    }
+  }
+
+  async validateAndComplete(
+    taskId: string,
+    markdown: unknown,
+  ): Promise<ResultOperationResult> {
+    const input = this.validateRawResult(markdown);
+    if (!input.ok) {
+      return input;
+    }
+    if (!this.acquireLane()) {
+      return resultError('STAGE_BUSY');
+    }
+    try {
+      const task = await this.deps.taskStore.getTask(taskId);
+      if (!task) {
+        return resultError('TASK_NOT_FOUND');
+      }
+      if (task.stages.some((stage) => stage.status === 'running')) {
+        return resultError('STAGE_BUSY');
+      }
+      const readiness = await this.checkPackageReady(task);
+      if (readiness) {
+        return resultError(readiness);
+      }
+      const versionMismatch = await this.checkDiskVersion(task, input.value);
+      if (versionMismatch) {
+        return resultError(versionMismatch);
+      }
+      const taskDir = path.join(
+        await this.deps.taskStore.getTaskRootPath(),
+        task.id,
+      );
+      const packageCheck = await this.verifyPackageIntegrity(task, taskDir);
+      if (!packageCheck.ok) {
+        return resultError(packageCheck.code);
+      }
+      const outcome = validateResult({
+        markdown: input.value,
+        bvid: task.source.bvid,
+        episodeNumber: task.source.episodeNumber,
+        durationSeconds: task.source.durationSeconds,
+        knownCueIds: packageCheck.cueIds,
+        packageRevision: task.package.revision,
+      });
+      const archivedTarget = await this.invalidateFinalNote(task, taskDir);
+      if (archivedTarget === null && task.paths.finalNote !== null) {
+        return resultError('PACKAGE_ARCHIVE_FAILED');
+      }
+      const previousDraft = await readOptionalText(
+        path.join(taskDir, USER_RESULT_PATH),
+        MAX_RESULT_BYTES,
+      );
+      try {
+        await atomicWriteText(
+          path.join(taskDir, USER_RESULT_PATH),
+          input.value,
+        );
+      } catch {
+        await this.restoreFiles(previousDraft, archivedTarget, null, taskDir);
+        return resultError('RESULT_WRITE_FAILED');
+      }
+      const manual = findStage(task, 'manual');
+      const resultStage = findStage(task, 'result');
+      clearStageError(manual);
+      task.paths.result = USER_RESULT_PATH;
+      task.result.userResultPath = USER_RESULT_PATH;
+      let wroteNote = false;
+      if (outcome.valid) {
+        const finalNote = buildFinalNote(
+          input.value,
+          task.package.revision,
+          task.package.evidenceSha256!,
+        );
+        try {
+          await atomicWriteText(path.join(taskDir, FINAL_NOTE_PATH), finalNote);
+          wroteNote = true;
+        } catch {
+          await this.restoreFiles(previousDraft, archivedTarget, null, taskDir);
+          return resultError('RESULT_WRITE_FAILED');
+        }
+        task.paths.finalNote = FINAL_NOTE_PATH;
+        task.result = {
+          status: 'validated',
+          userResultPath: USER_RESULT_PATH,
+          validation: outcome as unknown as Record<string, unknown>,
+        };
+        manual.status = 'succeeded';
+        manual.finishedAt = nowIso();
+        resultStage.status = 'succeeded';
+        clearStageError(resultStage);
+        resultStage.finishedAt = nowIso();
+        for (const artifact of task.artifacts) {
+          if (
+            artifact.kind === 'final-note' &&
+            artifact.lifecycle === 'current'
+          ) {
+            artifact.lifecycle = 'superseded';
+          }
+        }
+        task.artifacts.push({
+          path: FINAL_NOTE_PATH,
+          kind: 'final-note',
+          sizeBytes: Buffer.byteLength(finalNote, 'utf8'),
+          sha256: sha256Of(finalNote),
+          lifecycle: 'current',
+        });
+      } else {
+        task.paths.finalNote = null;
+        task.result = {
+          status: 'invalid',
+          userResultPath: USER_RESULT_PATH,
+          validation: outcome as unknown as Record<string, unknown>,
+        };
+        manual.status = 'needs_user';
+        manual.finishedAt = null;
+        resultStage.status = 'failed';
+        applyStageError(resultStage, outcome.code);
+      }
+      task.updatedAt = nowIso();
+      try {
+        await this.deps.taskStore.updateTask(task);
+      } catch {
+        await this.restoreFiles(
+          previousDraft,
+          archivedTarget,
+          wroteNote ? FINAL_NOTE_PATH : null,
+          taskDir,
+        );
+        return resultError('RESULT_WRITE_FAILED');
+      }
+      return outcome.valid
+        ? {
+            ok: true,
+            validation: outcome,
+            task: structuredClone(task),
+            userResultText: input.value,
+          }
+        : resultError(outcome.code);
+    } finally {
+      this.releaseLane();
+    }
+  }
+
+  private validateRawResult(
+    markdown: unknown,
+  ): { ok: true; value: string } | ResultErrorResult {
+    if (typeof markdown !== 'string') {
+      return resultError('INVALID_RESULT');
+    }
+    if (Buffer.byteLength(markdown, 'utf8') > MAX_RESULT_BYTES) {
+      return resultError('RESULT_TOO_LARGE');
+    }
+    return { ok: true, value: markdown };
+  }
+
+  private async checkPackageReady(task: TaskRecord): Promise<string | null> {
+    if (
+      findStage(task, 'package').status !== 'succeeded' ||
+      task.package.revision < 1 ||
+      task.package.evidenceSha256 === null
+    ) {
+      return 'PACKAGE_NOT_READY';
+    }
+    return null;
+  }
+
+  private async checkDiskVersion(
+    task: TaskRecord,
+    markdown: string,
+  ): Promise<string | null> {
+    const currentRevision = task.package.revision;
+    const currentSha = task.package.evidenceSha256;
+    if (
+      task.result.status === 'validated' &&
+      task.result.validation?.valid === true &&
+      task.result.validation.packageRevision !== currentRevision
+    ) {
+      return 'PACKAGE_REVISION_CHANGED';
+    }
+    const taskDir = path.join(
+      await this.deps.taskStore.getTaskRootPath(),
+      task.id,
+    );
+    const noteText = await readOptionalText(
+      path.join(taskDir, FINAL_NOTE_PATH),
+      MAX_RESULT_BYTES,
+    );
+    if (noteText !== null) {
+      const header = parseFinalNoteHeader(
+        noteText.split(/\r\n|\r|\n/, FINAL_NOTE_HEADER_LINES).join('\n'),
+      );
+      if (
+        header &&
+        (header.packageRevision !== currentRevision ||
+          header.evidenceSha256 !== currentSha)
+      ) {
+        return 'PACKAGE_REVISION_CHANGED';
+      }
+    }
+    const lines = markdown.split(/\r\n|\r|\n/, FINAL_NOTE_HEADER_LINES);
+    const pastedHeader = parseFinalNoteHeader(lines.join('\n'));
+    if (
+      pastedHeader &&
+      (pastedHeader.packageRevision !== currentRevision ||
+        pastedHeader.evidenceSha256 !== currentSha)
+    ) {
+      return 'PACKAGE_REVISION_CHANGED';
+    }
+    return null;
+  }
+
+  private async verifyPackageIntegrity(
+    task: TaskRecord,
+    taskDir: string,
+  ): Promise<{ ok: true; cueIds: string[] } | { ok: false; code: string }> {
+    const packageDir = path.join(taskDir, 'package');
+    const currentPackageArtifacts = task.artifacts.filter(
+      (entry) => entry.kind === 'package' && entry.lifecycle === 'current',
+    );
+    if (currentPackageArtifacts.length === 0) {
+      return { ok: false, code: 'PACKAGE_VERIFY_FAILED' };
+    }
+    let source: {
+      packageRevision?: unknown;
+      evidenceSha256?: unknown;
+      rulesVersion?: unknown;
+      bvid?: unknown;
+      episodeNumber?: unknown;
+      title?: unknown;
+      uploader?: unknown;
+      durationSeconds?: unknown;
+      subtitlePath?: unknown;
+      subtitleType?: unknown;
+      language?: unknown;
+    };
+    let evidence: { cues?: unknown; chunks?: unknown };
+    try {
+      source = JSON.parse(
+        await fs.readFile(path.join(packageDir, 'source.json'), 'utf8'),
+      );
+      evidence = JSON.parse(
+        await fs.readFile(path.join(packageDir, 'evidence.json'), 'utf8'),
+      );
+    } catch {
+      return { ok: false, code: 'PACKAGE_VERIFY_FAILED' };
+    }
+    if (
+      source.packageRevision !== task.package.revision ||
+      source.evidenceSha256 !== task.package.evidenceSha256 ||
+      source.rulesVersion !== PACKAGE_RULES_VERSION ||
+      !Array.isArray(evidence.cues) ||
+      !Array.isArray(evidence.chunks) ||
+      typeof source.bvid !== 'string' ||
+      typeof source.episodeNumber !== 'number' ||
+      typeof source.title !== 'string' ||
+      typeof source.uploader !== 'string' ||
+      (source.durationSeconds !== null &&
+        typeof source.durationSeconds !== 'number') ||
+      typeof source.subtitlePath !== 'string' ||
+      typeof source.subtitleType !== 'string' ||
+      typeof source.language !== 'string'
+    ) {
+      return { ok: false, code: 'PACKAGE_VERIFY_FAILED' };
+    }
+    const chunks = evidence.chunks as EvidenceChunk[];
+    const verified = await verifyPackage(packageDir, chunks);
+    if (!verified.ok) {
+      return { ok: false, code: 'PACKAGE_VERIFY_FAILED' };
+    }
+    const manifest = new Map(
+      currentPackageArtifacts.map((entry) => [
+        entry.path.startsWith('package/')
+          ? entry.path.slice('package/'.length)
+          : path.basename(entry.path),
+        { sizeBytes: entry.sizeBytes, sha256: entry.sha256 },
+      ]),
+    );
+    if (
+      manifest.size !== verified.value.length ||
+      verified.value.some((file) => {
+        const expected = manifest.get(file.fileName);
+        return (
+          !expected ||
+          expected.sizeBytes !== file.sizeBytes ||
+          expected.sha256 !== file.sha256
+        );
+      })
+    ) {
+      return { ok: false, code: 'PACKAGE_VERIFY_FAILED' };
+    }
+    const recomputed = computeEvidenceFingerprint({
+      rulesVersion: source.rulesVersion,
+      task: {
+        source: {
+          bvid: source.bvid,
+          episodeNumber: source.episodeNumber,
+          title: source.title,
+          uploader: source.uploader,
+          durationSeconds: source.durationSeconds,
+        },
+      } as TaskRecord,
+      selection: {
+        candidate: {
+          relativePath: source.subtitlePath,
+          subtitleType: source.subtitleType,
+          language: source.language,
+        },
+      } as SubtitleSelection,
+      cues: evidence.cues as SubtitleCue[],
+      chunks,
+    });
+    if (recomputed !== task.package.evidenceSha256) {
+      return { ok: false, code: 'PACKAGE_VERIFY_FAILED' };
+    }
+    const cueIds = (evidence.cues as Array<{ id?: unknown }>)
+      .map((cue) => cue?.id)
+      .filter((id): id is string => typeof id === 'string');
+    return { ok: true, cueIds };
+  }
+
+  /**
+   * Archives the current `notes/final.md` and invalidates its `final-note` artifact.
+   * Returns the exact archive target path for rollback, or null when no note existed.
+   * On archive failure `task.paths.finalNote` stays unchanged and callers must abort.
+   */
+  private async invalidateFinalNote(
+    task: TaskRecord,
+    taskDir: string,
+  ): Promise<string | null> {
+    const finalNote = task.paths.finalNote;
+    if (!finalNote) {
+      return null;
+    }
+    if (this.deps.archiveNote) {
+      const archived = await this.deps.archiveNote(taskDir, finalNote);
+      if (!archived) {
+        return null;
+      }
+      task.paths.finalNote = null;
+      for (const artifact of task.artifacts) {
+        if (
+          artifact.kind === 'final-note' &&
+          artifact.lifecycle === 'current'
+        ) {
+          artifact.lifecycle = 'superseded';
+        }
+      }
+      return path.resolve(taskDir, 'archive', 'final.md');
+    }
+    try {
+      const absolute = path.resolve(taskDir, finalNote);
+      if (
+        finalNote !== FINAL_NOTE_PATH ||
+        !absolute.startsWith(path.resolve(taskDir) + path.sep)
+      ) {
+        return null;
+      }
+      const data = await fs.readFile(absolute);
+      const folder = path.join(
+        taskDir,
+        'archive',
+        `${nowIso().replace(/[-:.TZ]/g, '')}-${randomUUID().slice(0, 8)}`,
+      );
+      const target = path.join(folder, 'final.md');
+      await fs.mkdir(folder, { recursive: true });
+      await fs.writeFile(target, data, { flag: 'wx' });
+      await fs.rm(absolute, { recursive: true });
+      task.paths.finalNote = null;
+      for (const artifact of task.artifacts) {
+        if (
+          artifact.kind === 'final-note' &&
+          artifact.lifecycle === 'current'
+        ) {
+          artifact.lifecycle = 'superseded';
+        }
+      }
+      return target;
+    } catch {
+      return null;
+    }
+  }
+
+  private async restoreFiles(
+    previousDraft: string | null,
+    archivedTarget: string | null,
+    wroteNote: string | null,
+    taskDir: string,
+  ): Promise<void> {
+    if (wroteNote) {
+      await fs.rm(path.join(taskDir, wroteNote), { force: true });
+    }
+    if (archivedTarget) {
+      try {
+        await atomicWriteText(
+          path.join(taskDir, FINAL_NOTE_PATH),
+          await fs.readFile(archivedTarget, 'utf8'),
+        );
+        await fs.rm(archivedTarget, { force: true });
+      } catch {
+        // Keep the archived copy for manual recovery.
+      }
+    }
+    if (previousDraft === null) {
+      await fs.rm(path.join(taskDir, USER_RESULT_PATH), { force: true });
+    } else {
+      await atomicWriteText(
+        path.join(taskDir, USER_RESULT_PATH),
+        previousDraft,
+      );
+    }
+  }
+
   private async nextAttemptNumber(
     task: TaskRecord,
     stage: PipelineStageName,
@@ -745,12 +1304,15 @@ export class TaskOrchestration {
       task.paths.package = 'package';
       return false;
     }
-    const archived = await this.archiveFinalNote(task, taskDir);
-    if (!archived) {
+    const archived = await this.invalidateFinalNote(task, taskDir);
+    if (archived === null && task.paths.finalNote !== null) {
       return this.failEvidence(task, 'package', 'PACKAGE_ARCHIVE_FAILED');
     }
     if (!this.swapPackage(taskDir, packageDir, stagingDir)) {
-      await this.restoreArchivedFinalNote(task, taskDir);
+      if (archived) {
+        await fs.rm(archived, { force: true });
+        task.paths.finalNote = FINAL_NOTE_PATH;
+      }
       return this.failEvidence(task, 'package', 'PACKAGE_WRITE_FAILED');
     }
     task.package.revision = Math.max(
@@ -785,7 +1347,7 @@ export class TaskOrchestration {
     stage.retryAction = info?.retryAction ?? null;
   }
 
-  private async archiveFinalNote(
+  private async invalidateFinalNoteLegacy(
     task: TaskRecord,
     taskDir: string,
   ): Promise<boolean> {

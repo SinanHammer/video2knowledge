@@ -80,13 +80,15 @@ const RESULT_ERROR_TABLE: Record<string, StageErrorInfo> = {
     code: 'NO_TIME_ANCHOR',
     needsUser: true,
     message: '结果中没有可解析的时间锚点。',
-    retryAction: '添加一个视频时间链接、字幕证据 ID 或 HH:MM:SS/MM:SS 时间标记后重试。',
+    retryAction:
+      '添加一个视频时间链接、字幕证据 ID 或 HH:MM:SS/MM:SS 时间标记后重试。',
   },
   INVALID_ANCHOR_SECONDS: {
     code: 'INVALID_ANCHOR_SECONDS',
     needsUser: true,
     message: '结果中的时间锚点超出视频时长或秒数无效。',
-    retryAction: '检查时间链接的 t 参数或时间标记是否在视频时长内，修正后重试。',
+    retryAction:
+      '检查时间链接的 t 参数或时间标记是否在视频时长内，修正后重试。',
   },
   UNKNOWN_EVIDENCE_ID: {
     code: 'UNKNOWN_EVIDENCE_ID',

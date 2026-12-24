@@ -15,7 +15,7 @@
   - Verify: `npm test -- result-processor` 全通过且输出实测耗时；`npm run typecheck` 退 0
   - Depends on: 1.1
 
-- [ ] 1.3 编排保存草稿、校验完成、回滚与版本失效
+- [x] 1.3 编排保存草稿、校验完成、回滚与版本失效
   - Files: `src/main/task-orchestration.ts`、`tests/integration/result-validation-flow.test.ts`
   - Steps: 先写失败测试（`saveUserResult` 原子写 `result/user-result.md`、设 `manual=needs_user`/`result=needs_user`/`result.status=awaiting_result`/`result.validation=null`/`paths.result`/`result.userResultPath`、不设 `running`、不写最终笔记，已 `validated` 时归档旧笔记并 `superseded` 旧 artifact；`validateAndComplete` 写盘前核对 `package` 阶段 `succeeded`、全部 package 文件 SHA-256 与 `source.json` 版本/指纹、磁盘旧版本三项守卫，失败态重试不误报 `PACKAGE_REVISION_CHANGED`；成功写带三行头部的 `notes/final.md` 与 `current` `final-note` artifact、设 `validated`；失败保留草稿写 `result` 阶段错误码与 `finishedAt`、不写最终笔记，修正后可重试成功；`notes/final.md` 写失败、`task.json` 写失败时从精确归档路径回拷旧笔记并恢复草稿返回 `RESULT_WRITE_FAILED`；归档失败返回 `PACKAGE_ARCHIVE_FAILED` 且不写文件；`commitPackage` 版本回退把旧 `final-note` artifact 标 `superseded`；`busy` lane 并发返回 `STAGE_BUSY` 且 `finally` 仅 `releaseLane`）→ 实现 → 运行 `npm test -- result-validation-flow`
   - Verify: `npm test -- result-validation-flow` 全通过；`npm test -- subtitle-package-flow task-orchestration` 全通过；`npm run typecheck` 退 0

@@ -51,7 +51,9 @@ describe('result processor', () => {
       expect(first).toMatchObject({ valid: true, packageRevision: 1 });
     }
     expect(
-      validateResult(baseInput({ markdown: `${bvidUrl} 和 [笔记](${bvidUrl})` })),
+      validateResult(
+        baseInput({ markdown: `${bvidUrl} 和 [笔记](${bvidUrl})` }),
+      ),
     ).toMatchObject({ valid: true, anchorCount: 1 });
     expect(
       validateResult(baseInput({ markdown: '[T01-000001] 00:01:30 01:30' })),
@@ -59,7 +61,8 @@ describe('result processor', () => {
   });
 
   it('applies fixed fatal priority independent of text order', () => {
-    const invalidSeconds = 'https://www.bilibili.com/video/BV12345678901?t=2500';
+    const invalidSeconds =
+      'https://www.bilibili.com/video/BV12345678901?t=2500';
     const wrongBvid = 'https://www.bilibili.com/video/BV99999999999?t=99999';
     expect(
       validateResult(baseInput({ markdown: `${wrongBvid} ${invalidSeconds}` })),
@@ -80,14 +83,10 @@ describe('result processor', () => {
       ),
     ).toMatchObject({ valid: false, code: 'UNKNOWN_EVIDENCE_ID' });
     expect(
-      validateResult(
-        baseInput({ markdown: '[T01-000001] 00:40:01' }),
-      ),
+      validateResult(baseInput({ markdown: '[T01-000001] 00:40:01' })),
     ).toMatchObject({ valid: false, code: 'INVALID_ANCHOR_SECONDS' });
     expect(
-      validateResult(
-        baseInput({ markdown: '[T01-000002] 00:40:01' }),
-      ),
+      validateResult(baseInput({ markdown: '[T01-000002] 00:40:01' })),
     ).toMatchObject({ valid: false, code: 'INVALID_ANCHOR_SECONDS' });
   });
 
@@ -100,12 +99,16 @@ describe('result processor', () => {
     ).toMatchObject({ valid: false, code: 'NO_TIME_ANCHOR' });
     expect(
       validateResult(
-        baseInput({ markdown: 'https://www.bilibili.com/video/BV12345678901?t=0' }),
+        baseInput({
+          markdown: 'https://www.bilibili.com/video/BV12345678901?t=0',
+        }),
       ),
     ).toMatchObject({ valid: false, code: 'INVALID_ANCHOR_SECONDS' });
     expect(
       validateResult(
-        baseInput({ markdown: 'https://www.bilibili.com/video/BV12345678901?t=abc' }),
+        baseInput({
+          markdown: 'https://www.bilibili.com/video/BV12345678901?t=abc',
+        }),
       ),
     ).toMatchObject({ valid: false, code: 'INVALID_ANCHOR_SECONDS' });
     expect(
@@ -131,7 +134,11 @@ describe('result processor', () => {
   it('builds the version-bound final note without duplicating an existing header', () => {
     const sha = 'a'.repeat(64);
     const first = buildFinalNote('正文 01:30', 2, sha);
-    expect(first.startsWith(`# 视频知识笔记\n> packageRevision: 2\n> evidenceSha256: ${sha}\n\n正文 01:30`)).toBe(true);
+    expect(
+      first.startsWith(
+        `# 视频知识笔记\n> packageRevision: 2\n> evidenceSha256: ${sha}\n\n正文 01:30`,
+      ),
+    ).toBe(true);
     const second = buildFinalNote(first, 3, sha);
     expect(second).toBe(
       `# 视频知识笔记\n> packageRevision: 3\n> evidenceSha256: ${sha}\n\n正文 01:30`,
