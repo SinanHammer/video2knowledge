@@ -1,4 +1,4 @@
-﻿import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+﻿import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
@@ -137,6 +137,8 @@ describe('local IPC security', () => {
       'browser:openCustom',
       'browser:setBounds',
       'browser:setVisible',
+      'results:saveUserResult',
+      'results:validateAndComplete',
       'settings:archiveFutureVersion',
       'settings:chooseTaskRoot',
       'settings:get',
@@ -184,8 +186,10 @@ describe('local IPC security', () => {
       'openCustomBrowser',
       'repairCorrupt',
       'retryTask',
+      'saveUserResult',
       'setBrowserBounds',
       'setBrowserVisible',
+      'validateAndComplete',
     ]);
     expect(invoke).not.toHaveBeenCalled();
     await api.retryTask('t1', 'subtitle', { subtitleLanguage: 'en' });
@@ -438,5 +442,66 @@ describe('local IPC security', () => {
     expect(retried).toMatchObject({ ok: true });
     await setup.orchestration.settle();
     expect(setup.jobRequests.length).toBeGreaterThan(0);
+  });
+
+  it('guards result channels by origin, task id, input type and size', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const remote = { senderFrame: { origin: 'https://chat.deepseek.com' } };
+    const save = setup.handlers.find(
+      (handler) => handler.channel === 'results:saveUserResult',
+    );
+    const validate = setup.handlers.find(
+      (handler) => handler.channel === 'results:validateAndComplete',
+    );
+    expect(save).toBeDefined();
+    expect(validate).toBeDefined();
+
+    for (const handler of [save!, validate!]) {
+      await expect(
+        handler.listener(remote, '20261223T050000-BV1234567890-p1', '# 笔记'),
+      ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
+      await expect(
+        handler.listener(event, '../settings.json', '# 笔记'),
+      ).resolves.toMatchObject({ ok: false, code: 'INVALID_TASK_ID' });
+      await expect(
+        handler.listener(event, '20261223T050000-BV1234567890-p1', 123),
+      ).resolves.toMatchObject({ ok: false, code: 'INVALID_RESULT' });
+      await expect(
+        handler.listener(
+          event,
+          '20261223T050000-BV1234567890-p1',
+          'x'.repeat(1048577),
+        ),
+      ).resolves.toMatchObject({ ok: false, code: 'RESULT_TOO_LARGE' });
+    }
+    const created = await setup.handlers
+      .find((handler) => handler.channel === 'tasks:create')
+      ?.listener(event, 'BV12345678901');
+    expect(created).toMatchObject({ ok: true });
+    await setup.orchestration.settle();
+    const listed = await setup.taskStore.listTasks();
+    const first = listed.tasks[0]!;
+    const before = await setup.taskStore.getTask(first.id);
+    expect(before?.result.status).toBe('empty');
+    const taskDir = path.join(setup.directory, 'tasks', first.id);
+    await mkdir(path.join(taskDir, 'result'), { recursive: true });
+    await writeFile(
+      path.join(taskDir, 'result', 'user-result.md'),
+      '# 草稿 01:30',
+    );
+    const get = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:get',
+    );
+    const fetched = await get?.listener(event, first.id);
+    expect(fetched).toMatchObject({
+      ok: true,
+      userResultText: '# 草稿 01:30',
+    });
+    expect((fetched as { task: unknown }).task).not.toHaveProperty(
+      'userResultText',
+    );
   });
 });

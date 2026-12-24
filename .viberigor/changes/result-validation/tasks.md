@@ -23,7 +23,7 @@
 
 ## 2. IPC、界面与端到端（CP2）
 
-- [ ] 2.1 两条结果 IPC 通道、preload 白名单与 tasks:get 兄弟字段
+- [x] 2.1 两条结果 IPC 通道、preload 白名单与 tasks:get 兄弟字段
   - Files: `src/main/ipc.ts`、`src/preload/index.ts`、`tests/integration/ipc-security.test.ts`
   - Steps: 先写失败测试（`results:saveUserResult`/`results:validateAndComplete` 经 `trusted(event,...)` 与 `TASK_ID_PATTERN` 校验，远端 sender 返回 `UNTRUSTED_SENDER`，非法 taskId 返回 `INVALID_TASK_ID`，非字符串返回 `INVALID_RESULT`，UTF-8 超 1 MiB 返回 `RESULT_TOO_LARGE` 且不写文件；`tasks:get` 与两条结果通道返回 `userResultText` 兄弟字段且 `task.json` 不含该字段；精确通道清单与 preload 方法名断言同步更新）→ 实现 → 运行 `npm test -- ipc-security`
   - Verify: `npm test -- ipc-security` 全通过；`npm run typecheck` 退 0

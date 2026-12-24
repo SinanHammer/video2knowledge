@@ -1,3 +1,5 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import type { SettingsStore } from '../pipeline/settings-store.js';
 import type { TaskStore } from '../pipeline/task-store.js';
 import type { TaskOrchestration } from './task-orchestration.js';
@@ -9,6 +11,10 @@ import {
   isSubtitleLanguage,
   type SubtitleLanguage,
 } from '../shared/evidence-contracts.js';
+import {
+  getResultError,
+  MAX_RESULT_BYTES,
+} from '../shared/result-contracts.js';
 
 interface IpcEvent {
   senderFrame: { origin: string } | null;
@@ -210,12 +216,87 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
           return { ok: false, code: 'TASK_NOT_FOUND' };
         }
         const task = await dependencies.taskStore.getTask(id);
-        return task
-          ? { ok: true, task }
-          : { ok: false, code: 'TASK_NOT_FOUND' };
+        if (!task) {
+          return { ok: false, code: 'TASK_NOT_FOUND' };
+        }
+        const root = await dependencies.taskStore.getTaskRootPath();
+        const draftPath = path.join(root, id, 'result', 'user-result.md');
+        const userResultText = await readResultText(draftPath);
+        return {
+          ok: true,
+          task,
+          ...(userResultText === null ? {} : { userResultText }),
+        };
       },
       taskId,
     ),
+  );
+
+  const readResultText = async (absolute: string): Promise<string | null> => {
+    try {
+      const data = await fs.readFile(absolute);
+      if (data.length > MAX_RESULT_BYTES) {
+        return null;
+      }
+      return data.toString('utf8');
+    } catch {
+      return null;
+    }
+  };
+
+  const resultOperation = (
+    event: IpcEvent,
+    taskId: unknown,
+    markdown: unknown,
+    operation: (
+      id: string,
+      text: unknown,
+    ) => Promise<{
+      ok: boolean;
+      task?: unknown;
+      userResultText?: string;
+      code?: string;
+      message?: string;
+    }>,
+  ) =>
+    trusted(
+      event,
+      async (id, raw) => {
+        if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+          return {
+            ok: false,
+            code: 'INVALID_TASK_ID',
+            message: '任务 ID 无效。',
+          };
+        }
+        if (typeof raw !== 'string') {
+          const info = getResultError('INVALID_RESULT')!;
+          return { ok: false, code: info.code, message: info.message };
+        }
+        if (Buffer.byteLength(raw, 'utf8') > MAX_RESULT_BYTES) {
+          const info = getResultError('RESULT_TOO_LARGE')!;
+          return { ok: false, code: info.code, message: info.message };
+        }
+        return operation(id, raw);
+      },
+      taskId,
+      markdown,
+    );
+
+  dependencies.ipcMain.handle(
+    'results:saveUserResult',
+    (event, taskId: unknown, markdown: unknown) =>
+      resultOperation(event, taskId, markdown, (id, raw) =>
+        dependencies.taskOrchestration.saveUserResult(id, raw),
+      ),
+  );
+
+  dependencies.ipcMain.handle(
+    'results:validateAndComplete',
+    (event, taskId: unknown, markdown: unknown) =>
+      resultOperation(event, taskId, markdown, (id, raw) =>
+        dependencies.taskOrchestration.validateAndComplete(id, raw),
+      ),
   );
 
   dependencies.ipcMain.handle('browser:getState', (event) =>
