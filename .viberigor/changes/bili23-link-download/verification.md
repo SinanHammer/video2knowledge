@@ -94,7 +94,7 @@
 | 全量测试 | `npm test` | 通过：17 文件 211/211（基线 134 全过，本变更新增 77） | 修复阶段新增 9 项测试（递归差集、killChild、端口关闭、短链 p 校验、无字幕/parse 失败、磁盘 attempt 递增等） |
 | 构建打包 | `npm run make` | 通过：退出 0，生成 zip | 修复后复跑 |
 | 真实启动关闭 | 后台 `npm start` + 进程观察 | 通过：运行期 electron 进程 7，终止后 0 | 2026-12-24；启动日志出现 `[App]`，无未捕获异常 |
-| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range f25f6c2..HEAD` | 待最终提交后复跑（当前工作区阶段 5 修复未提交） | 范围随新提交更新 |
+| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range f25f6c2..HEAD` | 通过：退出 0 | 含阶段 5 修复提交 `969bb21`，本地提交，未推送/开 PR/合并/发布 |
 | 规则清单 | `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 通过：13 个受管文件 `ok`，退出 0 | 2026-12-24 复跑 |
 
 ## QA
