@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 8（首版建设：`subtitle-evidence-package`），阶段 7 已完成待提交归档。
+- 活跃执行段：执行段 9（首版建设：`result-validation`）已完成并归档，待提交阶段 7 归档。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 8 `subtitle-evidence-package` 阶段 5–7 全部完成，需求目录已 `git mv` 至 `.viberigor/changes/archive/2026-12-24-subtitle-evidence-package/`，待提交阶段 7 归档提交。
+- 当前阶段与步骤：执行段 9 `result-validation` 阶段 1–7 全部完成；需求目录已 `git mv` 至 `.viberigor/changes/archive/2026-12-24-result-validation/`，正式规格已同步，`baseline.md` 已刷新为 278 项基线。
 
-- 当前需求及其目录：`subtitle-evidence-package`；`.viberigor/changes/archive/2026-12-24-subtitle-evidence-package/`（阶段 1–7 齐全）。
+- 当前需求及其目录：`result-validation`；`.viberigor/changes/archive/2026-12-24-result-validation/`（阶段 1–7 齐全）。
 
-- 下一步骤：提交阶段 7 归档后关闭执行段 8，按 `roadmap.md` 顺序开启第 5 个变更 `result-validation` 阶段 1。
+- 下一步骤：提交阶段 7 归档后关闭执行段 9，按 `roadmap.md` 顺序开启第 6 个变更 `task-recovery` 阶段 1。
 
-- 下一动作：提交已暂存的归档与 `baseline.md` 刷新，复验 manifest/commit-msg，然后按推荐方案推进 `result-validation`。
+- 下一动作：提交已暂存的归档、`baseline.md`、`roadmap.md` 与执行记录更新，复验提交信息，然后按推荐方案推进 `task-recovery`。
 
-- 本任务起点提交与最近一次提交：任务起点 `963c788`，阶段 5 修复提交 `8317801`，阶段 7 归档待提交。
+- 本任务起点提交与最近一次提交：任务起点 `415a8e3`，阶段 5 修复 `a3ec1e2`、QA `352cce1`、阶段 6 规格同步 `49caf7b`，阶段 7 归档待提交。
 
-- 阻塞与所需输入：真实样本人工验收清单（`subtitle-evidence-package` 8 项、`bili23-link-download` CP3 7 项、`browser-workspace` GUI 验收）仍待用户执行；推送/PR/合并需用户当次同意。
+- 阻塞与所需输入：真实样本/网页人工验收清单（`result-validation` 6 项、`subtitle-evidence-package` 8 项、`bili23-link-download` CP3 7 项、`browser-workspace` GUI 验收）仍待用户执行；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-24 16:55:00 +08:00。
+- 最后更新时间：2026-12-24 21:00:00 +08:00。
 
 
 
@@ -1004,9 +1004,17 @@
 | S9-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，用户确认提交 | vr-spec-propose | 已完成 | 按已确认 PRD/架构/roadmap 写 `change.yaml` 与 `proposal.md`（新能力 `result-validation`，MODIFIED `bili23-download`、`local-task-workspace`，9 条 AC，L3）；`roadmap.md` 第 5 项标“进行中”；提交 `1ed1023`；按用户已授权“完成全部、推荐优先”自动推进 | 阶段 2 方案 |
 | S9-2 | 方案 | 独立工程评审通过，设计无阻塞矛盾 | vr-spec-propose、vr-critique | 已完成 | 三轮独立评审收敛 M1–M9/R1–R5/S1–S9/N-R1–N-R4，用户裁定三项口径（不设 running / 编排读磁盘旧版本 / 纯文本视为合法 Markdown），同步 `proposal.md` 与 `architecture.md` 并重记 manifest；提交 `e58dbc1` | 阶段 3 规格与任务 |
 | S9-3 | 规格与任务 | 规格变更与任务清单完整、依赖无环、门禁通过 | vr-spec-propose、vr-task-breakdown | 已完成 | 4 份 specs delta（result-validation、bili23-download、local-task-workspace、subtitle-evidence-package）与 `tasks.md`（6 项 + CP1/CP2），提交 `0ad082c`；阶段 4 起点 | 阶段 4 开发 |
+| S9-4 | 开发 | 6 项任务完成并各自验证 | vr-implement | 已完成 | `3ac95f9`、`6c81c60`、`6d9b836`、`61f6abe`、`c782633`、`c323a8b`；6/6 任务、9 条 AC 证据齐 | 阶段 5 回归与审查 |
+| S9-5 | 回归与审查 | 规格一致性、六类验证、提交信息、独立审查与 QA | vr-spec-check、vr-code-review、vr-verify-done | 已完成 | 规格一致性 W1–W4/S1 修复、S2 不处理；独立审查 1 CRITICAL / 4 WARNING / 1 SUGGESTION 全部修复（`a3ec1e2`）；全量 278/278、lint/typecheck/make 通过；QA 以 jsdom 端到端替代并注明未做真实浏览器验证（`352cce1`） | 阶段 6 交付 |
+| S9-6 | 交付 | 正式规格同步、变更说明、提交 | vr-spec-sync | 已完成 | 新建 `result-validation` 规格（5 条需求），合并 `bili23-download`（2）、`local-task-workspace`（4）、`subtitle-evidence-package`（1）修改需求，自检通过；`verification.md` 写“交付”节；PR/合并/发布未执行（待用户同意）；提交 `49caf7b` | 阶段 7 归档 |
+| S9-7 | 沉淀与归档 | `knowledge.md`、归档目录、`baseline.md` 刷新 | vr-spec-archive | 已完成 | 写 `knowledge.md`，`git mv` 至 `.viberigor/changes/archive/2026-12-24-result-validation/`，`baseline.md` 刷新为 278 项基线（基于 `49caf7b`），`roadmap.md` 第 5 项标“已完成” | 关闭执行段 9 |
 
 ### 事件历史
 
 - `2026-12-24 17:05 +08:00` `S9-1`：执行段 8 归档提交 `97fa8b5` 后按 roadmap 开启第 5 个变更，阶段 1 提交 `1ed1023`；进入阶段 2 并启动独立只读工程评审。
 - `2026-12-24 17:40 +08:00` `S9-2`：三轮独立评审后设计通过，提交 `e58dbc1`。
 - `2026-12-24 17:55 +08:00` `S9-3`：规格变更与任务清单提交 `0ad082c`，进入阶段 4。
+- `2026-12-24 20:22 +08:00` `S9-4`：6 项任务实现与验证完成（`3ac95f9`…`c323a8b`），进入阶段 5。
+- `2026-12-24 20:45 +08:00` `S9-5`：完成规格一致性、六类验证、提交信息检查与独立审查；1 CRITICAL / 4 WARNING / 1 SUGGESTION 全部修复（`a3ec1e2`），全量 278/278；补 QA 与阶段小结（`352cce1`）。
+- `2026-12-24 20:55 +08:00` `S9-6`：规格同步与交付节提交 `49caf7b`；PR/合并/发布未执行。
+- `2026-12-24 21:00 +08:00` `S9-7`：写 `knowledge.md` 并归档至 `.viberigor/changes/archive/2026-12-24-result-validation/`，刷新 `baseline.md` 与 `roadmap.md` 第 5 项；执行段 9 关闭。
