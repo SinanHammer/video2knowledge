@@ -9,7 +9,7 @@
   - Steps: 先写失败测试（`STAGE_NOT_RUNNING`/`LOCK_WRITE_FAILED`/`MATERIAL_NOT_READY`/`DELETE_FAILED`/`ARTIFACTS_INVALID`/`ROOT_UNAVAILABLE` 六码均存在、`needsUser:false`、`code`/`message`/`retryAction` 非空不含绝对路径；`TaskArtifact.lifecycle` 类型接受 `'deleted'`；`getDownloadError('ROOT_UNAVAILABLE')` 文案为稳定文案）→ 实现 → 运行 `npm test -- recovery-contracts`
   - Verify: `npm test -- recovery-contracts` 全通过；`npm run typecheck` 退 0
 
-- [ ] 1.2 任务锁模块 `task-lock.ts`
+- [x] 1.2 任务锁模块 `task-lock.ts`
   - Files: `src/main/task-lock.ts`、`tests/unit/task-lock.test.ts`
   - Steps: 先写失败测试（`ensureTaskLock` 以 `wx` 单步写 `task.lock` 形状 `{schemaVersion:1,taskId,ownerPid,stage,attemptId,startedAt}`；`EEXIST` 且 `taskId` 匹配、`ownerPid` 存活非本进程持有时返回 `occupied` 不删；`taskId` 不匹配、`ownerPid` 不存活、损坏 JSON、非对象/`schemaVersion!==1`、同 PID 不在 `held` 表均判 `orphan` 并删后 `wx` 重试；写盘失败返回 `LOCK_WRITE_FAILED`；`releaseOwnedLock` 仅当磁盘锁四字段与快照完全一致才删，不一致不删并返回 false；`isProcessAlive` 用 `process.kill(pid,0)`，`EPERM` 视为存活）→ 实现 → 运行 `npm test -- task-lock`
   - Verify: `npm test -- task-lock` 全通过；`npm run typecheck` 退 0
