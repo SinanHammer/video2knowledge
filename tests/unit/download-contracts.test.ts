@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DOWNLOAD_STAGE_NAMES,
+  PIPELINE_STAGE_NAMES,
   bili23ExitCodeToError,
   classifyArtifactFileName,
   getDownloadError,
@@ -93,11 +94,21 @@ describe('download contracts', () => {
     expect(classifyArtifactFileName('no-extension')).toBeNull();
   });
 
-  it('exposes the three stages allowed for manual execution (spec R6)', () => {
+  it('exposes the three download stages and five pipeline stages', () => {
     expect([...DOWNLOAD_STAGE_NAMES]).toEqual([
       'environment',
       'link',
       'material',
     ]);
+    expect([...PIPELINE_STAGE_NAMES]).toEqual([
+      'environment',
+      'link',
+      'material',
+      'subtitle',
+      'package',
+    ]);
+    expect(getDownloadError('STAGE_NOT_AVAILABLE')?.retryAction).toBe(
+      '仅环境检查、解析、下载、字幕与任务包阶段可手动执行。',
+    );
   });
 });

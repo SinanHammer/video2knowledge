@@ -11,12 +11,34 @@ export const DOWNLOAD_STAGE_NAMES: readonly DownloadStageName[] = [
   'material',
 ];
 
-export interface DownloadErrorInfo {
-  code: string;
-  needsUser: boolean;
-  message: string;
-  retryAction: string;
-}
+export type PipelineStageName = Extract<
+  TaskStageName,
+  'environment' | 'link' | 'material' | 'subtitle' | 'package'
+>;
+
+export const PIPELINE_STAGE_NAMES: readonly PipelineStageName[] = [
+  'environment',
+  'link',
+  'material',
+  'subtitle',
+  'package',
+];
+
+export type {
+  StageErrorInfo,
+  PackageManifestEntry,
+  SubtitleCandidate,
+  SubtitleCue,
+  EvidenceChunk,
+  EvidenceJson,
+  PackageSourceJson,
+} from './evidence-contracts.js';
+import type {
+  PackageManifestEntry,
+  StageErrorInfo,
+} from './evidence-contracts.js';
+
+export type DownloadErrorInfo = StageErrorInfo;
 
 export type DownloadArtifactKind = 'video' | 'subtitle' | 'metadata';
 
@@ -136,7 +158,7 @@ const DOWNLOAD_ERROR_TABLE: Record<string, DownloadErrorInfo> = {
     code: 'STAGE_NOT_AVAILABLE',
     needsUser: false,
     message: '该阶段暂不支持手动执行。',
-    retryAction: '仅环境检查、解析与下载阶段可手动执行。',
+    retryAction: '仅环境检查、解析、下载、字幕与任务包阶段可手动执行。',
   },
   STAGE_NOT_RETRYABLE: {
     code: 'STAGE_NOT_RETRYABLE',
@@ -215,6 +237,30 @@ export interface DownloadArtifactManifestEntry {
   sha256: string;
 }
 
+export interface SubtitleStageMetadata {
+  path: string;
+  relativePath: string;
+  language: string | null;
+  subtitleType: string | null;
+  cueCount: number;
+  coveredSeconds: number;
+  sha256: string;
+  sizeBytes: number;
+}
+
+export interface PackageStageMetadata {
+  stagingDir: string;
+  evidenceSha256: string;
+  revision: number;
+  files: PackageManifestEntry[];
+}
+
+export interface SubtitleTrackMeta {
+  language?: string | null;
+  type?: string | null;
+  subtitleType?: string | null;
+}
+
 export type Bili23JobRequest =
   | {
       jobId: string;
@@ -225,11 +271,13 @@ export type Bili23JobRequest =
   | {
       jobId: string;
       kind: 'run-stage';
-      stage: DownloadStageName;
+      stage: PipelineStageName;
       canonicalUrl: string;
       taskRootDir: string;
       attemptDirName: string;
       episodeNumber: number;
+      subtitleLanguage?: string;
+      subtitleTracks?: SubtitleTrackMeta[];
     };
 
 export type Bili23JobOutcome =
@@ -244,8 +292,25 @@ export type Bili23JobOutcome =
         durationSeconds: number | null;
         bvid: string;
         episodeNumber: number;
+        subtitleTracks?: SubtitleTrackMeta[];
       } | null;
       artifacts: DownloadArtifactManifestEntry[];
+    }
+  | {
+      kind: 'run-stage';
+      stage: 'subtitle';
+      message: null;
+      metadata: null;
+      artifacts: DownloadArtifactManifestEntry[];
+      subtitle: SubtitleStageMetadata;
+    }
+  | {
+      kind: 'run-stage';
+      stage: 'package';
+      message: null;
+      metadata: null;
+      artifacts: DownloadArtifactManifestEntry[];
+      package: PackageStageMetadata;
     };
 
 export type Bili23WorkerEvent =

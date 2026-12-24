@@ -23,7 +23,7 @@
 
 ## 2. Worker 与编排链（CP2）
 
-- [ ] 2.1 下载/流水线契约扩展
+- [x] 2.1 下载/流水线契约扩展
   - Files: `src/shared/download-contracts.ts`、`tests/unit/download-contracts.test.ts`
   - Steps: 先写失败测试（`DOWNLOAD_STAGE_NAMES` 保持三阶段、`PIPELINE_STAGE_NAMES` 为五阶段；`STAGE_NOT_AVAILABLE` 新文案；`StageErrorInfo` 别名与 `Bili23JobRequest`/`Bili23JobOutcome`/`Bili23WorkerEvent` 的 `subtitle`/`package` 分支形状）→ 实现 → 运行 `npm test -- download-contracts`
   - Verify: `npm test -- download-contracts` 全通过；`npm run typecheck` 退 0

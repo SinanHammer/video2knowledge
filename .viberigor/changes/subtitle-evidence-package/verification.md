@@ -11,7 +11,7 @@
 | 1.1 | npm test -- evidence-contracts; npm run typecheck | 5/5 通过；typecheck 退 0 | 规则镜像与资源文件一致、错误码文案无本机路径、转义与哈希稳定 |
 | 1.2 | npm test -- subtitle-processor | 7/7 通过 | 发现/选择/解析/分块/路径包含性/清单哈希 |
 | 1.3 | npm test -- evidence-package; npm run lint; npm run typecheck | 4/4 通过；226ms（40 分钟/5000 句段 ≤120 秒） | 7 文件、指纹、转义、verifyPackage 与性能基准 |
-| 2.1 | | | |
+| 2.1 | npm test -- download-contracts; npm run typecheck | 9/9 通过 | 三阶段/五阶段常量与 STAGE_NOT_AVAILABLE 文案 |
 | 2.2 | | | |
 | 2.3 | | | |
 | 3.1 | | | |
