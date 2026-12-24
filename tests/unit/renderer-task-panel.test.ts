@@ -10,6 +10,14 @@ function withBrowserApi<T extends Record<string, unknown>>(api: T) {
       ok: false as const,
       code: 'STAGE_NOT_AVAILABLE',
     })),
+    cancelStage: vi.fn(async () => ({
+      ok: false as const,
+      code: 'STAGE_NOT_RUNNING',
+    })),
+    deleteVideo: vi.fn(async () => ({
+      ok: false as const,
+      code: 'MATERIAL_NOT_READY',
+    })),
     getBrowserState: vi.fn(async () => ({
       ok: true as const,
       state: { entries: [], active: null, lastError: null },
@@ -454,7 +462,9 @@ describe('renderer task workspace', () => {
 interface PanelStage {
   name: string;
   status: string;
+  attempt?: number;
   startedAt?: string | null;
+  finishedAt?: string | null;
   code?: string | null;
   message?: string | null;
   retryAction?: string | null;
@@ -480,8 +490,9 @@ interface PanelDetail {
     generatedAt: string | null;
   };
   paths?: {
-    package: string | null;
-    subtitle: string | null;
+    package?: string | null;
+    subtitle?: string | null;
+    video?: string | null;
     result?: string | null;
     finalNote?: string | null;
   };
@@ -529,6 +540,18 @@ function panelApi(
         }
       | { ok: false; code: string; message?: string }
     >;
+    cancelStage?: (
+      taskId: string,
+    ) => Promise<
+      | { ok: true; task: PanelDetail }
+      | { ok: false; code: string; message?: string }
+    >;
+    deleteVideo?: (
+      taskId: string,
+    ) => Promise<
+      | { ok: true; task: PanelDetail }
+      | { ok: false; code: string; message?: string }
+    >;
   } = {},
 ) {
   return {
@@ -571,6 +594,12 @@ function panelApi(
     retryTask: extra.retryTask
       ? vi.fn(extra.retryTask)
       : vi.fn(async () => ({ ok: true as const, task: detail })),
+    cancelStage: extra.cancelStage
+      ? vi.fn(extra.cancelStage)
+      : vi.fn(async () => ({ ok: false as const, code: 'STAGE_NOT_RUNNING' })),
+    deleteVideo: extra.deleteVideo
+      ? vi.fn(extra.deleteVideo)
+      : vi.fn(async () => ({ ok: false as const, code: 'MATERIAL_NOT_READY' })),
   };
 }
 
@@ -1244,6 +1273,346 @@ describe('task panel stage feedback', () => {
       expect(api.retryTask).toHaveBeenCalledWith('t1', 'subtitle', {
         subtitleLanguage: 'en',
       }),
+    );
+  });
+
+  it('shows attempt, finished time, error code, message and retryAction per stage', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        {
+          name: 'environment',
+          status: 'succeeded',
+          attempt: 1,
+          startedAt: '2026-12-24T00:00:00.000Z',
+          finishedAt: '2026-12-24T00:00:02.000Z',
+        },
+        {
+          name: 'link',
+          status: 'failed',
+          attempt: 2,
+          startedAt: '2026-12-24T00:00:03.000Z',
+          finishedAt: '2026-12-24T00:00:04.000Z',
+          code: 'NETWORK_ERROR',
+          message: '网络错误，请检查网络连接后重试。',
+          retryAction: '检查网络连接后重试。',
+        },
+        { name: 'material', status: 'pending', attempt: 0 },
+        { name: 'subtitle', status: 'pending', attempt: 0 },
+        { name: 'package', status: 'pending', attempt: 0 },
+        { name: 'manual', status: 'pending', attempt: 0 },
+        { name: 'result', status: 'pending', attempt: 0 },
+      ],
+    };
+    const api = panelApi(detail);
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('NETWORK_ERROR'),
+    );
+    const envItem = document.querySelector<HTMLLIElement>(
+      '[data-testid="stage-item-environment"]',
+    )!;
+    expect(envItem.textContent).toContain('#1');
+    expect(envItem.textContent).toContain('2026-12-24T00:00:00.000Z');
+    expect(envItem.textContent).toContain('2026-12-24T00:00:02.000Z');
+    const linkItem = document.querySelector<HTMLLIElement>(
+      '[data-testid="stage-item-link"]',
+    )!;
+    expect(linkItem.textContent).toContain('#2');
+    expect(linkItem.textContent).toContain('网络错误');
+    expect(linkItem.textContent).toContain('检查网络连接后重试');
+    // pending chain start offers "开始处理"; the failed link offers "重试".
+    const materialItem = document.querySelector<HTMLLIElement>(
+      '[data-testid="stage-item-material"]',
+    )!;
+    expect(materialItem.textContent).toContain('—');
+  });
+
+  it('shows a cancel button while a stage is running and calls cancelStage', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        { name: 'environment', status: 'succeeded', attempt: 1 },
+        { name: 'link', status: 'succeeded', attempt: 1 },
+        { name: 'material', status: 'running', attempt: 1 },
+        { name: 'subtitle', status: 'pending', attempt: 0 },
+        { name: 'package', status: 'pending', attempt: 0 },
+        { name: 'manual', status: 'pending', attempt: 0 },
+        { name: 'result', status: 'pending', attempt: 0 },
+      ],
+    };
+    const cancelStage = vi.fn(async () => ({
+      ok: true as const,
+      task: detail,
+    }));
+    const api = panelApi(detail, { cancelStage });
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="stage-cancel-material"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      document.querySelector('[data-testid="stage-cancel-material"]')
+        ?.textContent,
+    ).toBe('取消阶段');
+    // No delete-video button while a stage is running.
+    expect(document.querySelector('[data-testid="delete-video"]')).toBeNull();
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="stage-cancel-material"]')
+      ?.click();
+    await vi.waitFor(() => expect(cancelStage).toHaveBeenCalledWith('t1'));
+  });
+
+  it('shows a delete-video button only after material succeeded with no running stage and refreshes after deletion', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        { name: 'environment', status: 'succeeded', attempt: 1 },
+        { name: 'link', status: 'succeeded', attempt: 1 },
+        { name: 'material', status: 'succeeded', attempt: 1 },
+        { name: 'subtitle', status: 'pending', attempt: 0 },
+        { name: 'package', status: 'pending', attempt: 0 },
+        { name: 'manual', status: 'pending', attempt: 0 },
+        { name: 'result', status: 'pending', attempt: 0 },
+      ],
+      paths: { video: 'source/attempt-001/video.mp4' },
+    };
+    const deleteVideo = vi.fn(async () => ({
+      ok: true as const,
+      task: detail,
+    }));
+    const api = panelApi(detail, { deleteVideo });
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="delete-video"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="delete-video"]')
+      ?.click();
+    await vi.waitFor(() => expect(deleteVideo).toHaveBeenCalledWith('t1'));
+    await vi.waitFor(() => expect(api.getTask).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows that the video was deleted when paths.video is null after material succeeded', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        { name: 'environment', status: 'succeeded', attempt: 1 },
+        { name: 'link', status: 'succeeded', attempt: 1 },
+        { name: 'material', status: 'succeeded', attempt: 1 },
+        { name: 'subtitle', status: 'pending', attempt: 0 },
+        { name: 'package', status: 'pending', attempt: 0 },
+        { name: 'manual', status: 'pending', attempt: 0 },
+        { name: 'result', status: 'pending', attempt: 0 },
+      ],
+      paths: { video: null },
+      artifacts: [
+        {
+          path: 'source/attempt-001/video.mp4',
+          kind: 'video',
+          lifecycle: 'deleted',
+        },
+      ],
+    };
+    const api = panelApi(detail);
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('视频已删除'),
+    );
+    expect(document.querySelector('[data-testid="delete-video"]')).toBeNull();
+  });
+
+  it('surfaces ARTIFACTS_INVALID and STAGE_NOT_RUNNING codes with messages and refreshes the detail', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        { name: 'environment', status: 'succeeded', attempt: 1 },
+        { name: 'link', status: 'succeeded', attempt: 1 },
+        { name: 'material', status: 'failed', attempt: 1 },
+        { name: 'subtitle', status: 'pending', attempt: 0 },
+        { name: 'package', status: 'pending', attempt: 0 },
+        { name: 'manual', status: 'pending', attempt: 0 },
+        { name: 'result', status: 'pending', attempt: 0 },
+      ],
+    };
+    const retryTask = vi.fn(async () => ({
+      ok: false as const,
+      code: 'ARTIFACTS_INVALID',
+      message:
+        '已有产物校验失败，对应阶段已重置。（source/attempt-001/video.mp4）',
+    }));
+    const cancelStage = vi.fn(async () => ({
+      ok: false as const,
+      code: 'STAGE_NOT_RUNNING',
+      message: '当前没有正在执行的阶段。',
+    }));
+    const api = panelApi(detail, { retryTask, cancelStage });
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="stage-retry"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="stage-retry"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('ARTIFACTS_INVALID'),
+    );
+    expect(document.body.textContent).toContain('已有产物校验失败');
+    await vi.waitFor(() => expect(api.getTask).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows the root-unavailable recovery state for a {ok:false, code:ROOT_UNAVAILABLE} list result without clearing loaded tasks', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = { stages: [] };
+    const api = panelApi(detail);
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelectorAll('[data-testid="task-item"]').length,
+      ).toBe(1),
+    );
+    api.listTasks.mockResolvedValueOnce({
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+      message: '任务根目录不可用，请重新选择任务根目录。',
+    } as never);
+    document
+      .querySelector<HTMLFormElement>('[data-testid="task-form"]')
+      ?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('任务根目录不可用'),
+    );
+    // Existing task list is preserved, not cleared by the failed refresh.
+    expect(document.querySelectorAll('[data-testid="task-item"]').length).toBe(
+      1,
+    );
+  });
+
+  it('shows the root-unavailable recovery state when retry returns ROOT_UNAVAILABLE', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        { name: 'environment', status: 'failed', attempt: 1 },
+        { name: 'link', status: 'pending', attempt: 0 },
+        { name: 'material', status: 'pending', attempt: 0 },
+        { name: 'subtitle', status: 'pending', attempt: 0 },
+        { name: 'package', status: 'pending', attempt: 0 },
+        { name: 'manual', status: 'pending', attempt: 0 },
+        { name: 'result', status: 'pending', attempt: 0 },
+      ],
+    };
+    const retryTask = vi.fn(async () => ({
+      ok: false as const,
+      code: 'ROOT_UNAVAILABLE',
+      message: '任务根目录不可用，请重新选择任务根目录。',
+    }));
+    const api = panelApi(detail, { retryTask });
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="stage-retry"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="stage-retry"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('重新选择任务根目录'),
+    );
+  });
+
+  it('shows the root-unavailable recovery state when listTasks returns {ok:false} on first load', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const api = {
+      ...panelApi({ stages: [] }),
+      listTasks: vi.fn(async () => ({
+        ok: false as const,
+        code: 'ROOT_UNAVAILABLE',
+        message: '任务根目录不可用，请重新选择任务根目录。',
+      })),
+    };
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('重新选择任务根目录'),
+    );
+    expect(document.querySelectorAll('[data-testid="task-item"]').length).toBe(
+      0,
+    );
+  });
+
+  it('shows the root-unavailable recovery state when listTasks rejects', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const api = {
+      ...panelApi({ stages: [] }),
+      listTasks: vi.fn(async () => {
+        throw new Error('root gone');
+      }),
+    };
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('加载任务失败'),
     );
   });
 });

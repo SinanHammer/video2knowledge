@@ -8,7 +8,9 @@ export interface TaskSummary {
 export interface TaskStageView {
   name: string;
   status: string;
+  attempt?: number;
   startedAt?: string | null;
+  finishedAt?: string | null;
   code?: string | null;
   message?: string | null;
   retryAction?: string | null;
@@ -36,6 +38,7 @@ export interface TaskDetail {
   paths?: {
     package?: string | null;
     subtitle?: string | null;
+    video?: string | null;
     result?: string | null;
     finalNote?: string | null;
   };
@@ -64,15 +67,31 @@ export interface TaskApi {
     | { ok: true; created: boolean; task: TaskSummary }
     | { ok: false; code: string; message?: string }
   >;
-  listTasks(): Promise<{
-    tasks: TaskSummary[];
-    skipped: Array<{ path: string; reason: string }>;
-  }>;
+  listTasks(): Promise<
+    | {
+        ok?: true;
+        tasks: TaskSummary[];
+        skipped: Array<{ path: string; reason: string }>;
+      }
+    | { ok: false; code: string; message?: string }
+  >;
   getTask(
     taskId: string,
   ): Promise<
     | { ok: true; task: TaskDetail; userResultText?: string }
     | { ok: false; code: string }
+  >;
+  cancelStage(
+    taskId: string,
+  ): Promise<
+    | { ok: true; task: TaskDetail }
+    | { ok: false; code: string; message?: string }
+  >;
+  deleteVideo(
+    taskId: string,
+  ): Promise<
+    | { ok: true; task: TaskDetail }
+    | { ok: false; code: string; message?: string }
   >;
   saveUserResult(
     taskId: string,
@@ -253,6 +272,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       const item = document.createElement('li');
       item.className = 'stage-item';
       item.dataset.status = stage.status;
+      item.dataset.testid = `stage-item-${stage.name}`;
       const name = document.createElement('span');
       name.textContent = stage.name;
       const status = document.createElement('span');
@@ -267,8 +287,33 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         started.textContent = `开始于 ${stage.startedAt}`;
         item.append(started);
       }
+      if (typeof stage.attempt === 'number') {
+        const attempt = document.createElement('span');
+        attempt.className = 'stage-attempt';
+        attempt.dataset.testid = `stage-attempt-${stage.name}`;
+        attempt.textContent = stage.attempt > 0 ? `#${stage.attempt}` : '—';
+        item.append(attempt);
+      }
+      if (stage.status !== 'running' && stage.startedAt) {
+        const time = document.createElement('span');
+        time.className = 'stage-started';
+        time.dataset.testid = `stage-time-${stage.name}`;
+        time.textContent = `开始 ${stage.startedAt}`;
+        item.append(time);
+      }
+      if (stage.status !== 'running' && stage.finishedAt) {
+        const finished = document.createElement('span');
+        finished.className = 'stage-finished';
+        finished.dataset.testid = `stage-finished-${stage.name}`;
+        finished.textContent = `结束 ${stage.finishedAt}`;
+        item.append(finished);
+      }
 
-      if (stage.status === 'failed' || stage.status === 'needs_user') {
+      if (
+        stage.status === 'failed' ||
+        stage.status === 'needs_user' ||
+        stage.status === 'pending'
+      ) {
         if (stage.code) {
           const code = document.createElement('span');
           code.className = 'stage-code';
@@ -318,6 +363,17 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         item.append(retry);
       }
 
+      if (stage.status === 'running' && CHAIN_ORDER.includes(stage.name)) {
+        const cancel = document.createElement('button');
+        cancel.dataset.testid = `stage-cancel-${stage.name}`;
+        cancel.className = 'stage-retry';
+        cancel.textContent = '取消阶段';
+        cancel.addEventListener('click', () =>
+          callStageAction(taskId, 'cancel'),
+        );
+        item.append(cancel);
+      }
+
       if (
         stage.name === 'subtitle' &&
         stage.status === 'needs_user' &&
@@ -354,11 +410,34 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
 
       stages.append(item);
     });
+    const hasRunning = detail.stages.some(
+      (stage) => stage.status === 'running',
+    );
+    const materialSucceeded = detail.stages.some(
+      (stage) => stage.name === 'material' && stage.status === 'succeeded',
+    );
+    const videoDeleted = detail.paths?.video === null;
     const extraNodes = [
       renderSubtitleDetail(detail),
       renderPackageDetail(detail),
       renderResultDetail(taskId, detail, userResultText),
     ].filter((node): node is HTMLElement => node !== null);
+    if (videoDeleted) {
+      const deleted = document.createElement('div');
+      deleted.dataset.testid = 'video-deleted';
+      deleted.className = 'stage-detail';
+      deleted.textContent = '视频已删除';
+      extraNodes.push(deleted);
+    } else if (materialSucceeded && !hasRunning) {
+      const deleteButton = document.createElement('button');
+      deleteButton.dataset.testid = 'delete-video';
+      deleteButton.className = 'stage-retry';
+      deleteButton.textContent = '删除视频';
+      deleteButton.addEventListener('click', () =>
+        callStageAction(taskId, 'delete'),
+      );
+      extraNodes.push(deleteButton);
+    }
     detailRegion.append(heading, stages, ...extraNodes);
     schedulePolling(detail.stages);
   }
@@ -508,6 +587,9 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         }
         if (!result.ok) {
           errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+          // ARTIFACTS_INVALID resets stages on disk: reload to show the reset
+          // chain and the invalid paths from the message.
+          void loadDetail(taskId);
           return;
         }
         void loadDetail(taskId);
@@ -515,6 +597,29 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       })
       .catch((error) => {
         errorRegion.textContent = `重试失败: ${(error as Error).message}`;
+      });
+  }
+
+  function callStageAction(taskId: string, action: 'cancel' | 'delete'): void {
+    errorRegion.textContent = '';
+    const request =
+      action === 'cancel' ? api.cancelStage(taskId) : api.deleteVideo(taskId);
+    void request
+      .then((result) => {
+        if (closed) {
+          return;
+        }
+        if (!result.ok) {
+          errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+          void loadDetail(taskId);
+          void refreshList();
+          return;
+        }
+        void loadDetail(taskId);
+        void refreshList();
+      })
+      .catch((error) => {
+        errorRegion.textContent = `操作失败: ${(error as Error).message}`;
       });
   }
 
@@ -610,6 +715,29 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
   async function refreshList(): Promise<void> {
     try {
       const result = await api.listTasks();
+      if (
+        !result.ok &&
+        'code' in result &&
+        result.code === 'ROOT_UNAVAILABLE'
+      ) {
+        // Root lost: surface the recovery hint but keep already-loaded tasks.
+        errorRegion.textContent =
+          result.message ?? '任务根目录不可用，请重新选择任务根目录。';
+        return;
+      }
+      if (
+        !result.ok &&
+        'code' in result &&
+        result.code === 'ROOT_UNAVAILABLE'
+      ) {
+        // Root lost: surface the recovery hint but keep already-loaded tasks.
+        errorRegion.textContent =
+          result.message ?? '任务根目录不可用，请重新选择任务根目录。';
+        return;
+      }
+      if (!('tasks' in result)) {
+        return;
+      }
       const existing = [...tasks];
       const listedIds = new Set(result.tasks.map((task) => task.id));
       tasks.length = 0;
@@ -635,6 +763,14 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         if (!result.ok) {
           errorRegion.textContent = `${result.code}: ${result.message ?? '无法创建任务'}`;
           renderTasks();
+          // A lost task root shows the recovery hint; do not refetch or
+          // rebuild the root from the renderer.
+          if (!('ok' in result && result.code === 'ROOT_UNAVAILABLE')) {
+            void refreshList();
+          }
+          return;
+        }
+        if (closed) {
           return;
         }
 

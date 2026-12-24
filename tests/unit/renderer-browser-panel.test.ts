@@ -50,6 +50,8 @@ function createApi(overrides: ApiOverrides = {}) {
     listTasks: () => Promise<{ tasks: []; skipped: [] }>;
     getTask: () => Promise<never>;
     retryTask: () => Promise<never>;
+    cancelStage: () => Promise<never>;
+    deleteVideo: () => Promise<never>;
     saveUserResult: () => Promise<never>;
     validateAndComplete: () => Promise<never>;
     openBrowser: BrowserPanelApi['openBrowser'];
@@ -77,6 +79,8 @@ function createApi(overrides: ApiOverrides = {}) {
     listTasks: async () => ({ tasks: [] as [], skipped: [] as [] }),
     getTask: noopTask,
     retryTask: noopTask,
+    cancelStage: noopTask,
+    deleteVideo: noopTask,
     saveUserResult: noopTask,
     validateAndComplete: noopTask,
     getBrowserState: vi.fn(async () => ({
