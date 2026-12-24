@@ -48,7 +48,7 @@
   - Verify: `npm test -- download-contracts renderer-task-panel` 全通过；`npm run typecheck` 退 0
   - Depends on: 2.2
 
-- [ ] 2.4 `README.md` 更新、门控打包清单测试与 CP2 全量回归
+- [x] 2.4 `README.md` 更新、门控打包清单测试与 CP2 全量回归
   - Files: `README.md`、`tests/integration/portable-package.test.ts`、`.viberigor/changes/portable-package/verification.md`
   - Steps: 更新 `README.md`（去掉“立项阶段”与首版范围外能力描述；写当前状态、产品名、交付形态 zip 便携包、离线打包与 `bili23` 外部依赖说明）；写 `tests/integration/portable-package.test.ts`（`describe.skipIf(process.env.VIDEO2KNOWLEDGE_PACKAGING !== '1')`：运行 `node scripts/forge.mjs make` 或读取既有 zip 后解压断言 zip 条目含必需项、无禁入项，`app.asar` 条目仅 `.vite/` 与 `package.json`，`app.asar` 内 `package.json` 无 `devDependencies`/`config.forge`）；实跑 `VIDEO2KNOWLEDGE_PACKAGING=1 npm test -- --maxWorkers=4 portable-package` 记录；运行全量 `npm test -- --maxWorkers=4`、`npm run lint`、`npm run typecheck`；在 `verification.md` 填 AC1–AC8 逐条证据、门控说明、离线 `make` 与解压冒烟结果、干净 Windows 人工验收清单（标待用户）；核对任务起点提交号 `ad14f66`
   - Verify: `npm test -- --maxWorkers=4` 全通过（337 基线 + 新增）；`VIDEO2KNOWLEDGE_PACKAGING=1 npm test -- portable-package` 通过；`npm run lint`、`npm run typecheck` 退 0；`verification.md` 逐条 AC 证据与人工清单齐备

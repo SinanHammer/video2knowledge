@@ -59,12 +59,10 @@ describe('portable package identity and icons', () => {
     expect(packager.name).toBe('video2knowledge');
     expect(packager.asar).toBe(true);
     expect(packager.icon).toBe('resources/icon.ico');
-    expect(packager.extraResource).toEqual(
-      expect.arrayContaining([
-        'resources/processing-rules',
-        'resources/icon.ico',
-      ]),
-    );
+    expect(packager.extraResource).toEqual([
+      'resources/processing-rules',
+      'resources/icon.ico',
+    ]);
     expect(packager.win32metadata.ProductName).toBe(
       'video2knowledge · 视频知识速览',
     );
@@ -91,6 +89,75 @@ describe('portable package identity and icons', () => {
       '/node_modules/.package-lock.json',
     ]) {
       expect(ignored(path), path).toBe(true);
+    }
+  });
+
+  it('keeps the package manifest free of productName and documents the portable package', () => {
+    const pkg = JSON.parse(
+      readFileSync(join(projectRoot, 'package.json'), 'utf8'),
+    ) as { name: string; productName?: string; version: string };
+    expect(pkg.name).toBe('video2knowledge');
+    expect(pkg.productName).toBeUndefined();
+    const readme = readFileSync(join(projectRoot, 'README.md'), 'utf8');
+    expect(readme).toContain('video2knowledge · 视频知识速览');
+    expect(readme).toContain('video2knowledge-win32-x64-0.1.0.zip');
+    expect(readme).toContain('bili23-downloader');
+    expect(readme).not.toContain('立项阶段');
+  });
+
+  it('resolves the cached Electron zip directory only for matching versions', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } =
+      await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const root = mkdtempSync(join(tmpdir(), 'v2k-electron-cache-'));
+    try {
+      const matching = join(root, 'hash-a');
+      const stale = join(root, 'hash-b');
+      mkdirSync(matching, { recursive: true });
+      mkdirSync(stale, { recursive: true });
+      writeFileSync(
+        join(matching, 'electron-v45.8.2-win32-x64.zip'),
+        'placeholder',
+      );
+      writeFileSync(join(stale, 'electron-v45.8.1-win32-x64.zip'), 'stale');
+      const forgeUrl = new URL('../../scripts/forge.mjs', import.meta.url).href;
+      const forge = (await import(/* @vite-ignore */ forgeUrl)) as {
+        findElectronZipDir: (options?: {
+          cacheRoot?: string;
+          version?: string;
+          platform?: string;
+        }) => string | undefined;
+      };
+      expect(
+        forge.findElectronZipDir({
+          cacheRoot: root,
+          version: '45.8.2',
+          platform: 'win32',
+        }),
+      ).toBe(matching);
+      expect(
+        forge.findElectronZipDir({
+          cacheRoot: root,
+          version: '45.8.9',
+          platform: 'win32',
+        }),
+      ).toBeUndefined();
+      expect(
+        forge.findElectronZipDir({
+          cacheRoot: root,
+          version: '45.8.2',
+          platform: 'darwin',
+        }),
+      ).toBeUndefined();
+      expect(
+        forge.findElectronZipDir({
+          cacheRoot: join(root, 'missing'),
+          version: '45.8.2',
+          platform: 'win32',
+        }),
+      ).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });
