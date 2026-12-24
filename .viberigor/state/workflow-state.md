@@ -5,15 +5,15 @@
 ## 当前摘要
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
-- 活跃执行段：执行段 7（首版建设：`bili23-link-download`）。
+- 活跃执行段：执行段 8（首版建设：`subtitle-evidence-package`）。
 - 分支：main。
-- 当前阶段与步骤：执行段 7 `bili23-link-download` 阶段 1–7 全部完成；归档目录 `.viberigor/changes/archive/2026-12-24-bili23-link-download/`，正式规格已同步，测试基线更新至 211/211，roadmap 第 3 项“已完成”。
-- 当前需求及其目录：执行段 7 已关闭；无活跃需求目录。
-- 下一步骤：无（等待用户指定下一个变更 `subtitle-evidence-package` 或新任务）。
-- 下一动作：新任务从阶段 1 开始；按 `roadmap.md` 顺序下一变更为 `subtitle-evidence-package`。
-- 本任务起点提交与最近一次提交：任务起点 `f25f6c2`；最近一次提交 `e6a83ac`。
+- 当前阶段与步骤：执行段 8 `subtitle-evidence-package` 阶段 1 提案已由用户确认（范围、10 条 AC、L3 定级），待提交产物并进入阶段 2 方案。
+- 当前需求及其目录：`subtitle-evidence-package`；`.viberigor/changes/subtitle-evidence-package/`（已写 `change.yaml`、`proposal.md`）。
+- 下一步骤：阶段 1 门禁（用户确认后提交产物并把 `roadmap.md` 第 4 项标“进行中”，进入阶段 2 方案）。
+- 下一动作：提交阶段 1 产物后写 `design.md`（字幕发现/选择、SRT 解析、cue ID 与分块、任务包生成与证据版本回退），L3 做独立工程评审。
+- 本任务起点提交与最近一次提交：最近一次提交 `2fe9436`（阶段 4 首个任务提交之前的提交号待定）。
 - 阻塞与所需输入：CP3 人工验收清单 7 项（本地 bili23 config 缺 WBI key）与 `browser-workspace` GUI 验收仍待用户执行；推送/PR/合并需用户当次同意。
-- 最后更新时间：2026-12-24 13:00:00 +08:00。
+- 最后更新时间：2026-12-24 13:10:00 +08:00。
 
 ## 安装结果
 
@@ -448,3 +448,31 @@
 - `2026-12-24 12:45 +08:00` `S7-6`：用户回复“继续”通过阶段 5 小结。规格同步前按合并判定表发现 `local-task-workspace` 两条 MODIFIED 需求缺正式规格旧场景（`Unsupported short link`、`Create and close task scaffold`），用户选择“确认整块替换”。同步完成：新建 `.viberigor/specs/bili23-download/spec.md`（7 条需求，Purpose 取自变更原文）；`.viberigor/specs/local-task-workspace/spec.md` 合并 4 条需求、其余 3 条与 Purpose 不动；自检两份规格无变更标题、格式齐全、需求块逐字一致。`verification.md` 补“交付”节（变更说明；PR/合并/发布未做，范围外问题无）。
 
 - `2026-12-24 13:00 +08:00` `S7-7`：写完 `knowledge.md`（modules/tags 已填）；归档前核对目录齐全（8 文件）、`tasks.md` 8/8 `[x]`、正式规格“已同步”（`bili23-download` 7/7、`local-task-workspace` 4/4 需求块与规格变更逐字一致）；`git mv` 归档到 `.viberigor/changes/archive/2026-12-24-bili23-link-download/`。`baseline.md` 基于 `8535d37` 更新至 17 文件 211/211 与真机启动 7→0；`roadmap.md` 第 3 项改“已完成”。阶段 7 归档提交 `e6a83ac`，执行段 7 已关闭。
+
+## 执行段 8
+
+- 类型（接入／升级／前置阶段／首版建设／任务）：首版建设。
+- 目标与范围：交付 `roadmap.md` 第 4 个变更 `subtitle-evidence-package`：发现候选 SRT、按中文人工→中文 AI→指定语言选择字幕、解析字幕句段与目标分 P cue ID/约 10 分钟证据分块，生成 `package/` 固定结构、处理规则、输出模板与校验说明，按 `packageRevision`/`evidenceSha256` 管理重复生成与旧最终笔记失效；无可用字幕时停在字幕阶段；不接入 ASR、抽帧、网页自动 adapter 与合集批量。
+- 关联需求或任务编号、需求目录：`subtitle-evidence-package`（覆盖 R5、R6、R12 部分）；`.viberigor/changes/subtitle-evidence-package/`。
+- 任务等级（L0–L4）：L3（C3/R3，待阶段 1 用户确认）。
+- 开始时间：2026-12-24 13:10:00 +08:00。
+- 结束时间：待定。
+
+### 计划文件清单
+
+- 输入：`.viberigor/artifacts/project/product/prd.md`、`.viberigor/artifacts/project/product/roadmap.md`、`.viberigor/artifacts/project/architecture/architecture.md`、`.viberigor/artifacts/project/architecture/domain-model.md`、`.viberigor/specs/` 现有正式规格（`bili23-download`、`local-task-workspace`）、`src/shared/task-schema.ts`、`src/shared/download-contracts.ts`、`src/main/task-orchestration.ts`、`src/worker/stage-worker.ts`、`src/renderer/task-panel.ts`、`.viberigor/artifacts/project/context/baseline.md`；规则素材来源为本机 `video2knowledge-lite v0.6.2` Skill。
+- 阶段 1：`.viberigor/changes/subtitle-evidence-package/change.yaml`、`proposal.md`。
+
+### 步骤表
+
+一步等于一个阶段。状态用：待执行、进行中、已完成、阻塞、待确认、已跳过。重试沿用原步骤 ID。阶段 4 内部的任务进度看需求目录的 `tasks.md`。
+
+| 步骤 ID（`S<执行段>-<阶段>`） | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
+|---|---|---|---|---|---|---|
+| S8-1 | 需求与分级 | 范围、需保留行为、验收条件、类型与等级、能力和影响清楚；用户确认提案 | vr-spec-propose | 已完成 | 已按 PRD R5/R6、roadmap 第 4 项、architecture 与 domain-model 写 `change.yaml`、`proposal.md`（新能力 `subtitle-evidence-package`，MODIFIED `bili23-download`，10 条 AC，L3 定级） | 用户确认后提交阶段 1 产物、标 `roadmap.md` 第 4 项“进行中”、进入阶段 2 |
+
+### 事件历史
+
+每次状态变化、用户确认、换 Skill、失败和恢复各追加一行。
+
+- `2026-12-24 13:10 +08:00` `S8-1`：用户回复“继续”，按 `roadmap.md` 顺序开启第 4 个变更 `subtitle-evidence-package` 阶段 1；范围已在首版拆分确定，依据 `prd.md`/`roadmap.md`/`architecture.md`/`domain-model.md` 与现有代码（211 项测试基线）直接写 `change.yaml`、`proposal.md`，未新增澄清追问；用户回复“确认”通过阶段 1 门禁（范围、10 条 AC、L3 定级）；`roadmap.md` 第 4 项已标“进行中”；待提交阶段 1 产物并进入阶段 2。
