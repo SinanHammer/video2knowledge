@@ -120,7 +120,8 @@ describe('secure application window', () => {
   });
 
   it('uses the product display name for the window and local page titles', async () => {
-    const { APP_DISPLAY_NAME } = await import('../../src/shared/app-identity.js');
+    const { APP_DISPLAY_NAME } =
+      await import('../../src/shared/app-identity.js');
     const { createApplicationShell } = await import('../../src/main/window.js');
     const { readFileSync } = await import('node:fs');
     const { dirname, join } = await import('node:path');

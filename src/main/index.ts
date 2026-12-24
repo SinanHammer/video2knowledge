@@ -33,6 +33,10 @@ import {
   syncLocalViewBounds,
   type CreatedApplicationWindow,
 } from './window.js';
+import {
+  resolveProcessingRulesDir,
+  verifyProcessingRulesDir,
+} from './app-resources.js';
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 
@@ -48,6 +52,18 @@ void startApplicationShell(async () => {
     'main_window',
   );
   registerRendererProtocol(rendererRoot);
+
+  const rulesDir = resolveProcessingRulesDir({
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath(),
+  });
+  const rulesResult = await verifyProcessingRulesDir(rulesDir);
+  if (!rulesResult.ok) {
+    // Log-only warning: the task package builder uses the in-code rule mirror,
+    // so a missing resource directory must not block the shell from starting.
+    console.error(`[resources] ${rulesResult.message}`);
+  }
 
   const settingsStore = new SettingsStore(
     path.join(app.getPath('userData'), 'settings.json'),

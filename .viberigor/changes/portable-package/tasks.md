@@ -36,7 +36,7 @@
   - Verify: `npm test -- window-security` 全通过；`npm run typecheck` 退 0
   - Depends on: 1.1
 
-- [ ] 2.2 启动资源解析校验 `src/main/app-resources.ts` 与 `index.ts` 日志
+- [x] 2.2 启动资源解析校验 `src/main/app-resources.ts` 与 `index.ts` 日志
   - Files: `src/main/app-resources.ts`、`src/main/index.ts`、`tests/unit/app-resources.test.ts`
   - Steps: 先写失败测试（`PROCESSING_RULES_FILES` 等于 `Object.keys(PACKAGE_RULES_MIRROR)`；`resolveProcessingRulesDir` 开发态返回 `<appPath>/resources/processing-rules`、打包态返回 `<resourcesPath>/processing-rules`；`verifyProcessingRulesDir` 对仓库目录返回 `{ok:true}`、缺失 `checklist.md` 与空 `README.md` 的临时目录返回 `{ok:false, code:'PACKAGE_RULES_MISSING', missing:['README.md','checklist.md']}` 且 message 不含盘符/反斜杠、只含文件名）→ 实现 `app-resources.ts`（只导入 `node:fs/promises`、`node:path`、`../shared/evidence-contracts.js`）与 `index.ts` 在 `onShellReady` 中调用并 `console.error('[resources] ...')` 失败继续启动 → 运行 `npm test -- app-resources external-boundary`
   - Verify: `npm test -- app-resources external-boundary` 全通过；`npm run typecheck` 退 0
