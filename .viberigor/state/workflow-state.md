@@ -16,13 +16,13 @@
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 10 `task-recovery` 阶段 1 完成（`change.yaml`、`proposal.md`、roadmap 第 6 项标“进行中”），待阶段 2 写 `design.md` 并做独立工程评审。
+- 当前阶段与步骤：执行段 10 `task-recovery` 阶段 2 工程评审通过（三轮，0 必须解决），阶段 3 规格与任务清单编写中。
 
 - 当前需求及其目录：`task-recovery`；`.viberigor/changes/task-recovery/`（阶段 1 `change.yaml`、`proposal.md` 已写）。
 
-- 下一步骤：阶段 2 方案：按 `architecture.md`「任务锁与中断恢复」「数据流：断点恢复/删除视频」写 `design.md`，并做 L3 独立工程评审。
+- 下一步骤：阶段 3 写 `specs/task-recovery/spec.md`（新建）与 4 份规格变更（`bili23-download`、`local-task-workspace`、`application-settings`、`desktop-app-shell`）及 `tasks.md`，门禁自检。
 
-- 下一动作：提交阶段 1 文件（`change.yaml`、`proposal.md`、roadmap 第 6 项、执行段 10 记录），随后进入阶段 2。
+- 下一动作：提交阶段 2 文件（`design.md`、执行记录），随后写阶段 3 文件并提交。
 
 - 本任务起点提交与最近一次提交：任务起点 `1f98bed`（`task-recovery` 阶段 1 提交待记）。
 
@@ -1042,7 +1042,9 @@
 ### 步骤
 
 | S10-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，用户确认提交 | vr-spec-propose | 已完成 | 按已确认 PRD/架构/roadmap 写 `change.yaml` 与 `proposal.md`（新能力 `task-recovery`，MODIFIED `bili23-download`、`local-task-workspace`、`desktop-app-shell`、`application-settings`，12 条 AC，L3）；`roadmap.md` 第 6 项标“进行中”；按用户已授权“完成全部、推荐优先”自动推进 | 阶段 2 方案 |
+| S10-2 | 方案 | 独立工程评审通过，设计无阻塞矛盾 | vr-spec-propose、vr-critique | 已完成 | 三轮独立工程评审（子 agent 会话 `ses_d57d4c55bffeTmtbNYUhv30e7B`）：首轮 11 必须/6 建议，二轮 1 必须（chain 非取消失败释放锁）未闭合 + 3 建议，三轮闭合 0 必须；补 `design.md` Impact Analysis/Compatibility/Regression Scope/Rollback/Checkpoints 小节；按用户已授权自动推进 | 阶段 3 规格与任务 |
 
 ### 事件历史
 
 - `2026-12-24 21:00 +08:00` `S10-1`：执行段 9 归档提交 `1f98bed` 后按 roadmap 开启第 6 个变更 `task-recovery`，阶段 1 文件与 roadmap 更新写入；进入阶段 2。
+- `2026-12-24 21:00 +08:00` `S10-2`：三轮独立工程评审通过（0 必须解决），`design.md` 补全流程小节，提交后进入阶段 3。
