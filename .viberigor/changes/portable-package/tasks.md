@@ -10,7 +10,7 @@
   - Verify: `npm test -- portable-package-config` 全通过；`npm run typecheck` 退 0
   - No test needed: 否
 
-- [ ] 1.2 `forge.config.mjs`：icon、产品名元数据、ignore 白名单与 `extraResource`
+- [x] 1.2 `forge.config.mjs`：icon、产品名元数据、ignore 白名单与 `extraResource`
   - Files: `forge.config.mjs`、`tests/unit/portable-package-config.test.ts`
   - Steps: 先写失败测试（导入 `forge.config.mjs` 默认导出，存为 `config`；`config.packagerConfig.icon === 'resources/icon.ico'`；`config.packagerConfig.win32metadata` 的 `ProductName` 与 `FileDescription` 均为 `APP_DISPLAY_NAME`；`config.packagerConfig.name === 'video2knowledge'`；`config.packagerConfig.asar === true`；`config.packagerConfig.extraResource` 含 `'resources/processing-rules'` 与 `'resources/icon.ico'`；调用 `config.packagerConfig.ignore` 对样例路径：`/.vite/build/main.cjs`、`/package.json`、`/node_modules/x/index.js` 返回 `false`，`/tests/a.test.ts`、`/docs/prd.md`、`/.viberigor/state/x.md`、`/.agents/x`、`/tools/x`、`/scripts/forge.mjs`、`/src/main/index.ts`、`/out/x`、`/README.md`、`/start-s5.log`、`/package-lock.json` 返回 `true`）→ 实现 `forge.config.mjs`（`electronZipDir` 留到 1.3；`ignore` 用根条目白名单正则 `^\/(\.vite(\/|$)|package\.json$|node_modules(\/|$))`）→ 运行 `npm test -- portable-package-config`
   - Verify: `npm test -- portable-package-config` 全通过；`npm run typecheck` 退 0

@@ -39,4 +39,55 @@ describe('portable package identity and icons', () => {
     expect(png.readUInt32BE(16)).toBe(256);
     expect(png.readUInt32BE(20)).toBe(256);
   });
+
+  it('configures Forge packager icon, product metadata, whitelist ignore and extra resources', async () => {
+    const configUrl = new URL('../../forge.config.mjs', import.meta.url).href;
+    const imported = (await import(
+      /* @vite-ignore */ configUrl
+    )) as {
+      default: {
+        packagerConfig: {
+          name: string;
+          asar: boolean;
+          icon: string;
+          extraResource: string[];
+          win32metadata: Record<string, string>;
+          ignore: (file: string) => boolean;
+        };
+      };
+    };
+    const packager = (imported.default as typeof imported.default).packagerConfig;
+    expect(packager.name).toBe('video2knowledge');
+    expect(packager.asar).toBe(true);
+    expect(packager.icon).toBe('resources/icon.ico');
+    expect(packager.extraResource).toEqual(
+      expect.arrayContaining(['resources/processing-rules', 'resources/icon.ico']),
+    );
+    expect(packager.win32metadata.ProductName).toBe(
+      'video2knowledge · 视频知识速览',
+    );
+    expect(packager.win32metadata.FileDescription).toBe(
+      'video2knowledge · 视频知识速览',
+    );
+
+    const ignored = packager.ignore;
+    expect(ignored('/.vite/build/main.cjs')).toBe(false);
+    expect(ignored('/package.json')).toBe(false);
+    expect(ignored('/node_modules/x/index.js')).toBe(false);
+    for (const path of [
+      '/tests/a.test.ts',
+      '/docs/prd.md',
+      '/.viberigor/state/x.md',
+      '/.agents/x',
+      '/tools/x',
+      '/scripts/forge.mjs',
+      '/src/main/index.ts',
+      '/out/x',
+      '/README.md',
+      '/start-s5.log',
+      '/package-lock.json',
+    ]) {
+      expect(ignored(path), path).toBe(true);
+    }
+  });
 });
