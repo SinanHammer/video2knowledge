@@ -1,14 +1,29 @@
+import { createHash } from 'node:crypto';
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import { Bili23Client } from '../external/bili23-client.js';
 import {
-  getDownloadError,
-  type Bili23JobRequest,
-  type Bili23JobOutcome,
-  type Bili23WorkerEvent,
-  type DownloadArtifactManifestEntry,
-  type DownloadErrorInfo,
+  buildPackage,
+  computeEvidenceFingerprint,
+} from '../pipeline/evidence-package.js';
+import {
+  buildEvidence,
+  discoverSubtitles,
+  parseSrt,
+  resolveSelection,
+  selectSubtitle,
+} from '../pipeline/subtitle-processor.js';
+import { getDownloadError } from '../shared/download-contracts.js';
+import { getEvidenceError } from '../shared/evidence-contracts.js';
+import type {
+  Bili23JobRequest,
+  Bili23JobOutcome,
+  Bili23WorkerEvent,
+  DownloadArtifactManifestEntry,
+  DownloadErrorInfo,
+  PipelineStageName,
 } from '../shared/download-contracts.js';
+import type { TaskRecord } from '../shared/task-schema.js';
 import type {
   DownloadOutcome,
   ParseLinkOutcome,
@@ -108,9 +123,15 @@ export function startStageWorker(deps: StageWorkerDeps): void {
 
     if (
       raw.kind !== 'run-stage' ||
-      (raw.stage !== 'environment' &&
-        raw.stage !== 'link' &&
-        raw.stage !== 'material')
+      !(
+        [
+          'environment',
+          'link',
+          'material',
+          'subtitle',
+          'package',
+        ] as readonly string[]
+      ).includes(String(raw.stage))
     ) {
       finished = true;
       post(failureEvent(jobId, getDownloadError('STAGE_NOT_AVAILABLE')!));
@@ -118,11 +139,183 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       return;
     }
 
-    const stage = raw.stage;
+    const stage = raw.stage as PipelineStageName;
     const canonicalUrl = String(raw.canonicalUrl ?? '');
     const taskRootDir = String(raw.taskRootDir ?? '');
     const attemptDirName = String(raw.attemptDirName ?? 'attempt-001');
     const episodeNumber = Number(raw.episodeNumber) || 1;
+    const subtitleLanguage = String(raw.subtitleLanguage ?? 'auto');
+    const subtitleTracks = Array.isArray(raw.subtitleTracks)
+      ? (raw.subtitleTracks as Array<{
+          language?: string | null;
+          type?: string | null;
+          subtitleType?: string | null;
+        }>)
+      : [];
+
+    if (stage === 'subtitle') {
+      const task: TaskRecord = JSON.parse(
+        await fsPromises.readFile(path.join(taskRootDir, 'task.json'), 'utf8'),
+      );
+      const discovered = await discoverSubtitles({
+        taskDir: taskRootDir,
+        attemptDirName,
+        task,
+        subtitleTracks,
+      });
+      const selected = discovered.ok
+        ? selectSubtitle(discovered.value, subtitleLanguage)
+        : discovered;
+      if (!selected.ok) {
+        finished = true;
+        post(failureEvent(jobId, selected.error));
+        exit(0);
+        return;
+      }
+      const selection = resolveSelection(
+        taskRootDir,
+        attemptDirName,
+        selected.value,
+      );
+      const data = await fsPromises.readFile(selection.path);
+      const parsed = parseSrt(
+        data.toString('utf8'),
+        episodeNumber,
+        selected.value.subtitleType ?? 'human',
+      );
+      if (!parsed.ok) {
+        finished = true;
+        post(failureEvent(jobId, parsed.error));
+        exit(0);
+        return;
+      }
+      const outcome: Bili23JobOutcome = {
+        kind: 'run-stage',
+        stage: 'subtitle',
+        message: null,
+        metadata: null,
+        artifacts: [],
+        subtitle: {
+          path: path
+            .relative(taskRootDir, selection.path)
+            .split(path.sep)
+            .join('/'),
+          relativePath: selected.value.relativePath,
+          language: selected.value.language,
+          subtitleType: selected.value.subtitleType,
+          cueCount: parsed.value.cues.length,
+          coveredSeconds: parsed.value.coveredSeconds,
+          sha256: selected.value.sha256,
+          sizeBytes: selected.value.sizeBytes,
+        },
+      };
+      finished = true;
+      post({ jobId, kind: 'done', ok: true, outcome });
+      exit(0);
+      return;
+    }
+
+    if (stage === 'package') {
+      const task: TaskRecord = JSON.parse(
+        await fsPromises.readFile(path.join(taskRootDir, 'task.json'), 'utf8'),
+      );
+      const subtitlePath = task.subtitle.path;
+      if (!subtitlePath) {
+        finished = true;
+        post(failureEvent(jobId, getEvidenceError('SUBTITLE_NO_AVAILABLE')!));
+        exit(0);
+        return;
+      }
+      const attemptDir = path.resolve(taskRootDir, 'source', attemptDirName);
+      const absoluteSubtitle = path.resolve(taskRootDir, subtitlePath);
+      const relativeToAttempt = path.relative(attemptDir, absoluteSubtitle);
+      if (
+        relativeToAttempt.startsWith('..') ||
+        path.isAbsolute(relativeToAttempt) ||
+        relativeToAttempt === ''
+      ) {
+        finished = true;
+        post(failureEvent(jobId, getEvidenceError('SUBTITLE_UNREADABLE')!));
+        exit(0);
+        return;
+      }
+      let data: Buffer;
+      try {
+        data = await fsPromises.readFile(absoluteSubtitle);
+      } catch {
+        finished = true;
+        post(failureEvent(jobId, getEvidenceError('SUBTITLE_UNREADABLE')!));
+        exit(0);
+        return;
+      }
+      const subtitleType = (task.subtitle.subtitleType ?? 'human') as
+        'human' | 'ai' | 'specified';
+      const parsed = parseSrt(
+        data.toString('utf8'),
+        episodeNumber,
+        subtitleType,
+      );
+      if (!parsed.ok) {
+        finished = true;
+        post(failureEvent(jobId, parsed.error));
+        exit(0);
+        return;
+      }
+      const chunks = buildEvidence(parsed.value.cues);
+      const selection = {
+        candidate: {
+          relativePath: relativeToAttempt.split(path.sep).join('/'),
+          fileName: path.basename(absoluteSubtitle),
+          registered: true,
+          language: task.subtitle.language,
+          subtitleType,
+          sha256: createHash('sha256').update(data).digest('hex'),
+          sizeBytes: data.length,
+        },
+        path: absoluteSubtitle,
+      };
+      const evidenceSha256 = computeEvidenceFingerprint({
+        task,
+        selection,
+        cues: parsed.value.cues,
+        chunks,
+      });
+      const stagingDir = path.join(taskRootDir, `package-next-${process.pid}`);
+      const built = await buildPackage({
+        taskDir: taskRootDir,
+        stagingDir,
+        task,
+        selection,
+        cues: parsed.value.cues,
+        chunks,
+        evidenceSha256,
+        packageRevision: task.package.revision + 1,
+        generatedAt: new Date().toISOString(),
+      });
+      if (!built.ok) {
+        finished = true;
+        post(failureEvent(jobId, built.error));
+        exit(0);
+        return;
+      }
+      const outcome: Bili23JobOutcome = {
+        kind: 'run-stage',
+        stage: 'package',
+        message: null,
+        metadata: null,
+        artifacts: [],
+        package: {
+          stagingDir,
+          evidenceSha256,
+          revision: task.package.revision + 1,
+          files: built.value.files,
+        },
+      };
+      finished = true;
+      post({ jobId, kind: 'done', ok: true, outcome });
+      exit(0);
+      return;
+    }
 
     if (stage === 'environment') {
       const probed = await deps.client.probeEnvironment();

@@ -29,7 +29,7 @@
   - Verify: `npm test -- download-contracts` 全通过；`npm run typecheck` 退 0
   - Depends on: 1.1
 
-- [ ] 2.2 stage-worker 支持 subtitle/package 作业
+- [x] 2.2 stage-worker 支持 subtitle/package 作业
   - Files: `src/worker/stage-worker.ts`、`tests/unit/stage-worker.test.ts`
   - Steps: 先写失败测试（`subtitle` 作业返回选中的字幕摘要、cue 数与覆盖秒数及人工 `.srt` artifact；无可用字幕返回 `SUBTITLE_NO_AVAILABLE`；非法 SRT 返回 `SUBTITLE_INVALID_FORMAT`；`package` 作业按 `subtitle.path` 重解析并写 `<taskDir>/package-next-<pid>` staging + 7 文件清单，不改动既有 `package/`；未知阶段仍 `STAGE_NOT_AVAILABLE`；`finished` 门闩与 exit 顺序不回归）→ 实现 → 运行 `npm test -- stage-worker`
   - Verify: `npm test -- stage-worker` 全通过；`npm run typecheck` 退 0
