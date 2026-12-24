@@ -35,7 +35,7 @@
   - Verify: `npm test -- renderer-task-panel` 全通过；`npm run typecheck` 退 0
   - Depends on: 2.1
 
-- [ ] 2.3 外部边界守卫与全量回归清单
+- [x] 2.3 外部边界守卫与全量回归清单
   - Files: `tests/integration/external-boundary.test.ts`、`.viberigor/changes/result-validation/verification.md`
   - Steps: 先写失败测试（新增 `src/shared/result-contracts.ts`、`src/pipeline/result-processor.ts` 未导入 `node:child_process`、不读取 Cookie，用户笔记按纯文本处理）→ 更新守卫列表 → 运行全量 `npm test -- --maxWorkers=4`、`npm run lint`、`npm run typecheck`、`npm run make`；填写 AC1–AC9 逐条证据、性能实测与真实网页人工粘贴验收清单；核对任务起点提交号
   - Verify: 以上命令全部退 0；252 项既有测试不回归；`verification.md` 逐条给出 AC 证据与未覆盖范围

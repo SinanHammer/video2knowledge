@@ -107,6 +107,24 @@ describe('external boundary', () => {
     }
   });
 
+  it('keeps result modules free of process, network and credential access and treats user notes as plain text', async () => {
+    const files = [
+      'src/shared/result-contracts.ts',
+      'src/pipeline/result-processor.ts',
+    ];
+    const sources = await Promise.all(
+      files.map((file) => readFile(path.resolve(process.cwd(), file), 'utf8')),
+    );
+
+    for (const source of sources) {
+      expect(source).not.toMatch(/node:child_process/);
+      expect(source).not.toMatch(/node:net/);
+      expect(source).not.toMatch(/\bfetch\s*\(/);
+      expect(source).not.toMatch(/cookie/i);
+      expect(source).not.toMatch(/dangerouslySetInnerHTML|innerHTML\s*=/);
+    }
+  });
+
   it('keeps task orchestration free of direct CLI and process imports (design D2/D4)', async () => {
     const source = await readFile(
       path.resolve(process.cwd(), 'src/main/task-orchestration.ts'),
