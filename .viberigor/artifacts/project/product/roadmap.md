@@ -7,7 +7,7 @@
 | 1 | `project-skeleton` | Electron Forge + TypeScript + Vite 可运行壳；`npm start`、测试框架、`npm run typecheck`、`npm run lint` 和仓库内规则检查命令；用户选择任务根目录；BV 号/完整 URL 规范化并创建、列出和读取 JSON 任务记录 | R1（部分：BV 号和本地 URL 规范化）、R2（部分：默认第 1 P 与 `p` 参数）、R10（部分：任务状态落盘） | 无 | 已完成 |
 | 2 | `browser-workspace` | 主窗口嵌入 `WebContentsView`；DeepSeek、元宝预设入口和自定义 HTTPS 地址（可记住/临时）；按 hostname 使用 `persist:v1:<hostname>`；拒绝非 HTTPS、越权窗口和 Node 注入；重启保留站点档案；按单个 hostname 清除档案 | R7、R8（部分：用户可登录并在内置浏览器人工上传/粘贴任务包）、R12（部分：站点档案与任务数据隔离） | 1 | 已完成 |
 | 3 | `bili23-link-download` | 调用 `bili23 --version`、`config path`、`parse --json` 和 `download --non-interactive`；目标分 P、独立 attempt 目录、产物差集扫描、SHA-256 清单、退出码映射和失败重试；不读取 Cookie | R1、R2、R3、R4、R11（部分：环境与下载失败可见） | 1 | 已完成 |
-| 4 | `subtitle-evidence-package` | 发现候选 SRT；中文人工→中文 AI→指定语言规则；解析字幕句段；按目标分 P 生成 cue ID 与证据分块；生成 `package/`、规则、模板、校验说明和 `packageRevision/evidenceSha256`；无可用字幕时停在字幕阶段 | R5、R6、R12（部分：本地任务包与来源标记） | 3 | 进行中 |
+| 4 | `subtitle-evidence-package` | 发现候选 SRT；中文人工→中文 AI→指定语言规则；解析字幕句段；按目标分 P 生成 cue ID 与证据分块；生成 `package/`、规则、模板、校验说明和 `packageRevision/evidenceSha256`；无可用字幕时停在字幕阶段 | R5、R6、R12（部分：本地任务包与来源标记） | 3 | 已完成 |
 | 5 | `result-validation` | 用户结果面板；覆盖 `result/user-result.md`；按 BVID、时长和 `knownCueIds` 执行最小校验；成功写 `notes/final.md` 并记录 `packageRevision`；失败保留用户结果和稳定错误码；证据版本变化使旧完成状态失效 | R8、R9、R11（部分：结果校验失败可见） | 2、4 | 未开始 |
 | 6 | `task-recovery` | 任务列表、阶段时间线、应用单实例、任务锁、无主锁归一化、崩溃后从失败阶段继续、取消当前阶段、删除视频、产物哈希校验和根目录失联处理 | R4（部分：复用成功产物）、R10、R11、R12（部分：凭据隔离与本地数据边界） | 3、5 | 未开始 |
 | 7 | `portable-package` | Electron Forge Windows zip 构建；应用图标、产品名、只包含 `resources/processing-rules` 和必要静态资源；在干净 Windows 环境安装运行一次，验证 `bili23` 缺失时给出可执行指引 | 架构已确认交付形态（不新增 PRD 核心能力） | 6 | 未开始 |
