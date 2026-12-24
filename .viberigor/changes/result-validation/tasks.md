@@ -4,7 +4,7 @@
 
 ## 1. 结果契约、纯函数与编排状态机（CP1）
 
-- [ ] 1.1 结果错误码表与 IPC 返回契约
+- [x] 1.1 结果错误码表与 IPC 返回契约
   - Files: `src/shared/result-contracts.ts`、`tests/unit/result-contracts.test.ts`
   - Steps: 先写失败测试（六类校验码 `EMPTY_RESULT`/`NO_TIME_ANCHOR`/`INVALID_ANCHOR_SECONDS`/`UNKNOWN_EVIDENCE_ID`/`WRONG_BVID`/`PACKAGE_REVISION_CHANGED` 与编排码 `INVALID_RESULT`/`RESULT_TOO_LARGE`/`RESULT_WRITE_FAILED`/`PACKAGE_ARCHIVE_FAILED`/`PACKAGE_NOT_READY`/`PACKAGE_VERIFY_FAILED` 均存在且 `code`/`message`/`retryAction` 非空、不含绝对路径；`MAX_RESULT_BYTES=1048576`；`ValidationSuccess`/`ValidationFailure`/`SaveUserResultResult`/`GetTaskResult`/`ValidateAndCompleteResult` 形状与 `parseFinalNoteHeader`/`buildFinalNote` 三行固定头部一致）→ 实现 → 运行 `npm test -- result-contracts`
   - Verify: `npm test -- result-contracts` 全通过；`npm run typecheck` 退 0
