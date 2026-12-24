@@ -12,19 +12,19 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 10（首版建设：`task-recovery`）阶段 1 已提交，进入阶段 2 设计。
+- 活跃执行段：执行段 10（首版建设：`task-recovery`）阶段 3 规格与任务清单已写，进入阶段 4。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 10 `task-recovery` 阶段 2 工程评审通过（三轮，0 必须解决），阶段 3 规格与任务清单编写中。
+- 当前阶段与步骤：执行段 10 `task-recovery` 阶段 3 完成：`specs/task-recovery/spec.md`（新建，8 条需求）+ 4 份规格变更（`bili23-download`、`local-task-workspace`、`application-settings`、`desktop-app-shell`）与 `tasks.md`（5 任务 + CP1/CP2）；门禁自检通过。
 
-- 当前需求及其目录：`task-recovery`；`.viberigor/changes/task-recovery/`（阶段 1 `change.yaml`、`proposal.md` 已写）。
+- 当前需求及其目录：`task-recovery`；`.viberigor/changes/task-recovery/`（阶段 1–3：`change.yaml`、`proposal.md`、`design.md`、`specs/`、`tasks.md`）。
 
-- 下一步骤：阶段 3 写 `specs/task-recovery/spec.md`（新建）与 4 份规格变更（`bili23-download`、`local-task-workspace`、`application-settings`、`desktop-app-shell`）及 `tasks.md`，门禁自检。
+- 下一步骤：阶段 4 开发：按 `tasks.md` 逐项“先写失败测试 → 实现 → Verify → 记录 → 打勾 → 提交”，起点 1.1。
 
-- 下一动作：提交阶段 2 文件（`design.md`、执行记录），随后写阶段 3 文件并提交。
+- 下一动作：提交阶段 3 文件（`specs/`、`tasks.md`、执行记录），随后在 `verification.md` 建记录并开始任务 1.1。
 
-- 本任务起点提交与最近一次提交：任务起点 `1f98bed`（`task-recovery` 阶段 1 提交待记）。
+- 本任务起点提交与最近一次提交：任务起点 `1f98bed`，阶段 1 `62a38d2`、阶段 2 `510799e`，阶段 3 待提交。
 
 - 阻塞与所需输入：真实样本/网页人工验收清单（`result-validation` 6 项、`subtitle-evidence-package` 8 项、`bili23-link-download` CP3 7 项、`browser-workspace` GUI 验收）仍待用户执行；推送/PR/合并/发布需用户当次明确同意。
 
@@ -1043,8 +1043,10 @@
 
 | S10-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，用户确认提交 | vr-spec-propose | 已完成 | 按已确认 PRD/架构/roadmap 写 `change.yaml` 与 `proposal.md`（新能力 `task-recovery`，MODIFIED `bili23-download`、`local-task-workspace`、`desktop-app-shell`、`application-settings`，12 条 AC，L3）；`roadmap.md` 第 6 项标“进行中”；按用户已授权“完成全部、推荐优先”自动推进 | 阶段 2 方案 |
 | S10-2 | 方案 | 独立工程评审通过，设计无阻塞矛盾 | vr-spec-propose、vr-critique | 已完成 | 三轮独立工程评审（子 agent 会话 `ses_d57d4c55bffeTmtbNYUhv30e7B`）：首轮 11 必须/6 建议，二轮 1 必须（chain 非取消失败释放锁）未闭合 + 3 建议，三轮闭合 0 必须；补 `design.md` Impact Analysis/Compatibility/Regression Scope/Rollback/Checkpoints 小节；按用户已授权自动推进 | 阶段 3 规格与任务 |
+| S10-3 | 规格与任务 | 规格变更与任务清单完整、依赖无环、门禁通过 | vr-spec-propose、vr-task-breakdown | 已完成 | `specs/task-recovery/spec.md` 新建 8 条需求 + 修改 `bili23-download`（1）、`local-task-workspace`（3）、`application-settings`（1）、`desktop-app-shell`（1）；`tasks.md` 5 项 + CP1/CP2；自检：MODIFIED 需求标题均在正式规格存在、ADDED 均含 SHALL/MUST 与场景、依赖无环；按用户已授权自动推进 | 阶段 4 开发 |
 
 ### 事件历史
 
 - `2026-12-24 21:00 +08:00` `S10-1`：执行段 9 归档提交 `1f98bed` 后按 roadmap 开启第 6 个变更 `task-recovery`，阶段 1 文件与 roadmap 更新写入；进入阶段 2。
 - `2026-12-24 21:00 +08:00` `S10-2`：三轮独立工程评审通过（0 必须解决），`design.md` 补全流程小节，提交后进入阶段 3。
+- `2026-12-24 21:00 +08:00` `S10-3`：规格变更与任务清单写入，门禁自检通过，提交后进入阶段 4。
