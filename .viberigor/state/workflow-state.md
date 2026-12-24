@@ -1058,6 +1058,10 @@
 
 | 步骤 | 检查 / 工作 | 要求 | 使用 | 结果 | 下一动作 |
 | S10-5-1 | 规格一致性 | 逐条对照任务、需求、场景与设计，报告写入 `verification.md` 的 `## 规格一致性` | vr-spec-verify | 第 1 轮发现 6 项 CRITICAL（C1–C6）与 W1/W3/W5；回阶段 4 修复提交 `6d50607`（`cancelStage` 占用判定与无主锁归一化、`deleteVideo` 先归一化、`INVALID_TASK_ID` 补 `message`、`tasks:get` 缺记录复查根目录、时间线空值 `—` 与 `running` 结束占位、`settings:get` 文案与 `ROOT_UNAVAILABLE` 同源、SHA-256 比较大小写归一化）并补测试；全量 334/334、typecheck/lint 退 0；第 2 轮复查 0 CRITICAL，W2/W4 维持已记录偏离，通过（记录提交 `b007693`） | 代码审查 |
-| S10-5-2 | 代码审查 | 全新上下文子 agent 审查 `499e419..HEAD`，问题按级别记入 `verification.md`「审查」表 | vr-code-review | 进行中（子 agent 会话 `ses_d5751a142ffe0aTP3qpZDX2XJf`） | 依审查结果修复并记录 |
+| S10-5-2 | 代码审查 | 全新上下文子 agent 审查 `499e419..HEAD`，问题按级别记入 `verification.md`「审查」表 | vr-code-review | 子 agent 会话 `ses_d5751a142ffe0aTP3qpZDX2XJf` 报 1 CRITICAL（R1）+ 7 WARNING（R2–R8）+ 5 SUGGESTION；回阶段 4 修复提交 `d69f228`：`cancelStage` 先查 `activeRuns` 取消不依赖根目录、IPC 去掉 `listTasks` 预检、无活动运行归一化走 lane、`inspectTaskLock` corrupt 二次读取、`deleteVideo` 统一读回 fresh、补 R1/R2/R8/R9/S4 测试；全量 337/337、typecheck/lint 退 0；R6 与 S1/S3/S5 延后，无剩余 CRITICAL | 完成前验证 |
+| S10-5-3 | 完成前验证 | 实跑命令取证据记入 `verification.md`，输出阶段 5 小结 | vr-verify-done | 已完成：全量 337/337、typecheck/lint 退 0、`check-commit-msg --range 1f98bed..HEAD` 退 0、`manifest.mjs verify` 通过；`make` 离线失败已记录；R6 与 S1/S3/S5 延后，真机人工验收待用户；无 CRITICAL | 阶段 6 规格同步 |
+
+阶段 5 小结：规格一致性两轮（首轮 6 CRITICAL 修复并复查通过）→ 代码审查（1 CRITICAL R1 与 R2–R5/R7–R9 修复、S4 补断言）→ 完成前验证通过；阶段 5/6 未弹窗，L3 评审已完成。未解决项：R6（`TASK_NOT_FOUND` 不含 `message`，spec 未要求）、S1/S3/S5 延后、真机人工验收待用户本地执行、离线 `make` 限制。提交：`6d50607`、`b007693`、`46cc504`、`d69f228`。
 
 - `2026-12-24 23:31 +08:00` `S10-5-1`：`vr-spec-verify` 第 1 轮报告写入 `verification.md`（6 CRITICAL、5 WARNING、5 SUGGESTION）；回阶段 4 修复并提交 `6d50607`、复查报告与测试名统一提交 `b007693`；第 2 轮复查无 CRITICAL，通过。
+- `2026-12-24 23:45 +08:00` `S10-5-2` `S10-5-3`：代码审查报告写入 `verification.md`「审查」节；R1 修复提交 `d69f228`（8 文件），相关 4 文件 61/61、全量 337/337、typecheck/lint 退 0；审查通过。

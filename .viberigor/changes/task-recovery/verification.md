@@ -17,6 +17,7 @@
 ## 与 `design.md` 的偏离
 
 - **`cancelStage` 等待语义（design D4 / `design.md:60`）**：设计写"不等待 job 结算即返回 `{ ok: true, task }`（阶段仍 `running`）"。实测实现为 `cancelStage` 置 `cancelled`、调用 `cancel` 后 `Promise.race([settled, timeout])`（`deps.onCancelTimeoutMs ?? 3000`）再返回 `{ ok: true, task }`；即最多等待 3 秒让 job 结算，返回时 `task.json` 已按 `DOWNLOAD_CANCELLED` 落盘、锁已释放。理由：取消后立刻释放锁与 lane 可重试，避免调用方拿到 `STAGE_BUSY`；渲染端仍通过 `loadDetail` 刷新。阶段 5 规格核对时按此实现为准，spec 场景（取消后阶段为 `failed`/`DOWNLOAD_CANCELLED`、锁释放、可重试）全部满足。
+- **`cancelStage` 活动运行优先（design D4，审查 R1/R3 后）**：`cancelStage` 先查本进程 `activeRuns`；存在未取消活动运行时直接取消并等结算，不读盘、不取 lane、不依赖任务根目录可读（根目录失联时取消后读回 task 失败才返回 `ROOT_UNAVAILABLE`）。无活动运行时才取 lane 并经 `normalizeOrphanLock` 归一化（占用返回 `STAGE_BUSY`，否则 `STAGE_NOT_RUNNING`）。`ipc.ts` 的 `tasks:cancelStage`/`tasks:deleteVideo` 不再做 `listTasks` 预检，存在性交由编排层判定。
 - **`verifyPredecessorArtifacts`（design D6）**：`material` 检查 `kind==='video' || kind==='metadata'` 的 `current` 条目（`paths.video===null` 时跳过 `video`），`subtitle` 检查 `kind==='subtitle'` 的 `current` 条目，`package` 复用 `verifyPackage`；逐文件 `stat` 先筛大小再流式 `createHash('sha256')`。`invalidatePredecessorArtifacts` 按最早失效阶段重置该阶段及下游（`material` 失效时重置 `material/subtitle/package` 并清 `paths.source/video/subtitle` 与字幕字段；`subtitle` 失效时只重置 `subtitle/package`；`package` 失效时清 `package.evidenceSha256/generatedAt` 与 `paths.package`），`deleted` 条目保持 `deleted` 不转 `superseded`；重置后写盘并返回 `ARTIFACTS_INVALID`（含失效路径的 message），不取锁、不启动 job。旧 fake 种子（`task-orchestration.test.ts`、`subtitle-package-flow.test.ts`、`result-validation-flow.test.ts`）补真实产物文件与真实 `sha256`/`sizeBytes` 以符合 D6 校验。
 - **`deleteVideo` 路径安全（design D5）**：要求 `paths.video` 位于 `source/<当前 attempt>/` 且解析在 `taskDir` 内，否则 `DELETE_FAILED`；`ENOENT` 视为已删，其他 `fs.rm` 错误 `DELETE_FAILED` 且不改 `task.json`。
 - **`listTasks` 返回类型（design D7）**：`TaskApi.listTasks` 为宽松联合（`{ ok?: true; tasks; skipped } | { ok: false; code; message? }`）；renderer 仅在结果含 `tasks` 时更新列表，`{ ok:false }` 或 reject 时显示根目录不可用恢复态（`root-unavailable-recovery` 含重新选择任务根目录按钮）并保留已知任务列表。`TaskStageView` 增加 `attempt?`，`TaskDetail.paths` 增加 `video?`。
@@ -39,7 +40,7 @@
 | AC9 `tasks:cancelStage`/`tasks:deleteVideo` 仅本地 origin、`INVALID_TASK_ID` 不触文件、成功返回 `{ok:true, task}`、远端视图无恢复通道 | 通过 | `ipc-security.test.ts`「guards tasks:cancelStage and tasks:deleteVideo by origin and task id」（`UNTRUSTED_SENDER`、`INVALID_TASK_ID`、`STAGE_NOT_RUNNING`、`MATERIAL_NOT_READY`）与通道清单断言；preload 白名单无通用调用面 |
 | AC10 preload 暴露 `cancelStage`/`deleteVideo` 且无通用调用面 | 通过 | `ipc-security.test.ts`「exposes only result-returning methods without Electron internals」「keeps the preload API surface fixed with no generic channel invocation」（18 通道白名单、`invoke('tasks:cancelStage'/'tasks:deleteVideo')`） |
 | AC11 单实例：锁失败不建窗不执行 `onShellReady`；`second-instance` 恢复最小化并聚焦、窗口缺失不抛错 | 通过 | `tests/unit/window-security.test.ts`（新增不执行 `onShellReady`/`whenReady` 断言与 `second-instance` 无窗口不抛错；保留 restore+focus） |
-| AC12 `task.json` schemaVersion 1 不变、278 项既有测试不回归、恢复路径不引入外部进程/Cookie/执行字幕或笔记内容 | 通过 | 全量 `npm test -- --maxWorkers=4` 328/328（278 基线 + 50 新测试）；`task-schema.ts` 仅 `lifecycle` 联合增 `'deleted'`；`external-boundary.test.ts` 新增 `task-lock.ts` 无进程/网络/Cookie 守卫与恢复路径无 `eval`/`new Function`/`innerHTML` 守卫 |
+| AC12 `task.json` schemaVersion 1 不变、278 项既有测试不回归、恢复路径不引入外部进程/Cookie/执行字幕或笔记内容 | 通过 | 全量 `npm test -- --maxWorkers=4` 337/337（278 基线 + 59 新测试）；`task-schema.ts` 仅 `lifecycle` 联合增 `'deleted'`；`external-boundary.test.ts` 新增 `task-lock.ts` 无进程/网络/Cookie 守卫与恢复路径无 `eval`/`new Function`/`innerHTML` 守卫 |
 
 ## 真机人工验收清单（待用户在本地执行）
 
@@ -237,3 +238,18 @@
 - **S1/S2/S3/S5**：延后（S2 已随 R4 去掉 `null` 断言；S5 未改）。
 
 验证：`npx vitest run tests/unit/task-lock.test.ts tests/integration/task-recovery-flow.test.ts tests/integration/ipc-security.test.ts tests/integration/task-store.test.ts` 61/61 通过；全量 `npm test -- --maxWorkers=4` 337/337 通过（28 文件）；`npm run typecheck` 退 0；`npm run lint` 退 0。审查剩余：WARNING R6 与 SUGGESTION S1/S3/S5 延后；无 CRITICAL。**代码审查通过。**
+
+## 完成前验证
+
+检查时间：2026-12-24　提交范围：`1f98bed..HEAD`（含 `d69f228`），工作区 HEAD 为 `d69f228`。
+
+| 检查 | 命令 | 结果 |
+|---|---|---|
+| 全量测试 | `npm test -- --maxWorkers=4`（2026-12-24 23:44） | 28 文件 337/337 通过（278 基线 + 59 新测试） |
+| 类型检查 | `npm run typecheck` | 退出 0 |
+| Lint | `npm run lint` | 退出 0 |
+| 提交信息 | `sh tools/check-commit-msg.sh --range 1f98bed..HEAD` | 退出 0（无输出） |
+| 管理文件清单 | `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | `All managed files match the manifest.` 退出 0 |
+| 构建打包 | `npm run make` | 离线环境 `SHASUMS256.txt` 下载失败；已用 `@electron/packager` 本地缓存 zip 验证 asar 打包成功（见「偏离」节） |
+
+未关闭项：真机人工验收清单（见上）待用户在本地执行；R6 与 S1/S3/S5 延后（R6 记入阶段 7 `knowledge.md`）；W2/W4 为已记录偏离。无 CRITICAL、无失败测试。**阶段 5 完成前验证通过。**
