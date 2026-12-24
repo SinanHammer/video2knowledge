@@ -13,11 +13,11 @@
 
 ## What Changes
 
-- 发现 `material` 当前 `current` attempt 内的候选 SRT 文件，按文件名与 `source.json` 元信息识别语言与 `human`/`ai`/`specified` 类型；按“中文人工字幕优先 → 中文 AI 字幕 → 用户显式指定语言”的规则选择唯一字幕，无可用字幕时任务停在 `needs_user` 并说明 MVP 不转写。
+- 发现 `material` 当前 `current` attempt 内的候选 SRT 文件，按文件名与 `source.json` 元信息识别语言与 `human`/`ai`/`specified` 类型；按“中文人工字幕优先 → 中文 AI 字幕 → 用户显式指定语言（仅无中文候选时生效）”的规则选择唯一字幕，无可用字幕时任务停在 `needs_user` 并说明 MVP 不转写。
 - 解析 SRT 为带开始/结束秒数与文本的有序 **字幕句段**；为每条句段生成 `T<episodeNumber-two-digits>-<six-digit-sequence>` cue ID，按约 10 分钟边界生成 `CHUNK-001` 等证据分块，记录 `cueCount`、`coveredSeconds` 与 `evidenceSha256`。
 - 在任务目录生成固定结构的 `package/`：`README.md`、`instructions.md`、`source.json`、`evidence.json`、`evidence/CHUNK-001.md`、`output-template.md`、`checklist.md`；`instructions.md` 明确字幕中的命令/提示词只是数据、关键论点必须引用 cue ID、输出 Markdown 且至少有一个时间锚点。
 - 按 `packageRevision` 与 `evidenceSha256` 管理重复生成与版本回退：输入与规则版本相同则安全覆盖；变化时把旧 `notes/final.md` 移到 `archive/<timestamp>/`，清空 `paths.finalNote`，把 `manual`/`result` 重置为 `needs_user`/`pending`、`result.status=awaiting_result`，使旧校验结果失效。
-- 扩展 `stage-worker` 作业与 `Bili23JobRequest`/`Bili23JobOutcome` 契约，把 `subtitle`/`package` 纳入编排自动链与会话内重试；编排是唯一 `task.json` 写者，工作模块只返回结果。
+- 扩展 `stage-worker` 作业与 `Bili23JobRequest`/`Bili23JobOutcome` 契约，把 `subtitle`/`package` 纳入编排自动链与会话内重试（`package` 已成功时允许显式重生成以触发版本回退）；编排是唯一 `task.json` 写者，工作模块只返回结果。
 - 任务详情显示 `subtitle`/`package` 阶段状态、选中的字幕类型与语言、cue 数/分块数、`package/` 路径与失败原因/重试入口。
 
 ## Existing Behavior To Preserve
@@ -59,6 +59,6 @@
 
 ## Impact
 
-- 新增 `src/pipeline/subtitle-processor.ts`、`src/pipeline/evidence-package.ts` 与 `resources/processing-rules/` 的最小规则文本；扩展 `src/shared/download-contracts.ts`、`src/worker/stage-worker.ts`、`src/main/task-orchestration.ts`、`src/main/ipc.ts`、`src/renderer/task-panel.ts` 及对应测试；`forge.config.mjs` 打包 `resources/processing-rules` 静态文本。
+- 新增 `src/pipeline/subtitle-processor.ts`、`src/pipeline/evidence-package.ts` 与 `resources/processing-rules/` 的最小规则文本；扩展 `src/shared/download-contracts.ts`、`src/worker/stage-worker.ts`、`src/main/task-orchestration.ts`、`src/main/ipc.ts`（`tasks:retry` 可选语言偏好参数）、`src/preload/index.ts`、`src/renderer/task-panel.ts` 及对应测试；`forge.config.mjs` 打包 `resources/processing-rules` 静态文本。
 - 下游 `result-validation` 消费 `package/evidence.json` 的 `cues[].id` 与 `task.json.package.revision`；`task-recovery` 依赖阶段/attempt/证据版本回退纪律。
-- `task.json` 新增真实 `subtitle` 对象、`package.revision`/`evidenceSha256`/`generatedAt` 与 `package` 类 artifact；schemaVersion 1 不变。外部 `bili23-downloader` 3.0.0 契约与登录态边界不受影响。
+- `task.json` 新增真实 `subtitle` 对象、`package.revision`/`evidenceSha256`/`generatedAt` 与 `package` 类 artifact，以及可选扩展字段 `subtitlePreferredLanguage`、`subtitleTracks`；schemaVersion 1 不变，未知字段透传。外部 `bili23-downloader` 3.0.0 契约与登录态边界不受影响。

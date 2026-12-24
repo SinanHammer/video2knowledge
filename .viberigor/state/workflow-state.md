@@ -7,11 +7,11 @@
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 - 活跃执行段：执行段 8（首版建设：`subtitle-evidence-package`）。
 - 分支：main。
-- 当前阶段与步骤：执行段 8 `subtitle-evidence-package` 阶段 1 提案已由用户确认（范围、10 条 AC、L3 定级），待提交产物并进入阶段 2 方案。
-- 当前需求及其目录：`subtitle-evidence-package`；`.viberigor/changes/subtitle-evidence-package/`（已写 `change.yaml`、`proposal.md`）。
-- 下一步骤：阶段 1 门禁（用户确认后提交产物并把 `roadmap.md` 第 4 项标“进行中”，进入阶段 2 方案）。
-- 下一动作：提交阶段 1 产物后写 `design.md`（字幕发现/选择、SRT 解析、cue ID 与分块、任务包生成与证据版本回退），L3 做独立工程评审。
-- 本任务起点提交与最近一次提交：最近一次提交 `2fe9436`（阶段 4 首个任务提交之前的提交号待定）。
+- 当前阶段与步骤：执行段 8 `subtitle-evidence-package` 阶段 1 已确认并提交 `963c788`；阶段 2 `design.md` 已写好、独立工程评审进行中；用户设定本会话目标：完成 roadmap 剩余全部变更，遇到选择优先按推荐方案。
+- 当前需求及其目录：`subtitle-evidence-package`；`.viberigor/changes/subtitle-evidence-package/`（已写 `change.yaml`、`proposal.md`、`design.md`）。
+- 下一步骤：阶段 2 方案门禁（评审结论修正后交用户确认，再提交设计并进入阶段 3 规格与任务）。
+- 下一动作：按独立工程评审意见修订 `design.md` 后输出阶段 2 小结；用户确认后写规格变更与任务清单。
+- 本任务起点提交与最近一次提交：最近一次提交 `963c788`（阶段 4 首个任务提交之前的提交号待定）。
 - 阻塞与所需输入：CP3 人工验收清单 7 项（本地 bili23 config 缺 WBI key）与 `browser-workspace` GUI 验收仍待用户执行；推送/PR/合并需用户当次同意。
 - 最后更新时间：2026-12-24 13:10:00 +08:00。
 
@@ -467,12 +467,16 @@
 
 一步等于一个阶段。状态用：待执行、进行中、已完成、阻塞、待确认、已跳过。重试沿用原步骤 ID。阶段 4 内部的任务进度看需求目录的 `tasks.md`。
 
-| 步骤 ID（`S<执行段>-<阶段>`） | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
-|---|---|---|---|---|---|---|
-| S8-1 | 需求与分级 | 范围、需保留行为、验收条件、类型与等级、能力和影响清楚；用户确认提案 | vr-spec-propose | 已完成 | 已按 PRD R5/R6、roadmap 第 4 项、architecture 与 domain-model 写 `change.yaml`、`proposal.md`（新能力 `subtitle-evidence-package`，MODIFIED `bili23-download`，10 条 AC，L3 定级） | 用户确认后提交阶段 1 产物、标 `roadmap.md` 第 4 项“进行中”、进入阶段 2 |
+
+| S8-1 | 需求与分级 | 范围、需保留行为、验收条件、类型与等级、能力和影响清楚；用户确认提案 | vr-spec-propose | 已完成 | 已按 PRD R5/R6、roadmap 第 4 项、architecture 与 domain-model 写 `change.yaml`、`proposal.md`（新能力 `subtitle-evidence-package`，MODIFIED `bili23-download`，10 条 AC，L3 定级）；用户回复“确认”通过阶段 1 门禁；`roadmap.md` 第 4 项标“进行中”；提交 `963c788` | 阶段 2 方案 |
+| S8-2 | 方案 | 方案对比与取舍确认；`design.md` 含影响分析、决策、兼容、回归、回退、L3 检查点；独立工程评审通过 | vr-spec-propose、vr-critique | 已完成 | `design.md` 已写（D1–D9、CP1–CP3）；第 1 轮独立工程评审返回 9 必须解决/11 建议解决/4 可以不管，全部采纳并按推荐方案修订（人工字幕入链、显式语言入口、两阶段提交与目录级 swap、转义、指纹与幂等、同步单飞等），同步修订 `proposal.md` Impact；交同一评审者复查 | 独立工程评审第 2 轮通过 + 定向复查通过（条件 N2-S1..N2-S4 已收敛进 design.md）；用户目标“完成 roadmap 剩余全部变更，遇到选择优先按推荐方案” | 提交阶段 2 产物并进入阶段 3 |
 
 ### 事件历史
 
 每次状态变化、用户确认、换 Skill、失败和恢复各追加一行。
 
 - `2026-12-24 13:10 +08:00` `S8-1`：用户回复“继续”，按 `roadmap.md` 顺序开启第 4 个变更 `subtitle-evidence-package` 阶段 1；范围已在首版拆分确定，依据 `prd.md`/`roadmap.md`/`architecture.md`/`domain-model.md` 与现有代码（211 项测试基线）直接写 `change.yaml`、`proposal.md`，未新增澄清追问；用户回复“确认”通过阶段 1 门禁（范围、10 条 AC、L3 定级）；`roadmap.md` 第 4 项已标“进行中”；待提交阶段 1 产物并进入阶段 2。
+
+- `2026-12-24 13:20 +08:00` `S8-2`：写完 `design.md`（D1–D9、CP1–CP3），据 PRD R5/R6、架构契约、正式规格与真机 `bili23 3.0.0` 源码事实（`--subtitle srt` 附件处理为占位实现）定稿；启动独立工程评审子 agent（只读）审查一致性、状态机、安全边界与自洽性。
+- `2026-12-24 13:30 +08:00` `S8-2`：第 1 轮独立工程评审结论“不通过”（M1–M9 必须解决，S1–S11 建议解决）；逐条核实全部采纳并修订 `design.md`（D1–D9）与 `proposal.md` Impact，交同一评审者复查。
+- `2026-12-24 13:40 +08:00` `S8-2`：第 2 轮评审 M1–M9/S1–S11 全部消除，定向复查 N-M1/N-M2 与 N-S1–N-S6 全部消除；附条件 N2-S1..N2-S4 已收敛进 `design.md` 与 `proposal.md`，结论“通过（附条件）”；按用户目标“完成全部、有选择先按推荐”推进，提交阶段 2 产物并进入阶段 3。
