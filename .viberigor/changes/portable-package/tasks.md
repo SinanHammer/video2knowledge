@@ -4,7 +4,7 @@
 
 ## 1. 打包配置、图标与离线缓存入口（CP1）
 
-- [ ] 1.1 应用身份常量、图标资源生成脚本与图标文件
+- [x] 1.1 应用身份常量、图标资源生成脚本与图标文件
   - Files: `src/shared/app-identity.ts`、`scripts/generate-icon.mjs`、`resources/icon.ico`、`resources/icon.png`、`tests/unit/portable-package-config.test.ts`
   - Steps: 先写失败测试（`APP_DISPLAY_NAME === 'video2knowledge · 视频知识速览'`；`resources/icon.ico` 存在且头 4 字节为 `0,0,1,0`、目录含 16/32/256 尺寸条目；`resources/icon.png` 存在且以 PNG 签名 `89 50 4E 47` 开头）→ 实现 `app-identity.ts` 与纯 Node 生成脚本 `scripts/generate-icon.mjs`（无外部依赖、不联网，生成多尺寸 ICO 与 256 PNG，图案自定简洁占位：圆角方块底色 + 字母/播放三角几何图形，256 用 zlib deflate PNG 条目）并运行脚本产出文件 → 运行 `npm test -- portable-package-config`
   - Verify: `npm test -- portable-package-config` 全通过；`npm run typecheck` 退 0
