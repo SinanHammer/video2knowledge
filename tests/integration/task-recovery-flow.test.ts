@@ -786,7 +786,7 @@ describe('task recovery flow', () => {
     expect(afterDelete.paths.video).toBeNull();
   });
 
-  it('normalizes an orphan lock with a running stage before deleteVideo reports STAGE_BUSY', async () => {
+  it('normalizes an orphan lock with a running stage and then deletes the video', async () => {
     const orchestration = recoveryOrchestration();
     const taskId = await seedFullTask(orchestration);
     const taskDir = path.join(taskRoot, taskId);
