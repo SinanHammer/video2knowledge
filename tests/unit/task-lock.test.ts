@@ -208,6 +208,26 @@ describe('task lock', () => {
     );
   });
 
+  it('re-reads a corrupt lock once so a lock completed by a concurrent writer is not deleted (R2)', async () => {
+    const held = new Map<string, LockSnapshot>();
+    await writeLock('{half');
+    // Simulate the writer finishing within the re-read window: the second read
+    // sees a complete lock with a live ownerPid and must not report corrupt.
+    const pending = inspectTaskLock(taskDir, TASK_ID, held);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    await writeLock(
+      JSON.stringify({
+        schemaVersion: 1,
+        taskId: TASK_ID,
+        ownerPid: process.platform === 'win32' ? 4 : 1,
+        stage: 'material',
+        attemptId: 'attempt-001',
+        startedAt: '2026-12-24T02:00:00.000Z',
+      }),
+    );
+    expect((await pending).state).toBe('occupied');
+  });
+
   it('checks process liveness with process.kill(pid, 0)', () => {
     expect(isProcessAlive(process.pid)).toBe(true);
     expect(isProcessAlive(2147483646)).toBe(false);

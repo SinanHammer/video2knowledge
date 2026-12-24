@@ -425,12 +425,9 @@ describe('local IPC security', () => {
       code: 'ROOT_UNAVAILABLE',
       message: getDownloadError('ROOT_UNAVAILABLE')!.message,
     });
-    expect(
-      (settingsResult as { message?: string }).message?.length ?? 0,
-    ).toBeGreaterThan(0);
-    // Both channels must carry the exact same root-unavailable text (W1).
+    // Both channels must carry the exact same root-unavailable text (W1/R9).
     expect((settingsResult as { message?: string }).message).toBe(
-      getDownloadError('ROOT_UNAVAILABLE')!.message,
+      (listResult as { message?: string }).message,
     );
   });
 
@@ -772,9 +769,12 @@ describe('local IPC security', () => {
       ok: false,
       code: 'ROOT_UNAVAILABLE',
     });
+    const { getDownloadError } =
+      await import('../../src/shared/download-contracts.js');
     await expect(get?.listener(event, taskId)).resolves.toMatchObject({
       ok: false,
       code: 'ROOT_UNAVAILABLE',
+      message: getDownloadError('ROOT_UNAVAILABLE')!.message,
     });
   });
 });

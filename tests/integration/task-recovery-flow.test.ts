@@ -484,6 +484,8 @@ describe('task recovery flow', () => {
     expect(
       await fs.readFile(path.join(taskDir, 'task.lock'), 'utf8'),
     ).toContain('"stage":"material"');
+    // R1: cancellation of a live run in this process must not depend on the
+    // task root being readable (D4).
     const cancelled = await orchestration.cancelStage(taskId);
     expect(cancelled).toMatchObject({ ok: true });
     await orchestration.settle();
@@ -511,6 +513,92 @@ describe('task recovery flow', () => {
     const taskId = await seedFullTask(orchestration);
     const cancel = await orchestration.cancelStage(taskId);
     expect(cancel).toMatchObject({ ok: false, code: 'STAGE_NOT_RUNNING' });
+  });
+
+  it('normalizes an orphan-lock-only task on cancelStage and removes the lock before STAGE_NOT_RUNNING (R8)', async () => {
+    const orchestration = recoveryOrchestration();
+    const taskId = await seedFullTask(orchestration);
+    const taskDir = path.join(taskRoot, taskId);
+    await fs.writeFile(
+      path.join(taskDir, 'task.lock'),
+      JSON.stringify({
+        schemaVersion: 1,
+        taskId,
+        ownerPid: 0,
+        stage: 'material',
+        attemptId: 'attempt-001',
+        startedAt: '2026-12-24T02:00:00.000Z',
+      }),
+    );
+    const cancel = await orchestration.cancelStage(taskId);
+    expect(cancel).toMatchObject({ ok: false, code: 'STAGE_NOT_RUNNING' });
+    await expect(fs.access(path.join(taskDir, 'task.lock'))).rejects.toThrow();
+    const after = (await tasks.getTask(taskId))!;
+    expect(after.stages.every((stage) => stage.status !== 'failed')).toBe(true);
+  });
+
+  it('cancels a live run without reading the task root even when the root is unavailable (R1)', async () => {
+    const taskId = '20261224T000000-BV1234567890-p1';
+    const orchestration = new TaskOrchestration({
+      taskStore: {
+        getTask: async () => {
+          throw new Error('root unavailable');
+        },
+        updateTask: async () => undefined,
+        listTasks: async () => {
+          const error = new Error('root unavailable') as Error & {
+            code: string;
+          };
+          error.code = 'ROOT_UNAVAILABLE';
+          throw error;
+        },
+        getTaskRootPath: async () => {
+          throw new Error('root unavailable');
+        },
+      } as unknown as TaskStore,
+      onCancelTimeoutMs: 50,
+      runJob: async () => {
+        throw new Error('unexpected job');
+      },
+    });
+    // Drive the active run map directly: register the run as the orchestration
+    // would and verify cancelStage never touches the task root before
+    // reaching the active run (no ROOT_UNAVAILABLE side effect).
+    const activeRuns = (
+      orchestration as unknown as {
+        activeRuns: Map<
+          string,
+          {
+            stage: string;
+            attempt: number;
+            attemptId: string;
+            cancel: (() => void) | null;
+            cancelled: boolean;
+            settled: Promise<void>;
+            resolveSettled: () => void;
+          }
+        >;
+      }
+    ).activeRuns;
+    activeRuns.set(taskId, {
+      stage: 'material',
+      attempt: 1,
+      attemptId: 'attempt-001',
+      cancel: null,
+      cancelled: false,
+      settled: new Promise<void>(() => undefined),
+      resolveSettled: () => undefined,
+    });
+    const cancelled = await orchestration.cancelStage(taskId);
+    // The active-run path is reached (not aborted with STAGE_NOT_RUNNING /
+    // TASK_NOT_FOUND from the pre-check); the post-cancel task lookup then
+    // reports the consistent ROOT_UNAVAILABLE contract.
+    expect(cancelled).toEqual({
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+      message: expect.any(String),
+    });
+    expect(activeRuns.get(taskId)?.cancelled).toBe(true);
   });
 
   it('honors a cancel request arriving in the gap before runJob is called', async () => {
@@ -722,18 +810,20 @@ describe('task recovery flow', () => {
 
     const taskId = await seedFullTask(orchestration);
     const taskDir = path.join(taskRoot, taskId);
-    const before = (await tasks.getTask(taskId))!;
+    const original = (await tasks.getTask(taskId))!;
+    const escapedTask: TaskRecord = structuredClone(original);
     // Path outside current attempt directory.
-    before.paths.video = '../outside.mp4';
-    await tasks.updateTask(before);
+    escapedTask.paths.video = '../outside.mp4';
+    await tasks.updateTask(escapedTask);
     const escaped = await orchestration.deleteVideo(taskId);
     expect(escaped).toMatchObject({ ok: false, code: 'DELETE_FAILED' });
 
-    // Running stage (seeded as running + live lock held by this orchestration is hard
-    // to simulate; use a live foreign lock to assert STAGE_BUSY).
+    // A live foreign lock refuses with STAGE_BUSY; it must not be treated as
+    // an orphan (D1) even when a stage is seeded as running.
     const foreignPid = process.platform === 'win32' ? 4 : 1;
-    if (foreignPid !== process.pid) {
-      const busy: TaskRecord = structuredClone(before);
+    expect(foreignPid).not.toBe(process.pid);
+    {
+      const busy: TaskRecord = structuredClone(original);
       busy.paths.video = 'source/attempt-001/video.mp4';
       stageOf(busy, 'subtitle').status = 'running';
       await tasks.updateTask(busy);
@@ -753,16 +843,8 @@ describe('task recovery flow', () => {
       const refusedCancel = await orchestration.cancelStage(taskId);
       expect(refusedCancel).toMatchObject({ ok: false, code: 'STAGE_BUSY' });
       await fs.rm(path.join(taskDir, 'task.lock'), { force: true });
-      // Restore the video reference for the orphan-lock case below.
-      const restored = (await tasks.getTask(taskId))!;
-      restored.paths.video = 'source/attempt-001/video.mp4';
-      restored.artifacts = before.artifacts.map((artifact) => ({
-        ...artifact,
-      }));
-      for (const stage of restored.stages) {
-        stage.status = before.stages.find((s) => s.name === stage.name)!.status;
-      }
-      await tasks.updateTask(restored);
+      // Restore the full pre-seed snapshot (R8) for the orphan-lock case.
+      await tasks.updateTask(original);
     }
 
     // C2: an orphan lock (dead owner) with no running stage is removed by the

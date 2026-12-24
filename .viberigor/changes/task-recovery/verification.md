@@ -194,3 +194,46 @@
 ### 结论
 
 首轮 6 项 CRITICAL（C1–C6）全部关闭，W1/W3/W5 已修复并有测试证据，W2/W4 维持为已记录的偏离/补充。无新增 CRITICAL。**规格一致性复查通过，可进入阶段 5 的代码审查步骤（`vr-code-review`）。**
+
+## 审查
+
+检查时间：2026-12-24　范围：`499e419..46cc504`（`src/`、`tests/`，修复提交 `6d50607` 为主）
+检查方式：全新上下文子 agent（`vr-code-review`，会话 `ses_d5751a142ffe0aTP3qpZDX2XJf`）只读审查，按 `git diff 499e419..HEAD -- src tests` 逐项核对正确性、并发/竞态、错误处理、路径安全与测试质量。
+
+| 编号 | 级别 | 位置 | 问题 | 处置 |
+|---|---|---|---|---|
+| R1 | CRITICAL | `src/main/task-orchestration.ts:411-418`、`src/main/ipc.ts:262-265` | `cancelStage` 在检查 `activeRuns` 前先 `taskOrRootUnavailable`（读盘）；根目录暂时不可读时，本进程正在跑的任务收到 `ROOT_UNAVAILABLE` 无法取消，job 继续跑到成功并提交。`tasks:cancelStage` 进编排前还做 `listTasks`，根目录不可读直接返回 `ROOT_UNAVAILABLE`，取消根本到不了编排层 | 修复：`cancelStage` 先看 `activeRuns`，有活动运行不读盘直接取消并等 `settled`，返回 task 缺失时再判 `isRootUnavailable()`；`ipc.ts` 的 `tasks:cancelStage` 在有活动运行时不因 `listTasks` 失败短路（改为调用编排层统一处理，或编排层先取消再查根目录）。见下「审查修复」 |
+| R2 | WARNING | `src/main/task-orchestration.ts:455` | 无活动 run 时 `cancelStage` 先 `inspectTaskLock` 再 `normalizeOrphanLock`（内部再 `inspectTaskLock`），两次之间竞态：另一进程刚创建活锁会被第二次当 orphan 删掉；写一半的锁被当 `corrupt` 删除，违背 D1「完整且 ownerPid 存活的锁永不删除」 | 修复：去掉重复检查，直接用 `normalizeOrphanLock` 的 `occupied` 返回 `STAGE_BUSY`；`inspectTaskLock` 的 `corrupt` 需二次读取确认（稳定后再当无主），`task-lock.ts` 补测试 |
+| R3 | WARNING | `src/main/task-orchestration.ts:450-455` | `cancelStage` 不经过 `acquireLane`，无锁下修改 `task.json`/`task.lock`，可与 `deleteVideo`/`retryStage`/`continueTask` 并发（丢更新）；`ipc.ts` 的 `cancelStage`/`deleteVideo` 先 `listTasks` 预检再编排层自己查，根目录消失时返回码不一致 | 修复：无活动 run 的 `cancelStage`（仅归一化分支）走 `acquireLane` 或与 `deleteVideo` 同路径；有活动 run 的取消不取 lane（chain 占用 lane），取消操作本身不再做 `normalizeOrphanLock`（运行中的 job 结算会走正常释放）。IPC 的 `listTasks` 预检在 `cancelStage` 中删除/仅无活动运行时执行 |
+| R4 | WARNING | `src/main/task-orchestration.ts:441-445` | `cancelStage` 的 `getTask` 在 `try` 外调用，根目录失联时可能 reject 逃逸；`null as unknown as TaskRecord` 类型谎报 | 修复：try/catch 包裹，缺失时判 `isRootUnavailable()` 返回 `ROOT_UNAVAILABLE`/`TASK_NOT_FOUND`，去掉 `null` 断言 |
+| R5 | WARNING | `src/main/task-orchestration.ts:488-492` | `deleteVideo` 在 `normalized.normalized === false` 时仍用旧 `task` 对象，可能覆盖其他路径的修改；`normalizeOrphanLock` 先删锁后写盘失败时状态不一致 | 修复：`deleteVideo` 统一用读回的 `fresh = getTask ?? task`；`normalizeOrphanLock` 确认「先写盘成功再删锁」的现有顺序（核对实现，若先删锁后写盘则调整） |
+| R6 | WARNING | `src/main/ipc.ts:262-265` | 新通道 `TASK_NOT_FOUND` 缺 `message`；`tasks:create` 的 `INVALID_SOURCE` 既有行为缺 `message`（契约一致性提醒） | 确认 spec：`task-recovery` 对 `TASK_NOT_FOUND` 未要求 `message`，不强制；记入 `knowledge.md`（阶段 7） |
+| R7 | WARNING | `tests/integration/task-recovery-flow.test.ts:732-766` | 过时注释（「running + live lock → STAGE_BUSY」已由 `occupied` 覆盖）；`if (foreignPid !== process.pid)` 分支可能跳过断言 | 修复：更新注释；改为断言守卫（`expect(foreignPid).not.toBe(process.pid)`）保证断言始终执行 |
+| R8 | WARNING | `tests/integration/task-recovery-flow.test.ts:756-765` | 还原段未恢复 `startedAt/finishedAt/code/message` 的深层状态；无 `cancelStage` 孤儿锁（无 running）→ `STAGE_NOT_RUNNING` 且锁被删的测试 | 修复：补 `cancelStage` 孤儿锁测试；还原改为整体读回原始快照 |
+| R9 | WARNING | `tests/integration/ipc-security.test.ts:421-434` | W1 断言间接比较、冗余 `length > 0`；C5 的 `ROOT_UNAVAILABLE` 未断言 `message` 文案 | 修复：直接断言 `(settingsResult as {message}).message === (listResult as {message}).message`；C5 补 `message` 断言 |
+
+| 编号 | 级别 | 位置 | 问题 | 处置 |
+|---|---|---|---|---|
+| S1 | SUGGESTION | `task-orchestration.ts:411-418, 472-475` | `taskOrRootUnavailable` 三种状态调用方重复判断；四处 `getTask`+`listTasks` 复查逻辑重复 | 可延后（阶段 4 简化时处理） |
+| S2 | SUGGESTION | `task-orchestration.ts:445` | `null as unknown as TaskRecord` 类型谎报 | 随 R4 一并去掉 |
+| S3 | SUGGESTION | `src/renderer/task-panel.ts:360-366` | `running` 的 `结束 —` 与 `stage-started-*` 两套 testid/文案 | 可延后 |
+| S4 | SUGGESTION | `tests/unit/renderer-task-panel.test.ts` | C6 用例未断言 `stage-time-environment`；删除失败用例未断言完整 `DELETE_FAILED: ...` 文案 | 随 R7–R9 补一条精确断言 |
+| S5 | SUGGESTION | `src/pipeline/settings-store.ts:314` | `getDownloadError('ROOT_UNAVAILABLE')!.message` 非空断言 | 可加 `??` 兜底（低优先） |
+
+**审查结论**：1 项 CRITICAL（R1）需回阶段 4 修复；WARNING R2–R5、R7–R9 建议同行修复；R6 与 S1–S5 记录/延后。审查修复完成后重跑相关测试并记录。
+
+### 审查修复（2026-12-24，提交见下）
+
+- **R1 已修复**：`task-orchestration.ts` `cancelStage` 先查 `activeRuns`，有未取消的活动运行时直接取消并等 `settled`，之后才尝试读 task（`try/catch`），缺失时 `isRootUnavailable()` → `ROOT_UNAVAILABLE` 否则 `TASK_NOT_FOUND`；不再返回 `null`。`ipc.ts` 的 `tasks:cancelStage` 删除 `listTasks` 前置检查，交给编排层；`tasks:deleteVideo` 也删去重复 `listTasks` 预检。测试：`task-recovery-flow.test.ts`「cancels a live run without reading the task root even when the root is unavailable (R1)」（活动运行已 `cancelled=true`，返回 `ROOT_UNAVAILABLE` 而非被根目录短路）。
+- **R2 已修复**：`cancelStage` 无活动运行路径改用 `acquireLane` + `normalizeOrphanLock`（去掉重复 `inspectTaskLock`）；`task-lock.ts` `inspectTaskLock` 读 `corrupt` 时等待 10ms 二次读取，二次读取完整则按 `occupied`/`orphan` 判定（写一半的锁不被误删）。测试：`task-lock.test.ts`「re-reads a corrupt lock once so a lock completed by a concurrent writer is not deleted (R2)」。
+- **R3 已修复**：无活动运行的 `cancelStage` 归一化走 `acquireLane`（与 `deleteVideo` 同单飞）；有活动运行的取消不取 lane（chain 占用）；活动运行路径不做 `normalizeOrphanLock`（正常结算释放锁）。
+- **R4 已修复**：取消后 `getTask` 包 `try/catch`，缺失时按根目录失联返回 `ROOT_UNAVAILABLE`/`TASK_NOT_FOUND`，去掉 `null as unknown as TaskRecord`。
+- **R5 已修复**：`deleteVideo` 归一化后始终尝试重读 `getTask`（`try/catch` 回退），与状态写盘顺序（先写盘后删锁）核对一致。
+- **R6**：spec 对 `TASK_NOT_FOUND` 未要求 `message`，维持现状，记入 `knowledge.md`（阶段 7）。
+- **R7 已修复**：`task-recovery-flow.test.ts` 更新注释，`expect(foreignPid).not.toBe(process.pid)` 守卫替代条件分支。
+- **R8 已修复**：还原改为整体写回 `original` 快照；新增「normalizes an orphan-lock-only task on cancelStage and removes the lock before STAGE_NOT_RUNNING (R8)」。
+- **R9 已修复**：`ipc-security.test.ts` 直接断言 `settings:get` 与 `tasks:list` 的 `message` 相等并删除冗余断言；C5 用例对 `ROOT_UNAVAILABLE` 补 `message` 断言。
+- **S4 已补**：`renderer-task-panel.test.ts` 断言 `DELETE_FAILED: 删除视频文件失败。` 全文与 `stage-time-environment` 为 `开始 2026-12-24T01:00:00.000Z`。
+- **S1/S2/S3/S5**：延后（S2 已随 R4 去掉 `null` 断言；S5 未改）。
+
+验证：`npx vitest run tests/unit/task-lock.test.ts tests/integration/task-recovery-flow.test.ts tests/integration/ipc-security.test.ts tests/integration/task-store.test.ts` 61/61 通过；全量 `npm test -- --maxWorkers=4` 337/337 通过（28 文件）；`npm run typecheck` 退 0；`npm run lint` 退 0。审查剩余：WARNING R6 与 SUGGESTION S1/S3/S5 延后；无 CRITICAL。**代码审查通过。**

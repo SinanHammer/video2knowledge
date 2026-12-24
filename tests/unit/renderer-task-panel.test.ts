@@ -1682,6 +1682,10 @@ describe('task panel stage feedback', () => {
         ?.textContent,
     ).toBe('结束 —');
     expect(
+      document.querySelector('[data-testid="stage-time-environment"]')
+        ?.textContent,
+    ).toBe('开始 2026-12-24T01:00:00.000Z');
+    expect(
       document.querySelector('[data-testid="stage-time-material"]')
         ?.textContent,
     ).toBe('开始 —');
@@ -1739,7 +1743,9 @@ describe('task panel stage feedback', () => {
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('DELETE_FAILED'),
     );
-    expect(document.body.textContent).toContain('删除视频文件失败。');
+    expect(document.body.textContent).toContain(
+      'DELETE_FAILED: 删除视频文件失败。',
+    );
     await vi.waitFor(() => expect(api.getTask).toHaveBeenCalledTimes(2));
   });
 });

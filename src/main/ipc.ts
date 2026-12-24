@@ -259,10 +259,9 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
           if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
             return invalidTaskId();
           }
-          const listed = await dependencies.taskStore.listTasks();
-          if (!listed.tasks.some((task) => task.id === id)) {
-            return { ok: false, code: 'TASK_NOT_FOUND' };
-          }
+          // The orchestration cancels a live run in this process without
+          // reading the task root (R1); root/task lookup happens in the
+          // orchestration layer only when no live run exists.
           return dependencies.taskOrchestration.cancelStage(id);
         }),
       taskId,
@@ -276,10 +275,6 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
         withRootGuard(async () => {
           if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
             return invalidTaskId();
-          }
-          const listed = await dependencies.taskStore.listTasks();
-          if (!listed.tasks.some((task) => task.id === id)) {
-            return { ok: false, code: 'TASK_NOT_FOUND' };
           }
           return dependencies.taskOrchestration.deleteVideo(id);
         }),

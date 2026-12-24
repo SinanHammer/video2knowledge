@@ -111,7 +111,28 @@ export async function inspectTaskLock(
     return { state: 'missing' };
   }
   if (read.entry === null) {
-    return { state: 'corrupt' };
+    // The lock file is written in a single step (wx); a corrupt read may be
+    // a writer in flight. Confirm it twice before treating it as an orphan
+    // (D1: a complete lock with a live ownerPid is never removed).
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const second = await readLockEntry(taskDir);
+    if (second.state === 'missing') {
+      return { state: 'missing' };
+    }
+    if (second.entry === null) {
+      return { state: 'corrupt' };
+    }
+    const reread = second.entry;
+    if (reread.taskId !== taskId || !isProcessAlive(reread.ownerPid)) {
+      return { state: 'orphan', entry: reread };
+    }
+    if (reread.ownerPid === process.pid) {
+      const snapshot = held.get(taskId);
+      if (!snapshot || !sameSnapshot(snapshot, reread)) {
+        return { state: 'orphan', entry: reread };
+      }
+    }
+    return { state: 'occupied', entry: reread };
   }
   const entry = read.entry;
   if (entry.taskId !== taskId || !isProcessAlive(entry.ownerPid)) {
