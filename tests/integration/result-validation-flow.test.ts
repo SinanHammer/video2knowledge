@@ -312,6 +312,33 @@ describe('result validation orchestration flow', () => {
     expect(
       await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
     ).toBe('# 新草稿\n01:30');
+
+    // Simulate a process restart: a fresh TaskStore / TaskOrchestration pair
+    // must still expose the draft as userResultText without storing it inside
+    // task.json.
+    const rawTask = await fs.readFile(path.join(taskDir, 'task.json'), 'utf8');
+    expect(rawTask).not.toContain('userResultText');
+    const reloadedStore = new TaskStore(taskRoot);
+    const reloaded = (await reloadedStore.getTask(taskId))!;
+    expect(reloaded).not.toHaveProperty('userResultText');
+    expect(reloaded.result.status).toBe('awaiting_result');
+    const reloadedOrchestration = new TaskOrchestration({
+      taskStore: reloadedStore,
+      runJob: async () => {
+        throw new Error('no worker job expected');
+      },
+    });
+    const draftAfterRestart = await reloadedOrchestration.saveUserResult(
+      taskId,
+      '# 重启后草稿\n01:30',
+    );
+    expect(draftAfterRestart).toMatchObject({
+      ok: true,
+      userResultText: '# 重启后草稿\n01:30',
+    });
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe('# 重启后草稿\n01:30');
     const archives = await fs.readdir(path.join(taskDir, 'archive'));
     expect(archives).toHaveLength(1);
     expect(
@@ -410,6 +437,126 @@ describe('result validation orchestration flow', () => {
     );
   });
 
+  it('archives an existing final note when re-validating the same package revision', async () => {
+    const { taskId, taskDir, note } = await seedReadyTask();
+    const first = await orchestration.validateAndComplete(taskId, note);
+    expect(first.ok).toBe(true);
+    const firstNote = await fs.readFile(
+      path.join(taskDir, 'notes', 'final.md'),
+      'utf8',
+    );
+    const firstArtifact = (await tasks.getTask(taskId))!.artifacts.find(
+      (entry) => entry.kind === 'final-note' && entry.lifecycle === 'current',
+    );
+    expect(firstArtifact).toBeDefined();
+
+    const second = await orchestration.validateAndComplete(
+      taskId,
+      '# 第二次笔记\n01:30',
+    );
+    expect(second.ok).toBe(true);
+    const after = (await tasks.getTask(taskId))!;
+    expect(after.result.status).toBe('validated');
+    expect(after.paths.finalNote).toBe('notes/final.md');
+    const current = after.artifacts.filter(
+      (entry) => entry.kind === 'final-note' && entry.lifecycle === 'current',
+    );
+    expect(current).toHaveLength(1);
+    const finalText = await fs.readFile(
+      path.join(taskDir, 'notes', 'final.md'),
+      'utf8',
+    );
+    expect(current[0]?.sha256).toBe(sha256Of(finalText));
+    const archiveDir = path.join(taskDir, 'archive');
+    const folders = await fs.readdir(archiveDir);
+    const archived = await Promise.all(
+      folders.map((folder) =>
+        fs.readFile(path.join(archiveDir, folder, 'final.md'), 'utf8'),
+      ),
+    );
+    expect(archived).toContain(firstNote);
+    expect(
+      after.artifacts.filter(
+        (entry) => entry.kind === 'final-note' && entry.lifecycle === 'current',
+      ),
+    ).toHaveLength(1);
+    expect(
+      after.artifacts.some(
+        (entry) =>
+          entry.kind === 'final-note' &&
+          entry.lifecycle === 'superseded' &&
+          entry.sha256 === sha256Of(firstNote),
+      ),
+    ).toBe(true);
+  });
+
+  it('clears stale result stage startedAt on successful validation', async () => {
+    const { taskId, note } = await seedReadyTask();
+    const before = (await tasks.getTask(taskId))!;
+    const resultStage = stageOf(before, 'result');
+    resultStage.startedAt = '2026-12-24T00:00:00.000Z';
+    await tasks.updateTask(before);
+    const success = await orchestration.validateAndComplete(taskId, note);
+    expect(success.ok).toBe(true);
+    const after = (await tasks.getTask(taskId))!;
+    expect(stageOf(after, 'result').status).toBe('succeeded');
+    expect(stageOf(after, 'result').startedAt).toBeNull();
+  });
+
+  it('rolls back the archived note and draft when result/user-result.md write fails', async () => {
+    const { taskId, taskDir, note } = await seedReadyTask();
+    const valid = await orchestration.validateAndComplete(taskId, note);
+    expect(valid.ok).toBe(true);
+    await atomicWrite(path.join(taskDir, 'result', 'user-result.md'), '旧草稿');
+    await atomicWrite(path.join(taskDir, 'notes', 'final.md'), '旧最终笔记');
+    const original = (await tasks.getTask(taskId))!;
+    original.paths.finalNote = 'notes/final.md';
+    original.result.validation = {
+      valid: true,
+      packageRevision: 1,
+      anchorCount: 1,
+    };
+    await tasks.updateTask(original);
+
+    // Create a real pre-existing final note on disk so the failed
+    // result/user-result.md write must restore it from its exact archive target.
+    await atomicWrite(path.join(taskDir, 'notes', 'final.md'), '旧最终笔记');
+    const originalRename = fs.rename.bind(fs);
+    let failDraftRename = true;
+    const renameSpy = vi
+      .spyOn(fs, 'rename')
+      .mockImplementation(async (from, to) => {
+        if (
+          failDraftRename &&
+          String(to).replace(/\\/g, '/').endsWith('/result/user-result.md')
+        ) {
+          failDraftRename = false;
+          throw new Error('simulated user result write failure');
+        }
+        return originalRename(from, to);
+      });
+    const failed = await orchestration.validateAndComplete(
+      taskId,
+      '新草稿 01:30',
+    );
+    expect(failed).toMatchObject({ ok: false, code: 'RESULT_WRITE_FAILED' });
+    expect(renameSpy).toHaveBeenCalled();
+    expect(
+      await fs.readFile(path.join(taskDir, 'notes', 'final.md'), 'utf8'),
+    ).toBe('旧最终笔记');
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe('旧草稿');
+    const restored = (await tasks.getTask(taskId))!;
+    expect(restored.paths.finalNote).toBe('notes/final.md');
+    expect(restored.result.status).toBe('validated');
+    expect(
+      restored.artifacts.some(
+        (entry) => entry.kind === 'final-note' && entry.lifecycle === 'current',
+      ),
+    ).toBe(true);
+  });
+
   it('rejects a stale final note after package revision change without writing', async () => {
     const { taskId, taskDir, note } = await seedReadyTask();
     const first = await orchestration.validateAndComplete(taskId, note);
@@ -444,6 +591,27 @@ describe('result validation orchestration flow', () => {
     expect(fsSync.existsSync(path.join(taskDir, 'notes', 'final.md'))).toBe(
       false,
     );
+
+    // Even when task.json and paths.finalNote no longer know about the on-disk
+    // note, a note file whose header carries an old version must be rejected
+    // before any write, including when that file exceeds the 1 MiB draft cap.
+    await fs.mkdir(path.join(taskDir, 'notes'), { recursive: true });
+    await fs.writeFile(
+      path.join(taskDir, 'notes', 'final.md'),
+      `${note}\n${'x'.repeat(1048577)}`,
+    );
+    const staleHeader = await orchestration.validateAndComplete(
+      taskId,
+      buildFinalNote('# 新笔记\n01:30', 2, updated.package.evidenceSha256!),
+    );
+    expect(staleHeader).toMatchObject({
+      ok: false,
+      code: 'PACKAGE_REVISION_CHANGED',
+    });
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe(note);
+    await fs.rm(path.join(taskDir, 'notes', 'final.md'));
 
     const fresh = await orchestration.validateAndComplete(
       taskId,
@@ -561,6 +729,44 @@ describe('result validation orchestration flow', () => {
     const restored = (await tasks.getTask(taskId))!;
     expect(restored.paths.finalNote).toBe('notes/final.md');
     expect(restored.result.status).toBe('validated');
+  });
+
+  it('rolls back the archived note when saveUserResult draft write fails', async () => {
+    const { taskId, taskDir, note } = await seedReadyTask();
+    const valid = await orchestration.validateAndComplete(taskId, note);
+    expect(valid.ok).toBe(true);
+    await atomicWrite(path.join(taskDir, 'result', 'user-result.md'), '旧草稿');
+    const original = (await tasks.getTask(taskId))!;
+    await atomicWrite(path.join(taskDir, 'notes', 'final.md'), '旧最终笔记');
+    original.paths.finalNote = 'notes/final.md';
+    original.result.status = 'validated';
+    original.result.validation = {
+      valid: true,
+      packageRevision: 1,
+      anchorCount: 1,
+    };
+    await tasks.updateTask(original);
+
+    const originalRename = fs.rename.bind(fs);
+    let failDraftRename = true;
+    vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
+      if (
+        failDraftRename &&
+        String(to).replace(/\\/g, '/').endsWith('/result/user-result.md')
+      ) {
+        failDraftRename = false;
+        throw new Error('simulated user result write failure');
+      }
+      return originalRename(from, to);
+    });
+    const failed = await orchestration.saveUserResult(taskId, '新草稿 01:30');
+    expect(failed).toMatchObject({ ok: false, code: 'RESULT_WRITE_FAILED' });
+    expect(
+      await fs.readFile(path.join(taskDir, 'notes', 'final.md'), 'utf8'),
+    ).toBe('旧最终笔记');
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe('旧草稿');
   });
 
   it('returns PACKAGE_ARCHIVE_FAILED without writing when archive fails', async () => {

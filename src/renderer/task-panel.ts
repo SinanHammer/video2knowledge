@@ -16,6 +16,11 @@ export interface TaskStageView {
 
 export interface TaskDetail {
   stages: TaskStageView[];
+  source?: {
+    bvid: string;
+    episodeNumber: number;
+    durationSeconds: number | null;
+  };
   subtitle?: {
     path: string | null;
     language: string | null;
@@ -375,6 +380,8 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
     const resultStage = detail.stages.find((stage) => stage.name === 'result');
     const status = detail.result?.status;
 
+    const previousTextarea =
+      resultEditorTaskId === taskId ? resultEditor : null;
     let textarea = resultEditor;
     if (textarea === null || resultEditorTaskId !== taskId) {
       textarea = document.createElement('textarea');
@@ -386,6 +393,9 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       textarea.value = userResultText ?? '';
       resultEditor = textarea;
       resultEditorTaskId = taskId;
+    } else if (previousTextarea !== null) {
+      // Keep the user's in-progress text across re-renders for the same task.
+      textarea.value = previousTextarea.value;
     }
     block.append(textarea);
 

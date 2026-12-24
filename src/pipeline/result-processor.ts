@@ -17,7 +17,7 @@ export interface ValidateResultInput {
 }
 
 const BVID_ANCHOR_PATTERN =
-  /https?:\/\/(www\.)?bilibili\.com\/video\/(BV[0-9A-Za-z]+)(?:\?([^\s\]()<>]+))?/gi;
+  /https:\/\/(www\.)?bilibili\.com\/video\/(BV[0-9A-Za-z]+)(?:\?([^\s\]()<>]+))?/gi;
 const CUE_ANCHOR_PATTERN = /\[T(\d{2})-(\d{6})\]/g;
 const TIME_ANCHOR_PATTERN =
   /(?<![\w:])(?:(\d{2}):(\d{2}):(\d{2})|(\d{2}):(\d{2}))(?![\w:])/g;
@@ -90,27 +90,38 @@ export function validateResult(input: ValidateResultInput): ValidationOutcome {
     const host = match[1] ?? '';
     const matchedBvid = match[2] ?? '';
     const query = match[3] ?? '';
-    const parsed = parseBvidQuery(query);
-    if (
-      host.toLowerCase() === 'www.' &&
-      matchedBvid === bvid &&
-      query.length > 0 &&
-      parsed !== null &&
-      parsed.episodeNumber === episodeNumber
-    ) {
-      if (parsed.seconds === null) {
-        invalidBvidSeconds = true;
-      } else if (durationSeconds === null) {
-        needsMetadata = true;
-      } else if (parsed.seconds > durationSeconds) {
-        invalidBvidSeconds = true;
-      } else {
-        anchors.add(
-          `bvid:${matchedBvid}:p${parsed.episodeNumber}:t${parsed.seconds}`,
-        );
-      }
-    } else {
+    // Only the canonical https://www.bilibili.com/video/<BVID> form participates
+    // in anchor checks; other URLs (http, bare host, other sites) are not anchors.
+    if (host.toLowerCase() !== 'www.') {
+      continue;
+    }
+    const parsed = query.length > 0 ? parseBvidQuery(query) : null;
+    const isOwnBvid = matchedBvid === bvid;
+    if (parsed !== null && parsed.episodeNumber !== episodeNumber) {
       wrongBvid = true;
+      continue;
+    }
+    if (!isOwnBvid) {
+      // Another BVID (with or without `t`) is always WRONG_BVID.
+      wrongBvid = true;
+      continue;
+    }
+    if (parsed === null) {
+      // Own BVID with missing/malformed query: not a valid anchor and not a
+      // usable `?t=<positive int>` seconds value.
+      invalidBvidSeconds = true;
+      continue;
+    }
+    if (parsed.seconds === null) {
+      invalidBvidSeconds = true;
+    } else if (durationSeconds === null) {
+      needsMetadata = true;
+    } else if (parsed.seconds > durationSeconds) {
+      invalidBvidSeconds = true;
+    } else {
+      anchors.add(
+        `bvid:${matchedBvid}:p${parsed.episodeNumber}:t${parsed.seconds}`,
+      );
     }
   }
 

@@ -462,6 +462,11 @@ interface PanelStage {
 
 interface PanelDetail {
   stages: PanelStage[];
+  source?: {
+    bvid: string;
+    episodeNumber: number;
+    durationSeconds: number | null;
+  };
   subtitle?: {
     path: string | null;
     language: string | null;
@@ -989,6 +994,74 @@ describe('task panel stage feedback', () => {
     }));
     await vi.advanceTimersByTimeAsync(1000);
     expect(document.querySelector('[data-testid="result-input"]')).toBeNull();
+  });
+
+  it('preserves the textarea DOM when a background refresh re-renders without a running stage', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const readyStages = [
+      ...['environment', 'link', 'material', 'subtitle', 'package'].map(
+        (name) => ({ name, status: 'succeeded' }),
+      ),
+      { name: 'manual', status: 'needs_user', code: null, message: null },
+      { name: 'result', status: 'needs_user', code: null, message: null },
+    ];
+    const detail: PanelDetail = {
+      stages: readyStages,
+      result: { status: 'awaiting_result', validation: null },
+      paths: {
+        package: 'package',
+        subtitle: null,
+        result: 'result/user-result.md',
+        finalNote: null,
+      },
+    };
+    const getTask = vi.fn(async () => ({
+      ok: true as const,
+      task: detail,
+      userResultText: '# 回填草稿',
+    }));
+    const saveUserResult = vi.fn(async () => ({
+      ok: true as const,
+      task: detail,
+      userResultText: '后台刷新前已输入的草稿 01:30',
+    }));
+    const api = { ...panelApi(detail, { saveUserResult }), getTask };
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="result-input"]'),
+      ).not.toBeNull(),
+    );
+    const textarea = document.querySelector<HTMLTextAreaElement>(
+      '[data-testid="result-input"]',
+    )!;
+    expect(textarea.value).toBe('# 回填草稿');
+    textarea.value = '后台刷新前已输入的草稿 01:30';
+
+    (
+      document.querySelector('[data-testid="result-save"]') as HTMLButtonElement
+    ).click();
+    await vi.waitFor(() =>
+      expect(getTask.mock.calls.length).toBeGreaterThanOrEqual(2),
+    );
+    const afterRefresh = document.querySelector<HTMLTextAreaElement>(
+      '[data-testid="result-input"]',
+    );
+    expect(afterRefresh).toBe(textarea);
+    expect(afterRefresh?.value).toBe('后台刷新前已输入的草稿 01:30');
+    expect(saveUserResult).toHaveBeenCalledWith(
+      't1',
+      '后台刷新前已输入的草稿 01:30',
+    );
   });
 
   it('shows validation failure details and a validated final note with re-validate', async () => {

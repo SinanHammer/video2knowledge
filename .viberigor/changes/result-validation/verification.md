@@ -14,6 +14,7 @@
 | 2.1 | `npm test -- ipc-security`、`npm run typecheck` | 11/11 通过，typecheck 退 0 | 两条 `results:*` 通道、preload 白名单、`tasks:get` 的 `userResultText` 兄弟字段、origin/taskId/类型/1 MiB 守卫 |
 | 2.2 | `npm test -- renderer-task-panel`、`npm run typecheck`、`npm run lint` | 16/16 通过，typecheck/lint 退 0 | 仅 package=succeeded 显示结果编辑区；保存/校验按钮；失败错误码/消息/重试动作；validated 显示笔记路径/校验摘要/重新校验；轮询复用同一 textarea DOM 节点保活草稿 |
 | 2.3 | `npm test -- external-boundary`、`npm test -- --maxWorkers=4`、`npm run lint`、`npm run typecheck`、`npm run make` | 8/8 通过；全量 273/273（252 项基线 + 21 项新增）；lint/typecheck 退 0；make 产物生成于 `out/make` | 结果模块无 `node:child_process`/网络/Cookie 访问、用户笔记按纯文本处理；AC1–AC9 证据见下；真实 GUI 与网页人工粘贴验收未自动化，待用户本地执行 |
+| 阶段 5 修复后重跑 | `npm test -- --maxWorkers=4`、`npm run lint`、`npm run typecheck` | 全量 278/278（252 基线 + 26 新增）；lint/typecheck 退 0 | 修复审查 1 CRITICAL / 4 WARNING / 1 SUGGESTION 与规格一致性 W1–W4、S1；新增 5 个回归用例（重校验归档、startedAt 清理、后台刷新保活、超 1 MiB 旧头部版本拒绝、`result/user-result.md` 写失败回滚×2、重启加载、`saveUserResult` 写失败回滚、非法 BVID/优先级断言） |
 
 ## Acceptance Criteria Evidence
 
@@ -39,3 +40,99 @@
 4. 粘贴缺少时间锚点或含 `t` 超时长锚点/未知 cue ID 的结果，确认界面显示对应错误码、具体原因与重试动作，且 `notes/final.md` 未写入。
 5. 重新生成任务包导致版本变化后，粘贴旧最终笔记全文并校验，确认返回 `PACKAGE_REVISION_CHANGED` 且界面提示需基于新任务包重新处理。
 6. 仅验证人工粘贴网页结果；不执行笔记中的命令或提示词，不读取/导出 Cookie。
+
+## 规格一致性
+
+检查时间：2026-12-24　轮次：第 1 轮
+改动范围：415a8e3..c323a8b，共 17 个文件（13 个源码/测试 + 4 个需求目录文档）
+检查方式：按规格一致性检查逐条手工对照（读代码与搜索并用，未运行测试）
+
+### 对照汇总
+
+| 承诺来源 | 行数 | 符合 | 有问题 | 不适用 | 未核实 |
+|---|---|---|---|---|---|
+| 任务 | 6 | 6 | 0 | 0 | 0 |
+| 需求（新增、修改） | 7 | 7 | 0 | 0 | 0 |
+| 需求（删除） | 0 | — | — | skip_specs | — |
+| 需求（改名） | 0 | — | — | 无改名需求 | — |
+| 场景 | 17 | 17 | 0 | 0 | 0 |
+| 设计决定 | 5 | 4 | 1 | 0 | 0 |
+| 规格外行为 | — | — | 1 | — | — |
+
+### CRITICAL
+
+无
+
+### WARNING
+
+- **W1** 设计 D5 承诺 `TaskDetail` 扩展 `source?: {bvid, episodeNumber, durationSeconds}`；实现未加入该字段
+  - 位置：`src/renderer/task-panel.ts:17-49` 的 `TaskDetail` 只有 `stages`/`subtitle`/`package`/`paths`/`result`/`artifacts`，无 `source`；`tests/unit/renderer-task-panel.test.ts:1010-1043` 的面板数据也没有 `source`
+  - 归因：实现
+  - 修法：在 `TaskDetail` 中补可选 `source?: { bvid: string; episodeNumber: number; durationSeconds: number | null }`，并同步面板测试夹具；或由阶段 2 修订 D5 去掉该字段（当前面板未消费它，不影响行为）
+  - 处理：已修复（阶段 5 修复提交）。`TaskDetail` 与测试 `PanelDetail` 均补可选 `source` 字段
+- **W2** 任务 1.3 要求「`notes/final.md` 写失败、`task.json` 写失败时从精确归档路径回拷旧笔记并恢复草稿返回 `RESULT_WRITE_FAILED`」，设计 D3 要求「任意后续步骤失败」统一回滚；现有集成用例未覆盖 `result/user-result.md` 写失败分支
+  - 位置：`src/main/task-orchestration.ts:615-623`（`result/user-result.md` 原子写失败时调用 `restoreFiles(previousDraft, archivedTarget, null, taskDir)` 并返回 `RESULT_WRITE_FAILED`）；`tests/integration/result-validation-flow.test.ts:477-595` 仅有 `notes/final.md` 写失败、`task.json` 写失败、归档失败三个用例
+  - 归因：实现
+  - 修法：在 `tests/integration/result-validation-flow.test.ts` 补一个对 `fs.rename` 目标为 `result/user-result.md` 失败的用例，断言返回 `RESULT_WRITE_FAILED`、旧笔记从归档目标回拷、旧草稿不变
+  - 处理：已修复（阶段 5 修复提交）。补两个用例：`validateAndComplete` 与 `saveUserResult` 的 `result/user-result.md` 写失败（并修复 `saveUserResult` 写失败未回滚已归档旧笔记的缺陷）
+- **W3** 场景「Restart preserves result state without persisting the draft inside task.json」（`local-task-workspace` 修改）要求进程重启后 `tasks:get` 返回 `userResultText` 兄弟字段、`task.json` 不含该字段；现有测试只直接断言 `tasks:get` 的返回形状，没有模拟重启后重新加载
+  - 位置：`tests/integration/ipc-security.test.ts:486-510` 断言 `userResultText` 兄弟字段与 `task.json` 无该字段；`tests/integration/result-validation-flow.test.ts:267-324` 覆盖落盘但未新建 `TaskStore`/`TaskOrchestration` 重载；全仓库搜索 `restart`/重新加载无对应用例
+  - 归因：实现
+  - 修法：在 `result-validation-flow.test.ts` 的“稳定结果态落盘”用例后新增一次重新实例化 `TaskStore` 并调用 `getTask`，再经 `ipc.ts` `tasks:get` 返回 `userResultText`，断言 `task.json` 无 `userResultText`
+  - 处理：已修复（阶段 5 修复提交）。在保存草稿用例中新增重启模拟：重新实例化 `TaskStore`/`TaskOrchestration`，校验 `task.json` 无 `userResultText`、`getTask` 无该属性、新编排可继续保存并返回 `userResultText`
+- **W4** `task-orchestration.ts` 残留未使用的私有方法 `invalidateFinalNoteLegacy` 与 `restoreArchivedFinalNote`（`src/main/task-orchestration.ts:1350-1411`），是旧 `archiveFinalNote` 改名与旧回滚逻辑的遗留；它们不在任何调用路径上，但会误导后续维护者认为存在两条归档/回滚实现
+  - 位置：`src/main/task-orchestration.ts:1350`、`src/main/task-orchestration.ts:1387`；搜索 `src/` 与 `tests/` 无任何调用
+  - 归因：实现
+  - 修法：删除这两个私有方法（不涉及对外行为）；`git diff` 确认无调用后由阶段 4 清理，必要时补一个外部边界/无死代码检查
+  - 处理：已修复（阶段 5 修复提交）。删除两个未调用私有方法
+
+### SUGGESTION
+
+- **S1** `ipc.ts` 的 `tasks:get` 在 `userResultText` 为 `null`（文件不存在或超过 1 MiB）时省略该键（`src/main/ipc.ts:225-229`），而 `result-contracts.ts` 的 `GetTaskResult` 把它声明为必填 `string`（`src/shared/result-contracts.ts:53-57`）；类型与实际响应在无草稿任务上不一致，renderer 已按可选处理
+  - 位置：`src/main/ipc.ts:225-229`、`src/shared/result-contracts.ts:53-57`
+  - 修法：二选一：把 `GetTaskResult.userResultText` 改为可选，或在无草稿时返回空字符串；不影响现有测试
+  - 处理：已修复（阶段 5 修复提交）。`tasks:get` 无草稿/超限时返回 `userResultText: ''`，与 `GetTaskResult` 必填声明一致
+- **S2** `src/renderer/task-panel.ts:517` 的 `renderResultDetail` 中 `result-error-code`/`result-error-message`/`result-retry-action` 在 `result` 阶段 `needs_user` 时也会显示阶段 `code`/`message`/`retryAction`，但 `EVIDENCE_VERSION_CHANGED` 等非结果错误码出现在结果面板会是同一条阶段错误的重复（阶段列表已有 `stage-code`/`stage-message`）；设计未要求重复，可能造成视觉噪音
+  - 位置：`src/renderer/task-panel.ts:428-450`
+  - 修法：可只在 `result.status === 'invalid'` 或 `resultStage.code` 属于 `ResultValidationCode` 时显示，或保留以与阶段列表一致；不改不影响 AC
+
+### 未核实
+
+无
+
+### 结论
+
+没有 CRITICAL，WARNING 4 条、SUGGESTION 2 条。本检查未运行测试，验收证据见本文件后续各节。
+
+## 回归验证
+
+检查时间：2026-12-24　范围：415a8e3..c323a8b（阶段 5 复跑时 HEAD 为 c323a8b；仅 `verification.md` 未提交改动除外）
+
+| 类别 | 命令 | 结果 | 备注 |
+|---|---|---|---|
+| 静态检查（Lint） | `npm run lint` | 通过，退出 0 | `eslint .` |
+| 类型检查 | `npm run typecheck` | 通过，退出 0 | `tsc --noEmit -p tsconfig.json` |
+| 单元测试 | `npm test -- --maxWorkers=4` | 25 个文件、273/273 通过，退出 0 | 252 项基线 + 21 项新增（result-contracts 3、result-processor 6、result-validation-flow 8、renderer-task-panel 新增 3 + 扩展既有 1、ipc-security 扩展 1、external-boundary 新增 1） |
+| 集成测试 | `npm test -- --maxWorkers=4` | 含于全量 273/273，退出 0 | 9 个集成文件（含 `result-validation-flow`、`ipc-security`、`external-boundary`） |
+| 兼容性回归 | `npm test -- --maxWorkers=4`；`CI=true npm test -- --maxWorkers=4` | 273/273 通过；CI=true 复跑 25/25 文件、273/273 通过 | 既有 252 项全部通过，无历史失败；`task.json` schemaVersion 1、7 阶段、`subtitle`/`package` 链、单飞、attempt 隔离、产物差集、SHA-256 清单、Cookie 边界、IPC origin 校验均有既有测试守住 |
+| 端到端 | jsdom 渲染器测试 + 全量测试；无真实浏览器/自动化 GUI 工具 | 通过（自动化替代） | **未做真实浏览器验证**；真实网页人工粘贴验收清单 6 项见本文件“真实网页人工粘贴验收清单（待用户本地执行）”，由用户本地执行 |
+| 性能与安全 | `npm test -- result-processor`（含 1 MiB/5000 cue 计时）；`npm test -- ipc-security external-boundary` | 结果校验 6.6ms（<1s）；ipc-security 11/11、external-boundary 8/8 通过 | 基准机 Intel Core i5-8365U（4 核 8 线程）/ 15.79 GB RAM / D 盘可用 59.58 GB；结果模块无进程/网络/Cookie 访问、用户笔记按纯文本处理；两条结果通道 origin/taskId/类型/1 MiB 守卫 |
+| 构建 | `npm run make` | 通过，退出 0 | 2026-12-24 复跑，产物 `out/make` zip；`out/make-results` 已保存 |
+| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 415a8e3..HEAD` | 通过，退出 0 | 覆盖 3ac95f9、6c81c60、6d9b836、61f6abe、c782633、c323a8b 全量 6 条提交；本地 hook 已接入（`core.hooksPath=tools/git-hooks`），未使用 `--no-verify` |
+| 受管工程文件 | `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 通过，全部受管文件 `ok` | 阶段 5 复跑 |
+| CI 等价检查 | `CI=true npm test -- --maxWorkers=4` | 通过，273/273 | 仓库暂无 `.github` CI 配置；CI 结果待阶段 6 推送后读取（若开 PR） |
+
+历史失败对照：`baseline.md` “已知失败”为空，本轮无历史遗留失败；新增失败 0 项。`baseline.md` 覆盖缺口中的真实 GUI/登录态/resize/U2/U3 等仍未自动化验证，与本变更无关但继续留待用户人工验收。
+
+## 审查
+
+| 意见 | 来源 | 处理 |
+|---|---|---|
+| [CRITICAL][引入] `src/main/task-orchestration.ts:607` `validateAndComplete` 仅在 `task.paths.finalNote` 非空时调用 `invalidateFinalNote`；同一任务再次校验（`validated` → 重校验）时旧 `notes/final.md` 被直接覆盖、未归档，`commitPackage` 版本回退找不到应归档文件，验收 #7 与 `subtitle-evidence-package` 场景「Changed fingerprint archives the old final note before swapping」被破坏；依据：design D3「随后调用 `invalidateFinalNote` 失效旧最终笔记」 | 子 agent 第 1 轮 #1 | 已修复（阶段 5 修复提交）。`invalidateFinalNote` 在 `paths.finalNote` 为空但磁盘存在 `notes/final.md` 时也归档并标旧 artifact `superseded`，`archiveFinalNoteFile` 统一归档实现 |
+| [WARNING][引入] `src/main/task-orchestration.ts:624-680` 成功分支未清理 `resultStage` 残留的 `startedAt`（仅 652 行 `clearStageError`），且 644/671 行直接重写 `task.result` 对象；依据：design D3 第 61 行「清空 `manual` 阶段错误字段」与状态字段约定 | 子 agent 第 1 轮 #2 | 已修复（阶段 5 修复提交）。`validateAndComplete` 两条分支均 `clearStageError(resultStage)` 且把 `resultStage.startedAt` 置 `null`；补集成断言 |
+| [WARNING][引入] `tests/unit/renderer-task-panel.test.ts:934-951` 草稿保活用例把 `result` 阶段设为 `running` 以触发 1000ms 轮询，未覆盖非 `running` 阶段的后台状态刷新（`loadDetail` 返回 `userResultText`、重新挂载同一 DOM 节点）；依据：`result-validation` 场景「Draft survives status polling」 | 子 agent 第 1 轮 #3 | 已修复（阶段 5 修复提交）。新增「后台刷新（非 running）」用例：保存触发 `loadDetail` 重渲染后复用同一 textarea DOM 且保留用户输入；同时 `renderResultDetail` 重渲染时显式保留同任务输入值 |
+| [WARNING][引入] `src/pipeline/result-processor.ts:19-23` `BVID_ANCHOR_PATTERN` 用 `https?` 接受 `http://`，且无 `t` 的 BVID URL 进入 `wrongBvid`/`invalidBvidSeconds` 分支；`needsMetadata`（154-156 行）优先级排在 `invalidTimeSeconds` 之前，与 spec 的固定致命优先级不一致；依据：`result-validation` 场景「Invalid anchors fail with stable codes」与 design D2 第 5 步 | 子 agent 第 1 轮 #4 | 已修复（阶段 5 修复提交）。BVID URL 仅认 `https://www.bilibili.com`；其他 BVID 一律 `WRONG_BVID`，本 BVID 缺 `t`/非法 `t` 为 `INVALID_ANCHOR_SECONDS`；`PACKAGE_NOT_READY` 仅在没有其他致命错误且无合法锚点时返回。补单元断言 |
+| [WARNING][引入] `src/main/task-orchestration.ts:746-761` `checkDiskVersion` 通过上限 1 MiB 的 `readOptionalText` 读 `notes/final.md`，文件超过 1 MiB 时返回 `null`，存在性/头部核对被跳过；依据：design D4「`notes/final.md` 存在且头部…不符时判定（文件不存在时跳过）」 | 子 agent 第 1 轮 #5 | 已修复（阶段 5 修复提交）。新增 `readStaleFinalNoteHeader` 只读文件头部并区分不存在/过期/正常；补超 1 MiB 旧头部笔记的集成断言 |
+| [SUGGESTION][引入] `src/shared/result-contracts.ts:53-57` 与 `src/main/ipc.ts:222-229` `GetTaskResult.userResultText` 声明必填但无草稿/超限时被省略；依据：spec `result-validation`「`tasks:get` 与两条结果通道返回 `userResultText`…capped at 1 MiB」 | 子 agent 第 1 轮 #6 | 已修复（阶段 5 修复提交，同规格一致性 S1）：`tasks:get` 无草稿/超限时返回 `userResultText: ''` |
+
+门禁提示：CRITICAL 1 条（已修复）、WARNING 4 条（均已修复）、SUGGESTION 1 条（已修复）。

@@ -150,6 +150,36 @@ async function readOptionalText(
   }
 }
 
+async function readStaleFinalNoteHeader(
+  target: string,
+  currentRevision: number,
+  currentSha: string,
+): Promise<'missing' | 'stale' | 'ok'> {
+  try {
+    const data = await fs.readFile(target);
+    // Only the first fixed header lines are needed for version checking.
+    const head = data
+      .subarray(0, Math.min(data.length, MAX_RESULT_BYTES))
+      .toString('utf8');
+    const header = parseFinalNoteHeader(
+      head.split(/\r\n|\r|\n/, FINAL_NOTE_HEADER_LINES).join('\n'),
+    );
+    if (
+      header &&
+      (header.packageRevision !== currentRevision ||
+        header.evidenceSha256 !== currentSha)
+    ) {
+      return 'stale';
+    }
+    return 'ok';
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return 'missing';
+    }
+    return 'ok';
+  }
+}
+
 function attemptDirName(attempt: number): string {
   return `attempt-${String(attempt).padStart(3, '0')}`;
 }
@@ -528,6 +558,7 @@ export class TaskOrchestration {
           input.value,
         );
       } catch {
+        await this.restoreFiles(previousDraft, archivedTarget, null, taskDir);
         return resultError('RESULT_WRITE_FAILED');
       }
       const manual = findStage(task, 'manual');
@@ -624,6 +655,8 @@ export class TaskOrchestration {
       const manual = findStage(task, 'manual');
       const resultStage = findStage(task, 'result');
       clearStageError(manual);
+      clearStageError(resultStage);
+      resultStage.startedAt = null;
       task.paths.result = USER_RESULT_PATH;
       task.result.userResultPath = USER_RESULT_PATH;
       let wroteNote = false;
@@ -676,6 +709,7 @@ export class TaskOrchestration {
         manual.status = 'needs_user';
         manual.finishedAt = null;
         resultStage.status = 'failed';
+        resultStage.startedAt = null;
         applyStageError(resultStage, outcome.code);
       }
       task.updatedAt = nowIso();
@@ -743,21 +777,13 @@ export class TaskOrchestration {
       await this.deps.taskStore.getTaskRootPath(),
       task.id,
     );
-    const noteText = await readOptionalText(
+    const noteState = await readStaleFinalNoteHeader(
       path.join(taskDir, FINAL_NOTE_PATH),
-      MAX_RESULT_BYTES,
+      currentRevision,
+      currentSha ?? '',
     );
-    if (noteText !== null) {
-      const header = parseFinalNoteHeader(
-        noteText.split(/\r\n|\r|\n/, FINAL_NOTE_HEADER_LINES).join('\n'),
-      );
-      if (
-        header &&
-        (header.packageRevision !== currentRevision ||
-          header.evidenceSha256 !== currentSha)
-      ) {
-        return 'PACKAGE_REVISION_CHANGED';
-      }
+    if (noteState === 'stale') {
+      return 'PACKAGE_REVISION_CHANGED';
     }
     const lines = markdown.split(/\r\n|\r|\n/, FINAL_NOTE_HEADER_LINES);
     const pastedHeader = parseFinalNoteHeader(lines.join('\n'));
@@ -890,8 +916,16 @@ export class TaskOrchestration {
     taskDir: string,
   ): Promise<string | null> {
     const finalNote = task.paths.finalNote;
+    const diskNote = path.join(taskDir, FINAL_NOTE_PATH);
     if (!finalNote) {
-      return null;
+      // Even when task.json lost track of the note (e.g. after a partial
+      // rollback), an existing notes/final.md must be archived before a new
+      // validation overwrites it.
+      try {
+        return await this.archiveFinalNoteFile(diskNote, taskDir, task);
+      } catch {
+        return null;
+      }
     }
     if (this.deps.archiveNote) {
       const archived = await this.deps.archiveNote(taskDir, finalNote);
@@ -899,14 +933,7 @@ export class TaskOrchestration {
         return null;
       }
       task.paths.finalNote = null;
-      for (const artifact of task.artifacts) {
-        if (
-          artifact.kind === 'final-note' &&
-          artifact.lifecycle === 'current'
-        ) {
-          artifact.lifecycle = 'superseded';
-        }
-      }
+      this.markFinalNoteArtifactsSuperseded(task);
       return path.resolve(taskDir, 'archive', 'final.md');
     }
     try {
@@ -917,28 +944,43 @@ export class TaskOrchestration {
       ) {
         return null;
       }
-      const data = await fs.readFile(absolute);
-      const folder = path.join(
+      const archivedTarget = await this.archiveFinalNoteFile(
+        absolute,
         taskDir,
-        'archive',
-        `${nowIso().replace(/[-:.TZ]/g, '')}-${randomUUID().slice(0, 8)}`,
+        task,
       );
-      const target = path.join(folder, 'final.md');
-      await fs.mkdir(folder, { recursive: true });
-      await fs.writeFile(target, data, { flag: 'wx' });
-      await fs.rm(absolute, { recursive: true });
       task.paths.finalNote = null;
-      for (const artifact of task.artifacts) {
-        if (
-          artifact.kind === 'final-note' &&
-          artifact.lifecycle === 'current'
-        ) {
-          artifact.lifecycle = 'superseded';
-        }
-      }
-      return target;
+      return archivedTarget;
     } catch {
       return null;
+    }
+  }
+
+  private async archiveFinalNoteFile(
+    absolute: string,
+    taskDir: string,
+    task: TaskRecord,
+  ): Promise<string> {
+    const data = await fs.readFile(absolute);
+    const folder = path.join(
+      taskDir,
+      'archive',
+      `${nowIso().replace(/[-:.TZ]/g, '')}-${randomUUID().slice(0, 8)}`,
+    );
+    const target = path.join(folder, 'final.md');
+    await fs.mkdir(folder, { recursive: true });
+    await fs.writeFile(target, data, { flag: 'wx' });
+    await fs.rm(absolute, { recursive: true });
+    task.paths.finalNote = null;
+    this.markFinalNoteArtifactsSuperseded(task);
+    return target;
+  }
+
+  private markFinalNoteArtifactsSuperseded(task: TaskRecord): void {
+    for (const artifact of task.artifacts) {
+      if (artifact.kind === 'final-note' && artifact.lifecycle === 'current') {
+        artifact.lifecycle = 'superseded';
+      }
     }
   }
 
@@ -1345,69 +1387,6 @@ export class TaskOrchestration {
     stage.code = info?.code ?? null;
     stage.message = info?.message ?? null;
     stage.retryAction = info?.retryAction ?? null;
-  }
-
-  private async invalidateFinalNoteLegacy(
-    task: TaskRecord,
-    taskDir: string,
-  ): Promise<boolean> {
-    const finalNote = task.paths.finalNote;
-    if (!finalNote) {
-      return true;
-    }
-    if (this.deps.archiveNote) {
-      const archived = await this.deps.archiveNote(taskDir, finalNote);
-      if (archived) {
-        task.paths.finalNote = null;
-      }
-      return archived;
-    }
-    try {
-      const absolute = path.resolve(taskDir, finalNote);
-      if (!absolute.startsWith(path.resolve(taskDir) + path.sep)) {
-        return false;
-      }
-      const data = await fs.readFile(absolute);
-      const folder = path.join(
-        taskDir,
-        'archive',
-        `${nowIso().replace(/[-:.TZ]/g, '')}-${randomUUID().slice(0, 8)}`,
-      );
-      const target = path.join(folder, 'final.md');
-      await fs.mkdir(folder, { recursive: true });
-      await fs.writeFile(target, data, { flag: 'wx' });
-      await fs.rm(absolute, { recursive: true });
-      task.paths.finalNote = null;
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  private async restoreArchivedFinalNote(
-    task: TaskRecord,
-    taskDir: string,
-  ): Promise<void> {
-    const archiveRoot = path.join(taskDir, 'archive');
-    try {
-      const folders = await fs.readdir(archiveRoot, { withFileTypes: true });
-      const newest = folders
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => entry.name)
-        .sort()
-        .pop();
-      if (!newest) {
-        return;
-      }
-      const source = path.join(archiveRoot, newest, 'final.md');
-      const target = path.join(taskDir, 'notes', 'final.md');
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      await fs.copyFile(source, target);
-      await fs.rm(source);
-      task.paths.finalNote = 'notes/final.md';
-    } catch {
-      // Leave paths.finalNote null for task-recovery if restore fails.
-    }
   }
 
   private swapPackage(

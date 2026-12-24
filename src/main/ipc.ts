@@ -225,7 +225,7 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
         return {
           ok: true,
           task,
-          ...(userResultText === null ? {} : { userResultText }),
+          userResultText: userResultText ?? '',
         };
       },
       taskId,

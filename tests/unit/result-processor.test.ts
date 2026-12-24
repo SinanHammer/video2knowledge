@@ -121,6 +121,33 @@ describe('result processor', () => {
     expect(
       validateResult(
         baseInput({
+          markdown: 'https://www.bilibili.com/video/BV99999999999?t=0',
+        }),
+      ),
+    ).toMatchObject({ valid: false, code: 'WRONG_BVID' });
+    // Missing duration metadata must not hide fatal anchor errors that are
+    // already present in the text.
+    expect(
+      validateResult(
+        baseInput({
+          markdown:
+            'https://www.bilibili.com/video/BV12345678901?t=10 https://www.bilibili.com/video/BV12345678901?t=0',
+          durationSeconds: null,
+        }),
+      ),
+    ).toMatchObject({ valid: false, code: 'INVALID_ANCHOR_SECONDS' });
+    expect(
+      validateResult(
+        baseInput({
+          markdown:
+            '[T01-000999] https://www.bilibili.com/video/BV12345678901?t=10',
+          durationSeconds: null,
+        }),
+      ),
+    ).toMatchObject({ valid: false, code: 'UNKNOWN_EVIDENCE_ID' });
+    expect(
+      validateResult(
+        baseInput({
           markdown: 'https://www.bilibili.com/video/BV12345678901?t=10',
           durationSeconds: null,
         }),
@@ -129,6 +156,21 @@ describe('result processor', () => {
     expect(
       validateResult(baseInput({ markdown: '[T02-000001]' })),
     ).toMatchObject({ valid: false, code: 'UNKNOWN_EVIDENCE_ID' });
+    expect(
+      validateResult(
+        baseInput({
+          markdown:
+            'http://www.bilibili.com/video/BV12345678901?t=10 [T01-000001]',
+        }),
+      ),
+    ).toMatchObject({ valid: true, anchorCount: 1 });
+    expect(
+      validateResult(
+        baseInput({
+          markdown: 'https://www.bilibili.com/video/BV12345678901 [T01-000001]',
+        }),
+      ),
+    ).toMatchObject({ valid: false, code: 'INVALID_ANCHOR_SECONDS' });
   });
 
   it('builds the version-bound final note without duplicating an existing header', () => {
