@@ -122,3 +122,12 @@
 7. **重启可见性与 Cookie 边界**：重启应用后已完成阶段与失败原因仍可见但不自动执行；检查代码、日志与任务产物不含 Cookie 内容。
 
 **未覆盖范围**：真实 GUI 人工操作未由 Agent 执行；字幕选择/证据分块/任务包、崩溃后跨重启自动恢复执行、进度条与取消按钮、合集批量均不在本变更范围。
+
+## 交付
+
+- **正式规格同步**：`.viberigor/specs/bili23-download/spec.md` 新建（7 条新增需求，Purpose 取自变更原文）；`.viberigor/specs/local-task-workspace/spec.md` 合并（4 条 MODIFIED 需求按用户 2026-12-24 确认整块替换，旧场景 `Unsupported short link` 与 `Create and close task scaffold` 视为本变更有意改写；其余 3 条需求与 Purpose 未动）。同步自检通过：两份规格均只剩 `## Purpose` 与 `## Requirements`，所有需求块与规格变更逐字一致，无同名需求或格式缺陷。
+- **变更说明**：接入 `bili23` 3.0.0 的 environment/link/material 自动链；BV/完整 URL 规范化不变，`b23.tv` 短链改为创建前探测展开，探测失败不建任务目录；下载仅目标分 P、写入独立 attempt 目录与 SHA-256 清单，失败可见且可在会话内重试，重试换用新 attempt 目录。凭据边界仍为只判 `cookie.json` 存在性、不读取内容；需本地 `bili23` 配置可用后方可完成 CP3 人工验收 7 项。升级注意：本变更写入真实元数据与 `artifacts`/阶段时间戳（schemaVersion 1 不变），升级后 `task.json` 的新字段按未知字段透传规则处理；外部 CLI 升级须重新验证 `--version`/`config path`/`parse`/`download` 契约与退出码。
+- **PR**：未做（用户仅授权本地提交；推送与开 PR 需当次明确同意）。
+- **合并**：未做（需用户当次明确同意）。
+- **发布**：未做（需用户当次明确同意）。
+- **范围外问题**：无待提交条目。
