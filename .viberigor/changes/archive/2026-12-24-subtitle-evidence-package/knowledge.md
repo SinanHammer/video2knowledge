@@ -27,5 +27,5 @@
 ## 相关产物
 
 - 规格：`.viberigor/specs/subtitle-evidence-package/spec.md`、`.viberigor/specs/bili23-download/spec.md`
-- 验证：`.viberigor/changes/subtitle-evidence-package/verification.md`（含 AC1–AC10 证据与人工验收清单 8 项）
+- 验证：`.viberigor/changes/archive/2026-12-24-subtitle-evidence-package/verification.md`（含 AC1–AC10 证据与人工验收清单 8 项）
 - 测试基线：`.viberigor/artifacts/project/context/baseline.md`

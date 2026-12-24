@@ -1,6 +1,6 @@
 # 测试基线
 
-记录日期：2026-12-24　基于提交：f5757ff（阶段 5 修复后见下）　环境：Windows（win32 x64）、Node.js 22.23.3、npm 10.9.9、Git 2.46.2.windows.1；Electron 45.8.2、@electron-forge/cli 8.1.2、TypeScript 6.0.3、Vite 8.4.5、Vitest 5.1.2
+记录日期：2026-12-24　基于提交：8317801　环境：Windows（win32 x64）、Node.js 22.23.3、npm 10.9.9、Git 2.46.2.windows.1；Electron 45.8.2、@electron-forge/cli 8.1.2、TypeScript 6.0.3、Vite 8.4.5、Vitest 5.1.2
 
 ## 检查结果
 
@@ -11,17 +11,17 @@
 | 构建 | `npm run make` | 通过：退出 0，生成 `out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.0.zip` | 2026-12-24 复跑（含 `.vite/build/worker.cjs`）；未运行安装器/代码签名目标 |
 | 类型检查 | `npm run typecheck` | 通过：退出 0 | `tsc --noEmit -p tsconfig.json` |
 | Lint | `npm run lint` | 通过：退出 0 | `eslint .` |
-| 单元测试 | `npm test -- --maxWorkers=4` | 通过：22 个文件全部通过，244 项测试通过、0 失败、0 跳过，退出 0 | 2026-12-24 复跑（`18b4bcb`）；基线 134 全过，`bili23-link-download` 新增 77、`subtitle-evidence-package` 新增 33；新增/扩展：evidence-contracts、subtitle-processor、evidence-package、download-contracts、stage-worker、stage-worker-pipeline、task-orchestration、subtitle-package-flow、external-boundary、ipc-security、task-store、renderer-task-panel |
-| 集成测试 | `npm test -- --maxWorkers=4` | 通过：含于全量 244/244，退出 0 | 7 个集成文件（settings-store、task-store、ipc-security、external-boundary、local-scaffold-flow、task-orchestration、subtitle-package-flow） |
-| 端到端测试 | 后台 `npm start` + 进程观察；jsdom 端到端替代 | 通过：Electron 主窗口 `video2knowledge` 正常启动并退出；浏览器面板与任务面板由 jsdom 测试覆盖 | 2026-12-24 复跑；无真实浏览器/自动化 GUI 工具；**未做真实浏览器验证**，真实界面、登录态保留/清除后失效、窗口 resize 贴合、U2/U3、CP3 下载验收清单 7 项与 `subtitle-evidence-package` 人工验收清单 8 项由用户人工验收 |
+| 单元测试 | `npm test -- --maxWorkers=4` | 通过：22 个文件全部通过，252 项测试通过、0 失败、0 跳过，退出 0 | 2026-12-24 复跑（`8317801`）；基线 134 全过，`bili23-link-download` 新增 77、`subtitle-evidence-package` 新增 41；新增/扩展：evidence-contracts、subtitle-processor、evidence-package、download-contracts、stage-worker、stage-worker-pipeline、task-orchestration、subtitle-package-flow、external-boundary、ipc-security、task-store、renderer-task-panel |
+| 集成测试 | `npm test -- --maxWorkers=4` | 通过：含于全量 252/252，退出 0 | 7 个集成文件（settings-store、task-store、ipc-security、external-boundary、local-scaffold-flow、task-orchestration、subtitle-package-flow） |
+| 端到端测试 | 后台 `npm start` + 进程观察；jsdom 端到端替代 | 通过：Electron 主窗口 `video2knowledge` 正常启动并退出；浏览器面板与任务面板由 jsdom 测试覆盖 | 2026-12-24 复跑（`8317801`）；无真实浏览器/自动化 GUI 工具；**未做真实浏览器验证**，真实界面、登录态保留/清除后失效、窗口 resize 贴合、U2/U3、CP3 下载验收清单 7 项与 `subtitle-evidence-package` 人工验收清单 8 项由用户人工验收 |
 
 追加检查（按项目风险）：
 
 | 类别 | 命令 | 结果 | 备注 |
 |---|---|---|---|
 | 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 963c788..HEAD` | 通过（exit 0） | 使用 Git for Windows 的 `bin\sh.exe`；历史 `Initial commit` 已知不符合新格式 |
-| 受管工程文件 | `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 通过：13 个受管文件全部 `ok` | 2026-12-24 复跑 |
-| 安全边界 | `tests/integration/ipc-security.test.ts`、`tests/unit/browser-policy.test.ts`、`tests/unit/browser-workspace.test.ts`、`tests/unit/window-security.test.ts`、`tests/integration/external-boundary.test.ts` | 通过：含于全量 244/244 | 浏览器 IPC 仅 6 个窄通道 + settings/tasks 通道、拒绝远端 sender、非 HTTPS 导航拒绝脱敏、`window.open` 恒拒、权限与证书拒绝、无 Cookie API 读取；外部 CLI 仅判 `cookie.json` 存在性、诊断过滤凭据与本机路径；字幕/任务包模块无进程与 Cookie 访问，不可信 cue 文本单行转义 |
+| 受管工程文件 | `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 通过：13 个受管文件全部 `ok` | 2026-12-24 复跑（`8317801`） |
+| 安全边界 | `tests/integration/ipc-security.test.ts`、`tests/unit/browser-policy.test.ts`、`tests/unit/browser-workspace.test.ts`、`tests/unit/window-security.test.ts`、`tests/integration/external-boundary.test.ts` | 通过：含于全量 252/252 | 浏览器 IPC 仅 6 个窄通道 + settings/tasks 通道、拒绝远端 sender、非 HTTPS 导航拒绝脱敏、`window.open` 恒拒、权限与证书拒绝、无 Cookie API 读取；外部 CLI 仅判 `cookie.json` 存在性、诊断过滤凭据与本机路径；字幕/任务包模块无进程与 Cookie 访问，不可信 cue 文本单行转义 |
 
 ## 已知失败
 

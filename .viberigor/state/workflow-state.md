@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 8（首版建设：`subtitle-evidence-package`）。
+- 活跃执行段：执行段 8（首版建设：`subtitle-evidence-package`），阶段 7 已完成待提交归档。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 8 `subtitle-evidence-package` 阶段 4 开发完成，到达 CP3 停下确认（代码恢复点 `4d424b2`）。
+- 当前阶段与步骤：执行段 8 `subtitle-evidence-package` 阶段 5–7 全部完成，需求目录已 `git mv` 至 `.viberigor/changes/archive/2026-12-24-subtitle-evidence-package/`，待提交阶段 7 归档提交。
 
-- 当前需求及其目录：`subtitle-evidence-package`；`.viberigor/changes/subtitle-evidence-package/`（阶段 1–4 齐全）。
+- 当前需求及其目录：`subtitle-evidence-package`；`.viberigor/changes/archive/2026-12-24-subtitle-evidence-package/`（阶段 1–7 齐全）。
 
-- 下一步骤：用户确认 CP3 后进入阶段 5（规格一致性、六类验证、提交信息、独立代码审查与 QA）。
+- 下一步骤：提交阶段 7 归档后关闭执行段 8，按 `roadmap.md` 顺序开启第 5 个变更 `result-validation` 阶段 1。
 
-- 下一动作：汇总 CP3 小结与真实样本人工验收清单，等待用户确认；随后填写 `verification.md` 的规格一致性/审查/QA/未覆盖范围并进入阶段 6。
+- 下一动作：提交已暂存的归档与 `baseline.md` 刷新，复验 manifest/commit-msg，然后按推荐方案推进 `result-validation`。
 
-- 本任务起点提交与最近一次提交：任务起点 `963c788`，最近一次提交 `4d424b2`（CP3 代码恢复点）。
+- 本任务起点提交与最近一次提交：任务起点 `963c788`，阶段 5 修复提交 `8317801`，阶段 7 归档待提交。
 
-- 阻塞与所需输入：CP3 人工验收清单 7 项（本地 bili23 config 缺 WBI key）与 `browser-workspace` GUI 验收仍待用户执行；推送/PR/合并需用户当次同意。
+- 阻塞与所需输入：真实样本人工验收清单（`subtitle-evidence-package` 8 项、`bili23-link-download` CP3 7 项、`browser-workspace` GUI 验收）仍待用户执行；推送/PR/合并需用户当次同意。
 
-- 最后更新时间：2026-12-24 15:12:00 +08:00。
+- 最后更新时间：2026-12-24 16:55:00 +08:00。
 
 
 
@@ -908,13 +908,13 @@
 
 - 目标与范围：交付 `roadmap.md` 第 4 个变更 `subtitle-evidence-package`：发现候选 SRT、按中文人工→中文 AI→指定语言选择字幕、解析字幕句段与目标分 P cue ID/约 10 分钟证据分块，生成 `package/` 固定结构、处理规则、输出模板与校验说明，按 `packageRevision`/`evidenceSha256` 管理重复生成与旧最终笔记失效；无可用字幕时停在字幕阶段；不接入 ASR、抽帧、网页自动 adapter 与合集批量。
 
-- 关联需求或任务编号、需求目录：`subtitle-evidence-package`（覆盖 R5、R6、R12 部分）；`.viberigor/changes/subtitle-evidence-package/`。
+- 关联需求或任务编号、需求目录：`subtitle-evidence-package`（覆盖 R5、R6、R12 部分）；`.viberigor/changes/archive/2026-12-24-subtitle-evidence-package/`。
 
 - 任务等级（L0–L4）：L3（C3/R3，待阶段 1 用户确认）。
 
 - 开始时间：2026-12-24 13:10:00 +08:00。
 
-- 结束时间：待定。
+- 结束时间：2026-12-24 16:55:00 +08:00。
 
 
 
@@ -942,6 +942,7 @@
 
 
 | S8-2 | 方案 | 方案对比与取舍确认；`design.md` 含影响分析、决策、兼容、回归、回退、L3 检查点；独立工程评审通过 | vr-spec-propose、vr-critique | 已完成 | `design.md` 已写（D1–D9、CP1–CP3）；第 1 轮独立工程评审返回 9 必须解决/11 建议解决，全部采纳并按推荐方案修订；第 2 轮通过 + 定向复查通过（N2-S1..N2-S4 已收敛），提交 `99f339d` | 阶段 3 规格与任务 |
+| S8-5 | 回归与审查、交付、归档 | C1–C4/W1–W9 修复、252/252 全量回归、manifest/提交信息/打包启动、规格同步与需求目录归档 | vr-verify-done、vr-code-review、vr-spec-sync、vr-spec-archive、vr-test-baseline | 已完成 | 阶段 5 修复 `8317801`、阶段 6 规格同步 `18b4bcb`、阶段 7 归档 `f5757ff` 与最终提交；需求目录已归档，基线刷新至 252/252 | 关闭执行段 8，进入第 5 个变更 |
 | S8-3 | 规格与任务 | 每个能力一份规格变更、任务清单按依赖排序且粒度可验证；用户确认任务顺序 | vr-spec-propose | 已完成 | 已写 `specs/subtitle-evidence-package/spec.md`（8 条 ADD 需求）与 `specs/bili23-download/spec.md`（1 条 MODIFIED 需求）、`tasks.md`（4 组 10 任务、CP1–CP3） | 按用户目标完成全部变更、优先推荐方案，直接按已确认规格进入阶段 4 实现 |
 
 
@@ -976,3 +977,4 @@
 - `2026-12-24 15:50 +08:00` `S8-4`：用户确认 CP3 并授权后续检查点自动推进；记录检查点提交 `c2549cb`，进入阶段 5，并行启动规格一致性检查与独立代码审查。
 
 
+- `2026-12-24 16:55 +08:00` `S8-5`：阶段 5 规格一致性检查与独立代码审查发现 4 项 CRITICAL / 9 项 WARNING，逐条修复并补 8 项回归用例；`npm test -- --maxWorkers=4` 22 文件 252/252、lint/typecheck/make/start/commit-msg/manifest 通过，提交 `8317801`；阶段 6 正式规格同步 `18b4bcb`；阶段 7 知识沉淀与基线/路线图更新 `f5757ff`，需求目录 `git mv` 归档至 `.viberigor/changes/archive/2026-12-24-subtitle-evidence-package/`，基线刷新为 252/252 后提交；执行段 8 关闭。
