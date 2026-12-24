@@ -279,3 +279,25 @@
 | 构建打包 | `npm run make` | 离线环境 `SHASUMS256.txt` 下载失败；已用 `@electron/packager` 本地缓存 zip 验证 asar 打包成功（见「偏离」节） |
 
 未关闭项：真机人工验收清单（见上）待用户在本地执行；R6 与 S1/S3/S5 延后（R6 记入阶段 7 `knowledge.md`）；W2/W4 为已记录偏离。无 CRITICAL、无失败测试。**阶段 5 完成前验证通过。**
+
+## 交付
+
+变更说明（写给使用者）：
+
+- 任务列表与详情显示七阶段时间线（中文状态、attempt、起止时间、错误码/消息/重试动作），支持"取消阶段"（运行中才显示）与"删除视频"（`material` 成功后显示），删除后显示"视频已删除"。
+- 崩溃或强制退出后残留的 `task.lock` 与 `running` 阶段在启动或显式恢复入口自动归一化为 `failed`/`INTERRUPTED` 并清理无主锁，不自动续跑；正在被其他进程占用的任务返回 `STAGE_BUSY` 且不被改动。
+- 从失败阶段继续或重试前，对前驱 `current` 产物按存在性、大小与 SHA-256 校验；被篡改或缺失时重置该阶段与下游为 `pending` 并返回 `ARTIFACTS_INVALID`（消息列出失效路径），不取锁、不启动 job。
+- "取消阶段"终止外部下载器或 `utilityProcess`，阶段以 `DOWNLOAD_CANCELLED` 结束，当前 attempt 残留文件登记为 `partial`，不进入字幕与任务包，清理 `package-next-*`，释放锁后可重试。
+- "删除视频"只删除当前 attempt 的 `paths.video`（必须位于 `source/<当前 attempt>/`），置 `paths.video=null` 并将视频产物标为 `deleted`，保留字幕、元数据、任务包、结果与笔记。
+- 任务根目录被删除或不可读时，`tasks:list`/`tasks:get`/`tasks:create`/`tasks:retry`/`tasks:cancelStage`/`tasks:deleteVideo` 与结果通道统一返回 `ROOT_UNAVAILABLE` 稳定文案，不抛错、不新建目录；界面显示带"重新选择任务根目录"入口的恢复态并保留已加载列表；启动跳过归一化不崩溃。
+- 对使用的影响：只有本地渲染器能调用取消与删除（preload 白名单 `cancelStage`/`deleteVideo`，`INVALID_TASK_ID` 拒绝非法 taskId）；多开应用时第二个实例不建窗、不注册 IPC、不写任务文件。
+- 升级注意：`task.json` 仍为 schemaVersion 1；新增错误码 `STAGE_BUSY`/`STAGE_NOT_RUNNING`/`ARTIFACTS_INVALID`/`MATERIAL_NOT_READY`/`DELETE_FAILED`/`INTERRUPTED`/`LOCK_WRITE_FAILED`/`ROOT_UNAVAILABLE`/`INVALID_TASK_ID`；`TaskArtifact.lifecycle` 增加 `deleted`/`partial`；`TaskStageView` 增加可选 `attempt`，`TaskDetail.paths` 增加可选 `video`。
+
+| 步骤 | 状态 | 链接或说明 |
+|---|---|---|
+| 阶段 5 规格一致性 | 已完成（两轮） | 第 1 轮 6 CRITICAL（C1–C6）修复提交 `6d50607`；第 2 轮复查 0 CRITICAL，通过（`b007693`） |
+| 阶段 5 代码审查 | 已完成 | 1 CRITICAL（R1）+ 7 WARNING（R2–R8），修复提交 `d69f228`；R6 与 S1/S3/S5 延后 |
+| 阶段 5 完成前验证 | 已完成 | 全量 337/337、lint/typecheck 退 0、`check-commit-msg --range 1f98bed..HEAD` 退 0、`manifest.mjs verify` 通过（`74d53de`、`d129cd2`） |
+| 正式规格已同步 | 已完成（阶段 6） | 新建 `.viberigor/specs/task-recovery/spec.md`（8 条新增需求/27 场景）；合并 `.viberigor/specs/bili23-download/spec.md`（1 条修改，新增 3 场景）、`.viberigor/specs/local-task-workspace/spec.md`（3 条修改，新增 5 场景）、`.viberigor/specs/application-settings/spec.md`（1 条修改，新增 1 场景）、`.viberigor/specs/desktop-app-shell/spec.md`（1 条修改，新增 2 场景）；自检：无 delta 标题、每条需求含 SHALL/MUST 与场景、无同名需求 |
+| 推送 / PR / 合并 / 发布 | 未做 | 用户要求：推送、开 PR、合并、发布每一步需当次明确同意；当前仅本地提交 |
+| 范围外问题 | 无新增 | 既有已知遗留（`bili23 3.0.0` 本地 WBI key 限制、`--subtitle srt` 附件占位）不属于本变更范围，记录见各变更 verification |

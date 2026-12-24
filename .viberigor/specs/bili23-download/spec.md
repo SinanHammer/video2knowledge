@@ -104,7 +104,7 @@ The application MUST map CLI exit codes independently of the specific command: 0
 - **WHEN** the stage finishes
 - **THEN** the stage is `failed` or `needs_user` per the mapping and never `succeeded`
 ### Requirement: Stage failures are visible, bounded, and retryable in session
-The application MUST display stage name, error code, user message and retry action for `failed` and `needs_user` stages; MUST keep `running` only while a stage job executes in an external downloader or `utilityProcess` (the `result` stage validation runs as a pure in-process function and MUST NEVER set `running`); MUST refuse concurrent stage jobs with `STAGE_BUSY`; MUST allow retry when the target stage of environment/link/material/subtitle/package is `pending` (as chain start), `failed` or `needs_user` and all predecessor stages are `succeeded`, with the additional explicit regeneration allowance for `package` when it is `succeeded` (see `subtitle-evidence-package` specification for version rollback behavior), returning `STAGE_NOT_RETRYABLE` otherwise; MUST accept optional `options.subtitleLanguage` on `tasks:retry` for the `subtitle` stage and return `INVALID_SUBTITLE_LANGUAGE` for values outside `auto|zh|en|ja|ko`; MUST mark the stage `failed` with `WORKER_CRASHED` when the worker exits without returning a result or returns a stage mismatch; and on application start MUST normalize residual `running` stages to `failed` with `INTERRUPTED` without auto-resuming. The `STAGE_NOT_AVAILABLE` retry action MUST read "仅环境检查、解析、下载、字幕与任务包阶段可手动执行。".
+The application MUST display stage name, error code, user message and retry action for `failed` and `needs_user` stages; MUST keep `running` only while a stage job executes in an external downloader or `utilityProcess` (the `result` stage validation runs as a pure in-process function and MUST NEVER set `running`); MUST refuse concurrent stage jobs with `STAGE_BUSY` and refuse when a live `task.lock` for the task exists; MUST allow retry when the target stage of environment/link/material/subtitle/package is `pending` (as chain start), `failed` or `needs_user` and all predecessor stages are `succeeded`, with the additional explicit regeneration allowance for `package` when it is `succeeded` (see `subtitle-evidence-package` specification for version rollback behavior), returning `STAGE_NOT_RETRYABLE` otherwise; MUST verify predecessor `current` artifacts by existence, size and SHA-256 before reuse and return `ARTIFACTS_INVALID` after resetting the invalid stage and downstream stages (see `task-recovery`); MUST accept optional `options.subtitleLanguage` on `tasks:retry` for the `subtitle` stage and return `INVALID_SUBTITLE_LANGUAGE` for values outside `auto|zh|en|ja|ko`; MUST mark the stage `failed` with `WORKER_CRASHED` when the worker exits without returning a result or returns a stage mismatch; MUST finish a cancelled stage as `failed` with `DOWNLOAD_CANCELLED` and record the current `material` attempt's files as `partial`; and on application start or explicit recovery MUST normalize residual `running` stages to `failed` with `INTERRUPTED` without auto-resuming (see `task-recovery` for lock normalization). The `STAGE_NOT_AVAILABLE` retry action MUST read "仅环境检查、解析、下载、字幕与任务包阶段可手动执行。".
 
 #### Scenario: Failed stage shows cause and action
 - **GIVEN** the material stage failed with a mapped code
@@ -156,12 +156,23 @@ The application MUST display stage name, error code, user message and retry acti
 #### Scenario: Worker crash fails the stage and frees the lane
 - **GIVEN** the worker process exits without posting a result
 - **WHEN** the exit is observed
-- **THEN** the stage becomes `failed` with code `WORKER_CRASHED` and the next start or retry is accepted
+- **THEN** the stage becomes `failed` with code `WORKER_CRASHED`, the task lock is released and the next start or retry is accepted
 
 #### Scenario: Residual running is normalized on start
 - **GIVEN** a task whose material stage is `running` from a previous session
 - **WHEN** the application starts
-- **THEN** that stage becomes `failed` with code `INTERRUPTED` and no job is auto-started
+- **THEN** that stage becomes `failed` with code `INTERRUPTED`, any orphan task lock is removed, and no job is auto-started
+
+#### Scenario: Retry reuses verified predecessors and rejects tampered ones
+- **GIVEN** a task whose `material` succeeded with a recorded `current` artifact SHA-256
+- **WHEN** the user retries `subtitle` while the video file matches, and again after the video bytes were changed
+- **THEN** the first request starts `subtitle`; the second returns `ARTIFACTS_INVALID`, resets `material`/`subtitle`/`package` to `pending` and starts no job
+
+#### Scenario: Cancelled stage is failed with partial artifacts
+- **GIVEN** `material` is running
+- **WHEN** the user cancels it via `tasks:cancelStage`
+- **THEN** `material` becomes `failed` with `DOWNLOAD_CANCELLED`, the current attempt's files are `partial`, the chain stops before `subtitle`, and the task lock is released
+
 ### Requirement: Credentials and CLI output stay at the trust boundary
 The application MUST NOT read, import, display or export Cookie or credential content, MUST NOT treat stderr output as evidence of success, and when a stage fails MUST limit embedded diagnostics to at most the last non-empty stderr line truncated to 200 characters with control characters removed and lines containing cookie or credential identifiers dropped.
 
