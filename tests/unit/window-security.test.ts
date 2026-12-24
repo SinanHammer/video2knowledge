@@ -119,6 +119,32 @@ describe('secure application window', () => {
     ).toHaveBeenCalledWith('app://video2knowledge/src/renderer/index.html');
   });
 
+  it('uses the product display name for the window and local page titles', async () => {
+    const { APP_DISPLAY_NAME } = await import('../../src/shared/app-identity.js');
+    const { createApplicationShell } = await import('../../src/main/window.js');
+    const { readFileSync } = await import('node:fs');
+    const { dirname, join } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+
+    createApplicationShell();
+
+    expect(BaseWindowMock.instances[0]?.options).toEqual(
+      expect.objectContaining({ title: APP_DISPLAY_NAME }),
+    );
+    const html = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        '..',
+        '..',
+        'src',
+        'renderer',
+        'index.html',
+      ),
+      'utf8',
+    );
+    expect(html).toContain(`<title>${APP_DISPLAY_NAME}</title>`);
+  });
+
   it('creates a local view with Electron security defaults', async () => {
     const { createApplicationShell } = await import('../../src/main/window.js');
 

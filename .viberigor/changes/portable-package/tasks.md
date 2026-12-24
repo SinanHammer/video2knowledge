@@ -30,7 +30,7 @@
 
 ## 2. 窗口/页面标题、资源解析、`bili23` 指引与门控打包测试（CP2）
 
-- [ ] 2.1 窗口标题与本地页面 `<title>` 显示产品名
+- [x] 2.1 窗口标题与本地页面 `<title>` 显示产品名
   - Files: `src/main/window.ts`、`src/renderer/index.html`、`tests/unit/window-security.test.ts`
   - Steps: 先写失败测试（`createApplicationShell` 后 `BaseWindowMock.instances[0].options.title === APP_DISPLAY_NAME`；读取 `src/renderer/index.html` 断言 `<title>video2knowledge · 视频知识速览</title>`；既有 `app://video2knowledge/src/renderer/index.html` 加载断言不变）→ 实现（`window.ts` 导入 `APP_DISPLAY_NAME` 并在 `BaseWindow` 选项加 `title`；`index.html` 改 `<title>`）→ 运行 `npm test -- window-security`
   - Verify: `npm test -- window-security` 全通过；`npm run typecheck` 退 0

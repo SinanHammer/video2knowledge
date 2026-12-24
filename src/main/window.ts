@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BaseWindow, WebContentsView } from 'electron';
+import { APP_DISPLAY_NAME } from '../shared/app-identity.js';
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 
@@ -22,7 +23,12 @@ export interface BrowserWindowLifecycleHooks {
 export type CreatedApplicationWindow = BaseWindow;
 
 export function createApplicationShell(): BaseWindow {
-  const window = new BaseWindow({ width: 1280, height: 800, show: false });
+  const window = new BaseWindow({
+    width: 1280,
+    height: 800,
+    show: false,
+    title: APP_DISPLAY_NAME,
+  });
   const localView = new WebContentsView({
     webPreferences: {
       preload: path.join(currentDirectory, 'preload.cjs'),
