@@ -978,3 +978,32 @@
 
 
 - `2026-12-24 16:55 +08:00` `S8-5`：阶段 5 规格一致性检查与独立代码审查发现 4 项 CRITICAL / 9 项 WARNING，逐条修复并补 8 项回归用例；`npm test -- --maxWorkers=4` 22 文件 252/252、lint/typecheck/make/start/commit-msg/manifest 通过，提交 `8317801`；阶段 6 正式规格同步 `18b4bcb`；阶段 7 知识沉淀与基线/路线图更新 `f5757ff`，需求目录 `git mv` 归档至 `.viberigor/changes/archive/2026-12-24-subtitle-evidence-package/`，基线刷新为 252/252 后提交；执行段 8 关闭。
+
+## 执行段 9
+
+- 类型（首版建设）：首版建设。
+
+- 目标与范围：交付 `roadmap.md` 第 5 个变更 `result-validation`：用户结果面板、`result/user-result.md` 覆盖保存、按 BVID/时长/`knownCueIds` 执行最小完成校验、成功写 `notes/final.md` 并记录 `packageRevision`、失败保留草稿与稳定错误码、证据版本变化使旧完成态失效。
+
+- 关联需求或任务编号、需求目录：`result-validation`（覆盖 R8、R9、R11 部分）；`.viberigor/changes/result-validation/`。
+
+- 任务等级（L0–L4）：L3（C3/R3，提案已按推荐定级）。
+
+- 开始时间：2026-12-24 17:05:00 +08:00。
+
+- 结束时间：待定。
+
+### 计划文件清单
+
+- 输入：`prd.md` R8/R9/R11、`architecture.md` 数据流/接口契约、`roadmap.md` 第 5 项、`domain-model.md`、`subtitle-evidence-package` 归档 knowledge.md、现有 `src/main/task-orchestration.ts`、`src/main/ipc.ts`、`src/preload/index.ts`、`src/renderer/task-panel.ts`、测试基线 252/252。
+- 阶段 1：`.viberigor/changes/result-validation/change.yaml`、`proposal.md`。
+- 阶段 2：`.viberigor/changes/result-validation/design.md`。
+
+### 步骤
+
+| S9-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，用户确认提交 | vr-spec-propose | 已完成 | 按已确认 PRD/架构/roadmap 写 `change.yaml` 与 `proposal.md`（新能力 `result-validation`，MODIFIED `bili23-download`、`local-task-workspace`，9 条 AC，L3）；`roadmap.md` 第 5 项标“进行中”；提交 `1ed1023`；按用户已授权“完成全部、推荐优先”自动推进 | 阶段 2 方案 |
+| S9-2 | 方案 | 独立工程评审通过，设计无阻塞矛盾 | vr-spec-propose、vr-critique | 进行中 | `design.md` 已写（D1–D5、CP1–CP2），独立只读评审进行中 | 阶段 3 规格与任务 |
+
+### 事件历史
+
+- `2026-12-24 17:05 +08:00` `S9-1`：执行段 8 归档提交 `97fa8b5` 后按 roadmap 开启第 5 个变更，阶段 1 提交 `1ed1023`；进入阶段 2 并启动独立只读工程评审。
