@@ -552,9 +552,13 @@ function panelApi(
       | { ok: true; task: PanelDetail }
       | { ok: false; code: string; message?: string }
     >;
+    chooseTaskRoot?: () => Promise<{ ok: boolean; code?: string }>;
   } = {},
 ) {
   return {
+    chooseTaskRoot: extra.chooseTaskRoot
+      ? vi.fn(extra.chooseTaskRoot)
+      : vi.fn(async () => ({ ok: true })),
     createTask: vi.fn(async () => ({
       ok: true as const,
       created: false as const,
@@ -1515,7 +1519,11 @@ describe('task panel stage feedback', () => {
     const { renderTaskPanel } =
       await import('../../src/renderer/task-panel.js');
     const detail: PanelDetail = { stages: [] };
-    const api = panelApi(detail);
+    const chooseTaskRoot = vi.fn(async () => ({
+      ok: true,
+      code: 'CHOSEN',
+    }));
+    const api = panelApi(detail, { chooseTaskRoot });
     renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
     await vi.waitFor(() =>
       expect(
@@ -1533,10 +1541,22 @@ describe('task panel stage feedback', () => {
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('任务根目录不可用'),
     );
-    // Existing task list is preserved, not cleared by the failed refresh.
+    // Root unavailable: the recovery state is visible and keeps the list.
+    const recovery = document.querySelector<HTMLElement>(
+      '[data-testid="root-unavailable-recovery"]',
+    );
+    await vi.waitFor(() => expect(recovery?.hidden).toBe(false));
     expect(document.querySelectorAll('[data-testid="task-item"]').length).toBe(
       1,
     );
+    const chooseButton = document.querySelector<HTMLButtonElement>(
+      '[data-testid="root-recovery-choose"]',
+    );
+    expect(chooseButton).not.toBeNull();
+    chooseButton?.click();
+    await vi.waitFor(() => expect(chooseTaskRoot).toHaveBeenCalledTimes(1));
+    // A successful selection refreshes the list and hides the recovery state.
+    await vi.waitFor(() => expect(recovery?.hidden).toBe(true));
   });
 
   it('shows the root-unavailable recovery state when retry returns ROOT_UNAVAILABLE', async () => {

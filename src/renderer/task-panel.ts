@@ -75,6 +75,7 @@ export interface TaskApi {
       }
     | { ok: false; code: string; message?: string }
   >;
+  chooseTaskRoot?(): Promise<{ ok: boolean; code?: string }>;
   getTask(
     taskId: string,
   ): Promise<
@@ -180,6 +181,57 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
   errorRegion.dataset.testid = 'task-error';
   errorRegion.className = 'task-error';
   errorRegion.setAttribute('role', 'alert');
+
+  // Renderer-side recovery entry for a lost task root: renders inside the task
+  // panel so the last known task list stays visible while the user picks a root.
+  const rootRecovery = document.createElement('div');
+  rootRecovery.dataset.testid = 'root-unavailable-recovery';
+  rootRecovery.className = 'root-recovery';
+  rootRecovery.hidden = true;
+  const rootRecoveryMessage = document.createElement('p');
+  rootRecoveryMessage.dataset.testid = 'root-unavailable-message';
+  rootRecoveryMessage.textContent = '任务根目录不可用，请重新选择任务根目录。';
+  const rootRecoveryButton = document.createElement('button');
+  rootRecoveryButton.type = 'button';
+  rootRecoveryButton.dataset.testid = 'root-recovery-choose';
+  rootRecoveryButton.textContent = '重新选择任务根目录';
+  rootRecoveryButton.addEventListener('click', () => {
+    const choose = (): Promise<{ ok: boolean; code?: string }> => {
+      if (api.chooseTaskRoot) {
+        return api.chooseTaskRoot();
+      }
+      return Promise.resolve({ ok: false, code: 'ROOT_UNAVAILABLE' });
+    };
+    void choose()
+      .then((result) => {
+        if (closed) {
+          return;
+        }
+        if (result.ok) {
+          rootRecovery.hidden = true;
+          errorRegion.textContent = '';
+          void refreshList();
+          return;
+        }
+        rootRecoveryMessage.textContent = `${result.code ?? 'ROOT_UNAVAILABLE'}: 请重新选择任务根目录。`;
+      })
+      .catch((error) => {
+        rootRecoveryMessage.textContent = `选择任务根目录失败: ${(error as Error).message}`;
+      });
+  });
+  rootRecovery.append(rootRecoveryMessage, rootRecoveryButton);
+
+  const showRootUnavailable = (message?: string): void => {
+    rootRecovery.hidden = false;
+    if (message) {
+      rootRecoveryMessage.textContent = message;
+    }
+    errorRegion.textContent =
+      message ?? '任务根目录不可用，请重新选择任务根目录。';
+  };
+  const hideRootUnavailable = (): void => {
+    rootRecovery.hidden = true;
+  };
 
   const list = document.createElement('ul');
   list.dataset.testid = 'task-list';
@@ -557,6 +609,9 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         }
         if (!result.ok) {
           errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+          if (result.code === 'ROOT_UNAVAILABLE') {
+            showRootUnavailable(result.message);
+          }
           void loadDetail(taskId);
           return;
         }
@@ -587,6 +642,9 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         }
         if (!result.ok) {
           errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+          if (result.code === 'ROOT_UNAVAILABLE') {
+            showRootUnavailable(result.message);
+          }
           // ARTIFACTS_INVALID resets stages on disk: reload to show the reset
           // chain and the invalid paths from the message.
           void loadDetail(taskId);
@@ -611,6 +669,9 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         }
         if (!result.ok) {
           errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+          if (result.code === 'ROOT_UNAVAILABLE') {
+            showRootUnavailable(result.message);
+          }
           void loadDetail(taskId);
           void refreshList();
           return;
@@ -674,8 +735,12 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         if (!result.ok) {
           stopPolling();
           errorRegion.textContent = `打开任务失败: ${result.code}`;
+          if (result.code === 'ROOT_UNAVAILABLE') {
+            showRootUnavailable();
+          }
           return;
         }
+        hideRootUnavailable();
         renderDetail(
           taskId,
           result.task,
@@ -720,24 +785,14 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         'code' in result &&
         result.code === 'ROOT_UNAVAILABLE'
       ) {
-        // Root lost: surface the recovery hint but keep already-loaded tasks.
-        errorRegion.textContent =
-          result.message ?? '任务根目录不可用，请重新选择任务根目录。';
-        return;
-      }
-      if (
-        !result.ok &&
-        'code' in result &&
-        result.code === 'ROOT_UNAVAILABLE'
-      ) {
-        // Root lost: surface the recovery hint but keep already-loaded tasks.
-        errorRegion.textContent =
-          result.message ?? '任务根目录不可用，请重新选择任务根目录。';
+        // Root lost: surface the recovery state but keep already-loaded tasks.
+        showRootUnavailable(result.message);
         return;
       }
       if (!('tasks' in result)) {
         return;
       }
+      hideRootUnavailable();
       const existing = [...tasks];
       const listedIds = new Set(result.tasks.map((task) => task.id));
       tasks.length = 0;
@@ -751,6 +806,9 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       renderTasks();
     } catch (error) {
       errorRegion.textContent = `加载任务失败: ${(error as Error).message}`;
+      if ((error as Error).message.includes('根目录不可用')) {
+        showRootUnavailable((error as Error).message);
+      }
     }
   }
 
@@ -763,9 +821,11 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         if (!result.ok) {
           errorRegion.textContent = `${result.code}: ${result.message ?? '无法创建任务'}`;
           renderTasks();
-          // A lost task root shows the recovery hint; do not refetch or
+          // A lost task root shows the recovery state; do not refetch or
           // rebuild the root from the renderer.
-          if (!('ok' in result && result.code === 'ROOT_UNAVAILABLE')) {
+          if ('ok' in result && result.code === 'ROOT_UNAVAILABLE') {
+            showRootUnavailable(result.message);
+          } else {
             void refreshList();
           }
           return;
@@ -791,6 +851,13 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       });
   });
 
-  container.append(form, errorRegion, list, skippedList, detailRegion);
+  container.append(
+    form,
+    errorRegion,
+    rootRecovery,
+    list,
+    skippedList,
+    detailRegion,
+  );
   void refreshList();
 }

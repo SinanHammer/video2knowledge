@@ -138,6 +138,35 @@ describe('external boundary', () => {
     expect(source).not.toMatch(/\.\.\/external\//);
   });
 
+  it('keeps the task lock module free of process, network and credential access', async () => {
+    const source = await readFile(
+      path.resolve(process.cwd(), 'src/main/task-lock.ts'),
+      'utf8',
+    );
+
+    expect(source).not.toMatch(/node:child_process/);
+    expect(source).not.toMatch(/node:net/);
+    expect(source).not.toMatch(/\bfetch\s*\(/);
+    expect(source).not.toMatch(/cookie/i);
+    expect(source).not.toMatch(/bili23/);
+  });
+
+  it('does not execute untrusted subtitle or note content in recovery paths', async () => {
+    const files = [
+      'src/main/task-orchestration.ts',
+      'src/main/task-lock.ts',
+      'src/main/ipc.ts',
+    ];
+    const sources = await Promise.all(
+      files.map((file) => readFile(path.resolve(process.cwd(), file), 'utf8')),
+    );
+
+    for (const source of sources) {
+      expect(source).not.toMatch(/\beval\s*\(|new Function\s*\(/);
+      expect(source).not.toMatch(/dangerouslySetInnerHTML|innerHTML\s*=/);
+    }
+  });
+
   it('never imports src/external from the main layer (design D2 dependency direction)', async () => {
     const mainDirectory = path.resolve(process.cwd(), 'src/main');
     const entries = await readdir(mainDirectory);

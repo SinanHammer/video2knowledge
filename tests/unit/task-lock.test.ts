@@ -65,7 +65,14 @@ describe('task lock', () => {
       startedAt: '2026-12-24T10:00:00.000Z',
     });
     expect(Object.keys(raw).sort()).toEqual(
-      ['attemptId', 'ownerPid', 'schemaVersion', 'startedAt', 'stage', 'taskId'].sort(),
+      [
+        'attemptId',
+        'ownerPid',
+        'schemaVersion',
+        'startedAt',
+        'stage',
+        'taskId',
+      ].sort(),
     );
   });
 
@@ -95,33 +102,48 @@ describe('task lock', () => {
     const held = new Map([[TASK_ID, first as LockSnapshot]]);
     const second = await acquireTaskLock(
       taskDir,
-      entry({ startedAt: '2026-12-24T11:00:00.000Z', attemptId: 'attempt-002' }),
+      entry({
+        startedAt: '2026-12-24T11:00:00.000Z',
+        attemptId: 'attempt-002',
+      }),
       held,
     );
     expect(second).toBe('occupied');
   });
 
   it.each([
-    ['mismatched taskId', JSON.stringify({ schemaVersion: 1, ...entry({ taskId: 'BV00000000000-1' }) })],
-    ['dead ownerPid', JSON.stringify({ schemaVersion: 1, ...entry({ ownerPid: 2147483646 }) })],
+    [
+      'mismatched taskId',
+      JSON.stringify({
+        schemaVersion: 1,
+        ...entry({ taskId: 'BV00000000000-1' }),
+      }),
+    ],
+    [
+      'dead ownerPid',
+      JSON.stringify({ schemaVersion: 1, ...entry({ ownerPid: 2147483646 }) }),
+    ],
     ['corrupt JSON', '{not json'],
     ['wrong schemaVersion', JSON.stringify({ schemaVersion: 2, ...entry() })],
     ['non-object JSON', JSON.stringify(['x'])],
-  ])('treats %s as orphan, removes it and acquires a fresh lock', async (_name, content) => {
-    await writeLock(content);
-    const snapshot = await acquireTaskLock(
-      taskDir,
-      entry({ stage: 'subtitle', attemptId: 'attempt-002' }),
-      new Map(),
-    );
-    expect(snapshot).not.toBe('occupied');
-    expect(snapshot).not.toBe('LOCK_WRITE_FAILED');
-    const raw = JSON.parse(await readLockText()) as Record<string, unknown>;
-    expect(raw).toEqual({
-      schemaVersion: 1,
-      ...entry({ stage: 'subtitle', attemptId: 'attempt-002' }),
-    });
-  });
+  ])(
+    'treats %s as orphan, removes it and acquires a fresh lock',
+    async (_name, content) => {
+      await writeLock(content);
+      const snapshot = await acquireTaskLock(
+        taskDir,
+        entry({ stage: 'subtitle', attemptId: 'attempt-002' }),
+        new Map(),
+      );
+      expect(snapshot).not.toBe('occupied');
+      expect(snapshot).not.toBe('LOCK_WRITE_FAILED');
+      const raw = JSON.parse(await readLockText()) as Record<string, unknown>;
+      expect(raw).toEqual({
+        schemaVersion: 1,
+        ...entry({ stage: 'subtitle', attemptId: 'attempt-002' }),
+      });
+    },
+  );
 
   it('treats a same-PID lock not present in the held table as orphan', async () => {
     await writeLock(JSON.stringify({ schemaVersion: 1, ...entry() }));
@@ -142,7 +164,11 @@ describe('task lock', () => {
   });
 
   it('releases only when the full on-disk snapshot still matches', async () => {
-    const snapshot = (await acquireTaskLock(taskDir, entry(), new Map())) as LockSnapshot;
+    const snapshot = (await acquireTaskLock(
+      taskDir,
+      entry(),
+      new Map(),
+    )) as LockSnapshot;
     expect(await releaseTaskLock(taskDir, snapshot)).toBe(true);
     await expect(readLockText()).rejects.toMatchObject({ code: 'ENOENT' });
 
@@ -156,18 +182,30 @@ describe('task lock', () => {
 
   it('reports missing/corrupt/occupied/orphan from inspectTaskLock', async () => {
     const held = new Map<string, LockSnapshot>();
-    expect((await inspectTaskLock(taskDir, TASK_ID, held)).state).toBe('missing');
+    expect((await inspectTaskLock(taskDir, TASK_ID, held)).state).toBe(
+      'missing',
+    );
 
     await writeLock('{bad');
-    expect((await inspectTaskLock(taskDir, TASK_ID, held)).state).toBe('corrupt');
+    expect((await inspectTaskLock(taskDir, TASK_ID, held)).state).toBe(
+      'corrupt',
+    );
 
-    const snapshot = (await acquireTaskLock(taskDir, entry(), held)) as LockSnapshot;
+    const snapshot = (await acquireTaskLock(
+      taskDir,
+      entry(),
+      held,
+    )) as LockSnapshot;
     held.set(TASK_ID, snapshot);
-    expect((await inspectTaskLock(taskDir, TASK_ID, held)).state).toBe('occupied');
+    expect((await inspectTaskLock(taskDir, TASK_ID, held)).state).toBe(
+      'occupied',
+    );
 
     // A different held snapshot for the same PID is orphan.
     held.set(TASK_ID, { ...snapshot, attemptId: 'attempt-002' });
-    expect((await inspectTaskLock(taskDir, TASK_ID, held)).state).toBe('orphan');
+    expect((await inspectTaskLock(taskDir, TASK_ID, held)).state).toBe(
+      'orphan',
+    );
   });
 
   it('checks process liveness with process.kill(pid, 0)', () => {

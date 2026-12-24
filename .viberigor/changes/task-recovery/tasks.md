@@ -41,13 +41,13 @@
   - Verify: `npm test -- ipc-security` 全通过；`npm run typecheck` 退 0
   - Depends on: 1.5
 
-- [ ] 2.2 任务详情阶段时间线、取消/删除视频按钮与根目录恢复态
+- [x] 2.2 任务详情阶段时间线、取消/删除视频按钮与根目录恢复态
   - Files: `src/renderer/task-panel.ts`、`src/renderer/app.ts`、`tests/unit/renderer-task-panel.test.ts`
   - Steps: 先写失败测试（`TaskApi` 新增 `cancelStage`/`deleteVideo`，`listTasks` 宽松联合类型 `{tasks,skipped} | {ok:false, code}` 且既有 `renderer-browser-panel` mock 兼容；每阶段显示中文状态标签、`#attempt`、开始/结束时间、错误码、消息、`retryAction`；`failed`/`pending` 显示继续/重试、`running` 显示取消、`material=succeeded` 且无运行阶段显示删除视频、删除后显示“视频已删除”；`ARTIFACTS_INVALID`/`STAGE_NOT_RUNNING` 错误码与消息可见并刷新详情；`listTasks` 返回 `{ok:false, code:'ROOT_UNAVAILABLE'}` 与既有 reject 路径都显示“任务根目录不可用”并保留已加载列表与选择入口，不清空列表；`withBrowserApi`/`panelApi` mock 自动补新方法）→ 实现 → 运行 `npm test -- renderer-task-panel renderer-browser-panel`
   - Verify: `npm test -- renderer-task-panel renderer-browser-panel` 全通过；`npm run typecheck` 退 0
   - Depends on: 2.1
 
-- [ ] 2.3 单实例子 agent 测试、外部边界守卫与全量回归清单
+- [x] 2.3 单实例子 agent 测试、外部边界守卫与全量回归清单
   - Files: `tests/unit/window-security.test.ts`、`tests/integration/external-boundary.test.ts`、`.viberigor/changes/task-recovery/verification.md`
   - Steps: 先写失败测试（单实例：锁失败不执行 `onShellReady`/不建窗；`second-instance` 恢复最小化并聚焦，窗口缺失不抛错；外部边界：新增 `src/main/task-lock.ts` 不导入 `node:child_process`、不读 Cookie、恢复模块不执行字幕/笔记内容）→ 更新守卫列表 → 运行全量 `npm test -- --maxWorkers=4`、`npm run lint`、`npm run typecheck`、`npm run make`；填写 AC1–AC12 逐条证据、真机人工验收清单（取消下载无残留 `bili23.exe`、根目录失联界面恢复态、删除视频后字幕/任务包保留、崩溃重启无主锁归一化）与未覆盖范围；核对任务起点提交号
   - Verify: 以上命令全部退 0；278 项既有测试不回归；`verification.md` 逐条给出 AC 证据与未覆盖范围

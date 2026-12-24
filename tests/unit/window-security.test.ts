@@ -143,13 +143,28 @@ describe('secure application window', () => {
 
   it('quits without creating a window when another instance owns the lock', async () => {
     appMock.requestSingleInstanceLock.mockReturnValueOnce(false);
+    const onShellReady = vi.fn();
     const { startApplicationShell } = await import('../../src/main/window.js');
 
-    startApplicationShell();
-    await Promise.resolve();
+    await startApplicationShell(onShellReady);
 
     expect(appMock.exit).toHaveBeenCalledWith(0);
     expect(BaseWindowMock.instances).toHaveLength(0);
+    expect(appMock.whenReady).not.toHaveBeenCalled();
+    expect(onShellReady).not.toHaveBeenCalled();
+  });
+
+  it('does not throw on second-instance when no primary window exists', async () => {
+    const { startApplicationShell } = await import('../../src/main/window.js');
+
+    await startApplicationShell();
+    await vi.waitFor(() => expect(BaseWindowMock.instances).toHaveLength(1));
+    const secondInstance = appMock.on.mock.calls.find(
+      ([event]) => event === 'second-instance',
+    )?.[1] as (() => void) | undefined;
+    // Simulate the primary window having been closed already.
+    BaseWindowMock.instances.length = 0;
+    expect(() => secondInstance?.()).not.toThrow();
   });
 
   it('focuses the primary window when a second instance starts', async () => {
