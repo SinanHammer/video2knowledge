@@ -15,7 +15,7 @@
 
 - 新增结果处理模块：按 `markdown`、`bvid`、`episodeNumber`、`durationSeconds`、`knownCueIds`、`packageRevision` 执行最小完成校验；非空 Markdown、至少一个可解析时间锚点（BVID + `?t=<正整数秒>` 且 `t <= durationSeconds`、Markdown 链接中的等价 URL、当前 `package/evidence.json` 的 `[T<ep2>-<6位ID>]`、独立 `HH:MM:SS` 或 `MM:SS`），并生成带 `packageRevision` 的最终笔记内容；失败返回稳定机器码 `EMPTY_RESULT`、`NO_TIME_ANCHOR`、`INVALID_ANCHOR_SECONDS`、`UNKNOWN_EVIDENCE_ID`、`WRONG_BVID`、`PACKAGE_REVISION_CHANGED`。
 - 新增 `results:saveUserResult(taskId, markdown)`：只覆盖 `result/user-result.md`，保持 `manual=needs_user`、`result=needs_user`、`result.status=awaiting_result`，不把任何阶段设为 `running`，不写最终笔记。
-- 新增 `results:validateAndComplete(taskId, markdown)`：在校验执行期间把 `result` 阶段设为 `running`；成功时写 `notes/final.md` 头部记录 `packageRevision`、设置 `manual=succeeded`、`result=succeeded`、`result.status=validated` 并记录 `validation`；失败时保留用户结果、设置 `result=failed`、`result.status=invalid`、`manual=needs_user`，不写最终笔记。
+- 新增 `results:validateAndComplete(taskId, markdown)`：全程不把 `result` 阶段设为 `running`；成功时写 `notes/final.md` 头部记录 `packageRevision` 与 `evidenceSha256`、设置 `manual=succeeded`、`result=succeeded`、`result.status=validated` 并记录 `validation`；失败时保留用户结果、设置 `result=failed`、`result.status=invalid`、`manual=needs_user`，不写最终笔记。
 - 编排从当前 `package/evidence.json` 读取 `cues[].id` 集合并下发给结果校验，结果处理模块不自行扫描文件；校验前核对当前版本，版本变化返回 `PACKAGE_REVISION_CHANGED`。
 - 任务详情增加用户结果编辑区、保存草稿与校验完成入口、错误码与具体原因、最终笔记路径与“重新校验”入口；`result.status=validated` 且 `packageRevision` 一致时显示完成态。
 - 扩展 `preload` 白名单与 IPC origin 校验，远端站点 WebContents 不获得这两个通道。
@@ -32,11 +32,11 @@
 
 1. `npm test`、`npm run lint`、`npm run typecheck`、`npm run make` 全部退 0；现有 252 项基线不回归。
 2. 结果面板允许粘贴或编辑 Markdown 并保存到 `result/user-result.md`；保存后 `manual=needs_user`、`result=needs_user`、`result.status=awaiting_result`，不把任何阶段设为 `running`、不写 `notes/final.md`。
-3. 最小完成校验：空内容/非 Markdown 返回 `EMPTY_RESULT`；无时间锚点返回 `NO_TIME_ANCHOR`；`t > durationSeconds` 或非法秒数返回 `INVALID_ANCHOR_SECONDS`；BVID 不匹配返回 `WRONG_BVID`；未知 cue ID 返回 `UNKNOWN_EVIDENCE_ID`；版本不一致返回 `PACKAGE_REVISION_CHANGED`；失败原因在界面可见。
+3. 最小完成校验：空内容返回 `EMPTY_RESULT`；无时间锚点返回 `NO_TIME_ANCHOR`；`t > durationSeconds` 或非法秒数返回 `INVALID_ANCHOR_SECONDS`；BVID 或分 P 不匹配返回 `WRONG_BVID`；未知 cue ID 返回 `UNKNOWN_EVIDENCE_ID`；版本不一致返回 `PACKAGE_REVISION_CHANGED`；失败原因在界面可见（按 CommonMark 段落语义，任意非空纯文本视为合法 Markdown，不要求标题/列表等标记）。
 4. 可识别时间锚点包括 `https://www.bilibili.com/video/<BVID>?t=<正整数秒>`（含 Markdown 链接形式）、`[T<ep2>-<6位ID>]` 且 ID 属于当前 `package/evidence.json`、独立 `HH:MM:SS` 或 `MM:SS`；成功返回 `{valid: true, packageRevision, anchorCount}`，重复调用同一输入与同一 revision 返回同一结果。
-5. 校验成功写 `notes/final.md`（头部记录 `packageRevision`，正文为用户 Markdown 原文），设置 `manual=succeeded`、`result=succeeded`、`result.status=validated`、`paths.finalNote=notes/final.md`、`result.validation`；文件与 SHA-256 记入 `artifacts`。
-6. 校验失败保留 `result/user-result.md` 与用户草稿，设置 `result=failed`、`result.status=invalid`、`manual=needs_user`，不写最终笔记，不把部分产物显示为已完成。
-7. 证据版本变化（新 `packageRevision` 或 `evidenceSha256`）使旧 `validated` 与 `paths.finalNote` 失效；旧笔记按既有归档规则移到 `archive/<timestamp>/`，再次校验旧笔记或对旧 revision 的结果返回 `PACKAGE_REVISION_CHANGED`，必须基于新任务包重新处理。
+5. 校验成功写 `notes/final.md`（头部记录 `packageRevision` 与 `evidenceSha256`，正文为剥离同形旧头部后的用户 Markdown 原文），设置 `manual=succeeded`、`result=succeeded`、`result.status=validated`、`paths.finalNote=notes/final.md`、`result.validation`；文件与 SHA-256 记入 `artifacts`，重复调用同一输入与同一 revision 返回同一结果。
+6. 校验失败保留 `result/user-result.md` 与用户草稿，设置 `result=failed`、`result.status=invalid`、`manual=needs_user`，不写最终笔记或 `final-note` artifact，不把部分产物显示为已完成；修正后可重试成功。
+7. 证据版本变化（新 `packageRevision` 或 `evidenceSha256`）使旧 `validated` 与 `paths.finalNote` 失效；旧笔记按既有归档规则移到 `archive/<timestamp>/`，再次粘贴旧最终笔记全文校验返回 `PACKAGE_REVISION_CHANGED`，必须基于新任务包重新处理。
 8. 两条 IPC 通道经 origin 校验只接受本地 renderer，远端浏览器页不可调用；`markdown` 为非字符串或超长输入返回稳定错误且不写文件。
 9. 单元与集成测试覆盖锚点解析、六类错误码、成功/失败/重复校验、保存草稿、证据版本回退与 IPC 安全边界；真实网页人工粘贴验收清单写入 `verification.md`。
 
@@ -48,7 +48,7 @@
 
 ### Modified Capabilities
 
-- `bili23-download`: `Stage failures are visible, bounded, and retryable in session`（`result` 阶段校验失败可见、错误码与重试动作明确，`running` 仅在校验执行期间置位）。
+- `bili23-download`: `Stage failures are visible, bounded, and retryable in session`（`result` 阶段全程不设为 `running`；校验失败可见、错误码与重试动作明确，`running` 仅表示外部进程或 `utilityProcess` 执行）。
 - `local-task-workspace`: `Task state persists across restarts and supports resume from failure`（`result.status`、`result.validation`、`paths.finalNote` 与最终笔记 artifact 的持久化与证据版本失效语义）。
 
 ## Source
