@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const projectRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const packagingEnabled = process.env.VIDEO2KNOWLEDGE_PACKAGING === '1';
@@ -17,13 +17,8 @@ const zipPath = join(
   'x64',
   'video2knowledge-win32-x64-0.1.0.zip',
 );
-const extractedZipPath = join(
-  projectRoot,
-  'out',
-  'video2knowledge-win32-x64',
-  'resources',
-  'app.asar',
-);
+const extractedDir = join(projectRoot, 'out', 'video2knowledge-win32-x64');
+const extractedAsarPath = join(extractedDir, 'resources', 'app.asar');
 
 function runElectronForge(command: 'package' | 'make'): void {
   const result = spawnSync(process.execPath, ['scripts/forge.mjs', command], {
@@ -54,14 +49,22 @@ function readZipEntryNames(file: string): string[] {
   return result.stdout
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+    .filter((line) => line.length > 0)
+    .map((line) => line.replace(/\\/g, '/'));
 }
 
 function readAsarEntries(asarPath: string): {
   entries: string[];
   pkg: Record<string, unknown>;
 } {
-  const nodeScript = `const asar = require('@electron/asar'); console.log(JSON.stringify({ entries: asar.listPackage(process.argv[1]).map(p => p.replace(/\\\\/g, '/').replace(/^\\/+/, '')), pkg: JSON.parse(asar.extractFile(process.argv[1], 'package.json').toString()) }));`;
+  const nodeScript = [
+    "const asar = require('@electron/asar');",
+    "const toPosix = (value) => value.replace(/\\\\/g, '/').replace(/^\\/+/, '');",
+    'console.log(JSON.stringify({',
+    '  entries: asar.listPackage(process.argv[1]).map(toPosix),',
+    "  pkg: JSON.parse(asar.extractFile(process.argv[1], 'package.json').toString()),",
+    '}));',
+  ].join(' ');
   const result = spawnSync(process.execPath, ['-e', nodeScript, asarPath], {
     cwd: projectRoot,
     encoding: 'utf8',
@@ -69,75 +72,82 @@ function readAsarEntries(asarPath: string): {
   if (result.status !== 0) {
     throw new Error(`asar read failed: ${result.stderr}`);
   }
-  return JSON.parse(result.stdout.trim().split(/\r?\n/).pop() ?? '{}');
+  return JSON.parse(result.stdout.trim().split(/\r?\n/).pop() ?? '{}') as {
+    entries: string[];
+    pkg: Record<string, unknown>;
+  };
 }
+
+// `app.asar` ships only Vite build output plus the pruned manifest. The Vite
+// renderer bundle keeps its entry at `.vite/renderer/main_window/src/renderer/index.html`
+// (a build-input path, not the repository `src/` tree). Directory entries are
+// listed by `listPackage` as well, so each allowed file path also admits its
+// parent directories.
+const asarAllowedEntry =
+  /^(?:package\.json|\.vite|\.vite\/build|\.vite\/build\/(?:main|preload|worker|evidence-package-[A-Za-z0-9_-]+)\.cjs|\.vite\/renderer|\.vite\/renderer\/main_window|\.vite\/renderer\/main_window\/assets|\.vite\/renderer\/main_window\/assets\/index-[A-Za-z0-9_-]+\.(?:js|css)|\.vite\/renderer\/main_window\/src|\.vite\/renderer\/main_window\/src\/renderer|\.vite\/renderer\/main_window\/src\/renderer\/index\.html)$/;
 
 describe.skipIf(!packagingEnabled)(
   'portable package integration (VIDEO2KNOWLEDGE_PACKAGING=1)',
   () => {
-    it(
-      'builds the zip offline and asserts the runtime-only contents',
+    beforeAll(
       () => {
         runElectronForge('make');
-
-        expect(existsSync(zipPath)).toBe(true);
-        expect(statSync(zipPath).size).toBeGreaterThan(50_000_000);
-
-        const zipEntries = readZipEntryNames(zipPath).map((entry) =>
-          entry.replace(/\\/g, '/'),
-        );
-        const requiredFiles = [
-          'video2knowledge.exe',
-          'resources/app.asar',
-          'resources/icon.ico',
-          'resources/processing-rules/README.md',
-          'resources/processing-rules/instructions.md',
-          'resources/processing-rules/output-template.md',
-          'resources/processing-rules/checklist.md',
-        ];
-        for (const required of requiredFiles) {
-          expect(zipEntries, required).toContain(required);
-        }
-
-        const forbiddenPattern =
-          /(^|\/)(tests|docs|\.viberigor|\.agents|tools|scripts|src|out|dist|coverage|node_modules)(\/|$)|\.log$|(^|\/)(settings\.json|cookie\.json)$/;
-        for (const entry of zipEntries) {
-          expect(entry, entry).not.toMatch(forbiddenPattern);
-        }
-
-        // Only the extraResource entries live under resources/.
-        expect(
-          zipEntries.filter((entry) => entry.startsWith('resources/')).sort(),
-        ).toEqual([...requiredFiles.slice(1)].sort());
-
-        expect(existsSync(extractedZipPath)).toBe(true);
-        const asar = readAsarEntries(extractedZipPath);
-        const topLevel = [
-          ...new Set(asar.entries.map((entry) => entry.split('/')[0])),
-        ].sort();
-        expect(topLevel).toEqual(['.vite', 'package.json']);
-        expect(asar.entries).toContain('.vite/build/main.cjs');
-        expect(asar.entries).toContain('.vite/build/preload.cjs');
-        expect(asar.entries).toContain(
-          '.vite/renderer/main_window/src/renderer/index.html',
-        );
-        for (const entry of asar.entries) {
-          // The Vite renderer output keeps a `src/renderer/index.html` path
-          // inside `.vite/renderer/**`; only the repository root `src/` is forbidden.
-          if (entry.startsWith('.vite/')) {
-            expect(entry, entry).not.toMatch(/\.log$/);
-          } else {
-            expect(entry, entry).not.toMatch(forbiddenPattern);
-          }
-        }
-        expect(asar.pkg.main).toBe('.vite/build/main.cjs');
-        expect(asar.pkg.devDependencies).toBeUndefined();
-        expect(
-          (asar.pkg.config as { forge?: unknown } | undefined)?.forge,
-        ).toBeUndefined();
       },
       12 * 60 * 1000,
     );
+
+    it('lists only runtime files and static resources in the zip', () => {
+      expect(existsSync(zipPath)).toBe(true);
+      expect(statSync(zipPath).size).toBeGreaterThan(50_000_000);
+
+      const zipEntries = readZipEntryNames(zipPath);
+      const requiredFiles = [
+        'video2knowledge.exe',
+        'resources/app.asar',
+        'resources/icon.ico',
+        'resources/processing-rules/README.md',
+        'resources/processing-rules/instructions.md',
+        'resources/processing-rules/output-template.md',
+        'resources/processing-rules/checklist.md',
+      ];
+      for (const required of requiredFiles) {
+        expect(zipEntries, required).toContain(required);
+      }
+
+      const forbiddenPattern =
+        /(^|\/)(tests|docs|\.viberigor|\.agents|tools|scripts|src|out|dist|coverage|node_modules)(\/|$)|\.log$|(^|\/)(settings\.json|cookie\.json)$/;
+      for (const entry of zipEntries) {
+        expect(entry, entry).not.toMatch(forbiddenPattern);
+      }
+
+      // Only the extraResource entries live under resources/.
+      expect(
+        zipEntries.filter((entry) => entry.startsWith('resources/')).sort(),
+      ).toEqual([...requiredFiles.slice(1)].sort());
+    });
+
+    it('keeps the asar to Vite build output and a pruned manifest', () => {
+      expect(existsSync(extractedAsarPath)).toBe(true);
+      const asar = readAsarEntries(extractedAsarPath);
+      const topLevel = [
+        ...new Set(asar.entries.map((entry) => entry.split('/')[0])),
+      ].sort();
+      expect(topLevel).toEqual(['.vite', 'package.json']);
+      expect(asar.entries).toContain('.vite/build/main.cjs');
+      expect(asar.entries).toContain('.vite/build/preload.cjs');
+      expect(asar.entries).toContain('.vite/build/worker.cjs');
+      expect(asar.entries).toContain(
+        '.vite/renderer/main_window/src/renderer/index.html',
+      );
+      for (const entry of asar.entries) {
+        expect(entry, entry).toMatch(asarAllowedEntry);
+      }
+      expect(asar.pkg.main).toBe('.vite/build/main.cjs');
+      expect(asar.pkg.devDependencies).toBeUndefined();
+      expect(
+        (asar.pkg.config as { forge?: unknown } | undefined)?.forge,
+      ).toBeUndefined();
+    });
 
     it(
       'extracts the zip to a temp directory and boots the executable for a smoke check',
@@ -170,12 +180,55 @@ describe.skipIf(!packagingEnabled)(
             readFileSync(join(target, 'resources', 'icon.ico')).subarray(0, 4),
           ).toEqual(Buffer.from([0, 0, 1, 0]));
 
+          // The Windows version resource stores the product display name as
+          // UTF-16 code units; verify the executable metadata carries it.
+          const versionInfo = spawnSync(
+            'powershell',
+            [
+              '-NoProfile',
+              '-Command',
+              `$v = (Get-Item -LiteralPath '${exe.replace(/'/g, "''")}').VersionInfo; Write-Output ($v.ProductName + '|' + $v.FileDescription)`,
+            ],
+            { encoding: 'utf8', timeout: 30 * 1000 },
+          );
+          expect(versionInfo.status, versionInfo.stderr).toBe(0);
+          expect(versionInfo.stdout.trim().startsWith('video2knowledge ')).toBe(
+            true,
+          );
+          const exeBytes = readFileSync(exe);
+          const productNameMarker = exeBytes.lastIndexOf(
+            Buffer.from('ProductName', 'utf16le'),
+          );
+          expect(productNameMarker).toBeGreaterThan(0);
+          expect(
+            exeBytes
+              .subarray(productNameMarker + 22, productNameMarker + 22 + 80)
+              .includes(
+                Buffer.from('video2knowledge \u00B7 视频知识速览', 'utf16le'),
+              ),
+          ).toBe(true);
+          const fileDescriptionMarker = exeBytes.lastIndexOf(
+            Buffer.from('FileDescription', 'utf16le'),
+          );
+          expect(fileDescriptionMarker).toBeGreaterThan(0);
+          expect(
+            exeBytes
+              .subarray(
+                fileDescriptionMarker + 32,
+                fileDescriptionMarker + 32 + 80,
+              )
+              .includes(
+                Buffer.from('video2knowledge \u00B7 视频知识速览', 'utf16le'),
+              ),
+          ).toBe(true);
+
           const smokeScript = [
             `$p = Start-Process -FilePath '${exe.replace(/'/g, "''")}' -PassThru`,
             'Start-Sleep -Seconds 4',
             'if ($p.HasExited) { Write-Output "EXITED $($p.ExitCode)"; exit 1 }',
             'Write-Output "ALIVE $($p.Id)"',
             '& taskkill /PID $p.Id /T /F | Out-Null',
+            'exit 0',
           ].join('; ');
           const smoke = spawnSync(
             'powershell',

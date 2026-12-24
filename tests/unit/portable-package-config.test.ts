@@ -127,6 +127,7 @@ describe('portable package identity and icons', () => {
           version?: string;
           platform?: string;
         }) => string | undefined;
+        normalizeUserAgent: (environment: Record<string, string>) => string;
       };
       expect(
         forge.findElectronZipDir({
@@ -156,8 +157,26 @@ describe('portable package identity and icons', () => {
           platform: 'win32',
         }),
       ).toBeUndefined();
+
+      // A malformed inherited user agent must not make Forge exit before packaging.
+      expect(
+        forge.normalizeUserAgent({ npm_config_user_agent: 'npm/undefined' }),
+      ).toMatch(/^npm\/10\.9\.9 node\//);
+      expect(forge.normalizeUserAgent({})).toMatch(/^npm\/10\.9\.9 node\//);
+      expect(
+        forge.normalizeUserAgent({
+          npm_config_user_agent: 'npm/10.9.9 node/22',
+        }),
+      ).toBe('npm/10.9.9 node/22');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it('declares no runtime dependencies so excluding node_modules stays safe', () => {
+    const pkg = JSON.parse(
+      readFileSync(join(projectRoot, 'package.json'), 'utf8'),
+    ) as { dependencies?: Record<string, string> };
+    expect(Object.keys(pkg.dependencies ?? {})).toEqual([]);
   });
 });

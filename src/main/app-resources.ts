@@ -44,6 +44,12 @@ export async function verifyProcessingRulesDir(
 ): Promise<ProcessingRulesCheckResult> {
   const missing: string[] = [];
   for (const fileName of PROCESSING_RULES_FILES) {
+    if (path.basename(fileName) !== fileName) {
+      // The mirror keys are plain file names; guard against a future key that
+      // carries a path segment so `missing` never leaks a directory structure.
+      missing.push(path.basename(fileName));
+      continue;
+    }
     try {
       const content = await readFile(path.join(directory, fileName), 'utf8');
       if (content.trim() === '') {

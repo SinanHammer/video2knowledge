@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -57,6 +57,29 @@ export function findElectronZipDir({
   return undefined;
 }
 
+/**
+ * Forge parses the npm version from `npm_config_user_agent`; a malformed or
+ * inherited `npm/undefined` value makes packaging exit before building. Keep a
+ * concrete version whenever the user agent is absent or unusable.
+ */
+export function normalizeUserAgent(environment) {
+  const userAgent = environment.npm_config_user_agent ?? '';
+  if (/^npm\/\d+(?:\.\d+)*(?:\s|$)/.test(userAgent)) {
+    return userAgent;
+  }
+  const npmVersion =
+    environment.npm_config_npm_version &&
+    /\d/.test(environment.npm_config_npm_version)
+      ? environment.npm_config_npm_version
+      : '10.9.9';
+  return [
+    `npm/${npmVersion}`,
+    `node/${process.versions.node}`,
+    process.platform,
+    process.arch,
+  ].join(' ');
+}
+
 function main() {
   const [command, ...args] = process.argv.slice(2);
 
@@ -66,16 +89,7 @@ function main() {
   }
 
   const environment = { ...process.env };
-  const userAgent = environment.npm_config_user_agent ?? '';
-
-  if (!/^npm\/\d/.test(userAgent)) {
-    environment.npm_config_user_agent = [
-      `npm/${environment.npm_config_npm_version ?? '10.9.9'}`,
-      `node/${process.versions.node}`,
-      process.platform,
-      process.arch,
-    ].join(' ');
-  }
+  environment.npm_config_user_agent = normalizeUserAgent(environment);
 
   if (
     (command === 'make' || command === 'package') &&
@@ -101,7 +115,7 @@ function main() {
 
 if (
   process.argv[1] &&
-  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   main();
 }
