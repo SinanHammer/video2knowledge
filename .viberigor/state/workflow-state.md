@@ -7,13 +7,13 @@
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 - 活跃执行段：执行段 7（首版建设：`bili23-link-download`）。
 - 分支：main。
-- 当前阶段与步骤：执行段 7 的 S7-1–S7-5 已完成（阶段 1 `465e078`、阶段 2 `124fb2a`、阶段 3 `f25f6c2`、CP1 `93741af`、CP2 `c13f9c1`、CP3 `3b51986`、阶段 5 修复 `969bb21`/`fd3849c`）；S7-6（正式规格同步与变更说明）产物已就绪、待提交确认。
-- 当前需求及其目录：`bili23-link-download`；`.viberigor/changes/bili23-link-download/`（阶段 6 已同步正式规格 `.viberigor/specs/bili23-download/spec.md` 新建与 `.viberigor/specs/local-task-workspace/spec.md` 合并，变更说明写入 `verification.md`“交付”节）。
-- 下一步骤：提交阶段 6 产物（正式规格 + 变更说明 + 执行记录），之后进入阶段 7 归档。
-- 下一动作：提交后写 `knowledge.md`、归档需求目录、更新 `baseline.md` 与 `roadmap.md` 第 3 项。
-- 本任务起点提交与最近一次提交：任务起点 `f25f6c2`；最近一次提交 `fd3849c`（阶段 6 待提交）。
-- 阻塞与所需输入：2 项真机依赖 WARNING（短链 D8 取值事实、跨层真实 CLI/GUI 链路）由 CP3 人工验收清单承担；推送/PR/合并需用户当次同意。
-- 最后更新时间：2026-12-24 12:45:00 +08:00。
+- 当前阶段与步骤：执行段 7 `bili23-link-download` 阶段 1–7 全部完成；归档目录 `.viberigor/changes/archive/2026-12-24-bili23-link-download/`，正式规格已同步，测试基线更新至 211/211，roadmap 第 3 项“已完成”。
+- 当前需求及其目录：执行段 7 已关闭；无活跃需求目录。
+- 下一步骤：无（等待用户指定下一个变更 `subtitle-evidence-package` 或新任务）。
+- 下一动作：新任务从阶段 1 开始；按 `roadmap.md` 顺序下一变更为 `subtitle-evidence-package`。
+- 本任务起点提交与最近一次提交：任务起点 `f25f6c2`；最近一次提交 `8535d37`（阶段 7 归档提交待完成）。
+- 阻塞与所需输入：CP3 人工验收清单 7 项（本地 bili23 config 缺 WBI key）与 `browser-workspace` GUI 验收仍待用户执行；推送/PR/合并需用户当次同意。
+- 最后更新时间：2026-12-24 13:00:00 +08:00。
 
 ## 安装结果
 
@@ -422,7 +422,8 @@
 | S7-3 | 规格与任务 | 每个能力一份规格变更、`tasks.md` 可执行；架构修订同步 | vr-spec-propose、vr-task-breakdown | 已完成 | 已写 `specs/bili23-download/spec.md`（新能力，7 条需求 20 场景）、`specs/local-task-workspace/spec.md`（MODIFIED 4 条需求）、`tasks.md`（3 组 8 任务 + CP1/CP2/CP3）；`proposal.md` Capabilities 补记四条修订需求；`architecture.md` 同步（工程约定新增 `src/worker/`、命令行契约补记真机事实），`manifest.mjs record/verify` 全部 ok；用户回复“继续”确认规格与任务门禁 | 提交阶段 3 产物并进入阶段 4 |
 | S7-4 | 开发 | 按 `tasks.md` 顺序逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement、vr-verify-done、vr-debug | 已完成 | CP1 `93741af`、CP2 `c13f9c1`、CP3 `3b51986` 已确认；8 个任务全部打勾：1.1 `40157a4`、1.2 `1c322c3`、1.3 `93741af`、2.1 `37adea8`、2.2 `0132f9f`、2.3 `c13f9c1`、3.1 `874b229`、3.2 `3b51986`；全量 17 文件 202/202、lint/typecheck/make/提交信息检查/manifest 全过，`verification.md` 列 CP3 人工验收清单 | 阶段 5 回归与审查 |
 | S7-5 | 回归与审查 | 规格一致→六类验证→提交信息→独立审查→QA→`verification.md` 齐全 | vr-spec-verify、vr-code-review、vr-verify-done、vr-browser-qa | 已完成 | 规格一致性 0C/6W/3S、独立代码审查 3C/8W/3S 均已逐条核实并修复；全量 17 文件 211/211、lint/typecheck/make/启动关闭/manifest 通过；修复提交 `969bb21`、`fd3849c`，用户回复“继续”通过阶段 5 小结 | 进入阶段 6 规格同步 |
-| S7-6 | 交付 | 正式规格同步→变更说明→提交；PR/合并/发布按用户同意 | vr-spec-sync、vr-git、vr-issue-capture | 已完成（待提交） | `bili23-download` 新建（7 条需求），`local-task-workspace` 合并（4 条 MODIFIED 按用户确认整块替换，2 个旧场景视为有意改写）；自检通过；`verification.md`“交付”节含变更说明与 PR/合并/发布“未做”；PR/合并/发布未授权 | 提交阶段 6 产物并进入阶段 7 |
+| S7-6 | 交付 | 正式规格同步→变更说明→提交；PR/合并/发布按用户同意 | vr-spec-sync、vr-git、vr-issue-capture | 已完成 | `bili23-download` 新建（7 条需求），`local-task-workspace` 合并（4 条 MODIFIED 按用户确认整块替换，2 个旧场景视为有意改写）；自检通过；`verification.md`“交付”节含变更说明与 PR/合并/发布“未做”；PR/合并/发布未授权；提交 `8535d37` | 进入阶段 7 归档 |
+| S7-7 | 沉淀与归档 | `knowledge.md`→归档需求目录→更新基线与路线图→提交 | vr-spec-archive、vr-test-baseline | 已完成（待提交） | `knowledge.md` 已写（modules/tags 已填）；需求目录移至 `.viberigor/changes/archive/2026-12-24-bili23-link-download/`，目录齐全、8/8 任务完成、正式规格“已同步”；`baseline.md` 更新至 `8535d37` / 211/211，`roadmap.md` 第 3 项“已完成” | 提交阶段 7 并关闭执行段 7 |
 
 ### 事件历史
 
@@ -445,3 +446,5 @@
 - `2026-12-24 12:30 +08:00` `S7-5`：用户选择“自动修复并继续”。规格一致性子 agent 报 0 CRITICAL/6 WARNING/3 SUGGESTION，独立代码审查子 agent 报 3 CRITICAL/8 WARNING/3 SUGGESTION；逐条核实后修复 3 CRITICAL 与绝大多数 WARNING（创建返回快照与面板刷新、Windows shell 命令行安全引用、递归差集与未校验产物不登记、parentPort 关闭 kill 子进程、runJob 事件结构校验与 exit 竞态、磁盘 attempt 递增、同步单飞、startedAt 显示、路径脱敏等），删除未接线 `continueTask`，补规格/设计落点及 9 项测试。复跑全量 17 文件 211/211、lint/typecheck/make/启动关闭/manifest/提交信息检查通过。阶段 5 小结待用户确认后提交修复并进入阶段 6。
 
 - `2026-12-24 12:45 +08:00` `S7-6`：用户回复“继续”通过阶段 5 小结。规格同步前按合并判定表发现 `local-task-workspace` 两条 MODIFIED 需求缺正式规格旧场景（`Unsupported short link`、`Create and close task scaffold`），用户选择“确认整块替换”。同步完成：新建 `.viberigor/specs/bili23-download/spec.md`（7 条需求，Purpose 取自变更原文）；`.viberigor/specs/local-task-workspace/spec.md` 合并 4 条需求、其余 3 条与 Purpose 不动；自检两份规格无变更标题、格式齐全、需求块逐字一致。`verification.md` 补“交付”节（变更说明；PR/合并/发布未做，范围外问题无）。
+
+- `2026-12-24 13:00 +08:00` `S7-7`：写完 `knowledge.md`（modules/tags 已填）；归档前核对目录齐全（8 文件）、`tasks.md` 8/8 `[x]`、正式规格“已同步”（`bili23-download` 7/7、`local-task-workspace` 4/4 需求块与规格变更逐字一致）；`git mv` 归档到 `.viberigor/changes/archive/2026-12-24-bili23-link-download/`。`baseline.md` 基于 `8535d37` 更新至 17 文件 211/211 与真机启动 7→0；`roadmap.md` 第 3 项改“已完成”。阶段 7 提交与执行段关闭待完成。
