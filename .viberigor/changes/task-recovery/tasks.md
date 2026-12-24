@@ -4,7 +4,7 @@
 
 ## 1. 锁模块、错误码与编排恢复（CP1）
 
-- [ ] 1.1 恢复错误码表与 `TaskArtifact.lifecycle` 扩展
+- [x] 1.1 恢复错误码表与 `TaskArtifact.lifecycle` 扩展
   - Files: `src/shared/download-contracts.ts`、`src/shared/task-schema.ts`、`tests/unit/recovery-contracts.test.ts`
   - Steps: 先写失败测试（`STAGE_NOT_RUNNING`/`LOCK_WRITE_FAILED`/`MATERIAL_NOT_READY`/`DELETE_FAILED`/`ARTIFACTS_INVALID`/`ROOT_UNAVAILABLE` 六码均存在、`needsUser:false`、`code`/`message`/`retryAction` 非空不含绝对路径；`TaskArtifact.lifecycle` 类型接受 `'deleted'`；`getDownloadError('ROOT_UNAVAILABLE')` 文案为稳定文案）→ 实现 → 运行 `npm test -- recovery-contracts`
   - Verify: `npm test -- recovery-contracts` 全通过；`npm run typecheck` 退 0

@@ -36,7 +36,7 @@ export interface TaskArtifact {
   kind: string;
   sizeBytes: number;
   sha256: string;
-  lifecycle: 'current' | 'partial' | 'superseded';
+  lifecycle: 'current' | 'partial' | 'superseded' | 'deleted';
 }
 
 export interface TaskRecord {

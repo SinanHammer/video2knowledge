@@ -172,6 +172,42 @@ const DOWNLOAD_ERROR_TABLE: Record<string, DownloadErrorInfo> = {
     message: '任务不存在或不可用。',
     retryAction: '刷新任务列表后重试。',
   },
+  STAGE_NOT_RUNNING: {
+    code: 'STAGE_NOT_RUNNING',
+    needsUser: false,
+    message: '当前没有正在运行的阶段，无法取消。',
+    retryAction: '等待阶段进入运行状态后再取消，或刷新任务状态。',
+  },
+  LOCK_WRITE_FAILED: {
+    code: 'LOCK_WRITE_FAILED',
+    needsUser: false,
+    message: '无法写入任务锁文件，阶段未启动。',
+    retryAction: '检查任务目录是否可写后重试。',
+  },
+  MATERIAL_NOT_READY: {
+    code: 'MATERIAL_NOT_READY',
+    needsUser: false,
+    message: '下载阶段尚未成功，无法删除视频。',
+    retryAction: '先完成下载阶段后再删除视频。',
+  },
+  DELETE_FAILED: {
+    code: 'DELETE_FAILED',
+    needsUser: false,
+    message: '删除视频文件失败。',
+    retryAction: '确认视频文件位于当前下载目录且可写后重试。',
+  },
+  ARTIFACTS_INVALID: {
+    code: 'ARTIFACTS_INVALID',
+    needsUser: false,
+    message: '已有产物校验失败，对应阶段已重置。',
+    retryAction: '重试被重置的阶段以重新生成产物。',
+  },
+  ROOT_UNAVAILABLE: {
+    code: 'ROOT_UNAVAILABLE',
+    needsUser: false,
+    message: '任务根目录不可用，请重新选择任务根目录。',
+    retryAction: '重新选择任务根目录后刷新任务列表。',
+  },
 };
 
 export function getDownloadError(code: string): DownloadErrorInfo | null {
