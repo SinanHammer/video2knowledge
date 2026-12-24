@@ -55,6 +55,32 @@
 - 真机 GUI 验收（上列清单）不在自动化测试内；`npm run make` 在无外网环境下无法通过官方 Forge 下载 `SHASUMS256.txt` 校验，已用本地缓存的 Electron zip 经 `@electron/packager` 验证打包成功（未改仓库配置）。
 - `verification.md` 中记录的设计偏离（`cancelStage` 等待语义、`listTasks` 宽松联合等）由阶段 5 规格核对确认；核对结论见下节。
 
+## 回归验证
+
+检查时间：2026-12-24 23:44 范围：`1f98bed..74d53de`（阶段 5 完成时 HEAD 为 `74d53de`）
+
+| 类别 | 命令 | 结果 | 备注 |
+|---|---|---|---|
+| 静态检查（Lint） | `npm run lint` | 通过，退出 0 | `eslint .` |
+| 类型检查 | `npm run typecheck` | 通过，退出 0 | `tsc --noEmit -p tsconfig.json` |
+| 单元测试 | `npm test -- --maxWorkers=4` | 28 个文件、337/337 通过，退出 0 | 278 项基线 + 59 项新增（`recovery-contracts` 2、`task-lock` 13、`task-recovery-flow` 21、`ipc-security` 15、`task-store` 12、`renderer-task-panel` 28、`window-security` 等） |
+| 集成测试 | `npm test -- --maxWorkers=4` | 含于全量 337/337，退出 0 | `task-recovery-flow`、`ipc-security`、`task-store`、`external-boundary`、`subtitle-package-flow`、`result-validation-flow`、`task-orchestration` |
+| 兼容性回归 | 全量 337/337 | 既有 278 项全部通过，无历史失败 | `task.json` schemaVersion 1、7 阶段、单飞、attempt 隔离、产物差集、SHA-256 清单、Cookie 边界、IPC origin 校验均有既有测试守住 |
+| 端到端 | jsdom 渲染器测试 + 全量集成测试；无真实浏览器/自动化 GUI 工具 | 通过（自动化替代） | **未做真实浏览器验证**；真机人工验收清单 5 项见本文件「真机人工验收清单」，待用户本地执行 |
+| 性能与安全 | 全量测试；取消超时由 `onCancelTimeoutMs` 参数与用例 `cancelTimeoutMs: 50` 覆盖 | 通过 | 任务锁 `wx` 原子创建、`ownerPid` 存活校验、`corrupt` 二次读取；`cancelStage` 活动运行不依赖根目录可读；恢复路径无外部进程/Cookie/`eval` 守卫（`external-boundary.test.ts`） |
+| 构建 | `npm run make` | 离线环境失败（`SHASUMS256.txt` 下载 `fetch failed`） | 已用本地 Electron 缓存 zip 经 `@electron/packager` 验证 asar 打包成功（临时目录已清理，未改仓库配置）；见「偏离」节 |
+| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 1f98bed..HEAD` | 通过，退出 0 | 覆盖 `62a38d2` 至 `74d53de` 的阶段 5 提交；未使用 `--no-verify` |
+| 受管工程文件 | `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 通过，`All managed files match the manifest.` | 阶段 5 复跑 |
+| CI 等价检查 | 仓库暂无 `.github` CI 配置 | 未运行 CI | 推送/PR 前用户当次同意后再看 CI 结果 |
+
+历史失败对照：`baseline.md`「已知失败」为空，本轮无历史遗留失败；新增失败 0 项。
+
+## QA
+
+- **方式**：无真实浏览器/自动化 GUI 工具，按流程降级为端到端测试（jsdom 渲染器测试 + 全量集成测试），**未做真实浏览器验证**。
+- **已走通主路径（自动化）**：任务列表/详情时间线渲染与中文状态、取消/删除按钮可见时机、`ARTIFACTS_INVALID`/`STAGE_NOT_RUNNING`/`DELETE_FAILED` 展示与刷新、根目录不可用恢复态与重新选择入口；主进程侧覆盖任务锁原子创建/占用/孤儿/损坏、启动与显式恢复归一化、取消链停/部分产物/锁释放/可重试、删除视频路径安全、前驱 SHA-256 校验与失效重置、单实例。
+- **未执行（需用户本地真实环境）**：真机人工验收清单 5 项（见上）。
+
 ## 规格一致性
 
 检查时间：2026-12-24　轮次：第 1 轮
