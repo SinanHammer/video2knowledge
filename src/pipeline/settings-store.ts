@@ -7,6 +7,7 @@ import {
 } from '../shared/settings-schema.js';
 import type { BrowserEntry } from '../shared/settings-schema.js';
 import { parseHttpsUrl } from '../shared/browser-schema.js';
+import { getDownloadError } from '../shared/download-contracts.js';
 
 export const DEFAULT_BROWSER_ENTRIES: readonly BrowserEntry[] = [
   {
@@ -310,7 +311,7 @@ export class SettingsStore {
         status: 'root-unavailable',
         path: this.settingsPath,
         taskRootPath: settings.taskRootPath,
-        message: '已配置的任务根目录不存在或不可写，请重选目录。',
+        message: getDownloadError('ROOT_UNAVAILABLE')!.message,
       };
     }
 

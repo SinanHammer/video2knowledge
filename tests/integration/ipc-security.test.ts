@@ -405,10 +405,32 @@ describe('local IPC security', () => {
     const handler = setup.handlers.find(
       (candidate) => candidate.channel === 'settings:get',
     );
-    await expect(
-      handler?.listener({ senderFrame: { origin: 'app://video2knowledge' } }),
-    ).resolves.toEqual(
+    const settingsResult = await handler?.listener({
+      senderFrame: { origin: 'app://video2knowledge' },
+    });
+    expect(settingsResult).toEqual(
       expect.objectContaining({ ok: false, status: 'root-unavailable' }),
+    );
+    // W1: settings:get and tasks:list agree on the root-unavailable text.
+    const list = setup.handlers.find(
+      (candidate) => candidate.channel === 'tasks:list',
+    );
+    const listResult = await list?.listener({
+      senderFrame: { origin: 'app://video2knowledge' },
+    });
+    const { getDownloadError } =
+      await import('../../src/shared/download-contracts.js');
+    expect(listResult).toEqual({
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+      message: getDownloadError('ROOT_UNAVAILABLE')!.message,
+    });
+    expect(
+      (settingsResult as { message?: string }).message?.length ?? 0,
+    ).toBeGreaterThan(0);
+    // Both channels must carry the exact same root-unavailable text (W1).
+    expect((settingsResult as { message?: string }).message).toBe(
+      getDownloadError('ROOT_UNAVAILABLE')!.message,
     );
   });
 
@@ -435,6 +457,7 @@ describe('local IPC security', () => {
     await expect(get?.listener(event, '../settings.json')).resolves.toEqual({
       ok: false,
       code: 'INVALID_TASK_ID',
+      message: '任务 ID 无效。',
     });
   });
 
@@ -666,10 +689,15 @@ describe('local IPC security', () => {
       ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
       await expect(
         handler.listener(event, '../settings.json'),
-      ).resolves.toEqual({ ok: false, code: 'INVALID_TASK_ID' });
+      ).resolves.toEqual({
+        ok: false,
+        code: 'INVALID_TASK_ID',
+        message: '任务 ID 无效。',
+      });
       await expect(handler.listener(event, 42)).resolves.toEqual({
         ok: false,
         code: 'INVALID_TASK_ID',
+        message: '任务 ID 无效。',
       });
     }
     // No running stage: cancel returns STAGE_NOT_RUNNING without side effects.
@@ -695,5 +723,58 @@ describe('local IPC security', () => {
     expect(untouched.stages.some((stage) => stage.status === 'running')).toBe(
       false,
     );
+  });
+
+  it('keeps TASK_NOT_FOUND for a corrupt record but returns ROOT_UNAVAILABLE when the root disappears (C5)', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const create = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:create',
+    );
+    const list = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:list',
+    );
+    const get = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:get',
+    );
+    const created = await create?.listener(event, 'BV12345678901');
+    expect(created).toMatchObject({ ok: true });
+    await setup.orchestration.settle();
+    const listed = (await list?.listener(event)) as {
+      ok: boolean;
+      tasks: Array<{ id: string }>;
+    };
+    const taskId = listed.tasks[0]!.id;
+    // Corrupt the record while the root still resolves: the directory is
+    // skipped by listTasks, so tasks:get reports TASK_NOT_FOUND (C5 boundary).
+    await writeFile(
+      path.join(setup.directory, 'tasks', taskId, 'task.json'),
+      '{not json',
+      'utf8',
+    );
+    const afterCorrupt = (await list?.listener(event)) as {
+      ok: boolean;
+      tasks: Array<{ id: string }>;
+    };
+    expect(afterCorrupt.tasks).toHaveLength(0);
+    await expect(get?.listener(event, taskId)).resolves.toMatchObject({
+      ok: false,
+      code: 'TASK_NOT_FOUND',
+    });
+    // Removing the root altogether yields ROOT_UNAVAILABLE from list/get.
+    await rm(path.join(setup.directory, 'tasks'), {
+      recursive: true,
+      force: true,
+    });
+    await expect(list?.listener(event)).resolves.toMatchObject({
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+    });
+    await expect(get?.listener(event, taskId)).resolves.toMatchObject({
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+    });
   });
 });

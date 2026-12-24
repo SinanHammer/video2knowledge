@@ -12,6 +12,7 @@
 | 2.1 preload 白名单与 `tasks:cancelStage`/`tasks:deleteVideo` 通道 | `npx vitest run tests/integration/ipc-security.test.ts`：14/14 通过（先失败 2 项后通过）；`npm run typecheck` 退 0；改动文件 `npx eslint` 退 0 | 2026-12-24 |
 | 2.2 渲染器时间线、取消/删除按钮与根目录恢复态 | `npx vitest run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts`：35/35 通过（新增 9 例）；`npm run typecheck` 退 0；改动文件 `npx eslint --fix` 退 0 | 2026-12-24 |
 | 2.3 单实例测试、外部边界守卫与全量回归 | `npx vitest run tests/unit/window-security.test.ts tests/integration/external-boundary.test.ts`：19/19 通过；全量 `npm test -- --maxWorkers=4` 328/328 通过（278 基线无回归）；`npm run lint` 退 0（修复 `task-lock.test.ts` prettier）；`npm run typecheck` 退 0；`npm run make` 因本机无外网无法下载 `SHASUMS256.txt` 校验失败（Electron 45.8.2 二进制已在本地缓存，改用 `@electron/packager` 本地 zip 打包验证通过；Vite 产物与 asar 打包成功） | 2026-12-24 |
+| 5.1 规格一致性第 1 轮 CRITICAL C1–C6 与 WARNING W1/W3/W5 修复（回阶段 4） | 先改测试断言并运行 3 文件 62 例（先失败 4 项：`cancelStage` 在占用锁/运行中路径）；修 `task-orchestration.ts`（`cancelStage` 对无活动运行时查 `task.lock` 占用→`STAGE_BUSY`、否则 `normalizeOrphanLock` 后 `STAGE_NOT_RUNNING`；`deleteVideo` 先 `normalizeOrphanLock` 再判 `material`；移除归一化后的多余 `hasRunning` 拒绝）、`ipc.ts`（`INVALID_TASK_ID` 补 `message: '任务 ID 无效。'`，`tasks:get` 缺记录时复查根目录可用性）、`task-panel.ts`（非 `running` 空 `startedAt/finishedAt` 显示 `—`，`running` 显示 `结束 —`）、`settings-store.ts`（根不可用文案复用 `getDownloadError('ROOT_UNAVAILABLE').message`）、`task-orchestration.ts`（SHA-256 比较 `toLowerCase()`）；新增测试：`ipc-security.test.ts`（`INVALID_TASK_ID` message、`settings:get` 与 `ROOT_UNAVAILABLE` 文案逐字一致、C5 损坏记录 `TASK_NOT_FOUND` 与根目录删除 `ROOT_UNAVAILABLE`）、`task-recovery-flow.test.ts`（`cancelStage` 他进程占用 `STAGE_BUSY`、`deleteVideo` 孤儿锁删除、孤儿锁+`running` 归一化后删除、SHA-256 大写记录值可复用）、`task-store.test.ts`（重启后时间线字段 `attempt/startedAt/finishedAt/partial` 往返）、`renderer-task-panel.test.ts`（C6 空值 `—` 与 `running` 结束占位、`deleteVideo` 失败分支）；结果：`npx vitest run` 上述 4 文件 75/75 通过（`task-recovery-flow` 20、`ipc-security` 15、`task-store` 12、`renderer-task-panel` 28），全量 `npm test -- --maxWorkers=4` 334/334 通过（28 文件），`npm run typecheck` 退 0，`npm run lint` 退 0 | 2026-12-24 |
 
 ## 与 `design.md` 的偏离
 
@@ -51,5 +52,85 @@
 ## 未覆盖范围与说明
 
 - 真机 GUI 验收（上列清单）不在自动化测试内；`npm run make` 在无外网环境下无法通过官方 Forge 下载 `SHASUMS256.txt` 校验，已用本地缓存的 Electron zip 经 `@electron/packager` 验证打包成功（未改仓库配置）。
-- `verification.md` 中记录的设计偏离（`cancelStage` 等待语义、`listTasks` 宽松联合等）由阶段 5 规格核对确认。
-- 阶段 5/6/7 收尾（`vr-spec-verify`、`vr-code-review`、`vr-spec-sync`、`knowledge.md`、归档）由后续流程执行；本表仅覆盖任务组 1–2 的实现与验证。
+- `verification.md` 中记录的设计偏离（`cancelStage` 等待语义、`listTasks` 宽松联合等）由阶段 5 规格核对确认；核对结论见下节。
+
+## 规格一致性
+
+检查时间：2026-12-24　轮次：第 1 轮
+改动范围：`1f98bed..499e419`，共 33 个文件（`src/` 9 个、`tests/` 13 个、`.viberigor/` 11 个）
+检查方式：按规格一致性检查逐条对照（只读代码、规格增量、`design.md`、`tasks.md`、`verification.md` 与测试，未运行命令）
+
+### 对照汇总
+
+| 承诺来源 | 行数 | 符合 | 有问题 | 不适用 | 未核实 |
+|---|---|---|---|---|---|
+| 任务 | 8 | 8 | 0 | 0 | 0 |
+| 需求（新增、修改） | 15（新增 8 + 修改 7） | 9 | 6（C1–C6） | 0 | 0 |
+| 需求（删除） | 0 | — | — | 无删除类变更 | — |
+| 需求（改名） | 0 | — | — | 无改名类变更 | — |
+| 场景 | 45 | 39 | 6（含于 C1–C6） | 0 | 0 |
+| 设计决定 | 10（D1–D10） | 8 | 2（C1、C5 对应 D4/D5） | 0 | 0 |
+| 规格外行为 | — | — | 1（S1） | — | — |
+
+### CRITICAL
+
+- **C1** 新增需求“Running stage can be cancelled with DOWNLOAD_CANCELLED…（第 51 行）”与 D4（`design.md:60`）要求：`cancelStage` 在 `acquireLane` 后先 `normalizeOrphanLock`（`occupied → STAGE_BUSY`），且无运行阶段时返回 `STAGE_NOT_RUNNING`；实现未检查 `task.lock`，他进程占用时返回 `STAGE_NOT_RUNNING` 而非 `STAGE_BUSY`
+  - 位置：`src/main/task-orchestration.ts:386-390`（`cancelStage` 仅查 `activeRuns`，不调用 `normalizeOrphanLock`/`inspectTaskLock`）。
+  - 期望：`task-recovery` 需求第 51/28 行、`design.md:51`、`design.md:60`。
+  - 去向：阶段 4 实现修复 + 补测试（`task-recovery-flow.test.ts` 现仅在第 733 行用他进程锁覆盖 `deleteVideo`，未覆盖 `cancelStage`）。
+
+- **C2** 新增需求“Orphan lock and residual running stages are normalized without auto-resume（第 28 行）”与 D3（`design.md:51`）要求显式恢复入口（`tasks:retry`、`continueTask`、`tasks:cancelStage`、`tasks:deleteVideo`）进入即归一化；`continueTask`/`retryStage` 已做（`task-orchestration.ts:719`、`793`），**`deleteVideo` 未调用 `normalizeOrphanLock`**，只做 `inspectTaskLock`：orphan/corrupt 锁带 `running` 阶段时不会先写 `failed`/`INTERRUPTED` 再删锁（`inspected.state !== 'orphan' && !== 'corrupt'` 时直接按 `STAGE_BUSY` 拒绝，且不清理锁）
+  - 位置：`src/main/task-orchestration.ts:448-460`。
+  - 期望：`task-recovery` 需求第 28 行、`design.md:51`。
+  - 去向：阶段 4 实现修复 + 补测试。
+
+- **C3** 新增需求“Local renderer-only IPC channels and preload whitelist for recovery（第 151 行）”要求 `tasks:cancelStage`/`tasks:deleteVideo` 对非字符串或非法 `taskId` 返回 `{ ok: false, code: 'INVALID_TASK_ID', message }`；实现返回 `{ ok: false, code: 'INVALID_TASK_ID' }`（无 `message`）
+  - 位置：`src/main/ipc.ts:249-252`、`266-269`；`tests/integration/ipc-security.test.ts:667-673` 用 `toEqual` 断言无 `message`。
+  - 期望：需求第 151 行；既有 `tasks:get`（`ipc.ts:290`）也无 `message`，但本条需求对两个新通道明确写了 `, message`。
+  - 去向：阶段 4 修复（补 `message` 并更新测试断言；或回阶段 3 修订规格措辞二选一，推荐改代码对齐 spec）。
+
+- **C4** 修改需求“Stage failures are visible, bounded, and retryable in session（`bili23-download` 第 6 行）”要求“MUST refuse when a live `task.lock` for the task exists”；`retryStage`/`continueTask` 在 `normalizeOrphanLock` 的 `occupied → STAGE_BUSY` 已满足（`task-orchestration.ts:720-723`、`794-797`），但 `markRunning` 先取锁再写 `running` 的路径中 `acquireTaskLock` 对 `ownerPid === process.pid` 且不在 `activeLocks` 表内的同 PID 锁按 orphan 删重试（`task-lock.ts:117-121`、`152-164`），跨进程占用在 `markRunning` 走 `'STAGE_BUSY'`（`846-851`）前已被 `normalizeOrphanLock` 拦截。**核对结论：编排层已满足**——但 `cancelStage` 占用缺口见 C1；本条缺口为 `deleteVideo` 仅按 `inspected.state === 'occupied'` 判 `STAGE_BUSY`（`453-460`），对 `live` 但非 `occupied` 形态（同 PID 孤儿锁）不拒绝反而会走到 `MATERIAL_NOT_READY`/删除，需按 C2 统一。
+  - 位置：`src/main/task-orchestration.ts:448-460`。
+  - 期望：`bili23-download` 修改需求第 6 行“MUST refuse when a live `task.lock` for the task exists”。
+  - 去向：阶段 4 与 C2 一并修复（`deleteVideo` 先 `normalizeOrphanLock`，`occupied → STAGE_BUSY`）。
+
+- **C5** 修改需求“Task list is persisted and ordered（`local-task-workspace` 第 6 行）”要求 `tasks:list` 与 `tasks:get` 在根目录不可读时返回 `ROOT_UNAVAILABLE`、不返回空列表、不创建或移动根；`listTasks` 已抛 `RootUnavailableError`、`ipc-security.test.ts:575-646` 覆盖 `tasks:list/get/retry/cancelStage/deleteVideo/results:*`。**但 `tasks:get` 在 `listTasks()` 之后（`ipc.ts:285-305`）的 `readResultText` 用 `getTaskRootPath()`，根目录失联期间再被删的竞态窗口内不复查；且规格场景“Unavailable task root does not register tasks as corrupt”的“no task is reported as corrupt or future-version”无直接断言**——核对 `tasks:list` 抛错时根本不返回任务列表，符合；`corrupt`/`future` 跳过逻辑未变（`task-store.test.ts:99-140`）。**实际缺口：`tasks:get` 对根目录存在但 `task.json` 不可读时的 `getTask` 返回 `undefined` → `TASK_NOT_FOUND`（`ipc.ts:297-299`）**，spec 要求根目录不可读返回 `ROOT_UNAVAILABLE`；`listTasks` 正常、只有目标任务目录不可读时 `getTask` 吞错，返回 `TASK_NOT_FOUND` 而非 `ROOT_UNAVAILABLE`（此点属 `getTask` 既有“吞错”行为，`design.md:81` 明确 `getTask` 仍吞错）。
+  - 位置：`src/main/ipc.ts:292-299`；`design.md:81`（`getTask` 仍吞错，`tasks:get` 入口先 `listTasks()`）。
+  - 期望：`local-task-workspace` 需求第 6 行“When the task root does not exist or cannot be read, `tasks:list` and `tasks:get` MUST return `ROOT_UNAVAILABLE`”。
+  - 去向：阶段 4 核对 `tasks:get` 在 `task` 为 `undefined` 时是否应复查 `listTasks` 抛 `ROOT_UNAVAILABLE`（与 `retryStage` 的 `isRootUnavailable` 同类处理）；或确认目录不可读归 `TASK_NOT_FOUND` 并回阶段 3 修订 spec。判 CRITICAL 因场景“Deleted task root makes list and get return ROOT_UNAVAILABLE”只覆盖根目录被删（已符合），本条为“目录不可读”分支缺口，需阶段 4 明确。
+
+- **C6** 新增需求“Task detail shows stage timeline and recovery actions（第 133 行）”要求每个阶段显示“开始和结束时间”；`task-panel.ts:349-362` 对 `running` 阶段只显示 `stage-started-*`（`开始于 ...`）、不显示结束时间；空值用直接输出 `null` 时不会渲染（条件 `&& stage.startedAt`）。spec 场景“Timeline shows attempt, times and error detail”用 `failed` 阶段（覆盖）；`design D8`（`design.md:86`）要求空值显示 `—`，实现未对空 `startedAt`/`finishedAt` 输出 `—`（仅 `attempt` 空值输出 `—`，`task-panel.ts:346`）。
+  - 位置：`src/renderer/task-panel.ts:335-362`。
+  - 期望：需求第 133 行、`design.md:86`。
+  - 去向：阶段 4 修正（非 `running` 阶段的空 `startedAt`/`finishedAt` 显示 `—`；`running` 阶段结束时间本为 `null` 可显示 `—` 或保持现状，按 `design D8` 统一）。
+
+### WARNING
+
+- **W1** `settings:get` 的 `root-unavailable` 文案与 `tasks:*` 的 `ROOT_UNAVAILABLE` 文案是否逐字一致未获证据
+  - 位置：`src/main/ipc.ts:98-105`（`getDownloadError('ROOT_UNAVAILABLE').message`）与 `src/pipeline/settings-store.ts` 的 `root-unavailable` 分支；`tests/integration/ipc-security.test.ts:396-412` 只断言 `status:'root-unavailable'`，未断言两处 `message` 相等；`design.md:81` 要求在 `verification.md` 覆盖。建议补断言或补证据。
+
+- **W2** `cancelStage` 等待语义与 `design.md:60`（“不等待 job 结算即返回 `{ ok: true, task }`，阶段仍 `running`”）不一致：实现 `Promise.race([settled, timeout])`（`onCancelTimeoutMs ?? 3000`）后返回（`task-orchestration.ts:398-413`）；spec 场景“Cancel material stops the chain”等全部仍满足。已在 `verification.md` 偏离节记录；建议在 `knowledge.md` 固化口径，或回阶段 2 改 `design.md:60`。
+
+- **W3** 规格场景“Stage timeline fields survive restart”（`local-task-workspace` 第 23 行）无显式测试断言：`task-store.test.ts:186-` 只用既有“unknown extension fields on update”覆盖字段透传；字段透传行为由 `task-store.ts` 原样读写保证（`getTask`/`updateTask` 无字段白名单裁剪），且 `task-recovery-flow.test.ts:289-348` 已在归一化后读回 `attempt`/`startedAt`/`finishedAt`。建议补一条显式断言。
+
+- **W4** `design.md:76` 与实现不一致：`invalidatePredecessorArtifacts` 在 `package` 失效时清 `package.evidenceSha256`/`generatedAt` 与 `paths.package`（实现如此），但 `design.md:76` 只写“重置 `package` 待重试”；另 `design.md:76` 称 `material` 失效清 `paths.video=null`、`paths.source=null`，实现按“最早失效阶段”只重置该阶段及下游（`verified`：`task-recovery-flow.test.ts:838-890` 仅重置 subtitle 链时不清 `material` 字段）。行为自洽且已测试，建议补 `knowledge.md` 或修订设计说明。
+
+- **W5** 规格场景“Lowercase SHA-256 match allows reuse（`task-recovery` 第 104 行）”要求大写/小写哈希匹配：实现 `digest.digest('hex') !== expected?.sha256`（`task-orchestration.ts:2123`）未做大小写归一化；`digest('hex')` 恒小写，记录值若为大写会误判失效。`task-recovery-flow.test.ts:794-809` 只验证小写匹配。建议 `expected?.sha256?.toLowerCase()` 比较 + 补用例。
+
+### SUGGESTION
+
+- **S1** 短链创建在根目录失联时会先执行 `probe-short-link` 子进程再返回 `ROOT_UNAVAILABLE`（`task-orchestration.ts:529-578`）；spec 场景只覆盖 BV 标识符。建议 `tasks:create` 在 `createLocalTask` 前先校验根可读。
+- **S2** `cancelStage` 新增 `onCancelTimeoutMs?` 测试钩子与 `deleteVideo` 对 `ENOENT` 视作已删属设计/实现细节（`design.md:68/96`），非规格新增；建议记入 `knowledge.md`。
+- **S3** 测试缺口（随 C1–C6 修复补齐）：`cancelStage` 他进程占用无断言；`tasks:create` 对 `settings:load` 返回 `root-unavailable` 的 `ipc.ts:153-156` 分支无直接测试；`renderer` 的 `deleteVideo` 失败分支（`MATERIAL_NOT_READY`/`DELETE_FAILED`）未测（`renderer-task-panel.test.ts:1468-1517` 只覆盖 `STAGE_NOT_RUNNING`/`ARTIFACTS_INVALID`）。
+- **S4** `tasks:get` 在 `task` 为 `undefined` 时返回 `TASK_NOT_FOUND`（`ipc.ts:297-299`）；若 C5 选择“目录不可读归 `TASK_NOT_FOUND`”，建议在 spec 场景中明确该边界，避免与 `ROOT_UNAVAILABLE` 混淆。
+- **S5** 阶段时间线时间字段以原始 ISO 字符串展示（`task-panel.ts:339/353/360`），未做本地时区格式化；`design D8` 写“格式化”，非功能要求，建议后续统一。
+
+### 未核实
+
+- `npm run make` 在当前离线环境无法完成 `SHASUMS256.txt` 校验（网络受限），已用 `@electron/packager` 本地缓存 zip 验证 asar 打包成功；正式打包命令结果未核实，待联网环境或 `portable-package` 验证。
+- 真机人工验收清单（取消下载无残留 `bili23.exe`、根目录失联界面恢复态、删除视频后字幕/任务包保留、崩溃重启无主锁归一化、产物篡改）未核实，待用户本地执行。
+- W5（SHA-256 大小写）已核实代码缺口；此处列为未核实的是“真实 `bili23` 下载产物记录的 `sha256` 是否可能为大写”——`task-orchestration.ts` 写入时用 `digest('hex')`（小写），无外部来源，风险低。
+
+### 结论
+
+存在 CRITICAL（6 项）：**C1**（`cancelStage` 缺他进程占用 `STAGE_BUSY` 与 `normalizeOrphanLock`）、**C2**（`deleteVideo` 未执行 `normalizeOrphanLock`，与 C4 同位置）、**C4**（`deleteVideo` 对 live 非 `occupied` 锁未统一拒绝）、**C3**（新通道 `INVALID_TASK_ID` 缺 `message`）、**C5**（`tasks:get` 在目录不可读分支返回 `TASK_NOT_FOUND` 而非 `ROOT_UNAVAILABLE`）、**C6**（时间线空值未显示 `—`、`running` 无结束时间）。C1/C2/C4 集中在 `task-orchestration.ts` 的 `cancelStage`/`deleteVideo` 恢复入口，C3 在 `ipc.ts`，C5 需阶段 4/3 二选一确认口径，C6 在 `task-panel.ts`。WARNING 5 项（W1–W5）建议随同处理；SUGGESTION 5 项（S1–S5）可延后。**阶段 5 需回阶段 4 修复 C1–C6 后复查本报告（第二轮沿用编号）。**

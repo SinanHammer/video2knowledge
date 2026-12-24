@@ -221,4 +221,49 @@ describe('TaskStore', () => {
       { language: 'zh', subtitleType: 'human' },
     ]);
   });
+
+  it('round-trips stage timeline fields and partial artifacts across restart (W3)', async () => {
+    const created = await store.createTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const task = created.task;
+    task.stages = task.stages.map((stage) =>
+      stage.name === 'material'
+        ? {
+            ...stage,
+            status: 'failed' as const,
+            attempt: 2,
+            code: 'DOWNLOAD_CANCELLED' as const,
+            startedAt: '2026-12-24T01:00:00.000Z',
+            finishedAt: '2026-12-24T01:00:05.000Z',
+          }
+        : stage,
+    );
+    task.artifacts = [
+      {
+        kind: 'video',
+        path: 'source/attempt-002/video.mp4',
+        sizeBytes: 12,
+        sha256: 'a'.repeat(64),
+        lifecycle: 'partial' as const,
+      },
+    ];
+    await store.updateTask(task);
+
+    // A fresh store instance simulates an application restart.
+    const restarted = new TaskStore(taskRoot);
+    const loaded = await restarted.getTask(task.id);
+    expect(loaded).not.toBeNull();
+    const material = loaded!.stages.find((stage) => stage.name === 'material')!;
+    expect(material.attempt).toBe(2);
+    expect(material.startedAt).toBe('2026-12-24T01:00:00.000Z');
+    expect(material.finishedAt).toBe('2026-12-24T01:00:05.000Z');
+    expect(material.code).toBe('DOWNLOAD_CANCELLED');
+    expect(loaded!.artifacts[0]).toMatchObject({
+      path: 'source/attempt-002/video.mp4',
+      lifecycle: 'partial',
+    });
+  });
 });

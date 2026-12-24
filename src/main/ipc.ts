@@ -245,13 +245,19 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
     ),
   );
 
+  const invalidTaskId = () => ({
+    ok: false as const,
+    code: 'INVALID_TASK_ID',
+    message: '任务 ID 无效。',
+  });
+
   dependencies.ipcMain.handle('tasks:cancelStage', (event, taskId: unknown) =>
     trusted(
       event,
       (id) =>
         withRootGuard(async () => {
           if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
-            return { ok: false, code: 'INVALID_TASK_ID' };
+            return invalidTaskId();
           }
           const listed = await dependencies.taskStore.listTasks();
           if (!listed.tasks.some((task) => task.id === id)) {
@@ -269,7 +275,7 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
       (id) =>
         withRootGuard(async () => {
           if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
-            return { ok: false, code: 'INVALID_TASK_ID' };
+            return invalidTaskId();
           }
           const listed = await dependencies.taskStore.listTasks();
           if (!listed.tasks.some((task) => task.id === id)) {
@@ -287,7 +293,7 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
       (id) =>
         withRootGuard(async () => {
           if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
-            return { ok: false, code: 'INVALID_TASK_ID' };
+            return invalidTaskId();
           }
           const listed = await dependencies.taskStore.listTasks();
           if (!listed.tasks.some((task) => task.id === id)) {
@@ -295,6 +301,19 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
           }
           const task = await dependencies.taskStore.getTask(id);
           if (!task) {
+            // The task directory can be unreadable while the root still
+            // resolves: distinguish that from a deleted root (ROOT_UNAVAILABLE).
+            try {
+              await dependencies.taskStore.listTasks();
+            } catch (error) {
+              if (
+                error instanceof RootUnavailableError ||
+                (error as { code?: string } | null)?.code === 'ROOT_UNAVAILABLE'
+              ) {
+                return rootUnavailable();
+              }
+              throw error;
+            }
             return { ok: false, code: 'TASK_NOT_FOUND' };
           }
           const root = await dependencies.taskStore.getTaskRootPath();

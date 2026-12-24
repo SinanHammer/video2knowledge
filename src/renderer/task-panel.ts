@@ -346,18 +346,22 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         attempt.textContent = stage.attempt > 0 ? `#${stage.attempt}` : '—';
         item.append(attempt);
       }
-      if (stage.status !== 'running' && stage.startedAt) {
+      if (stage.status !== 'running') {
         const time = document.createElement('span');
         time.className = 'stage-started';
         time.dataset.testid = `stage-time-${stage.name}`;
-        time.textContent = `开始 ${stage.startedAt}`;
+        time.textContent = `开始 ${stage.startedAt ?? '—'}`;
         item.append(time);
-      }
-      if (stage.status !== 'running' && stage.finishedAt) {
         const finished = document.createElement('span');
         finished.className = 'stage-finished';
         finished.dataset.testid = `stage-finished-${stage.name}`;
-        finished.textContent = `结束 ${stage.finishedAt}`;
+        finished.textContent = `结束 ${stage.finishedAt ?? '—'}`;
+        item.append(finished);
+      } else {
+        const finished = document.createElement('span');
+        finished.className = 'stage-finished';
+        finished.dataset.testid = `stage-finished-${stage.name}`;
+        finished.textContent = '结束 —';
         item.append(finished);
       }
 

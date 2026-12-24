@@ -383,34 +383,77 @@ export class TaskOrchestration {
     }
   }
 
-  async cancelStage(taskId: string): Promise<OrchestrationResult> {
-    const run = this.activeRuns.get(taskId);
-    if (!run || run.cancelled) {
-      return errorResult('STAGE_NOT_RUNNING');
-    }
-    run.cancelled = true;
-    // Trigger the registered cancel callback if the job has already exposed it.
+  private async taskOrRootUnavailable(
+    taskId: string,
+  ): Promise<
+    | { kind: 'found'; task: TaskRecord }
+    | { kind: 'not-found' }
+    | { kind: 'root-unavailable' }
+  > {
+    let task: TaskRecord | undefined;
     try {
-      run.cancel?.();
+      task = await this.deps.taskStore.getTask(taskId);
     } catch {
-      // The timeout path still settles the job.
+      task = undefined;
     }
-    const timeoutMs = this.deps.onCancelTimeoutMs ?? 3000;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    await Promise.race([
-      run.settled,
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, timeoutMs);
-      }),
-    ]);
-    if (timer) {
-      clearTimeout(timer);
-    }
-    const task = await this.deps.taskStore.getTask(taskId);
     if (task) {
-      return { ok: true, task };
+      return { kind: 'found', task };
     }
-    return { ok: true, task: null as unknown as TaskRecord };
+    if (await this.isRootUnavailable()) {
+      return { kind: 'root-unavailable' };
+    }
+    return { kind: 'not-found' };
+  }
+
+  async cancelStage(taskId: string): Promise<OrchestrationResult> {
+    // Cancellation targets the stage currently held in this process, so it
+    // must not take the orchestration lane (the running chain owns it).
+    const resolved = await this.taskOrRootUnavailable(taskId);
+    if (resolved.kind === 'root-unavailable') {
+      const info = getDownloadError('ROOT_UNAVAILABLE')!;
+      return { ok: false, code: info.code, message: info.message };
+    }
+    if (resolved.kind === 'not-found') {
+      return errorResult('TASK_NOT_FOUND');
+    }
+    const run = this.activeRuns.get(taskId);
+    if (run && !run.cancelled) {
+      // A live run owned by this orchestration is cancellable; its own
+      // task.lock is tracked in activeLocks, not "occupied".
+      run.cancelled = true;
+      // Trigger the registered cancel callback if the job has already exposed it.
+      try {
+        run.cancel?.();
+      } catch {
+        // The timeout path still settles the job.
+      }
+      const timeoutMs = this.deps.onCancelTimeoutMs ?? 3000;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      await Promise.race([
+        run.settled,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, timeoutMs);
+        }),
+      ]);
+      if (timer) {
+        clearTimeout(timer);
+      }
+      const task = await this.deps.taskStore.getTask(taskId);
+      if (task) {
+        return { ok: true, task };
+      }
+      return { ok: true, task: null as unknown as TaskRecord };
+    }
+    // No live run in this process: an occupied task.lock owned by another
+    // process refuses cancellation with STAGE_BUSY (D4); otherwise normalize
+    // an orphan lock / residual running stage before STAGE_NOT_RUNNING (D3).
+    const dir = await this.taskDir(taskId);
+    const inspected = await inspectTaskLock(dir, taskId, this.activeLocks);
+    if (inspected.state === 'occupied') {
+      return errorResult('STAGE_BUSY');
+    }
+    await this.normalizeOrphanLock(resolved.task);
+    return errorResult('STAGE_NOT_RUNNING');
   }
 
   async deleteVideo(taskId: string): Promise<OrchestrationResult> {
@@ -426,43 +469,32 @@ export class TaskOrchestration {
       }
     };
     try {
-      let task: TaskRecord | undefined;
-      try {
-        task = await this.deps.taskStore.getTask(taskId);
-      } catch {
-        task = undefined;
+      const resolved = await this.taskOrRootUnavailable(taskId);
+      if (resolved.kind === 'root-unavailable') {
+        const info = getDownloadError('ROOT_UNAVAILABLE')!;
+        return { ok: false, code: info.code, message: info.message };
       }
-      if (!task) {
-        try {
-          await this.deps.taskStore.listTasks();
-        } catch (error) {
-          if ((error as { code?: string }).code === 'ROOT_UNAVAILABLE') {
-            this.releaseLane();
-            const info = getDownloadError('ROOT_UNAVAILABLE')!;
-            return { ok: false, code: info.code, message: info.message };
-          }
-          throw error;
-        }
+      if (resolved.kind === 'not-found') {
         return errorResult('TASK_NOT_FOUND');
       }
-      const dir = await this.taskDir(taskId);
-      const inspected = await inspectTaskLock(dir, taskId, this.activeLocks);
-      const hasRunning = task.stages.some(
-        (stage) => stage.status === 'running',
-      );
-      if (
-        inspected.state === 'occupied' ||
-        (hasRunning &&
-          inspected.state !== 'orphan' &&
-          inspected.state !== 'corrupt')
-      ) {
+      const task = resolved.task;
+      // D5: normalize an orphan lock first; an occupied lock or any residual
+      // running stage means the task is busy.
+      const normalized = await this.normalizeOrphanLock(task);
+      if (normalized.occupied) {
         return errorResult('STAGE_BUSY');
       }
-      if (findStage(task, 'material').status !== 'succeeded') {
+      let fresh = task;
+      if (normalized.normalized) {
+        fresh = (await this.deps.taskStore.getTask(taskId)) ?? task;
+        // A normalized residual running stage is already set to failed/INTERRUPTED.
+      }
+      if (findStage(fresh, 'material').status !== 'succeeded') {
         return errorResult('MATERIAL_NOT_READY');
       }
-      const currentDir = resolveSourceAttemptDir(task);
-      const videoPath = task.paths.video;
+      const dir = await this.taskDir(taskId);
+      const currentDir = resolveSourceAttemptDir(fresh);
+      const videoPath = fresh.paths.video;
       if (
         typeof videoPath !== 'string' ||
         !videoPath.startsWith(`source/${currentDir}/`) ||
@@ -481,8 +513,8 @@ export class TaskOrchestration {
       } catch {
         return errorResult('DELETE_FAILED');
       }
-      task.paths.video = null;
-      for (const artifact of task.artifacts) {
+      fresh.paths.video = null;
+      for (const artifact of fresh.artifacts) {
         if (
           artifact.kind === 'video' &&
           artifact.path === videoPath &&
@@ -491,9 +523,9 @@ export class TaskOrchestration {
           artifact.lifecycle = 'deleted';
         }
       }
-      task.updatedAt = nowIso();
-      await this.deps.taskStore.updateTask(task);
-      return { ok: true, task };
+      fresh.updatedAt = nowIso();
+      await this.deps.taskStore.updateTask(fresh);
+      return { ok: true, task: fresh };
     } finally {
       release();
     }
@@ -2120,7 +2152,7 @@ export class TaskOrchestration {
         invalidArtifacts.add(relative);
         return;
       }
-      if (digest.digest('hex') !== expected?.sha256) {
+      if (digest.digest('hex') !== expected?.sha256?.toLowerCase()) {
         invalidArtifacts.add(relative);
       }
     };

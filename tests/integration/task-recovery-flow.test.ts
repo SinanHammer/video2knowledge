@@ -750,8 +750,72 @@ describe('task recovery flow', () => {
       );
       const refused = await orchestration.deleteVideo(taskId);
       expect(refused).toMatchObject({ ok: false, code: 'STAGE_BUSY' });
+      const refusedCancel = await orchestration.cancelStage(taskId);
+      expect(refusedCancel).toMatchObject({ ok: false, code: 'STAGE_BUSY' });
       await fs.rm(path.join(taskDir, 'task.lock'), { force: true });
+      // Restore the video reference for the orphan-lock case below.
+      const restored = (await tasks.getTask(taskId))!;
+      restored.paths.video = 'source/attempt-001/video.mp4';
+      restored.artifacts = before.artifacts.map((artifact) => ({
+        ...artifact,
+      }));
+      for (const stage of restored.stages) {
+        stage.status = before.stages.find((s) => s.name === stage.name)!.status;
+      }
+      await tasks.updateTask(restored);
     }
+
+    // C2: an orphan lock (dead owner) with no running stage is removed by the
+    // explicit recovery entry before deleteVideo proceeds.
+    const deadPid = 0;
+    await fs.writeFile(
+      path.join(taskDir, 'task.lock'),
+      JSON.stringify({
+        schemaVersion: 1,
+        taskId,
+        ownerPid: deadPid,
+        stage: 'material',
+        attemptId: 'attempt-001',
+        startedAt: '2026-12-24T02:00:00.000Z',
+      }),
+    );
+    const recoveredDelete = await orchestration.deleteVideo(taskId);
+    expect(recoveredDelete).toMatchObject({ ok: true });
+    await expect(fs.access(path.join(taskDir, 'task.lock'))).rejects.toThrow();
+    const afterDelete = (await tasks.getTask(taskId))!;
+    expect(afterDelete.paths.video).toBeNull();
+  });
+
+  it('normalizes an orphan lock with a running stage before deleteVideo reports STAGE_BUSY', async () => {
+    const orchestration = recoveryOrchestration();
+    const taskId = await seedFullTask(orchestration);
+    const taskDir = path.join(taskRoot, taskId);
+    const before = (await tasks.getTask(taskId))!;
+    // Simulate a crash during subtitle: stage running, lock owned by a dead pid.
+    const crashed: TaskRecord = structuredClone(before);
+    stageOf(crashed, 'subtitle').status = 'running';
+    stageOf(crashed, 'subtitle').startedAt = '2026-12-24T03:00:00.000Z';
+    await tasks.updateTask(crashed);
+    await fs.writeFile(
+      path.join(taskDir, 'task.lock'),
+      JSON.stringify({
+        schemaVersion: 1,
+        taskId,
+        ownerPid: 0,
+        stage: 'subtitle',
+        attemptId: 'attempt-001',
+        startedAt: '2026-12-24T03:00:00.000Z',
+      }),
+    );
+    // deleteVideo normalizes the orphan lock first: running -> failed/INTERRUPTED,
+    // lock removed, then proceeds with the delete since no lock/running remains.
+    const deleted = await orchestration.deleteVideo(taskId);
+    expect(deleted).toMatchObject({ ok: true });
+    const after = (await tasks.getTask(taskId))!;
+    expect(stageOf(after, 'subtitle').status).toBe('failed');
+    expect(stageOf(after, 'subtitle').code).toBe('INTERRUPTED');
+    expect(after.paths.video).toBeNull();
+    await expect(fs.access(path.join(taskDir, 'task.lock'))).rejects.toThrow();
   });
 
   it('rejects tampered predecessor artifacts with ARTIFACTS_INVALID, resets downstream stages, starts no job and acquires no lock', async () => {
@@ -805,6 +869,22 @@ describe('task recovery flow', () => {
     expect(
       after.artifacts.filter((a) => a.lifecycle === 'partial').length,
     ).toBe(partialsBefore);
+  });
+
+  it('allows reuse when the recorded SHA-256 matches case-insensitively (W5)', async () => {
+    const orchestration = recoveryOrchestration();
+    const taskId = await seedFullTask(orchestration);
+    const before = (await tasks.getTask(taskId))!;
+    // Uppercase the recorded digests to prove comparison normalizes case.
+    for (const artifact of before.artifacts) {
+      if (artifact.sha256) {
+        artifact.sha256 = artifact.sha256.toUpperCase();
+      }
+    }
+    await tasks.updateTask(before);
+    const retried = await orchestration.retryStage(taskId, 'package');
+    expect(retried.ok).toBe(true);
+    await orchestration.settle();
   });
 
   it('rejects a size-mismatched predecessor with ARTIFACTS_INVALID and resets stages', async () => {

@@ -1635,4 +1635,111 @@ describe('task panel stage feedback', () => {
       expect(document.body.textContent).toContain('加载任务失败'),
     );
   });
+
+  it('shows a dash for missing stage timestamps and a finished placeholder while running (C6)', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        {
+          name: 'environment',
+          status: 'failed',
+          attempt: 1,
+          startedAt: '2026-12-24T01:00:00.000Z',
+          finishedAt: null,
+        },
+        {
+          name: 'link',
+          status: 'running',
+          attempt: 2,
+          startedAt: '2026-12-24T02:00:00.000Z',
+          finishedAt: null,
+        },
+        { name: 'material', status: 'pending', attempt: 0 },
+        { name: 'subtitle', status: 'pending', attempt: 0 },
+        { name: 'package', status: 'pending', attempt: 0 },
+        { name: 'manual', status: 'pending', attempt: 0 },
+        { name: 'result', status: 'pending', attempt: 0 },
+      ],
+    };
+    const api = panelApi(detail);
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="stage-finished-link"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      document.querySelector('[data-testid="stage-finished-environment"]')
+        ?.textContent,
+    ).toBe('结束 —');
+    expect(
+      document.querySelector('[data-testid="stage-time-material"]')
+        ?.textContent,
+    ).toBe('开始 —');
+    expect(
+      document.querySelector('[data-testid="stage-finished-material"]')
+        ?.textContent,
+    ).toBe('结束 —');
+    expect(
+      document.querySelector('[data-testid="stage-finished-link"]')
+        ?.textContent,
+    ).toBe('结束 —');
+    expect(
+      document.querySelector('[data-testid="stage-started-link"]')?.textContent,
+    ).toBe('开始于 2026-12-24T02:00:00.000Z');
+  });
+
+  it('surfaces deleteVideo failure codes and messages and refreshes the detail (S3)', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        { name: 'environment', status: 'succeeded', attempt: 1 },
+        { name: 'link', status: 'succeeded', attempt: 1 },
+        { name: 'material', status: 'succeeded', attempt: 1 },
+        { name: 'subtitle', status: 'pending', attempt: 0 },
+        { name: 'package', status: 'pending', attempt: 0 },
+        { name: 'manual', status: 'pending', attempt: 0 },
+        { name: 'result', status: 'pending', attempt: 0 },
+      ],
+      paths: { video: 'source/attempt-001/video.mp4' },
+    };
+    const deleteVideo = vi.fn(async () => ({
+      ok: false as const,
+      code: 'DELETE_FAILED',
+      message: '删除视频文件失败。',
+    }));
+    const api = panelApi(detail, { deleteVideo });
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="delete-video"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="delete-video"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('DELETE_FAILED'),
+    );
+    expect(document.body.textContent).toContain('删除视频文件失败。');
+    await vi.waitFor(() => expect(api.getTask).toHaveBeenCalledTimes(2));
+  });
 });
