@@ -21,7 +21,7 @@
   - Verify: `npm test -- task-recovery-flow task-orchestration` 全通过；`npm run typecheck` 退 0；`npm run lint` 对改动文件退 0
   - Depends on: 1.2
 
-- [ ] 1.4 `TaskStore` 根目录失联 `RootUnavailableError` 与 IPC 根目录守卫
+- [x] 1.4 `TaskStore` 根目录失联 `RootUnavailableError` 与 IPC 根目录守卫
   - Files: `src/pipeline/task-store.ts`、`src/main/ipc.ts`、`tests/integration/task-store.test.ts`、`tests/integration/ipc-security.test.ts`
   - Steps: 先写失败测试（`listTasks` 根目录不存在/被删除抛 `RootUnavailableError`（`code='ROOT_UNAVAILABLE'`），根目录存在时行为不变；`createTask` 仍返回原异常文案的 `{ok:false,code:'ROOT_UNAVAILABLE'}`；IPC `tasks:list`/`tasks:get`/`tasks:retry`/`tasks:cancelStage`/`tasks:deleteVideo`/`results:*` 根目录失联返回 `{ok:false, code:'ROOT_UNAVAILABLE', message: 稳定文案}` 不抛错、不建目录；`tasks:create` 失联文案统一；`tasks:cancelStage`/`tasks:deleteVideo` 经 `trusted` 与 `TASK_ID_PATTERN` 校验，远端 `UNTRUSTED_SENDER`、非法 `taskId` 返回 `INVALID_TASK_ID`；`initialize` 捕获根目录失联跳过）→ 实现（`withRootGuard` 包装、`ROOT_UNAVAILABLE` 文案统一、`tasks:create` 文案覆盖）→ 运行 `npm test -- task-store ipc-security task-recovery-flow`
   - Verify: `npm test -- task-store ipc-security task-recovery-flow` 全通过；`npm run typecheck` 退 0

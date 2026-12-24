@@ -11,6 +11,16 @@ import type {
   TaskStage,
 } from '../shared/task-schema.js';
 import { TASK_STAGE_NAMES, toTaskSummary } from '../shared/task-schema.js';
+import { getDownloadError } from '../shared/download-contracts.js';
+
+export class RootUnavailableError extends Error {
+  readonly code = 'ROOT_UNAVAILABLE' as const;
+
+  constructor(message?: string) {
+    super(message ?? getDownloadError('ROOT_UNAVAILABLE')!.message);
+    this.name = 'RootUnavailableError';
+  }
+}
 
 function initialStages(): TaskStage[] {
   return TASK_STAGE_NAMES.map((name) => ({
@@ -97,15 +107,19 @@ export class TaskStore {
   async listTasks(): Promise<TaskListResult> {
     const tasks: TaskRecord[] = [];
     const skipped: SkippedTask[] = [];
-    const taskRootPath = await this.resolveTaskRoot();
+    let taskRootPath: string;
+    try {
+      taskRootPath = await this.resolveTaskRoot();
+    } catch (error) {
+      throw new RootUnavailableError((error as Error).message);
+    }
     let entries: Dirent[];
     try {
       entries = await fs.readdir(taskRootPath, { withFileTypes: true });
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        return { tasks: [], skipped: [] };
-      }
-      throw error;
+      // task-recovery D7: any readdir failure (ENOENT/EACCES/EPERM/…) means the
+      // task root is not usable; callers must not treat it as an empty list.
+      throw new RootUnavailableError((error as Error).message);
     }
 
     for (const entry of entries) {
@@ -201,9 +215,14 @@ export class TaskStore {
       await fs.mkdir(path.join(taskRootPath, id), { recursive: false });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        // createTask keeps the original exception message (D7); the IPC layer
+        // normalizes it to the shared ROOT_UNAVAILABLE text.
         return {
           ok: false,
-          code: 'TASK_DIRECTORY_FAILED',
+          code:
+            (error as NodeJS.ErrnoException).code === 'ENOENT'
+              ? 'ROOT_UNAVAILABLE'
+              : 'TASK_DIRECTORY_FAILED',
           message: (error as Error).message,
         };
       }

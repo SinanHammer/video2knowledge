@@ -143,7 +143,9 @@ describe('local IPC security', () => {
       'settings:chooseTaskRoot',
       'settings:get',
       'settings:repairCorrupt',
+      'tasks:cancelStage',
       'tasks:create',
+      'tasks:deleteVideo',
       'tasks:get',
       'tasks:list',
       'tasks:retry',
@@ -503,5 +505,124 @@ describe('local IPC security', () => {
     expect((fetched as { task: unknown }).task).not.toHaveProperty(
       'userResultText',
     );
+  });
+
+  it('returns ROOT_UNAVAILABLE from task and result channels when the task root disappears', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const create = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:create',
+    );
+    const created = await create?.listener(event, 'BV12345678901');
+    expect(created).toMatchObject({ ok: true });
+    await setup.orchestration.settle();
+    const listed = await setup.taskStore.listTasks();
+    const taskId = listed.tasks[0]!.id;
+
+    await rm(path.join(setup.directory, 'tasks'), {
+      recursive: true,
+      force: true,
+    });
+
+    const { getDownloadError } =
+      await import('../../src/shared/download-contracts.js');
+    const expected = {
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+      message: getDownloadError('ROOT_UNAVAILABLE')!.message,
+    };
+    for (const channel of [
+      'tasks:list',
+      'tasks:cancelStage',
+      'tasks:deleteVideo',
+    ]) {
+      const handler = setup.handlers.find(
+        (candidate) => candidate.channel === channel,
+      );
+      expect(handler).toBeDefined();
+      await expect(
+        channel === 'tasks:list'
+          ? handler!.listener(event)
+          : handler!.listener(event, taskId),
+      ).resolves.toEqual(expected);
+    }
+    const get = setup.handlers.find(
+      (candidate) => candidate.channel === 'tasks:get',
+    );
+    await expect(get!.listener(event, taskId)).resolves.toEqual(expected);
+    const retry = setup.handlers.find(
+      (candidate) => candidate.channel === 'tasks:retry',
+    );
+    await expect(
+      retry!.listener(event, taskId, 'environment'),
+    ).resolves.toEqual(expected);
+    const save = setup.handlers.find(
+      (candidate) => candidate.channel === 'results:saveUserResult',
+    );
+    await expect(save!.listener(event, taskId, '# 笔记')).resolves.toEqual(
+      expected,
+    );
+    const validate = setup.handlers.find(
+      (candidate) => candidate.channel === 'results:validateAndComplete',
+    );
+    await expect(validate!.listener(event, taskId, '# 笔记')).resolves.toEqual(
+      expected,
+    );
+    // createTask reports the unified ROOT_UNAVAILABLE message.
+    await expect(create!.listener(event, 'BV12345678902')).resolves.toEqual(
+      expected,
+    );
+    // The missing root must not be recreated as a side effect.
+    await expect(
+      rm(path.join(setup.directory, 'tasks'), { recursive: true, force: true }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('guards tasks:cancelStage and tasks:deleteVideo by origin and task id', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const remote = { senderFrame: { origin: 'https://chat.deepseek.com' } };
+    const cancel = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:cancelStage',
+    );
+    const remove = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:deleteVideo',
+    );
+    expect(cancel).toBeDefined();
+    expect(remove).toBeDefined();
+
+    for (const handler of [cancel!, remove!]) {
+      await expect(
+        handler.listener(remote, '20261223T050000-BV1234567890-p1'),
+      ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
+      await expect(
+        handler.listener(event, '../settings.json'),
+      ).resolves.toEqual({ ok: false, code: 'INVALID_TASK_ID' });
+      await expect(handler.listener(event, 42)).resolves.toEqual({
+        ok: false,
+        code: 'INVALID_TASK_ID',
+      });
+    }
+    // No running stage: cancel returns STAGE_NOT_RUNNING without side effects.
+    const created = await setup.handlers
+      .find((handler) => handler.channel === 'tasks:create')
+      ?.listener(event, 'BV12345678901');
+    expect(created).toMatchObject({ ok: true });
+    await setup.orchestration.settle();
+    const listed = await setup.taskStore.listTasks();
+    const taskId = listed.tasks[0]!.id;
+    await expect(cancel!.listener(event, taskId)).resolves.toMatchObject({
+      ok: false,
+      code: 'STAGE_NOT_RUNNING',
+    });
+    // material never succeeded in this fixture, so deletion is refused.
+    await expect(remove!.listener(event, taskId)).resolves.toMatchObject({
+      ok: false,
+      code: 'MATERIAL_NOT_READY',
+    });
   });
 });

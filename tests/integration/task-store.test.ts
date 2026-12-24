@@ -154,6 +154,35 @@ describe('TaskStore', () => {
     expect(await readdir(taskRoot)).toEqual([]);
   });
 
+  it('throws RootUnavailableError when the task root is missing on listTasks', async () => {
+    await rm(taskRoot, { recursive: true, force: true });
+    await expect(store.listTasks()).rejects.toMatchObject({
+      name: 'RootUnavailableError',
+      code: 'ROOT_UNAVAILABLE',
+    });
+  });
+
+  it('throws RootUnavailableError when the provider fails on listTasks', async () => {
+    const unavailableStore = new TaskStore(() => {
+      throw new Error('task root offline');
+    });
+    await expect(unavailableStore.listTasks()).rejects.toMatchObject({
+      name: 'RootUnavailableError',
+      code: 'ROOT_UNAVAILABLE',
+    });
+  });
+
+  it('keeps the original error message in createTask when the root disappears', async () => {
+    await rm(taskRoot, { recursive: true, force: true });
+    const result = await store.createTask('BV12345678901');
+    expect(result).toMatchObject({ ok: false, code: 'ROOT_UNAVAILABLE' });
+    if (!result.ok) {
+      expect(result.message).not.toBe('');
+      expect(result.message).not.toMatch(/task root offline/);
+    }
+    await expect(readdir(taskRoot)).rejects.toThrow();
+  });
+
   it('preserves schemaVersion 1 and passes through unknown extension fields on update', async () => {
     const created = await store.createTask('BV12345678901');
     expect(created.ok).toBe(true);

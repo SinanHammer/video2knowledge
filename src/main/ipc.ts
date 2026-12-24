@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { SettingsStore } from '../pipeline/settings-store.js';
 import type { TaskStore } from '../pipeline/task-store.js';
+import { RootUnavailableError } from '../pipeline/task-store.js';
 import type { TaskOrchestration } from './task-orchestration.js';
 import type { BrowserWorkspace } from './browser-workspace.js';
 import { TASK_STAGE_NAMES, toTaskSummary } from '../shared/task-schema.js';
@@ -91,6 +92,33 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
     message: '浏览器工作区不可用。',
   });
 
+  // task-recovery D7: every task/result channel maps a missing or unreadable
+  // task root to the single shared ROOT_UNAVAILABLE result (same text as
+  // getDownloadError('ROOT_UNAVAILABLE')), never an empty task list.
+  const rootUnavailable = () => {
+    const info = getDownloadError('ROOT_UNAVAILABLE')!;
+    return {
+      ok: false as const,
+      code: info.code,
+      message: info.message,
+    };
+  };
+  const withRootGuard = async <T>(
+    handler: () => Promise<T>,
+  ): Promise<T | ReturnType<typeof rootUnavailable>> => {
+    try {
+      return await handler();
+    } catch (error) {
+      if (
+        error instanceof RootUnavailableError ||
+        (error as { code?: string } | null)?.code === 'ROOT_UNAVAILABLE'
+      ) {
+        return rootUnavailable();
+      }
+      throw error;
+    }
+  };
+
   dependencies.ipcMain.handle('settings:get', (event) =>
     trusted(event, () => dependencies.settingsStore.load()),
   );
@@ -117,24 +145,32 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
   );
 
   dependencies.ipcMain.handle('tasks:create', (event, source: unknown) =>
-    trusted(
-      event,
-      async (input) => {
-        if (typeof input !== 'string') {
+    trusted(event, () =>
+      withRootGuard(async () => {
+        if (typeof source !== 'string') {
           return { ok: false, code: 'INVALID_SOURCE' };
         }
         const load = await dependencies.settingsStore.load();
         if (!load.ok) {
+          if (load.status === 'root-unavailable') {
+            return rootUnavailable();
+          }
           return { ok: false, code: settingsErrorCode(load.status) };
         }
 
         const result =
-          await dependencies.taskOrchestration.createLocalTask(input);
-        return result.ok
-          ? { ...result, task: toTaskSummary(result.task) }
-          : result;
-      },
-      source,
+          await dependencies.taskOrchestration.createLocalTask(source);
+        if (result.ok) {
+          return { ...result, task: toTaskSummary(result.task) };
+        }
+        if (result.code === 'ROOT_UNAVAILABLE') {
+          return rootUnavailable();
+        }
+        if (result.code === 'TASK_DIRECTORY_FAILED') {
+          return rootUnavailable();
+        }
+        return result;
+      }),
     ),
   );
 
@@ -143,57 +179,60 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
     (event, taskId: unknown, stageName: unknown, options?: unknown) =>
       trusted(
         event,
-        async (id, stage, rawOptions) => {
-          if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
-            return {
-              ok: false,
-              code: 'INVALID_TASK_ID',
-              message: '任务 ID 无效。',
-            };
-          }
-          if (
-            typeof stage !== 'string' ||
-            !(TASK_STAGE_NAMES as readonly string[]).includes(stage)
-          ) {
-            const info = getDownloadError('STAGE_NOT_AVAILABLE')!;
-            return { ok: false, code: info.code, message: info.message };
-          }
-          let retryOptions: { subtitleLanguage?: SubtitleLanguage } | undefined;
-          if (rawOptions !== undefined && stage === 'subtitle') {
-            if (
-              typeof rawOptions !== 'object' ||
-              rawOptions === null ||
-              Array.isArray(rawOptions)
-            ) {
-              const info = getEvidenceError('INVALID_SUBTITLE_LANGUAGE')!;
+        (id, stage, rawOptions) =>
+          withRootGuard(async () => {
+            if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
               return {
                 ok: false,
-                code: info.code,
-                message: info.message,
+                code: 'INVALID_TASK_ID',
+                message: '任务 ID 无效。',
               };
             }
-            const record = rawOptions as Record<string, unknown>;
             if (
-              record.subtitleLanguage !== undefined &&
-              !isSubtitleLanguage(record.subtitleLanguage)
+              typeof stage !== 'string' ||
+              !(TASK_STAGE_NAMES as readonly string[]).includes(stage)
             ) {
-              const info = getEvidenceError('INVALID_SUBTITLE_LANGUAGE')!;
-              return {
-                ok: false,
-                code: info.code,
-                message: info.message,
-              };
+              const info = getDownloadError('STAGE_NOT_AVAILABLE')!;
+              return { ok: false, code: info.code, message: info.message };
             }
-            retryOptions = isSubtitleLanguage(record.subtitleLanguage)
-              ? { subtitleLanguage: record.subtitleLanguage }
-              : {};
-          }
-          return dependencies.taskOrchestration.retryStage(
-            id,
-            stage as (typeof TASK_STAGE_NAMES)[number],
-            retryOptions,
-          );
-        },
+            let retryOptions:
+              { subtitleLanguage?: SubtitleLanguage } | undefined;
+            if (rawOptions !== undefined && stage === 'subtitle') {
+              if (
+                typeof rawOptions !== 'object' ||
+                rawOptions === null ||
+                Array.isArray(rawOptions)
+              ) {
+                const info = getEvidenceError('INVALID_SUBTITLE_LANGUAGE')!;
+                return {
+                  ok: false,
+                  code: info.code,
+                  message: info.message,
+                };
+              }
+              const record = rawOptions as Record<string, unknown>;
+              if (
+                record.subtitleLanguage !== undefined &&
+                !isSubtitleLanguage(record.subtitleLanguage)
+              ) {
+                const info = getEvidenceError('INVALID_SUBTITLE_LANGUAGE')!;
+                return {
+                  ok: false,
+                  code: info.code,
+                  message: info.message,
+                };
+              }
+              retryOptions = isSubtitleLanguage(record.subtitleLanguage)
+                ? { subtitleLanguage: record.subtitleLanguage }
+                : {};
+            }
+            const retryResult = await dependencies.taskOrchestration.retryStage(
+              id,
+              stage as (typeof TASK_STAGE_NAMES)[number],
+              retryOptions,
+            );
+            return retryResult;
+          }),
         taskId,
         stageName,
         options,
@@ -201,33 +240,72 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
   );
 
   dependencies.ipcMain.handle('tasks:list', (event) =>
-    trusted(event, () => dependencies.taskStore.listTasks()),
+    trusted(event, () =>
+      withRootGuard(() => dependencies.taskStore.listTasks()),
+    ),
+  );
+
+  dependencies.ipcMain.handle('tasks:cancelStage', (event, taskId: unknown) =>
+    trusted(
+      event,
+      (id) =>
+        withRootGuard(async () => {
+          if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+            return { ok: false, code: 'INVALID_TASK_ID' };
+          }
+          const listed = await dependencies.taskStore.listTasks();
+          if (!listed.tasks.some((task) => task.id === id)) {
+            return { ok: false, code: 'TASK_NOT_FOUND' };
+          }
+          return dependencies.taskOrchestration.cancelStage(id);
+        }),
+      taskId,
+    ),
+  );
+
+  dependencies.ipcMain.handle('tasks:deleteVideo', (event, taskId: unknown) =>
+    trusted(
+      event,
+      (id) =>
+        withRootGuard(async () => {
+          if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+            return { ok: false, code: 'INVALID_TASK_ID' };
+          }
+          const listed = await dependencies.taskStore.listTasks();
+          if (!listed.tasks.some((task) => task.id === id)) {
+            return { ok: false, code: 'TASK_NOT_FOUND' };
+          }
+          return dependencies.taskOrchestration.deleteVideo(id);
+        }),
+      taskId,
+    ),
   );
 
   dependencies.ipcMain.handle('tasks:get', (event, taskId: unknown) =>
     trusted(
       event,
-      async (id) => {
-        if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
-          return { ok: false, code: 'INVALID_TASK_ID' };
-        }
-        const listed = await dependencies.taskStore.listTasks();
-        if (!listed.tasks.some((task) => task.id === id)) {
-          return { ok: false, code: 'TASK_NOT_FOUND' };
-        }
-        const task = await dependencies.taskStore.getTask(id);
-        if (!task) {
-          return { ok: false, code: 'TASK_NOT_FOUND' };
-        }
-        const root = await dependencies.taskStore.getTaskRootPath();
-        const draftPath = path.join(root, id, 'result', 'user-result.md');
-        const userResultText = await readResultText(draftPath);
-        return {
-          ok: true,
-          task,
-          userResultText: userResultText ?? '',
-        };
-      },
+      (id) =>
+        withRootGuard(async () => {
+          if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+            return { ok: false, code: 'INVALID_TASK_ID' };
+          }
+          const listed = await dependencies.taskStore.listTasks();
+          if (!listed.tasks.some((task) => task.id === id)) {
+            return { ok: false, code: 'TASK_NOT_FOUND' };
+          }
+          const task = await dependencies.taskStore.getTask(id);
+          if (!task) {
+            return { ok: false, code: 'TASK_NOT_FOUND' };
+          }
+          const root = await dependencies.taskStore.getTaskRootPath();
+          const draftPath = path.join(root, id, 'result', 'user-result.md');
+          const userResultText = await readResultText(draftPath);
+          return {
+            ok: true,
+            task,
+            userResultText: userResultText ?? '',
+          };
+        }),
       taskId,
     ),
   );
@@ -261,24 +339,25 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
   ) =>
     trusted(
       event,
-      async (id, raw) => {
-        if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
-          return {
-            ok: false,
-            code: 'INVALID_TASK_ID',
-            message: '任务 ID 无效。',
-          };
-        }
-        if (typeof raw !== 'string') {
-          const info = getResultError('INVALID_RESULT')!;
-          return { ok: false, code: info.code, message: info.message };
-        }
-        if (Buffer.byteLength(raw, 'utf8') > MAX_RESULT_BYTES) {
-          const info = getResultError('RESULT_TOO_LARGE')!;
-          return { ok: false, code: info.code, message: info.message };
-        }
-        return operation(id, raw);
-      },
+      (id, raw) =>
+        withRootGuard(async () => {
+          if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+            return {
+              ok: false,
+              code: 'INVALID_TASK_ID',
+              message: '任务 ID 无效。',
+            };
+          }
+          if (typeof raw !== 'string') {
+            const info = getResultError('INVALID_RESULT')!;
+            return { ok: false, code: info.code, message: info.message };
+          }
+          if (Buffer.byteLength(raw, 'utf8') > MAX_RESULT_BYTES) {
+            const info = getResultError('RESULT_TOO_LARGE')!;
+            return { ok: false, code: info.code, message: info.message };
+          }
+          return operation(id, raw);
+        }),
       taskId,
       markdown,
     );

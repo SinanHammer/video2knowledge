@@ -120,7 +120,7 @@ function errorResult(code: string): OrchestrationResult {
 }
 
 function resultError(code: string): ResultErrorResult {
-  const info = getResultError(code);
+  const info = getResultError(code) ?? getDownloadError(code);
   return { ok: false, code, message: info?.message ?? '未知错误。' };
 }
 
@@ -371,6 +371,18 @@ export class TaskOrchestration {
     run.resolveSettled();
   }
 
+  private async isRootUnavailable(): Promise<boolean> {
+    try {
+      await this.deps.taskStore.listTasks();
+      return false;
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ROOT_UNAVAILABLE') {
+        return true;
+      }
+      throw error;
+    }
+  }
+
   async cancelStage(taskId: string): Promise<OrchestrationResult> {
     const run = this.activeRuns.get(taskId);
     if (!run || run.cancelled) {
@@ -414,8 +426,23 @@ export class TaskOrchestration {
       }
     };
     try {
-      const task = await this.deps.taskStore.getTask(taskId);
+      let task: TaskRecord | undefined;
+      try {
+        task = await this.deps.taskStore.getTask(taskId);
+      } catch {
+        task = undefined;
+      }
       if (!task) {
+        try {
+          await this.deps.taskStore.listTasks();
+        } catch (error) {
+          if ((error as { code?: string }).code === 'ROOT_UNAVAILABLE') {
+            this.releaseLane();
+            const info = getDownloadError('ROOT_UNAVAILABLE')!;
+            return { ok: false, code: info.code, message: info.message };
+          }
+          throw error;
+        }
         return errorResult('TASK_NOT_FOUND');
       }
       const dir = await this.taskDir(taskId);
@@ -676,6 +703,16 @@ export class TaskOrchestration {
     try {
       const task = await this.deps.taskStore.getTask(taskId);
       if (!task) {
+        try {
+          await this.deps.taskStore.listTasks();
+        } catch (error) {
+          if ((error as { code?: string }).code === 'ROOT_UNAVAILABLE') {
+            this.releaseLane();
+            const info = getDownloadError('ROOT_UNAVAILABLE')!;
+            return { ok: false, code: info.code, message: info.message };
+          }
+          throw error;
+        }
         this.releaseLane();
         return errorResult('TASK_NOT_FOUND');
       }
@@ -732,8 +769,20 @@ export class TaskOrchestration {
     }
     try {
       const language = options?.subtitleLanguage;
+      // task-recovery D7: surface a missing root as ROOT_UNAVAILABLE rather than
+      // letting getTask swallow the error and report TASK_NOT_FOUND.
       const task = await this.deps.taskStore.getTask(taskId);
       if (!task) {
+        try {
+          await this.deps.taskStore.listTasks();
+        } catch (error) {
+          if ((error as { code?: string }).code === 'ROOT_UNAVAILABLE') {
+            this.releaseLane();
+            const info = getDownloadError('ROOT_UNAVAILABLE')!;
+            return { ok: false, code: info.code, message: info.message };
+          }
+          throw error;
+        }
         this.releaseLane();
         return errorResult('TASK_NOT_FOUND');
       }
@@ -841,8 +890,17 @@ export class TaskOrchestration {
       return resultError('STAGE_BUSY');
     }
     try {
-      const task = await this.deps.taskStore.getTask(taskId);
+      let task: TaskRecord | undefined;
+      try {
+        task = await this.deps.taskStore.getTask(taskId);
+      } catch {
+        task = undefined;
+      }
       if (!task) {
+        const rootMissing = await this.isRootUnavailable();
+        if (rootMissing) {
+          return resultError('ROOT_UNAVAILABLE');
+        }
         return resultError('TASK_NOT_FOUND');
       }
       if (task.stages.some((stage) => stage.status === 'running')) {
@@ -916,8 +974,17 @@ export class TaskOrchestration {
       return resultError('STAGE_BUSY');
     }
     try {
-      const task = await this.deps.taskStore.getTask(taskId);
+      let task: TaskRecord | undefined;
+      try {
+        task = await this.deps.taskStore.getTask(taskId);
+      } catch {
+        task = undefined;
+      }
       if (!task) {
+        const rootMissing = await this.isRootUnavailable();
+        if (rootMissing) {
+          return resultError('ROOT_UNAVAILABLE');
+        }
         return resultError('TASK_NOT_FOUND');
       }
       if (task.stages.some((stage) => stage.status === 'running')) {
