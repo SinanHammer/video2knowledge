@@ -73,7 +73,6 @@ describe('portable package identity and icons', () => {
     const ignored = packager.ignore;
     expect(ignored('/.vite/build/main.cjs')).toBe(false);
     expect(ignored('/package.json')).toBe(false);
-    expect(ignored('/node_modules/x/index.js')).toBe(false);
     for (const path of [
       '/tests/a.test.ts',
       '/docs/prd.md',
@@ -86,6 +85,8 @@ describe('portable package identity and icons', () => {
       '/README.md',
       '/start-s5.log',
       '/package-lock.json',
+      '/node_modules/x/index.js',
+      '/node_modules/.package-lock.json',
     ]) {
       expect(ignored(path), path).toBe(true);
     }

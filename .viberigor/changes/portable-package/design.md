@@ -19,7 +19,7 @@
 **Goals:**
 - Windows zip 便携构建可复现：联网时 `npm run make` 走 Forge；离线时 `scripts/forge.mjs` 自动使用本机 Electron 缓存 zip（`electronZipDir`）产出同构 zip，不改 `npm start`/`npm test`。
 - 正式产品名与图标：窗口标题与本地页面 `<title>` 显示「video2knowledge · 视频知识速览」；可执行文件与 zip 目录名保持 ASCII `video2knowledge`（兼容已有脚本与路径与 `userData` 目录），可执行文件 `ProductName`/`FileDescription` 用中文产品名；`resources/icon.ico` 作为 `packagerConfig.icon`。
-- 包内容边界：`packagerConfig.ignore` 显式只保留 `.vite/`、根 `package.json`、`node_modules/`；`extraResource` 只有 `resources/processing-rules` 与 `resources/icon.ico`；zip 中不得出现 `tests/`、`docs/`、`.viberigor/`、`.agents/`、`tools/`、`scripts/`、`src/`、`out/`、`dist/`、`coverage/`、`*.log`、`.git`、用户任务目录、`settings.json`、`cookie.json` 等禁入项。
+- 包内容边界：`packagerConfig.ignore` 显式只保留 `.vite/` 与根 `package.json`；`extraResource` 只有 `resources/processing-rules` 与 `resources/icon.ico`；zip 中不得出现 `node_modules/`、`tests/`、`docs/`、`.viberigor/`、`.agents/`、`tools/`、`scripts/`、`src/`、`out/`、`dist/`、`coverage/`、`*.log`、`.git`、用户任务目录、`settings.json`、`cookie.json` 等禁入项。
 - 资源解析：新增 `src/main/app-resources.ts`，`PROCESSING_RULES_FILES` 直接取 `Object.keys(PACKAGE_RULES_MIRROR)`；提供开发态/打包态 `resources/processing-rules` 目录解析与四文件存在性/非空校验（缺失或为空返回稳定错误码 `PACKAGE_RULES_MISSING` 并列出缺失文件名，不含绝对路径）；应用启动时调用校验，失败仅 `console.error('[resources] ...')`、不阻塞启动、不新增 IPC/UI（`verification.md` 记录该取舍）。
 - `bili23` 缺失指引：保持 `BILI23_NOT_FOUND` 码与 `message` 不变，扩展 `retryAction` 为单行分步指引（无换行、无盘符/反斜杠）：`安装 bili23（pip install bili23-downloader）；确认命令行可运行 bili23 --version，并位于 PATH；需要登录时运行 bili23 --no-color login qr；完成后点击重试。`；阶段行沿用已有 `retryAction` 渲染；应用不自动下载/安装 `bili23`、不读 Cookie。
 - 自动化验证打包产物（zip/asar 条目清单、图标合法、规则资源存在、禁入项不存在）与 `bili23` 缺失指引、窗口/页面标题、资源解析；`README.md` 更新当前状态、产品名、交付形态与离线打包说明；干净 Windows 人工验收清单写入 `verification.md`。
@@ -39,10 +39,10 @@
   ```js
   ignore: (file) => {
     if (!file) return false;
-    return !/^\/(\.vite(\/|$)|package\.json$|node_modules(\/|$))/.test(file);
+    return !/^\/(\.vite(\/|$)|package\.json$)/.test(file);
   }
   ```
-  即只保留 `/.vite/...`、`/package.json`、`/node_modules/...`（保留 Forge `prune` 对生产依赖的处理；当前 `dependencies` 为空），其余根条目一律忽略（返回 `true`）。保留 `prune: true` 与 `asar: true`。`/package.json` 被允许复制以便 `validateElectronApp` 找到 `resources/app/package.json`；Forge 的 `afterCopy` 阶段会再用 `readMutatedPackageJson` 写回去掉 devDependencies/forge 配置的 `package.json`（与默认插件 ignore 忽略 `/package.json` 后由 Forge 写回的结果一致，但显式允许更稳妥）。`.vite/` 是 Vite 构建输出目录（产物在 `.vite/build`、`.vite/renderer`），Forge 的 Vite 插件在打包前已构建完成。任务 1.1 实测确认 `validateElectronApp` 与 asar 内容；打包后用 zip/asar 条目清单断言禁入项不存在。
+  即只保留 `/.vite/...` 与 `/package.json`（当前 `dependencies` 为空，`node_modules` 整体排除；Forge `prune` 对目录不生效、只对单模块调用，把 `/node_modules` 放进白名单实测带入 726 条目含 vitest 缓存，故最终收紧为仅 `.vite` 与 `package.json`，实际 asar 为 15 条目），其余根条目一律忽略（返回 `true`）。保留 `prune: true` 与 `asar: true`。`/package.json` 被允许复制以便 `validateElectronApp` 找到 `resources/app/package.json`；Forge 的 `afterCopy` 阶段会再用 `readMutatedPackageJson` 写回去掉 devDependencies/forge 配置的 `package.json`。`.vite/` 是 Vite 构建输出目录（产物在 `.vite/build`、`.vite/renderer`），Forge 的 Vite 插件在打包前已构建完成。任务 1.3 实测确认 `validateElectronApp` 与 asar 内容；打包后用 zip/asar 条目清单断言禁入项不存在。
 - **D4 离线打包入口（仅 Forge 路径）**：`scripts/forge.mjs` 在 `make`/`package` 子命令且未设 `VIDEO2KNOWLEDGE_ELECTRON_ZIP_DIR` 时，读取 `package.json` 的 `devDependencies.electron` 版本，在 `%LOCALAPPDATA%/electron/Cache/*/` 下按精确版本找 `electron-v<ver>-win32-x64.zip`（用 `fs.existsSync` 确认文件存在；多份同版本目录取第一个；找不到则不设置，保持默认下载；非 Windows 平台跳过），把该 zip 所在目录设为 `VIDEO2KNOWLEDGE_ELECTRON_ZIP_DIR` 传给子进程；`forge.config.mjs` 顶层读取该环境变量并在非空时注入 `packagerConfig.electronZipDir`。Forge 的 `packageOpts` 展开会透传该键；任务 1.1 实测若成功则以本路径为准并**不引入** `scripts/offline-package.mjs`（不依赖未声明的 `cross-zip`，也不复现一套 packager 规则）。若实测 Forge 不认该键导致离线仍失败：按范围变更停下询问用户，不私自回退到第二套打包实现。`npm start`/`npm test` 不受影响；联网时该键仅替代 Electron 二进制来源，产物一致。
 - **D5 `bili23` 缺失指引**：`BILI23_NOT_FOUND.retryAction` 改为单行分步（无换行）：`安装 bili23（pip install bili23-downloader）；确认命令行可运行 bili23 --version，并位于 PATH；需要登录时运行 bili23 --no-color login qr；完成后点击重试。`；`message` 保持 `未找到 bili23 命令行工具。` 不变。界面沿用阶段行渲染 `stage.retryAction`（`task-panel.ts:387-391` 用 `textContent`，单行）。测试断言 `getDownloadError('BILI23_NOT_FOUND')` 文案包含 `pip install bili23-downloader`、`bili23 --version`、`PATH`、`bili23 --no-color login qr`、`重试`，并符合既有约束 `not.toMatch(/[A-Z]:\\|\\\\|\n/)`；`renderer-task-panel.test.ts` 用 `BILI23_NOT_FOUND` 的 `retryAction` 渲染环境阶段行并断言文案显示。应用不自动下载/安装 `bili23`、不读 Cookie。
 - **D6 资源解析**：新增 `src/main/app-resources.ts`：
@@ -82,4 +82,4 @@
 
 ## Review Notes
 
-- 阶段 2 独立工程评审（子 agent `ses_d5734e363ffeOqgi96zHSz5jz8`）结论“有条件通过”，已处理：M1（ignore 函数改为根条目白名单正则，允许 `/package.json` 由 Forge 写回、允许 `/.vite` 与 `node_modules`）、M2（删去 `cross-zip` 回退，只用 Forge 路径；实测失败按范围变更停下询问）、M3（文案改“重新解压或重新下载”、补缺失/空文件分支测试）、M4（README 更新纳入 AC7/AC8 验证记录）、S1/S2/S3/S4/S5/S7/S8/S10 已并入 D1/D2/D3/D4/D5/D6/D7。
+- 阶段 2 独立工程评审（子 agent `ses_d5734e363ffeOqgi96zHSz5jz8`）结论“有条件通过”，已处理：M1（ignore 函数改为根条目白名单正则，允许 `/package.json` 由 Forge 写回、允许 `/.vite`；`node_modules` 经实测从白名单移除）、M2（删去 `cross-zip` 回退，只用 Forge 路径；实测失败按范围变更停下询问）、M3（文案改“重新解压或重新下载”、补缺失/空文件分支测试）、M4（README 更新纳入 AC7/AC8 验证记录）、S1/S2/S3/S4/S5/S7/S8/S10 已并入 D1/D2/D3/D4/D5/D6/D7。

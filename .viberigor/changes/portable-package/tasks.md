@@ -6,7 +6,7 @@
 
 - [x] 1.1 应用身份常量、图标资源生成脚本与图标文件
   - Files: `src/shared/app-identity.ts`、`scripts/generate-icon.mjs`、`resources/icon.ico`、`resources/icon.png`、`tests/unit/portable-package-config.test.ts`
-  - Steps: 先写失败测试（`APP_DISPLAY_NAME === 'video2knowledge · 视频知识速览'`；`resources/icon.ico` 存在且头 4 字节为 `0,0,1,0`、目录含 16/32/256 尺寸条目；`resources/icon.png` 存在且以 PNG 签名 `89 50 4E 47` 开头）→ 实现 `app-identity.ts` 与纯 Node 生成脚本 `scripts/generate-icon.mjs`（无外部依赖、不联网，生成多尺寸 ICO 与 256 PNG，图案自定简洁占位：圆角方块底色 + 字母/播放三角几何图形，256 用 zlib deflate PNG 条目）并运行脚本产出文件 → 运行 `npm test -- portable-package-config`
+  - Steps: 先写失败测试（`APP_DISPLAY_NAME === 'video2knowledge · 视频知识速览'`；`resources/icon.ico` 存在且头 4 字节为 `0,0,1,0`、目录含 16/32/48/256 尺寸条目；`resources/icon.png` 存在且以 PNG 签名 `89 50 4E 47` 开头）→ 实现 `app-identity.ts` 与纯 Node 生成脚本 `scripts/generate-icon.mjs`（无外部依赖、不联网，生成多尺寸 ICO 与 256 PNG，图案自定简洁占位：圆角方块底色 + 字母/播放三角几何图形，256 用 zlib deflate PNG 条目）并运行脚本产出文件 → 运行 `npm test -- portable-package-config`
   - Verify: `npm test -- portable-package-config` 全通过；`npm run typecheck` 退 0
   - No test needed: 否
 
@@ -16,7 +16,7 @@
   - Verify: `npm test -- portable-package-config` 全通过；`npm run typecheck` 退 0
   - Depends on: 1.1
 
-- [ ] 1.3 离线缓存 Electron zip 入口（`scripts/forge.mjs` + `forge.config.mjs` 动态 `electronZipDir`）并实测 `npm run make`
+- [x] 1.3 离线缓存 Electron zip 入口（`scripts/forge.mjs` + `forge.config.mjs` 动态 `electronZipDir`）并实测 `npm run make`
   - Files: `scripts/forge.mjs`、`forge.config.mjs`
   - Steps: `scripts/forge.mjs` 在 `make`/`package` 且未设 `VIDEO2KNOWLEDGE_ELECTRON_ZIP_DIR` 时读取 `package.json` 的 `devDependencies.electron` 版本，在 `%LOCALAPPDATA%/electron/Cache/*/` 下用 `fs.existsSync` 精确匹配 `electron-v<ver>-win32-x64.zip`（取第一个命中目录，找不到不设置），设置 `VIDEO2KNOWLEDGE_ELECTRON_ZIP_DIR` 传给子进程；`forge.config.mjs` 顶层读取该环境变量非空时注入 `packagerConfig.electronZipDir`。实测离线 `npm run make`：成功则以 Forge 路径为准，记录 zip 路径/大小/条目清单（含 `resources/icon.ico`、`resources/processing-rules` 4 文件、`resources/app.asar`、`video2knowledge.exe`、无禁入项、asar `package.json` 无 devDependencies）；若 Forge 不认该键导致仍尝试下载失败，停下按范围变更征询用户（不引入第二套打包实现）
   - Verify: `npm run make` 退 0 且产出 `out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.0.zip`；`npm test -- portable-package-config toolchain` 全通过

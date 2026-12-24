@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Portable Windows zip contains only runtime files and static resources
-The Forge packaging configuration MUST build a Windows portable zip (`MakerZIP`, no installer or auto-update) whose extracted directory contains only Electron runtime files, the executable, `resources/app.asar` and the `extraResource` entries `resources/processing-rules/*.md` and `resources/icon.ico`; the packager MUST copy only root entries `.vite/`, `package.json` and `node_modules/` (with production-dependency pruning) and MUST NOT include `tests/`, `docs/`, `.viberigor/`, `.agents/`, `tools/`, `scripts/`, `src/`, `out/`, `dist/`, `coverage/`, `*.log`, `.git`, task directories, `settings.json` or `cookie.json` in the zip or in `app.asar`. The packaged `package.json` inside `app.asar` MUST omit `devDependencies` and Forge configuration.
+The Forge packaging configuration MUST build a Windows portable zip (`MakerZIP`, no installer or auto-update) whose extracted directory contains only Electron runtime files, the executable, `resources/app.asar` and the `extraResource` entries `resources/processing-rules/*.md` and `resources/icon.ico`; the packager MUST copy only root entries `.vite/` and `package.json` and MUST NOT include `node_modules/`, `tests/`, `docs/`, `.viberigor/`, `.agents/`, `tools/`, `scripts/`, `src/`, `out/`, `dist/`, `coverage/`, `*.log`, `.git`, task directories, `settings.json` or `cookie.json` in the zip or in `app.asar`. The packaged `package.json` inside `app.asar` MUST omit `devDependencies` and Forge configuration.
 
 #### Scenario: Zip and asar list only runtime files and resources
 - **GIVEN** a packaged portable zip built from the repository
@@ -19,7 +19,7 @@ The Forge packaging configuration MUST build a Windows portable zip (`MakerZIP`,
 #### Scenario: Ignore function keeps only the whitelisted root entries
 - **GIVEN** the configured packager ignore function
 - **WHEN** it is evaluated for `/.vite/build/main.cjs`, `/package.json`, `/node_modules/x/index.js`, `/tests/a.test.ts`, `/docs/prd.md`, `/.viberigor/state/x.md`, `/src/main/index.ts`, `/README.md`, `/start-s5.log` and `/package-lock.json`
-- **THEN** it returns ignore for every entry except the first three
+- **THEN** it returns ignore for every entry except the first two
 
 ### Requirement: Executable carries the product name and icon
 The Windows executable produced by packaging MUST embed the icon file `resources/icon.ico` and the product metadata name `video2knowledge · 视频知识速览` while keeping the executable filename `video2knowledge.exe`; the icon resource MUST be a multi-size ICO containing at least a 16x16, 32x32 and 256x256 entry, and the configuration MUST point `packagerConfig.icon` to `resources/icon.ico`.

@@ -4,10 +4,12 @@ import { VitePlugin } from '@electron-forge/plugin-vite';
 const DISPLAY_NAME = 'video2knowledge · 视频知识速览';
 
 // @electron/packager copies only the entries whose ignore predicate returns
-// false. Whitelist root entries: `.vite/` build output, the root manifest and
-// production `node_modules`; every other root file or directory (tests, docs,
-// sources, logs, user data, config files, ...) is excluded.
-const WHITELIST = /^\/(?:\.vite(?:\/|$)|package\.json$|node_modules(?:\/|$))/;
+// false. Whitelist root entries: `.vite/` build output and the root manifest.
+// The project has no production `dependencies`, so `node_modules` (and every
+// other root file or directory: tests, docs, sources, logs, user data, config
+// files, ...) can be excluded entirely. `package.json` is rewritten by Forge
+// after copying to drop `devDependencies` and the Forge config.
+const WHITELIST = /^\/(?:\.vite(?:\/|$)|package\.json$)/;
 
 /** @param {string} file */
 function isExcluded(file) {
