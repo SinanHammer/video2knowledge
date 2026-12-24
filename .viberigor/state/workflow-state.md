@@ -1053,3 +1053,11 @@
 - `2026-12-24 21:10 +08:00` `S10-4`：任务 1.1（`5a2a885`）与 1.2（`9d916d1`）完成并提交。
 - `2026-12-24 22:30 +08:00` `S10-4`：任务 1.5（前驱产物 SHA-256 流式校验与失效重置）完成，全量 315/315、typecheck 与改动文件 eslint 通过；任务组 1 完成，CP1 代码恢复点 `5d9107e`，自动继续任务组 2。
 - `2026-12-24 23:10 +08:00` `S10-4`：任务 2.1（`def9907`）、2.2（`40f6c06`，随后补根目录恢复态重新选择入口）、2.3 完成；全量 `npm test -- --maxWorkers=4` 328/328、`npm run lint` 退 0、`npm run typecheck` 退 0；`verification.md` 补 AC1–AC12 证据、设计偏离与真机人工验收清单；CP2 代码恢复点以本提交为准，进入阶段 5。
+
+### 阶段 5 步骤与事件（追加）
+
+| 步骤 | 检查 / 工作 | 要求 | 使用 | 结果 | 下一动作 |
+| S10-5-1 | 规格一致性 | 逐条对照任务、需求、场景与设计，报告写入 `verification.md` 的 `## 规格一致性` | vr-spec-verify | 第 1 轮发现 6 项 CRITICAL（C1–C6）与 W1/W3/W5；回阶段 4 修复提交 `6d50607`（`cancelStage` 占用判定与无主锁归一化、`deleteVideo` 先归一化、`INVALID_TASK_ID` 补 `message`、`tasks:get` 缺记录复查根目录、时间线空值 `—` 与 `running` 结束占位、`settings:get` 文案与 `ROOT_UNAVAILABLE` 同源、SHA-256 比较大小写归一化）并补测试；全量 334/334、typecheck/lint 退 0；第 2 轮复查 0 CRITICAL，W2/W4 维持已记录偏离，通过（记录提交 `b007693`） | 代码审查 |
+| S10-5-2 | 代码审查 | 全新上下文子 agent 审查 `499e419..HEAD`，问题按级别记入 `verification.md`「审查」表 | vr-code-review | 进行中（子 agent 会话 `ses_d5751a142ffe0aTP3qpZDX2XJf`） | 依审查结果修复并记录 |
+
+- `2026-12-24 23:31 +08:00` `S10-5-1`：`vr-spec-verify` 第 1 轮报告写入 `verification.md`（6 CRITICAL、5 WARNING、5 SUGGESTION）；回阶段 4 修复并提交 `6d50607`、复查报告与测试名统一提交 `b007693`；第 2 轮复查无 CRITICAL，通过。
