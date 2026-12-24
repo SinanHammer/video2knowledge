@@ -153,4 +153,43 @@ describe('TaskStore', () => {
     });
     expect(await readdir(taskRoot)).toEqual([]);
   });
+
+  it('preserves schemaVersion 1 and passes through unknown extension fields on update', async () => {
+    const created = await store.createTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+
+    const taskFile = path.join(taskRoot, created.task.id, 'task.json');
+    const saved = JSON.parse(await readFile(taskFile, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    saved.subtitlePreferredLanguage = 'en';
+    saved.subtitleTracks = [{ language: 'zh', subtitleType: 'human' }];
+    await writeFile(taskFile, JSON.stringify(saved), 'utf8');
+
+    const loaded = await store.getTask(created.task.id);
+    expect(loaded).not.toBeNull();
+    expect(loaded?.schemaVersion).toBe(1);
+    expect(
+      (loaded as unknown as Record<string, unknown>).subtitlePreferredLanguage,
+    ).toBe('en');
+    expect(
+      (loaded as unknown as Record<string, unknown>).subtitleTracks,
+    ).toEqual([{ language: 'zh', subtitleType: 'human' }]);
+
+    loaded!.updatedAt = '2026-12-24T00:00:00.000Z';
+    await store.updateTask(loaded!);
+    const afterUpdate = JSON.parse(await readFile(taskFile, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    expect(afterUpdate.schemaVersion).toBe(1);
+    expect(afterUpdate.subtitlePreferredLanguage).toBe('en');
+    expect(afterUpdate.subtitleTracks).toEqual([
+      { language: 'zh', subtitleType: 'human' },
+    ]);
+  });
 });

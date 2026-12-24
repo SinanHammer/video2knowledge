@@ -89,6 +89,24 @@ describe('external boundary', () => {
     }
   });
 
+  it('keeps subtitle and evidence package modules free of process and credential access', async () => {
+    const files = [
+      'src/pipeline/subtitle-processor.ts',
+      'src/pipeline/evidence-package.ts',
+      'src/shared/evidence-contracts.ts',
+    ];
+    const sources = await Promise.all(
+      files.map((file) => readFile(path.resolve(process.cwd(), file), 'utf8')),
+    );
+
+    for (const source of sources) {
+      expect(source).not.toMatch(/node:child_process/);
+      expect(source).not.toMatch(/node:net/);
+      expect(source).not.toMatch(/\bfetch\s*\(/);
+      expect(source).not.toMatch(/cookie/i);
+    }
+  });
+
   it('keeps task orchestration free of direct CLI and process imports (design D2/D4)', async () => {
     const source = await readFile(
       path.resolve(process.cwd(), 'src/main/task-orchestration.ts'),

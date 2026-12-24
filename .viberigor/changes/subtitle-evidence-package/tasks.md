@@ -49,7 +49,7 @@
   - Verify: `npm test -- ipc-security` 全通过；`npm run typecheck` 退 0
   - Depends on: 2.3
 
-- [ ] 3.2 外部边界与存储守卫演进
+- [x] 3.2 外部边界与存储守卫演进
   - Files: `tests/integration/external-boundary.test.ts`、`tests/integration/task-store.test.ts`
   - Steps: 先写失败测试（新增 `src/pipeline/subtitle-processor.ts`、`src/pipeline/evidence-package.ts`、`src/shared/evidence-contracts.ts` 均未导入 `node:child_process`、不读取 Cookie；`task.json` schemaVersion 1、未知字段含 `subtitlePreferredLanguage`/`subtitleTracks` 透传、损坏隔离与原子写不回归）→ 更新守卫列表与用例 → 运行 `npm test -- external-boundary task-store`
   - Verify: `npm test -- external-boundary task-store` 全通过

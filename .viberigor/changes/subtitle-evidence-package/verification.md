@@ -15,7 +15,7 @@
 | 2.2 | npm test -- stage-worker; npm run lint; npm run typecheck | 15/15 通过 | 新增 subtitle/package 作业与 staging 不改动既有 package/ |
 | 2.3 | npm test -- subtitle-package-flow task-orchestration; npm test --maxWorkers=4; npm run lint; npm run typecheck; npm run make | 33/33 通过；全量 239/239 通过；lint/typecheck/make 退 0 | 五阶段链、同步单飞、三分支提交与版本回退、归档/swap 失败回滚 |
 | 3.1 | npm test -- ipc-security; npm run lint; npm run typecheck | 10/10 通过 | `tasks:retry` 可选 `options` 白名单校验、preload 透传、origin 校验不回归 |
-| 3.2 | | | |
+| 3.2 | npm test -- external-boundary task-store; npm run lint; npm run typecheck | 14/14 通过 | 字幕/任务包模块无进程与 Cookie 访问；schemaVersion 1 与未知字段透传不回归 |
 | 4.1 | | | |
 | 4.2 | | | |
 
