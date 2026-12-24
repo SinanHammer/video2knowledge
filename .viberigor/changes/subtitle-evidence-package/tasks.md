@@ -63,7 +63,7 @@
   - Verify: `npm test -- renderer-task-panel` 全通过；`npm run typecheck` 退 0
   - Depends on: 3.1
 
-- [ ] 4.2 全量回归、规格一致性与人工验收清单
+- [x] 4.2 全量回归、规格一致性与人工验收清单
   - Files: `.viberigor/changes/subtitle-evidence-package/verification.md`
   - Steps: 运行 `npm test`、`npm run lint`、`npm run typecheck`、`npm run make`、后台 `npm start` 进程观察、`D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 963c788..HEAD`、`node .agents/skills/vr-onboard/scripts/manifest.mjs verify`；对照 `specs/subtitle-evidence-package/spec.md` 与 `specs/bili23-download/spec.md` 逐条核对；记录性能基准机 CPU/内存/磁盘与实测耗时；列出真实样本（人工/AI/无字幕）人工验收清单
   - Verify: 所有命令退出 0；`verification.md` 逐条给出 AC1–AC10 证据与未覆盖范围
