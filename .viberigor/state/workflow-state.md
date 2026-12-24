@@ -943,7 +943,7 @@
 
 | S8-2 | 方案 | 方案对比与取舍确认；`design.md` 含影响分析、决策、兼容、回归、回退、L3 检查点；独立工程评审通过 | vr-spec-propose、vr-critique | 已完成 | `design.md` 已写（D1–D9、CP1–CP3）；第 1 轮独立工程评审返回 9 必须解决/11 建议解决，全部采纳并按推荐方案修订；第 2 轮通过 + 定向复查通过（N2-S1..N2-S4 已收敛），提交 `99f339d` | 阶段 3 规格与任务 |
 | S8-5 | 回归与审查、交付、归档 | C1–C4/W1–W9 修复、252/252 全量回归、manifest/提交信息/打包启动、规格同步与需求目录归档 | vr-verify-done、vr-code-review、vr-spec-sync、vr-spec-archive、vr-test-baseline | 已完成 | 阶段 5 修复 `8317801`、阶段 6 规格同步 `18b4bcb`、阶段 7 归档 `f5757ff` 与最终提交；需求目录已归档，基线刷新至 252/252 | 关闭执行段 8，进入第 5 个变更 |
-| S8-3 | 规格与任务 | 每个能力一份规格变更、任务清单按依赖排序且粒度可验证；用户确认任务顺序 | vr-spec-propose | 已完成 | 已写 `specs/subtitle-evidence-package/spec.md`（8 条 ADD 需求）与 `specs/bili23-download/spec.md`（1 条 MODIFIED 需求）、`tasks.md`（4 组 10 任务、CP1–CP3） | 按用户目标完成全部变更、优先推荐方案，直接按已确认规格进入阶段 4 实现 |
+| S8-3 | 规格与任务 | 每个能力一份规格变更、任务清单按依赖排序且粒度可验证；用户确认任务顺序 | vr-spec-propose | 已完成 | 已写 `specs/subtitle-evidence-package/spec.md`（8 条 ADD 需求）与 `specs/bili23-download/spec.md`（1 条 MODIFIED 需求）、`tasks.md`（4 组 10 任务、CP1–CP3） | 按用户目标完成全部变更、优先推荐方案，直接按已确认规格进入阶段 4 实现 |
 
 
 ### 事件历史
@@ -1002,8 +1002,11 @@
 ### 步骤
 
 | S9-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，用户确认提交 | vr-spec-propose | 已完成 | 按已确认 PRD/架构/roadmap 写 `change.yaml` 与 `proposal.md`（新能力 `result-validation`，MODIFIED `bili23-download`、`local-task-workspace`，9 条 AC，L3）；`roadmap.md` 第 5 项标“进行中”；提交 `1ed1023`；按用户已授权“完成全部、推荐优先”自动推进 | 阶段 2 方案 |
-| S9-2 | 方案 | 独立工程评审通过，设计无阻塞矛盾 | vr-spec-propose、vr-critique | 进行中 | `design.md` 已写（D1–D5、CP1–CP2），独立只读评审进行中 | 阶段 3 规格与任务 |
+| S9-2 | 方案 | 独立工程评审通过，设计无阻塞矛盾 | vr-spec-propose、vr-critique | 已完成 | 三轮独立评审收敛 M1–M9/R1–R5/S1–S9/N-R1–N-R4，用户裁定三项口径（不设 running / 编排读磁盘旧版本 / 纯文本视为合法 Markdown），同步 `proposal.md` 与 `architecture.md` 并重记 manifest；提交 `e58dbc1` | 阶段 3 规格与任务 |
+| S9-3 | 规格与任务 | 规格变更与任务清单完整、依赖无环、门禁通过 | vr-spec-propose、vr-task-breakdown | 已完成 | 4 份 specs delta（result-validation、bili23-download、local-task-workspace、subtitle-evidence-package）与 `tasks.md`（6 项 + CP1/CP2），提交 `0ad082c`；阶段 4 起点 | 阶段 4 开发 |
 
 ### 事件历史
 
 - `2026-12-24 17:05 +08:00` `S9-1`：执行段 8 归档提交 `97fa8b5` 后按 roadmap 开启第 5 个变更，阶段 1 提交 `1ed1023`；进入阶段 2 并启动独立只读工程评审。
+- `2026-12-24 17:40 +08:00` `S9-2`：三轮独立评审后设计通过，提交 `e58dbc1`。
+- `2026-12-24 17:55 +08:00` `S9-3`：规格变更与任务清单提交 `0ad082c`，进入阶段 4。
