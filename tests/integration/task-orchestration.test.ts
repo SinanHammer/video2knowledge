@@ -39,7 +39,14 @@ function failure(
   code: string,
   artifacts: DownloadArtifactManifestEntry[] = [],
 ): Bili23WorkerEvent {
-  const error = getDownloadError(code) as DownloadErrorInfo;
+  const error =
+    getDownloadError(code) ??
+    ({
+      code,
+      needsUser: false,
+      message: code,
+      retryAction: '重试。',
+    } as DownloadErrorInfo);
   return { jobId: 'job', kind: 'done', ok: false, error, artifacts };
 }
 
@@ -128,7 +135,13 @@ function eventFor(request: Bili23JobRequest): Bili23WorkerEvent {
   if (request.stage === 'environment') {
     return environmentDone();
   }
-  return request.stage === 'link' ? linkDone() : materialDone();
+  if (request.stage === 'link') {
+    return linkDone();
+  }
+  if (request.stage === 'material') {
+    return materialDone();
+  }
+  return failure('SUBTITLE_NO_AVAILABLE');
 }
 
 function createOrchestration(
@@ -169,9 +182,11 @@ describe('task orchestration', () => {
       return;
     }
     expect(
-      requests.map((request) =>
-        request.kind === 'run-stage' ? request.stage : request.kind,
-      ),
+      requests
+        .map((request) =>
+          request.kind === 'run-stage' ? request.stage : request.kind,
+        )
+        .filter((stage) => stage !== 'subtitle' && stage !== 'package'),
     ).toEqual(['environment', 'link', 'material']);
     expect(stageOf(stored, 'environment').status).toBe('succeeded');
     expect(stageOf(stored, 'environment').message).toBe('bili23 3.0.0');
@@ -182,7 +197,7 @@ describe('task orchestration', () => {
     expect(stored.source.durationSeconds).toBe(2400);
     expect(stored.paths.source).toBe('source/attempt-001');
     expect(stored.paths.video).toBe('source/attempt-001/video.mp4');
-    expect(stored.paths.subtitle).toBe('source/attempt-001/subtitle.srt');
+    expect(stored.paths.subtitle).toBeNull();
     expect(stored.artifacts.map((artifact) => artifact.lifecycle)).toEqual([
       'current',
       'current',
@@ -275,7 +290,9 @@ describe('task orchestration', () => {
 
     await orchestration.retryStage(seeded.id, 'material');
     await orchestration.settle();
-    expect(stagesRun).toEqual(['material']);
+    expect(
+      stagesRun.filter((stage) => stage !== 'subtitle' && stage !== 'package'),
+    ).toEqual(['material']);
   });
 
   it('stops the chain at a needs_user credential failure without starting material (spec R1/R6: needs_user 停链)', async () => {
@@ -365,7 +382,9 @@ describe('task orchestration', () => {
     const retried = await orchestration.retryStage(seeded.id, 'environment');
     expect(retried.ok).toBe(true);
     await orchestration.settle();
-    expect(stagesRun).toEqual(['environment', 'link', 'material']);
+    expect(
+      stagesRun.filter((stage) => stage !== 'subtitle' && stage !== 'package'),
+    ).toEqual(['environment', 'link', 'material']);
     const stored = await tasks.getTask(seeded.id);
     expect(stored && stageOf(stored, 'material').status).toBe('succeeded');
   });
@@ -431,7 +450,7 @@ describe('task orchestration', () => {
     expect(retried).toMatchObject({ ok: false, code: 'STAGE_NOT_RETRYABLE' });
   });
 
-  it('rejects retry of a stage outside the download chain (spec R6 / design D10b)', async () => {
+  it('rejects retry of a stage outside the five-stage pipeline', async () => {
     const base = await tasks.createTask('BV12345678901');
     if (!base.ok) {
       return;
@@ -439,7 +458,7 @@ describe('task orchestration', () => {
     const orchestration = createOrchestration(async () => {
       throw new Error('no job should start');
     });
-    const retried = await orchestration.retryStage(base.task.id, 'subtitle');
+    const retried = await orchestration.retryStage(base.task.id, 'manual');
     expect(retried).toMatchObject({ ok: false, code: 'STAGE_NOT_AVAILABLE' });
   });
 
@@ -496,7 +515,16 @@ describe('task orchestration', () => {
       while (!done && Date.now() - start < 4000) {
         const next = pending.shift();
         if (next) {
-          next.resolve(eventFor(next.request));
+          const event = eventFor(next.request);
+          if (
+            event.ok &&
+            event.outcome.kind === 'run-stage' &&
+            event.outcome.stage === 'package'
+          ) {
+            next.resolve(failure('SUBTITLE_NO_AVAILABLE'));
+          } else {
+            next.resolve(event);
+          }
         }
         await tick();
       }
@@ -510,7 +538,7 @@ describe('task orchestration', () => {
 
     const started = await orchestration.retryStage(
       other.ok ? other.task.id : '',
-      'environment',
+      'subtitle',
     );
     expect(started.ok).toBe(true);
     await drainAndSettle();
@@ -723,7 +751,8 @@ describe('task orchestration', () => {
           .slice(1)
           .map((request) =>
             request.kind === 'run-stage' ? request.stage : request.kind,
-          ),
+          )
+          .filter((stage) => stage !== 'subtitle' && stage !== 'package'),
       ).toEqual(['environment', 'link', 'material']);
       expect(created.task.dedupeKey).toBe(
         'https://www.bilibili.com/video/BV98765432109?p=2',

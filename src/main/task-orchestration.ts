@@ -1,6 +1,13 @@
+import { randomUUID } from 'node:crypto';
+import fsSync from 'node:fs';
+import fs from 'node:fs/promises';
 import path from 'node:path';
-import { readdir } from 'node:fs/promises';
 import { canonicalizeVideoInput } from '../pipeline/canonical-url.js';
+import { verifyPackage } from '../pipeline/evidence-package.js';
+import {
+  getEvidenceError,
+  isSubtitleLanguage,
+} from '../shared/evidence-contracts.js';
 import type { TaskStore } from '../pipeline/task-store.js';
 import type {
   CreateTaskResult,
@@ -13,21 +20,34 @@ import {
   type Bili23JobRequest,
   type Bili23WorkerEvent,
   type DownloadArtifactManifestEntry,
-  type DownloadStageName,
+  type PipelineStageName,
 } from '../shared/download-contracts.js';
 
 export interface TaskOrchestrationDeps {
   taskStore: TaskStore;
   runJob: (request: Bili23JobRequest) => Promise<Bili23WorkerEvent>;
+  archiveNote?: (taskDir: string, finalNote: string) => Promise<boolean>;
+  swapPackage?: (
+    taskDir: string,
+    packageDir: string,
+    stagingDir: string,
+    rename: (from: string, to: string) => void,
+  ) => boolean;
 }
 
 export type OrchestrationResult =
   { ok: true; task: TaskRecord } | { ok: false; code: string; message: string };
 
-const CHAIN_ORDER: readonly DownloadStageName[] = [
+export interface RetryOptions {
+  subtitleLanguage?: unknown;
+}
+
+const CHAIN_ORDER: readonly PipelineStageName[] = [
   'environment',
   'link',
   'material',
+  'subtitle',
+  'package',
 ];
 const ATTEMPT_PATH_PATTERN = /^source\/attempt-(\d+)\//;
 const SHORT_LINK_PATTERN = /^https:\/\/b23\.tv\//i;
@@ -36,7 +56,7 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-function isDownloadStage(stage: TaskStageName): stage is DownloadStageName {
+function isPipelineStage(stage: TaskStageName): stage is PipelineStageName {
   return (CHAIN_ORDER as readonly TaskStageName[]).includes(stage);
 }
 
@@ -49,7 +69,7 @@ function findStage(task: TaskRecord, name: TaskStageName): TaskStage {
 }
 
 function errorResult(code: string): OrchestrationResult {
-  const info = getDownloadError(code);
+  const info = getDownloadError(code) ?? getEvidenceError(code);
   if (!info) {
     return { ok: false, code, message: '未知错误。' };
   }
@@ -62,8 +82,13 @@ function attemptDirName(attempt: number): string {
 
 export class TaskOrchestration {
   private readonly deps: TaskOrchestrationDeps;
-  private chain: Promise<void> = Promise.resolve();
+  private chain: Promise<void> | null = null;
   private busy = false;
+  private pendingChain: {
+    taskId: string;
+    index: number;
+    preStarted: boolean;
+  } | null = null;
 
   constructor(deps: TaskOrchestrationDeps) {
     this.deps = deps;
@@ -156,7 +181,7 @@ export class TaskOrchestration {
       }
       result.task.source.input = trimmed;
       await this.deps.taskStore.updateTask(result.task);
-      void this.scheduleChain(result.task.id, 0, false);
+      this.startChainWhenIdle(result.task.id, 0, false);
       return {
         ...result,
         task: structuredClone(result.task),
@@ -167,7 +192,7 @@ export class TaskOrchestration {
     if (!result.ok) {
       return result;
     }
-    void this.scheduleChain(result.task.id, 0, false);
+    this.startChainWhenIdle(result.task.id, 0, false);
     return {
       ...result,
       task: structuredClone(result.task),
@@ -214,94 +239,170 @@ export class TaskOrchestration {
     return { ok: true, episodeNumber };
   }
 
-  async continueTask(taskId: string): Promise<OrchestrationResult> {
+  private acquireLane(): boolean {
     if (this.busy) {
+      return false;
+    }
+    this.busy = true;
+    return true;
+  }
+
+  private releaseLane(): void {
+    this.busy = false;
+    const pending = this.pendingChain;
+    this.pendingChain = null;
+    if (pending) {
+      this.busy = true;
+      this.scheduleChain(pending.taskId, pending.index, pending.preStarted);
+    }
+  }
+
+  private scheduleChain(
+    taskId: string,
+    index: number,
+    preStarted: boolean,
+  ): void {
+    const run = this.runFrom(taskId, index, preStarted)
+      .catch(() => {
+        // Keep the lane alive even if an unexpected orchestration error occurs.
+      })
+      .finally(() => {
+        if (this.chain === run) {
+          this.chain = null;
+        }
+      });
+    this.chain = run;
+  }
+
+  private startChainWhenIdle(
+    taskId: string,
+    index: number,
+    preStarted: boolean,
+  ): void {
+    if (this.busy) {
+      this.pendingChain = { taskId, index, preStarted };
+      return;
+    }
+    this.busy = true;
+    this.scheduleChain(taskId, index, preStarted);
+  }
+
+  async continueTask(taskId: string): Promise<OrchestrationResult> {
+    const acquired = this.acquireLane();
+    if (!acquired) {
       return errorResult('STAGE_BUSY');
     }
-    const task = await this.deps.taskStore.getTask(taskId);
-    if (!task) {
-      return errorResult('TASK_NOT_FOUND');
+    try {
+      const task = await this.deps.taskStore.getTask(taskId);
+      if (!task) {
+        this.releaseLane();
+        return errorResult('TASK_NOT_FOUND');
+      }
+      if (task.stages.some((stage) => stage.status === 'running')) {
+        this.releaseLane();
+        return errorResult('STAGE_BUSY');
+      }
+      const index = CHAIN_ORDER.findIndex(
+        (name) => findStage(task, name).status !== 'succeeded',
+      );
+      if (index === -1) {
+        this.releaseLane();
+        return { ok: true, task };
+      }
+      const start = await this.markRunning(task, CHAIN_ORDER[index]!);
+      if (!start) {
+        this.releaseLane();
+        return errorResult('STAGE_NOT_RETRYABLE');
+      }
+      this.scheduleChain(taskId, index, true);
+      const updated = await this.deps.taskStore.getTask(taskId);
+      return { ok: true, task: updated ?? task };
+    } catch (error) {
+      this.releaseLane();
+      throw error;
     }
-    if (task.stages.some((stage) => stage.status === 'running')) {
-      return errorResult('STAGE_BUSY');
-    }
-    const index = CHAIN_ORDER.findIndex(
-      (name) => findStage(task, name).status !== 'succeeded',
-    );
-    if (index === -1) {
-      return { ok: true, task };
-    }
-    const start = await this.markRunning(task, CHAIN_ORDER[index]!);
-    if (!start) {
-      return errorResult('STAGE_NOT_RETRYABLE');
-    }
-    void this.scheduleChain(taskId, index, true);
-    const updated = await this.deps.taskStore.getTask(taskId);
-    return { ok: true, task: updated ?? task };
   }
 
   async retryStage(
     taskId: string,
     stageName: TaskStageName,
+    options?: RetryOptions,
   ): Promise<OrchestrationResult> {
-    if (this.busy) {
+    const acquired = this.acquireLane();
+    if (!acquired) {
       return errorResult('STAGE_BUSY');
     }
-    const task = await this.deps.taskStore.getTask(taskId);
-    if (!task) {
-      return errorResult('TASK_NOT_FOUND');
-    }
-    if (!isDownloadStage(stageName)) {
-      return errorResult('STAGE_NOT_AVAILABLE');
-    }
-    if (task.stages.some((stage) => stage.status === 'running')) {
-      return errorResult('STAGE_BUSY');
-    }
-    const stage = findStage(task, stageName);
-    if (
-      stage.status !== 'pending' &&
-      stage.status !== 'failed' &&
-      stage.status !== 'needs_user'
-    ) {
-      return errorResult('STAGE_NOT_RETRYABLE');
-    }
-    const index = CHAIN_ORDER.indexOf(stageName);
-    for (const predecessor of CHAIN_ORDER.slice(0, index)) {
-      if (findStage(task, predecessor).status !== 'succeeded') {
+    try {
+      const language = options?.subtitleLanguage;
+      const task = await this.deps.taskStore.getTask(taskId);
+      if (!task) {
+        this.releaseLane();
+        return errorResult('TASK_NOT_FOUND');
+      }
+      if (!isPipelineStage(stageName)) {
+        this.releaseLane();
+        return errorResult('STAGE_NOT_AVAILABLE');
+      }
+      if (task.stages.some((stage) => stage.status === 'running')) {
+        this.releaseLane();
+        return errorResult('STAGE_BUSY');
+      }
+      const stage = findStage(task, stageName);
+      if (language !== undefined && !isSubtitleLanguage(language)) {
+        this.releaseLane();
+        return errorResult('INVALID_SUBTITLE_LANGUAGE');
+      }
+      const regeneration =
+        stageName === 'package' && stage.status === 'succeeded';
+      if (
+        !regeneration &&
+        stage.status !== 'pending' &&
+        stage.status !== 'failed' &&
+        stage.status !== 'needs_user'
+      ) {
+        this.releaseLane();
         return errorResult('STAGE_NOT_RETRYABLE');
       }
+      const index = CHAIN_ORDER.indexOf(stageName);
+      for (const predecessor of CHAIN_ORDER.slice(0, index)) {
+        if (findStage(task, predecessor).status !== 'succeeded') {
+          this.releaseLane();
+          return errorResult('STAGE_NOT_RETRYABLE');
+        }
+      }
+      if (language !== undefined && stageName === 'subtitle') {
+        (task as Record<string, unknown>).subtitlePreferredLanguage = language;
+      }
+      const started = await this.markRunning(task, stageName);
+      if (!started || this.chain) {
+        this.releaseLane();
+        return errorResult('STAGE_BUSY');
+      }
+      this.scheduleChain(taskId, index, true);
+      const updated = await this.deps.taskStore.getTask(taskId);
+      return { ok: true, task: updated ?? task };
+    } catch (error) {
+      this.releaseLane();
+      throw error;
     }
-    const started = await this.markRunning(task, stageName);
-    if (!started) {
-      return errorResult('STAGE_BUSY');
-    }
-    void this.scheduleChain(taskId, index, true);
-    const updated = await this.deps.taskStore.getTask(taskId);
-    return { ok: true, task: updated ?? task };
   }
 
   async settle(): Promise<void> {
-    await this.chain;
-  }
-
-  private async scheduleChain(
-    taskId: string,
-    index: number,
-    preStarted: boolean,
-  ): Promise<void> {
-    if (this.busy) {
-      return;
+    for (let i = 0; i < 20; i += 1) {
+      const current = this.chain;
+      if (!current) {
+        return;
+      }
+      await current;
+      if (this.chain === current && !this.pendingChain) {
+        return;
+      }
     }
-    this.busy = true;
-    this.chain = this.runFrom(taskId, index, preStarted).finally(() => {
-      this.busy = false;
-    });
-    await this.chain;
   }
 
   private async nextAttemptNumber(
     task: TaskRecord,
-    stage: DownloadStageName,
+    stage: PipelineStageName,
   ): Promise<number> {
     let max = findStage(task, stage).attempt;
     if (stage === 'material') {
@@ -313,9 +414,12 @@ export class TaskOrchestration {
       }
       try {
         const sourceDir = await this.deps.taskStore.getTaskRootPath();
-        const entries = await readdir(path.join(sourceDir, task.id, 'source'), {
-          withFileTypes: true,
-        });
+        const entries = await fs.readdir(
+          path.join(sourceDir, task.id, 'source'),
+          {
+            withFileTypes: true,
+          },
+        );
         for (const entry of entries) {
           const matched = /^attempt-(\d+)$/.exec(entry.name);
           if (matched && entry.isDirectory()) {
@@ -331,7 +435,7 @@ export class TaskOrchestration {
 
   private async markRunning(
     task: TaskRecord,
-    stage: DownloadStageName,
+    stage: PipelineStageName,
   ): Promise<boolean> {
     const entry = findStage(task, stage);
     const attempt = await this.nextAttemptNumber(task, stage);
@@ -348,6 +452,18 @@ export class TaskOrchestration {
   }
 
   private async runFrom(
+    taskId: string,
+    startIndex: number,
+    preStarted: boolean,
+  ): Promise<void> {
+    try {
+      await this.runChain(taskId, startIndex, preStarted);
+    } finally {
+      this.releaseLane();
+    }
+  }
+
+  private async runChain(
     taskId: string,
     startIndex: number,
     preStarted: boolean,
@@ -386,7 +502,7 @@ export class TaskOrchestration {
 
   private async runStageJob(
     taskId: string,
-    stageName: DownloadStageName,
+    stageName: PipelineStageName,
   ): Promise<boolean> {
     const task = await this.deps.taskStore.getTask(taskId);
     if (!task) {
@@ -403,6 +519,17 @@ export class TaskOrchestration {
       attemptDirName: attemptDirName(stage.attempt),
       episodeNumber: task.source.episodeNumber,
     };
+    if (stageName === 'subtitle') {
+      const preferred = (task as Record<string, unknown>)
+        .subtitlePreferredLanguage;
+      if (typeof preferred === 'string') {
+        job.subtitleLanguage = preferred;
+      }
+      const tracks = (task as Record<string, unknown>).subtitleTracks;
+      if (Array.isArray(tracks)) {
+        job.subtitleTracks = tracks;
+      }
+    }
 
     let event: Bili23WorkerEvent;
     try {
@@ -421,7 +548,7 @@ export class TaskOrchestration {
 
   private async applyOutcome(
     taskId: string,
-    stageName: DownloadStageName,
+    stageName: PipelineStageName,
     event: Bili23WorkerEvent,
   ): Promise<boolean> {
     const task = await this.deps.taskStore.getTask(taskId);
@@ -432,33 +559,75 @@ export class TaskOrchestration {
     stage.finishedAt = nowIso();
 
     if (event.ok) {
+      const outcome = event.outcome;
+      if (outcome.kind !== 'run-stage' || outcome.stage !== stageName) {
+        const info = getDownloadError('WORKER_CRASHED')!;
+        stage.status = 'failed';
+        stage.code = info.code;
+        stage.message = info.message;
+        stage.retryAction = info.retryAction;
+        task.updatedAt = nowIso();
+        await this.deps.taskStore.updateTask(task);
+        return true;
+      }
       stage.status = 'succeeded';
       stage.code = null;
       stage.retryAction = null;
-      const outcome = event.outcome;
-      if (outcome.kind === 'run-stage' && outcome.stage === 'environment') {
+      if (stageName === 'environment') {
         stage.message = outcome.message;
-      } else if (
-        outcome.kind === 'run-stage' &&
-        outcome.stage === 'link' &&
-        outcome.metadata
-      ) {
+      } else if (stageName === 'link' && outcome.metadata) {
         stage.message = null;
         task.source.title = outcome.metadata.title;
         task.source.uploader = outcome.metadata.uploader;
         task.source.durationSeconds = outcome.metadata.durationSeconds;
         task.source.bvid = outcome.metadata.bvid;
-      } else if (outcome.kind === 'run-stage' && outcome.stage === 'material') {
+        if (outcome.metadata.subtitleTracks) {
+          (task as Record<string, unknown>).subtitleTracks =
+            outcome.metadata.subtitleTracks;
+        }
+      } else if (stageName === 'material') {
         stage.message = null;
         const dir = attemptDirName(stage.attempt);
         this.promoteArtifacts(task, dir, outcome.artifacts);
+        this.resetDownstreamStages(task);
+      } else if (stageName === 'subtitle' && 'subtitle' in outcome) {
+        stage.message = null;
+        const info = outcome.subtitle;
+        task.subtitle = {
+          path: info.path,
+          language: info.language,
+          subtitleType: info.subtitleType,
+          cueCount: info.cueCount,
+          coveredSeconds: info.coveredSeconds,
+        };
+        task.paths.subtitle = info.path;
+        if (!('artifacts' in outcome) || outcome.artifacts.length === 0) {
+          task.artifacts.push({
+            path: `source/${attemptDirName(stage.attempt)}/${info.relativePath}`,
+            kind: 'subtitle',
+            sizeBytes: info.sizeBytes,
+            sha256: info.sha256,
+            lifecycle: 'current',
+          });
+        }
+      } else if (stageName === 'package' && 'package' in outcome) {
+        stage.message = null;
+        const stop = await this.commitPackage(task, outcome.package);
+        if (stop) {
+          task.updatedAt = nowIso();
+          await this.deps.taskStore.updateTask(task);
+          return true;
+        }
       }
       task.updatedAt = nowIso();
       await this.deps.taskStore.updateTask(task);
       return false;
     }
 
-    const info = getDownloadError(event.error.code) ?? event.error;
+    const info =
+      getDownloadError(event.error.code) ??
+      getEvidenceError(event.error.code) ??
+      event.error;
     stage.code = info.code;
     stage.message = info.message;
     stage.retryAction = info.retryAction;
@@ -478,6 +647,232 @@ export class TaskOrchestration {
     task.updatedAt = nowIso();
     await this.deps.taskStore.updateTask(task);
     return true;
+  }
+
+  private async commitPackage(
+    task: TaskRecord,
+    result: {
+      stagingDir: string;
+      evidenceSha256: string;
+      revision: number;
+      files: Array<{ fileName: string; sizeBytes: number; sha256: string }>;
+    },
+  ): Promise<boolean> {
+    const root = await this.deps.taskStore.getTaskRootPath();
+    const taskDir = path.join(root, task.id);
+    const packageDir = path.join(taskDir, 'package');
+    const stagingDir = path.resolve(result.stagingDir);
+    if (path.dirname(stagingDir) !== path.resolve(taskDir)) {
+      return this.failEvidence(task, 'package', 'PACKAGE_WRITE_FAILED');
+    }
+    const previous = task.package.evidenceSha256;
+    const first = previous === null && task.paths.finalNote === null;
+    if (first) {
+      task.package.revision = Math.max(1, task.package.revision + 1);
+      task.package.generatedAt = nowIso();
+      task.package.evidenceSha256 = result.evidenceSha256;
+      if (!this.swapPackage(taskDir, packageDir, stagingDir)) {
+        return this.failEvidence(task, 'package', 'PACKAGE_WRITE_FAILED');
+      }
+      this.registerPackageArtifacts(task, result.files);
+      task.paths.package = 'package';
+      task.result.status = 'awaiting_result';
+      this.setInformationalStage(task, 'manual', 'needs_user', null);
+      this.setInformationalStage(task, 'result', 'pending', null);
+      return false;
+    }
+    if (previous === result.evidenceSha256) {
+      const verified = await verifyPackage(packageDir);
+      if (verified.ok) {
+        await fs.rm(stagingDir, { recursive: true, force: true });
+        findStage(task, 'package').status = 'succeeded';
+        return false;
+      }
+      if (!this.swapPackage(taskDir, packageDir, stagingDir)) {
+        return this.failEvidence(task, 'package', 'PACKAGE_VERIFY_FAILED');
+      }
+      this.registerPackageArtifacts(task, result.files);
+      task.paths.package = 'package';
+      return false;
+    }
+    const archived = await this.archiveFinalNote(task, taskDir);
+    if (!archived) {
+      return this.failEvidence(task, 'package', 'PACKAGE_ARCHIVE_FAILED');
+    }
+    if (!this.swapPackage(taskDir, packageDir, stagingDir)) {
+      return this.failEvidence(task, 'package', 'PACKAGE_WRITE_FAILED');
+    }
+    task.package.revision = task.package.revision + 1;
+    task.package.generatedAt = nowIso();
+    task.package.evidenceSha256 = result.evidenceSha256;
+    this.registerPackageArtifacts(task, result.files);
+    task.paths.package = 'package';
+    task.paths.finalNote = null;
+    task.result.status = 'awaiting_result';
+    task.result.userResultPath = null;
+    task.result.validation = null;
+    const info = getEvidenceError('EVIDENCE_VERSION_CHANGED')!;
+    this.setInformationalStage(task, 'manual', 'needs_user', info);
+    this.setInformationalStage(task, 'result', 'pending', info);
+    return false;
+  }
+
+  private setInformationalStage(
+    task: TaskRecord,
+    name: TaskStageName,
+    status: 'needs_user' | 'pending',
+    info: ReturnType<typeof getEvidenceError>,
+  ): void {
+    const stage = findStage(task, name);
+    stage.status = status;
+    stage.code = info?.code ?? null;
+    stage.message = info?.message ?? null;
+    stage.retryAction = info?.retryAction ?? null;
+  }
+
+  private async archiveFinalNote(
+    task: TaskRecord,
+    taskDir: string,
+  ): Promise<boolean> {
+    const finalNote = task.paths.finalNote;
+    if (!finalNote) {
+      return true;
+    }
+    if (this.deps.archiveNote) {
+      return this.deps.archiveNote(taskDir, finalNote);
+    }
+    try {
+      const absolute = path.resolve(taskDir, finalNote);
+      if (!absolute.startsWith(path.resolve(taskDir) + path.sep)) {
+        return false;
+      }
+      const data = await fs.readFile(absolute);
+      const folder = path.join(
+        taskDir,
+        'archive',
+        `${nowIso().replace(/[-:.TZ]/g, '')}-${randomUUID().slice(0, 8)}`,
+      );
+      const target = path.join(folder, 'final.md');
+      await fs.mkdir(folder, { recursive: true });
+      await fs.writeFile(target, data, { flag: 'wx' });
+      await fs.rm(absolute, { recursive: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private swapPackage(
+    taskDir: string,
+    packageDir: string,
+    stagingDir: string,
+  ): boolean {
+    return this.swapPackageWithRename(
+      taskDir,
+      packageDir,
+      stagingDir,
+      (from, to) => fsSync.renameSync(from, to),
+    );
+  }
+
+  private swapPackageWithRename(
+    taskDir: string,
+    packageDir: string,
+    stagingDir: string,
+    rename: (from: string, to: string) => void,
+  ): boolean {
+    const oldDir = path.join(taskDir, `package-old-${process.pid}`);
+    let renamed = false;
+    const activeRename = this.deps.swapPackage
+      ? (from: string, to: string) => {
+          if (
+            !this.deps.swapPackage!(taskDir, packageDir, stagingDir, (a, b) =>
+              fsSync.renameSync(a, b),
+            )
+          ) {
+            throw new Error('simulated package swap failure');
+          }
+          rename(from, to);
+        }
+      : rename;
+    try {
+      if (fsSync.existsSync(packageDir)) {
+        activeRename(packageDir, oldDir);
+        renamed = true;
+      }
+      activeRename(stagingDir, packageDir);
+      fsSync.rmSync(oldDir, { recursive: true, force: true });
+      return true;
+    } catch {
+      if (renamed) {
+        try {
+          activeRename(oldDir, packageDir);
+        } catch {
+          // Keep oldDir for task-recovery cleanup if rollback fails.
+        }
+      }
+      return false;
+    }
+  }
+
+  private failEvidence(
+    task: TaskRecord,
+    stageName: PipelineStageName,
+    code: string,
+  ): boolean {
+    const info = getEvidenceError(code) ?? getDownloadError('WORKER_CRASHED')!;
+    const stage = findStage(task, stageName);
+    stage.status = 'failed';
+    stage.code = info.code;
+    stage.message = info.message;
+    stage.retryAction = info.retryAction;
+    return true;
+  }
+
+  private registerPackageArtifacts(
+    task: TaskRecord,
+    files: Array<{ fileName: string; sizeBytes: number; sha256: string }>,
+  ): void {
+    for (const artifact of task.artifacts) {
+      if (artifact.kind === 'package' && artifact.lifecycle === 'current') {
+        artifact.lifecycle = 'superseded';
+      }
+    }
+    for (const file of files) {
+      task.artifacts.push({
+        path: `package/${file.fileName}`,
+        kind: 'package',
+        sizeBytes: file.sizeBytes,
+        sha256: file.sha256,
+        lifecycle: 'current',
+      });
+    }
+  }
+
+  private resetDownstreamStages(task: TaskRecord): void {
+    for (const stage of task.stages) {
+      if (stage.name === 'subtitle' || stage.name === 'package') {
+        stage.status = 'pending';
+        stage.code = null;
+        stage.message = null;
+        stage.retryAction = null;
+        stage.startedAt = null;
+        stage.finishedAt = null;
+      }
+    }
+    task.subtitle = {
+      path: null,
+      language: null,
+      subtitleType: null,
+      cueCount: 0,
+      coveredSeconds: 0,
+    };
+    task.paths.subtitle = null;
+    for (const artifact of task.artifacts) {
+      if (artifact.kind === 'package' && artifact.lifecycle === 'current') {
+        artifact.lifecycle = 'superseded';
+      }
+    }
   }
 
   private promoteArtifacts(

@@ -35,7 +35,7 @@
   - Verify: `npm test -- stage-worker` 全通过；`npm run typecheck` 退 0
   - Depends on: 1.2, 1.3, 2.1
 
-- [ ] 2.3 五阶段编排、同步单飞、两阶段提交与证据版本回退
+- [x] 2.3 五阶段编排、同步单飞、两阶段提交与证据版本回退
   - Files: `src/main/task-orchestration.ts`、`tests/integration/subtitle-package-flow.test.ts`、`tests/integration/task-orchestration.test.ts`
   - Steps: 先写失败测试（`CHAIN_ORDER` 五阶段自动链与原三阶段不回归；`acquireLane()` 同步获取使并发重试仅派发一个作业；`retryStage` 校验 `options.subtitleLanguage` 白名单并写 `task.json.subtitlePreferredLanguage`；`package` `succeeded` 下显式重生成走 D6 首次/同指纹/版本变更三分支；同指纹先 `verifyPackage` 且保留 `generatedAt`/`revision`/结果；新指纹归档 `notes/final.md` 到 `archive/<timestamp>/`、清空 `paths.finalNote`、重置 `manual`/`result` 与 `result.status=awaiting_result`；归档失败 `PACKAGE_ARCHIVE_FAILED` 保持旧包与旧笔记；swap 失败回滚并 `PACKAGE_WRITE_FAILED`；`outcome.kind`/`outcome.stage` 不匹配按 `WORKER_CRASHED`；`material` 重试淘汰 `package` 类 `current` artifact、重置 `subtitle`/`package` 为 `pending` 且不归档笔记；错误文案不含本机路径）→ 实现 → 运行 `npm test -- subtitle-package-flow task-orchestration`
   - Verify: `npm test -- subtitle-package-flow task-orchestration` 全通过；全量 `npm test`、`npm run lint`、`npm run typecheck`、`npm run make` 退 0

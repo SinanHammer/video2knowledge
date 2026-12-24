@@ -401,10 +401,15 @@ describe('local IPC security', () => {
       return;
     }
 
-    const unavailable = await retry?.listener(event, first.id, 'subtitle');
+    const unavailable = await retry?.listener(event, first.id, 'manual');
     expect(unavailable).toMatchObject({
       ok: false,
       code: 'STAGE_NOT_AVAILABLE',
+    });
+    const prerequisite = await retry?.listener(event, first.id, 'subtitle');
+    expect(prerequisite).toMatchObject({
+      ok: false,
+      code: 'STAGE_NOT_RETRYABLE',
     });
     await setup.orchestration.settle();
 
