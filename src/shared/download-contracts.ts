@@ -253,6 +253,7 @@ export interface PackageStageMetadata {
   evidenceSha256: string;
   revision: number;
   files: PackageManifestEntry[];
+  generatedAt?: string;
 }
 
 export interface SubtitleTrackMeta {
@@ -278,6 +279,8 @@ export type Bili23JobRequest =
       episodeNumber: number;
       subtitleLanguage?: string;
       subtitleTracks?: SubtitleTrackMeta[];
+      packageRevision?: number;
+      packageGeneratedAt?: string;
     };
 
 export type Bili23JobOutcome =

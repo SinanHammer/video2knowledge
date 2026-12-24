@@ -90,7 +90,7 @@ export interface SubtitleCue {
   startSeconds: number;
   endSeconds: number;
   text: string;
-  subtitleType: 'human' | 'ai' | 'specified';
+  subtitleType: 'human' | 'ai' | 'specified' | null;
 }
 
 export interface EvidenceChunk {
@@ -113,7 +113,7 @@ export interface PackageSourceJson {
   uploader: string;
   durationSeconds: number | null;
   subtitlePath: string;
-  subtitleType: string;
+  subtitleType: string | null;
   language: string | null;
   generatedAt: string;
   packageRevision: number;

@@ -49,39 +49,50 @@ function normalizedExtension(fileName: string): string {
 
 function inferLanguageAndType(
   fileName: string,
-  nfoText: string,
-  tracks: SubtitleTrackInfo[],
+  track: SubtitleTrackInfo | undefined,
 ): {
   language: string | null;
   subtitleType: SubtitleCandidate['subtitleType'];
 } {
-  const haystack = `${fileName}\n${nfoText}\n${tracks
-    .map(
-      (track) =>
-        `${track.language ?? ''} ${track.type ?? ''} ${track.subtitleType ?? ''}`,
-    )
-    .join('\n')}`.toLowerCase();
+  const lowered = fileName.toLowerCase();
+  const typeText = [track?.type ?? '', track?.subtitleType ?? '']
+    .join(' ')
+    .toLowerCase();
+  const languageText = `${lowered} ${track?.language ?? ''}`.toLowerCase();
 
   let language: string | null = null;
-  if (/(zh|中文|chinese|简体|繁体|简|繁)/.test(haystack)) {
+  if (/(zh|中文|chinese|简体|繁体|简|繁)/.test(languageText)) {
     language = 'zh';
-  } else if (/(^|[^a-z])en(?:$|[^a-z])|english|英语|英文/.test(haystack)) {
+  } else if (/(^|[^a-z])en(?:$|[^a-z])|english|英语|英文/.test(languageText)) {
     language = 'en';
   } else if (
-    /(^|[^a-z])ja(?:p)?(?:$|[^a-z])|japanese|日语|日文/.test(haystack)
+    /(^|[^a-z])ja(?:p)?(?:$|[^a-z])|japanese|日语|日文/.test(languageText)
   ) {
     language = 'ja';
-  } else if (/(^|[^a-z])ko(?:$|[^a-z])|korean|韩语|韩文/.test(haystack)) {
+  } else if (/(^|[^a-z])ko(?:$|[^a-z])|korean|韩语|韩文/.test(languageText)) {
     language = 'ko';
   }
 
   let subtitleType: SubtitleCandidate['subtitleType'] = null;
-  if (/(human|人工)/.test(haystack)) {
+  if (/(^|[^a-z])human(?:$|[^a-z])|人工/.test(typeText)) {
     subtitleType = 'human';
-  } else if (/(ai|自动|auto)/.test(haystack)) {
+  } else if (
+    /(^|[^a-z])ai(?:$|[^a-z])|(?<![a-z])auto(?:$|[^a-z])|自动/.test(typeText)
+  ) {
     subtitleType = 'ai';
-  } else if (/specified|指定/.test(haystack)) {
+  } else if (/specified|指定/.test(typeText)) {
     subtitleType = 'specified';
+  }
+  if (subtitleType === null) {
+    if (/(^|[^a-z])human(?:$|[^a-z])|人工/.test(lowered)) {
+      subtitleType = 'human';
+    } else if (
+      /(^|[^a-z])ai(?:$|[^a-z])|(?<![a-z])auto(?:$|[^a-z])|自动/.test(lowered)
+    ) {
+      subtitleType = 'ai';
+    } else if (/specified|指定/.test(lowered)) {
+      subtitleType = 'specified';
+    }
   }
   return { language, subtitleType };
 }
@@ -140,11 +151,11 @@ export function formatTimestamp(seconds: number): string {
 export function parseSrt(
   content: string,
   episodeNumber: number,
-  subtitleType: SubtitleCue['subtitleType'] = 'human',
+  subtitleType: SubtitleCue['subtitleType'] = null,
 ): SubtitleResult<{ cues: SubtitleCue[]; coveredSeconds: number }> {
   const normalized = content.replace(/^\uFEFF/, '').replace(/\r\n|\r/g, '\n');
   const blocks = normalized
-    .split(/\n{2,}/)
+    .split(/\n[ \t]*\n/)
     .map((block) => block.trim())
     .filter(Boolean);
   if (blocks.length === 0) {
@@ -258,18 +269,7 @@ export async function discoverSubtitles(
     return left < right ? -1 : left > right ? 1 : 0;
   });
 
-  let nfoText = '';
-  try {
-    const nfoEntries = await fs.readdir(attemptDir);
-    for (const name of nfoEntries) {
-      if (normalizedExtension(name) === '.nfo') {
-        nfoText += `\n${await fs.readFile(path.join(attemptDir, name), 'utf8')}`;
-      }
-    }
-  } catch {
-    // Optional metadata.
-  }
-
+  const tracks = options.subtitleTracks ?? [];
   const candidates: SubtitleCandidate[] = [];
   for (const filePath of found) {
     const rel = relativePosix(attemptDir, filePath);
@@ -278,16 +278,46 @@ export async function discoverSubtitles(
     try {
       data = await fs.readFile(filePath);
     } catch {
-      return { ok: false, error: getEvidenceError('SUBTITLE_UNREADABLE')! };
+      if (manifestEntry) {
+        return { ok: false, error: getEvidenceError('SUBTITLE_UNREADABLE')! };
+      }
+      continue;
     }
     const sha256 = sha256Hex(data);
     if (manifestEntry && manifestEntry.sha256 !== sha256) {
       return { ok: false, error: getEvidenceError('SUBTITLE_UNREADABLE')! };
     }
+    const matchedTrack = tracks.find((track) => {
+      const language = (track.language ?? '').toLowerCase();
+      if (
+        !language ||
+        !new RegExp(
+          `(^|[^a-z])${language.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z])`,
+        ).test(
+          `${path.basename(filePath)} ${rel}`
+            .toLowerCase()
+            .replace(/[\\/]/g, ' '),
+        )
+      ) {
+        return false;
+      }
+      const type = (track.type ?? '').toLowerCase();
+      const subtype = (track.subtitleType ?? '').toLowerCase();
+      return [type, subtype].every(
+        (token) =>
+          !token ||
+          new RegExp(
+            `(^|[^a-z])${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z])`,
+          ).test(
+            `${path.basename(filePath)} ${rel}`
+              .toLowerCase()
+              .replace(/[\\/]/g, ' '),
+          ),
+      );
+    });
     const inferred = inferLanguageAndType(
       path.basename(filePath),
-      nfoText,
-      options.subtitleTracks ?? [],
+      matchedTrack,
     );
     candidates.push({
       relativePath: rel,

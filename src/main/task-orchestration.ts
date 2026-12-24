@@ -80,15 +80,29 @@ function attemptDirName(attempt: number): string {
   return `attempt-${String(attempt).padStart(3, '0')}`;
 }
 
+function resolveSourceAttemptDir(task: TaskRecord): string {
+  const source = task.paths.source;
+  if (typeof source === 'string' && /^source\/attempt-\d+$/.test(source)) {
+    return source.split('/')[1]!;
+  }
+  for (const artifact of task.artifacts) {
+    const matched = /^source\/(attempt-\d+)\//.exec(artifact.path);
+    if (matched) {
+      return matched[1]!;
+    }
+  }
+  return 'attempt-001';
+}
+
 export class TaskOrchestration {
   private readonly deps: TaskOrchestrationDeps;
   private chain: Promise<void> | null = null;
   private busy = false;
-  private pendingChain: {
+  private pendingChains: Array<{
     taskId: string;
     index: number;
     preStarted: boolean;
-  } | null = null;
+  }> = [];
 
   constructor(deps: TaskOrchestrationDeps) {
     this.deps = deps;
@@ -249,8 +263,7 @@ export class TaskOrchestration {
 
   private releaseLane(): void {
     this.busy = false;
-    const pending = this.pendingChain;
-    this.pendingChain = null;
+    const pending = this.pendingChains.shift();
     if (pending) {
       this.busy = true;
       this.scheduleChain(pending.taskId, pending.index, pending.preStarted);
@@ -280,7 +293,7 @@ export class TaskOrchestration {
     preStarted: boolean,
   ): void {
     if (this.busy) {
-      this.pendingChain = { taskId, index, preStarted };
+      this.pendingChains.push({ taskId, index, preStarted });
       return;
     }
     this.busy = true;
@@ -394,7 +407,7 @@ export class TaskOrchestration {
         return;
       }
       await current;
-      if (this.chain === current && !this.pendingChain) {
+      if (this.chain === current && this.pendingChains.length === 0) {
         return;
       }
     }
@@ -435,10 +448,10 @@ export class TaskOrchestration {
 
   private async markRunning(
     task: TaskRecord,
-    stage: PipelineStageName,
+    stageName: PipelineStageName,
   ): Promise<boolean> {
-    const entry = findStage(task, stage);
-    const attempt = await this.nextAttemptNumber(task, stage);
+    const entry = findStage(task, stageName);
+    const attempt = await this.nextAttemptNumber(task, stageName);
     entry.status = 'running';
     entry.attempt = attempt;
     entry.startedAt = nowIso();
@@ -516,7 +529,10 @@ export class TaskOrchestration {
       stage: stageName,
       canonicalUrl: task.dedupeKey,
       taskRootDir: path.join(requestRoot, task.id),
-      attemptDirName: attemptDirName(stage.attempt),
+      attemptDirName:
+        stageName === 'material'
+          ? attemptDirName(stage.attempt)
+          : resolveSourceAttemptDir(task),
       episodeNumber: task.source.episodeNumber,
     };
     if (stageName === 'subtitle') {
@@ -530,7 +546,14 @@ export class TaskOrchestration {
         job.subtitleTracks = tracks;
       }
     }
-
+    if (stageName === 'package') {
+      const previous = task.package.evidenceSha256;
+      const first = previous === null && task.paths.finalNote === null;
+      job.packageRevision = first
+        ? Math.max(1, task.package.revision + 1)
+        : task.package.revision;
+      job.packageGeneratedAt = task.package.generatedAt ?? nowIso();
+    }
     let event: Bili23WorkerEvent;
     try {
       event = await this.deps.runJob(job);
@@ -560,7 +583,15 @@ export class TaskOrchestration {
 
     if (event.ok) {
       const outcome = event.outcome;
-      if (outcome.kind !== 'run-stage' || outcome.stage !== stageName) {
+      if (
+        outcome.kind !== 'run-stage' ||
+        outcome.stage !== stageName ||
+        (stageName === 'subtitle' && !('subtitle' in outcome)) ||
+        (stageName === 'package' &&
+          (!('package' in outcome) ||
+            !Array.isArray(outcome.package.files) ||
+            outcome.package.files.length === 0))
+      ) {
         const info = getDownloadError('WORKER_CRASHED')!;
         stage.status = 'failed';
         stage.code = info.code;
@@ -601,9 +632,19 @@ export class TaskOrchestration {
           coveredSeconds: info.coveredSeconds,
         };
         task.paths.subtitle = info.path;
-        if (!('artifacts' in outcome) || outcome.artifacts.length === 0) {
+        const subtitlePath = `source/${resolveSourceAttemptDir(task)}/${info.relativePath}`;
+        const existing = task.artifacts.find(
+          (entry) =>
+            entry.path === subtitlePath &&
+            entry.kind === 'subtitle' &&
+            entry.lifecycle === 'current',
+        );
+        if (existing) {
+          existing.sizeBytes = info.sizeBytes;
+          existing.sha256 = info.sha256;
+        } else {
           task.artifacts.push({
-            path: `source/${attemptDirName(stage.attempt)}/${info.relativePath}`,
+            path: subtitlePath,
             kind: 'subtitle',
             sizeBytes: info.sizeBytes,
             sha256: info.sha256,
@@ -655,6 +696,7 @@ export class TaskOrchestration {
       stagingDir: string;
       evidenceSha256: string;
       revision: number;
+      generatedAt?: string;
       files: Array<{ fileName: string; sizeBytes: number; sha256: string }>;
     },
   ): Promise<boolean> {
@@ -662,36 +704,44 @@ export class TaskOrchestration {
     const taskDir = path.join(root, task.id);
     const packageDir = path.join(taskDir, 'package');
     const stagingDir = path.resolve(result.stagingDir);
-    if (path.dirname(stagingDir) !== path.resolve(taskDir)) {
+    if (
+      path.dirname(stagingDir) !== path.resolve(taskDir) ||
+      !/^package-next-/.test(path.basename(stagingDir))
+    ) {
       return this.failEvidence(task, 'package', 'PACKAGE_WRITE_FAILED');
     }
     const previous = task.package.evidenceSha256;
     const first = previous === null && task.paths.finalNote === null;
     if (first) {
-      task.package.revision = Math.max(1, task.package.revision + 1);
-      task.package.generatedAt = nowIso();
-      task.package.evidenceSha256 = result.evidenceSha256;
+      const revision = Math.max(1, result.revision, task.package.revision + 1);
+      const generatedAt = result.generatedAt ?? nowIso();
       if (!this.swapPackage(taskDir, packageDir, stagingDir)) {
         return this.failEvidence(task, 'package', 'PACKAGE_WRITE_FAILED');
       }
+      task.package.revision = revision;
+      task.package.generatedAt = generatedAt;
+      task.package.evidenceSha256 = result.evidenceSha256;
       this.registerPackageArtifacts(task, result.files);
       task.paths.package = 'package';
       task.result.status = 'awaiting_result';
+      task.result.userResultPath = null;
+      task.result.validation = null;
       this.setInformationalStage(task, 'manual', 'needs_user', null);
       this.setInformationalStage(task, 'result', 'pending', null);
       return false;
     }
     if (previous === result.evidenceSha256) {
-      const verified = await verifyPackage(packageDir);
+      const verified = await verifyPackage(packageDir, undefined, result.files);
       if (verified.ok) {
         await fs.rm(stagingDir, { recursive: true, force: true });
         findStage(task, 'package').status = 'succeeded';
         return false;
       }
       if (!this.swapPackage(taskDir, packageDir, stagingDir)) {
-        return this.failEvidence(task, 'package', 'PACKAGE_VERIFY_FAILED');
+        return this.failEvidence(task, 'package', 'PACKAGE_WRITE_FAILED');
       }
       this.registerPackageArtifacts(task, result.files);
+      task.package.generatedAt = result.generatedAt ?? nowIso();
       task.paths.package = 'package';
       return false;
     }
@@ -700,10 +750,15 @@ export class TaskOrchestration {
       return this.failEvidence(task, 'package', 'PACKAGE_ARCHIVE_FAILED');
     }
     if (!this.swapPackage(taskDir, packageDir, stagingDir)) {
+      await this.restoreArchivedFinalNote(task, taskDir);
       return this.failEvidence(task, 'package', 'PACKAGE_WRITE_FAILED');
     }
-    task.package.revision = task.package.revision + 1;
-    task.package.generatedAt = nowIso();
+    task.package.revision = Math.max(
+      1,
+      result.revision,
+      task.package.revision + 1,
+    );
+    task.package.generatedAt = result.generatedAt ?? nowIso();
     task.package.evidenceSha256 = result.evidenceSha256;
     this.registerPackageArtifacts(task, result.files);
     task.paths.package = 'package';
@@ -739,7 +794,11 @@ export class TaskOrchestration {
       return true;
     }
     if (this.deps.archiveNote) {
-      return this.deps.archiveNote(taskDir, finalNote);
+      const archived = await this.deps.archiveNote(taskDir, finalNote);
+      if (archived) {
+        task.paths.finalNote = null;
+      }
+      return archived;
     }
     try {
       const absolute = path.resolve(taskDir, finalNote);
@@ -756,9 +815,36 @@ export class TaskOrchestration {
       await fs.mkdir(folder, { recursive: true });
       await fs.writeFile(target, data, { flag: 'wx' });
       await fs.rm(absolute, { recursive: true });
+      task.paths.finalNote = null;
       return true;
     } catch {
       return false;
+    }
+  }
+
+  private async restoreArchivedFinalNote(
+    task: TaskRecord,
+    taskDir: string,
+  ): Promise<void> {
+    const archiveRoot = path.join(taskDir, 'archive');
+    try {
+      const folders = await fs.readdir(archiveRoot, { withFileTypes: true });
+      const newest = folders
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort()
+        .pop();
+      if (!newest) {
+        return;
+      }
+      const source = path.join(archiveRoot, newest, 'final.md');
+      const target = path.join(taskDir, 'notes', 'final.md');
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.copyFile(source, target);
+      await fs.rm(source);
+      task.paths.finalNote = 'notes/final.md';
+    } catch {
+      // Leave paths.finalNote null for task-recovery if restore fails.
     }
   }
 
@@ -781,16 +867,21 @@ export class TaskOrchestration {
     stagingDir: string,
     rename: (from: string, to: string) => void,
   ): boolean {
-    const oldDir = path.join(taskDir, `package-old-${process.pid}`);
+    const oldDir = path.join(
+      taskDir,
+      `package-old-${process.pid}-${randomUUID().slice(0, 8)}`,
+    );
     let renamed = false;
     const activeRename = this.deps.swapPackage
       ? (from: string, to: string) => {
-          if (
-            !this.deps.swapPackage!(taskDir, packageDir, stagingDir, (a, b) =>
-              fsSync.renameSync(a, b),
-            )
-          ) {
-            throw new Error('simulated package swap failure');
+          if (from === stagingDir) {
+            if (
+              !this.deps.swapPackage!(taskDir, packageDir, stagingDir, (a, b) =>
+                fsSync.renameSync(a, b),
+              )
+            ) {
+              throw new Error('simulated package swap failure');
+            }
           }
           rename(from, to);
         }

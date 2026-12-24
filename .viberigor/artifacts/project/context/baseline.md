@@ -1,6 +1,6 @@
 # 测试基线
 
-记录日期：2026-12-24　基于提交：18b4bcb　环境：Windows（win32 x64）、Node.js 22.23.3、npm 10.9.9、Git 2.46.2.windows.1；Electron 45.8.2、@electron-forge/cli 8.1.2、TypeScript 6.0.3、Vite 8.4.5、Vitest 5.1.2
+记录日期：2026-12-24　基于提交：f5757ff（阶段 5 修复后见下）　环境：Windows（win32 x64）、Node.js 22.23.3、npm 10.9.9、Git 2.46.2.windows.1；Electron 45.8.2、@electron-forge/cli 8.1.2、TypeScript 6.0.3、Vite 8.4.5、Vitest 5.1.2
 
 ## 检查结果
 

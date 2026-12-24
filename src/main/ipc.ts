@@ -153,7 +153,7 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
             return { ok: false, code: info.code, message: info.message };
           }
           let retryOptions: { subtitleLanguage?: SubtitleLanguage } | undefined;
-          if (rawOptions !== undefined) {
+          if (rawOptions !== undefined && stage === 'subtitle') {
             if (
               typeof rawOptions !== 'object' ||
               rawOptions === null ||

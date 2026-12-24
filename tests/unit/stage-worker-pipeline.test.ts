@@ -240,4 +240,71 @@ describe('stage worker subtitle and package jobs', () => {
       await fs.rm(root, { recursive: true, force: true });
     }
   });
+
+  it('returns SUBTITLE_INVALID_FORMAT for a malformed SRT and exits once', async () => {
+    const root = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-wsub-'),
+    );
+    try {
+      const taskDir = path.join(root, 'T');
+      await fs.mkdir(path.join(taskDir, 'source', 'attempt-001'), {
+        recursive: true,
+      });
+      await fs.writeFile(
+        path.join(taskDir, 'source', 'attempt-001', 'zh.human.srt'),
+        '1\n00:00:00,000 -> 00:00:03,000\nbad\n',
+      );
+      await fs.writeFile(
+        path.join(taskDir, 'task.json'),
+        JSON.stringify(makeTask()),
+      );
+      const { port, exits } = await runJob({
+        jobId: 'sub-bad',
+        kind: 'run-stage',
+        stage: 'subtitle',
+        canonicalUrl: 'https://www.bilibili.com/video/BV1abc?p=1',
+        taskRootDir: taskDir,
+        attemptDirName: 'attempt-001',
+        episodeNumber: 1,
+      });
+      expect(exits).toEqual([0]);
+      expect(port.emitted).toHaveLength(1);
+      expect(port.emitted[0]).toMatchObject({
+        ok: false,
+        error: { code: 'SUBTITLE_INVALID_FORMAT' },
+      });
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('maps unreadable task.json to a stable error without crashing', async () => {
+    const root = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-wsub-'),
+    );
+    try {
+      const taskDir = path.join(root, 'T');
+      await fs.mkdir(path.join(taskDir, 'source', 'attempt-001'), {
+        recursive: true,
+      });
+      await fs.writeFile(path.join(taskDir, 'task.json'), 'not-json');
+      const { port, exits } = await runJob({
+        jobId: 'sub-corrupt',
+        kind: 'run-stage',
+        stage: 'subtitle',
+        canonicalUrl: 'https://www.bilibili.com/video/BV1abc?p=1',
+        taskRootDir: taskDir,
+        attemptDirName: 'attempt-001',
+        episodeNumber: 1,
+      });
+      expect(exits).toEqual([0]);
+      expect(port.emitted).toHaveLength(1);
+      expect(port.emitted[0]).toMatchObject({
+        ok: false,
+        error: { code: 'SUBTITLE_UNREADABLE' },
+      });
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
 });

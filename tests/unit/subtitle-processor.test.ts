@@ -263,6 +263,84 @@ first-b
     }
   });
 
+  it('infers language and type per candidate without leaking .nfo or track haystacks', async () => {
+    const root = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-sub-'),
+    );
+    try {
+      const taskDir = path.join(root, 'T');
+      const attempt = path.join(taskDir, 'source', 'attempt-001');
+      await fs.mkdir(attempt, { recursive: true });
+      await fs.writeFile(path.join(attempt, 'zh.human.srt'), SAMPLE_SRT);
+      await fs.writeFile(path.join(attempt, 'en.human.srt'), SAMPLE_SRT);
+      await fs.writeFile(
+        path.join(attempt, 'info.nfo'),
+        '中文标题 main detail available AI',
+      );
+      const task = makeTask('attempt-001');
+      const discovered = await discoverSubtitles({
+        taskDir,
+        attemptDirName: 'attempt-001',
+        task,
+        subtitleTracks: [
+          { language: 'zh', type: 'human' },
+          { language: 'en', type: 'ai' },
+        ],
+      });
+      expect(discovered.ok).toBe(true);
+      if (!discovered.ok) return;
+      const byName = new Map(
+        discovered.value.map((entry) => [entry.fileName, entry]),
+      );
+      expect(byName.get('zh.human.srt')).toMatchObject({
+        language: 'zh',
+        subtitleType: 'human',
+      });
+      expect(byName.get('en.human.srt')).toMatchObject({
+        language: 'en',
+        subtitleType: 'human',
+      });
+      expect(selectSubtitle(discovered.value, 'en')).toMatchObject({
+        ok: true,
+        value: { fileName: 'zh.human.srt' },
+      });
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('skips unreadable unregistered SRT files and tolerates whitespace-only blank lines', async () => {
+    const root = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-sub-'),
+    );
+    try {
+      const taskDir = path.join(root, 'T');
+      const attempt = path.join(taskDir, 'source', 'attempt-001');
+      await fs.mkdir(attempt, { recursive: true });
+      await fs.writeFile(path.join(attempt, 'zh.human.srt'), SAMPLE_SRT);
+      await fs.mkdir(path.join(attempt, 'broken.srt'));
+      const task = makeTask('attempt-001');
+      const discovered = await discoverSubtitles({
+        taskDir,
+        attemptDirName: 'attempt-001',
+        task,
+      });
+      expect(discovered.ok).toBe(true);
+      if (!discovered.ok) return;
+      expect(discovered.value.map((entry) => entry.fileName)).toEqual([
+        'zh.human.srt',
+      ]);
+      const withSpaces =
+        '1\n00:00:00,000 --> 00:00:01,000\na\n  \n2\n00:00:02,000 --> 00:00:03,000\nb\n';
+      expect(parseSrt(withSpaces, 1, null)).toMatchObject({
+        ok: true,
+        value: { cues: [{ subtitleType: null }, { subtitleType: null }] },
+      });
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('validates registered subtitle SHA-256 against manifest', async () => {
     const root = await fs.mkdtemp(
       path.join(process.env.TEMP ?? '/tmp', 'v2k-sub-'),

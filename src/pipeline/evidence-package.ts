@@ -89,7 +89,13 @@ export function renderChunkMarkdown(
 export async function buildPackage(
   input: BuildPackageInput,
 ): Promise<PackageResult<BuiltPackage>> {
-  const { stagingDir, task, selection, cues, chunks } = input;
+  const { taskDir, stagingDir, task, selection, cues, chunks } = input;
+  if (
+    path.dirname(path.resolve(stagingDir)) !== path.resolve(taskDir) ||
+    !/^package-next-/.test(path.basename(stagingDir))
+  ) {
+    return { ok: false, error: getEvidenceError('PACKAGE_WRITE_FAILED')! };
+  }
   const candidate = selection.candidate;
   const source: PackageSourceJson = {
     bvid: task.source.bvid,
@@ -98,7 +104,7 @@ export async function buildPackage(
     uploader: task.source.uploader,
     durationSeconds: task.source.durationSeconds,
     subtitlePath: candidate.relativePath,
-    subtitleType: candidate.subtitleType ?? 'human',
+    subtitleType: candidate.subtitleType,
     language: candidate.language,
     generatedAt: input.generatedAt,
     packageRevision: input.packageRevision,
@@ -155,6 +161,7 @@ export async function buildPackage(
 export async function verifyPackage(
   packageDir: string,
   expectedChunks?: EvidenceChunk[],
+  expectedFiles?: PackageManifestEntry[],
 ): Promise<PackageResult<PackageManifestEntry[]>> {
   const base = path.resolve(packageDir);
   try {
@@ -169,6 +176,17 @@ export async function verifyPackage(
     }
     const chunks = expectedChunks ?? evidenceData.chunks;
     const expected = packageFileList(chunks);
+    if (expectedFiles) {
+      const expectedByName = new Map(
+        expectedFiles.map((entry) => [entry.fileName, entry]),
+      );
+      if (
+        expectedFiles.length !== expected.length ||
+        expected.some((name) => !expectedByName.has(name))
+      ) {
+        return { ok: false, error: getEvidenceError('PACKAGE_VERIFY_FAILED')! };
+      }
+    }
     const topLevel = await fs.readdir(base, { withFileTypes: true });
     const expectedTop = new Set(expected.map((name) => name.split('/')[0]!));
     if (topLevel.some((entry) => !expectedTop.has(entry.name))) {
@@ -186,11 +204,22 @@ export async function verifyPackage(
         return { ok: false, error: getEvidenceError('PACKAGE_VERIFY_FAILED')! };
       }
       const data = await fs.readFile(target);
-      files.push({
+      const entry: PackageManifestEntry = {
         fileName,
         sizeBytes: data.length,
         sha256: sha256Hex(data),
-      });
+      };
+      const reference = expectedFiles?.find(
+        (expectedEntry) => expectedEntry.fileName === fileName,
+      );
+      if (
+        reference &&
+        (reference.sizeBytes !== entry.sizeBytes ||
+          reference.sha256 !== entry.sha256)
+      ) {
+        return { ok: false, error: getEvidenceError('PACKAGE_VERIFY_FAILED')! };
+      }
+      files.push(entry);
     }
     return { ok: true, value: files };
   } catch {

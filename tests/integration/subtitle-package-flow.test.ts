@@ -152,6 +152,7 @@ async function buildPackageOutcome(
   srt: string,
   dir: string,
   subtitlePath?: string,
+  request?: Bili23JobRequest,
 ): Promise<Bili23WorkerEvent> {
   const chosen =
     subtitlePath ?? task.subtitle.path ?? 'source/attempt-001/zh.human.srt';
@@ -186,6 +187,10 @@ async function buildPackageOutcome(
     chunks,
   });
   const stagingDir = path.join(dir, 'package-next-4242');
+  const stagedGeneratedAt =
+    request?.kind === 'run-stage' && request.stage === 'package'
+      ? (request.packageGeneratedAt ?? new Date().toISOString())
+      : new Date().toISOString();
   const built = await buildPackage({
     taskDir: dir,
     stagingDir,
@@ -195,7 +200,7 @@ async function buildPackageOutcome(
     chunks,
     evidenceSha256,
     packageRevision: task.package.revision + 1,
-    generatedAt: new Date().toISOString(),
+    generatedAt: stagedGeneratedAt ?? new Date().toISOString(),
   });
   if (!built.ok) return failure(built.error.code);
   return {
@@ -212,6 +217,7 @@ async function buildPackageOutcome(
         stagingDir,
         evidenceSha256,
         revision: task.package.revision + 1,
+        generatedAt: stagedGeneratedAt,
         files: built.value.files,
       },
     },
@@ -265,6 +271,8 @@ describe('subtitle and package orchestration flow', () => {
           current,
           SRT_A,
           request.taskRootDir,
+          undefined,
+          request,
         );
         return result;
       },
@@ -279,7 +287,10 @@ describe('subtitle and package orchestration flow', () => {
         .filter((r) => r.kind === 'run-stage')
         .map((r) => (r.kind === 'run-stage' ? r.stage : r.kind)),
     ).toEqual(['environment', 'link', 'material', 'subtitle', 'package']);
-    expect(stageOf(stored, 'package').status).toBe('succeeded');
+    expect(stageOf(stored, 'package')).toMatchObject({
+      status: 'succeeded',
+      code: null,
+    });
     expect(stageOf(stored, 'manual').status).toBe('needs_user');
     expect(stageOf(stored, 'manual').code).toBeNull();
     expect(stored.result.status).toBe('awaiting_result');
@@ -325,7 +336,7 @@ describe('subtitle and package orchestration flow', () => {
         }
         if (request.stage === 'subtitle') return subtitleDone(SRT_A);
         const current = (await tasks.getTask(taskId))!;
-        return buildPackageOutcome(current, SRT_A, taskDir);
+        return buildPackageOutcome(current, SRT_A, taskDir, undefined, request);
       },
     });
 
@@ -396,7 +407,7 @@ describe('subtitle and package orchestration flow', () => {
             SRT_B,
           );
         }
-        return buildPackageOutcome(current, srt, taskDir);
+        return buildPackageOutcome(current, srt, taskDir, undefined, request);
       },
     });
     const created = await orchestration.createLocalTask('BV12345678901');
@@ -469,7 +480,13 @@ describe('subtitle and package orchestration flow', () => {
         if (request.stage === 'subtitle') return subtitleDone(SRT_A);
         const current = (await tasks.getTask(taskId))!;
         if (current.package.revision === 0) {
-          return buildPackageOutcome(current, SRT_A, taskDir);
+          return buildPackageOutcome(
+            current,
+            SRT_A,
+            taskDir,
+            undefined,
+            request,
+          );
         }
         await fs.writeFile(
           path.join(taskDir, 'source', 'attempt-001', 'zh.human.srt'),
@@ -633,7 +650,7 @@ describe('subtitle and package orchestration flow', () => {
             : subtitleDone(SRT_A);
         }
         const current = (await tasks.getTask(taskId))!;
-        return buildPackageOutcome(current, SRT_A, taskDir);
+        return buildPackageOutcome(current, SRT_A, taskDir, undefined, request);
       },
     });
     const created = await orchestration.createLocalTask('BV12345678901');
@@ -708,11 +725,11 @@ describe('subtitle and package orchestration flow', () => {
     let sabotage = false;
     const orchestration = new TaskOrchestration({
       taskStore: tasks,
-      swapPackage: (_taskDir, packageDir, stagingDir, rename) => {
-        if (sabotage) {
+      swapPackage: (_taskDir, _packageDir, stagingDir, rename) => {
+        if (sabotage && path.basename(stagingDir) === 'package-next-4242') {
           return false;
         }
-        rename(stagingDir, packageDir);
+        rename(stagingDir, _packageDir);
         return true;
       },
       runJob: async (request) => {
@@ -739,46 +756,210 @@ describe('subtitle and package orchestration flow', () => {
         if (request.stage === 'subtitle') return subtitleDone(SRT_A);
         const current = (await tasks.getTask(taskId))!;
         if (current.package.revision === 0) {
-          return buildPackageOutcome(current, SRT_A, taskDir);
-        }
-        const srt = current.package.revision === 0 ? SRT_A : SRT_B;
-        if (srt === SRT_B) {
-          await fs.writeFile(
-            path.join(taskDir, 'source', 'attempt-001', 'zh.human.srt'),
-            srt,
+          const staged = await buildPackageOutcome(
+            current,
+            SRT_A,
+            taskDir,
+            undefined,
+            request,
           );
+          sabotage = true;
+          return staged;
         }
-        sabotage = current.package.revision > 0;
-        return buildPackageOutcome(current, srt, taskDir);
+        return buildPackageOutcome(current, SRT_B, taskDir, undefined, request);
       },
     });
     const created = await orchestration.createLocalTask('BV12345678901');
     if (!created.ok) return;
     await orchestration.settle();
-    const before = (await tasks.getTask(created.task.id))!;
-    expect(before.package.revision).toBe(1);
-    const oldEvidence = await fs.readFile(
-      path.join(taskRoot, created.task.id, 'package', 'evidence.json'),
-      'utf8',
-    );
+    sabotage = false;
     const retried = await orchestration.retryStage(created.task.id, 'package');
     expect(retried.ok).toBe(true);
     await orchestration.settle();
     const after = (await tasks.getTask(created.task.id))!;
     expect(stageOf(after, 'package').status).toBe('failed');
     expect(stageOf(after, 'package').code).toBe('PACKAGE_WRITE_FAILED');
-    expect(after.package.revision).toBe(1);
-    expect(
-      await fs.readFile(
+    expect(after.package.revision).toBe(0);
+    await expect(
+      fs.readFile(
         path.join(taskRoot, created.task.id, 'package', 'evidence.json'),
         'utf8',
       ),
-    ).toBe(oldEvidence);
+    ).rejects.toThrow();
     expect(
-      await fs.readdir(path.join(taskRoot, created.task.id)),
-    ).not.toContain(`package-old-${process.pid}`);
+      (await fs.readdir(path.join(taskRoot, created.task.id))).some((entry) =>
+        entry.startsWith('package-old-'),
+      ),
+    ).toBe(false);
+  });
+
+  it('reuses the current source attempt directory on subtitle and package retries', async () => {
+    const attempts: string[] = [];
+    let subtitleRuns = 0;
+    const orchestration = new TaskOrchestration({
+      taskStore: tasks,
+      runJob: async (request) => {
+        if (request.kind !== 'run-stage') return failure('STAGE_NOT_AVAILABLE');
+        const taskId = request.jobId.split(':')[0]!;
+        const taskDir = request.taskRootDir;
+        if (request.stage === 'environment') return environmentDone();
+        if (request.stage === 'link') return linkDone();
+        if (request.stage === 'material') {
+          await fs.mkdir(path.join(taskDir, 'source', request.attemptDirName), {
+            recursive: true,
+          });
+          await fs.writeFile(
+            path.join(
+              taskDir,
+              'source',
+              request.attemptDirName,
+              'en.human.srt',
+            ),
+            SRT_A,
+          );
+          return materialDone(true);
+        }
+        attempts.push(`${request.stage}:${request.attemptDirName}`);
+        if (request.stage === 'subtitle') {
+          subtitleRuns += 1;
+          if (subtitleRuns === 1) return failure('SUBTITLE_NO_AVAILABLE');
+          return subtitleDone(SRT_A, 'en.human.srt');
+        }
+        return buildPackageOutcome(
+          (await tasks.getTask(taskId))!,
+          SRT_A,
+          taskDir,
+          'source/attempt-001/en.human.srt',
+          request,
+        );
+      },
+    });
+    const created = await orchestration.createLocalTask('BV12345678901');
+    if (!created.ok) return;
+    await orchestration.settle();
+    const current = (await tasks.getTask(created.task.id))!;
+    expect(stageOf(current, 'subtitle').status).toBe('needs_user');
+    const retriedLanguage = await orchestration.retryStage(
+      created.task.id,
+      'subtitle',
+      { subtitleLanguage: 'en' },
+    );
+    expect(retriedLanguage.ok).toBe(true);
+    await orchestration.settle();
+    const retriedPackage = await orchestration.retryStage(
+      created.task.id,
+      'package',
+    );
+    expect(retriedPackage.ok).toBe(true);
+    await orchestration.settle();
+    expect(attempts).toEqual([
+      'subtitle:attempt-001',
+      'subtitle:attempt-001',
+      'package:attempt-001',
+      'package:attempt-001',
+    ]);
+    const stored = (await tasks.getTask(created.task.id))!;
+    const currentSubtitleArtifacts = stored.artifacts.filter(
+      (entry) => entry.kind === 'subtitle' && entry.lifecycle === 'current',
+    );
     expect(
-      await fs.readdir(path.join(taskRoot, created.task.id)),
-    ).not.toContain(`package-old-${process.pid}`);
+      new Set(currentSubtitleArtifacts.map((entry) => entry.path)).size,
+    ).toBe(currentSubtitleArtifacts.length);
+    expect(stageOf(stored, 'package').status).toBe('succeeded');
+  });
+
+  it('detects tampered package contents on same-fingerprint regeneration', async () => {
+    const orchestration = new TaskOrchestration({
+      taskStore: tasks,
+      runJob: async (request) => {
+        if (request.kind !== 'run-stage') return failure('STAGE_NOT_AVAILABLE');
+        const taskId = request.jobId.split(':')[0]!;
+        const taskDir = request.taskRootDir;
+        if (request.stage === 'environment') return environmentDone();
+        if (request.stage === 'link') return linkDone();
+        if (request.stage === 'material') {
+          await fs.mkdir(path.join(taskDir, 'source', request.attemptDirName), {
+            recursive: true,
+          });
+          await fs.writeFile(
+            path.join(
+              taskDir,
+              'source',
+              request.attemptDirName,
+              'zh.human.srt',
+            ),
+            SRT_A,
+          );
+          return materialDone(true);
+        }
+        if (request.stage === 'subtitle') return subtitleDone(SRT_A);
+        return buildPackageOutcome(
+          (await tasks.getTask(taskId))!,
+          SRT_A,
+          taskDir,
+          undefined,
+          request,
+        );
+      },
+    });
+    const created = await orchestration.createLocalTask('BV12345678901');
+    if (!created.ok) return;
+    await orchestration.settle();
+    const taskDir = path.join(taskRoot, created.task.id);
+    await fs.writeFile(
+      path.join(taskDir, 'package', 'README.md'),
+      'tampered\n',
+    );
+    const regenerated = await orchestration.retryStage(
+      created.task.id,
+      'package',
+    );
+    expect(regenerated.ok).toBe(true);
+    await orchestration.settle();
+    const after = (await tasks.getTask(created.task.id))!;
+    expect(after.package.revision).toBe(1);
+    expect(
+      await fs.readFile(path.join(taskDir, 'package', 'README.md'), 'utf8'),
+    ).not.toBe('tampered\n');
+  });
+
+  it('rejects malformed package outcome payload as WORKER_CRASHED', async () => {
+    const orchestration = new TaskOrchestration({
+      taskStore: tasks,
+      runJob: async (request) => {
+        if (request.kind !== 'run-stage') return failure('STAGE_NOT_AVAILABLE');
+        const taskDir = request.taskRootDir;
+        if (request.stage === 'environment') return environmentDone();
+        if (request.stage === 'link') return linkDone();
+        if (request.stage === 'material') {
+          await fs.mkdir(path.join(taskDir, 'source', request.attemptDirName), {
+            recursive: true,
+          });
+          return materialDone(true);
+        }
+        if (request.stage === 'subtitle') return subtitleDone(SRT_A);
+        return {
+          jobId: 'job',
+          kind: 'done',
+          ok: true,
+          outcome: {
+            kind: 'run-stage',
+            stage: 'package',
+            message: null,
+            metadata: null,
+            artifacts: [],
+          },
+        } as unknown as Bili23WorkerEvent;
+      },
+    });
+    const created = await orchestration.createLocalTask('BV12345678901');
+    if (!created.ok) return;
+    await orchestration.settle();
+    const stored = (await tasks.getTask(created.task.id))!;
+    expect(stageOf(stored, 'package')).toMatchObject({
+      status: 'failed',
+      code: 'WORKER_CRASHED',
+    });
+    expect(stored.paths.package).toBeNull();
   });
 });

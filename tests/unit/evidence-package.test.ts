@@ -150,6 +150,31 @@ describe('evidence package', () => {
     }
   });
 
+  it('detects tampered package contents against the expected SHA-256 manifest', async () => {
+    const dir = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-pkg-'),
+    );
+    try {
+      const srt = '1\n00:00:00,000 --> 00:00:03,000\n第一条\n';
+      const { built, chunks, stagingDir } = await generateInto(dir, srt);
+      expect(built.ok).toBe(true);
+      if (!built.ok) return;
+      expect(
+        await verifyPackage(stagingDir, chunks, built.value.files),
+      ).toMatchObject({ ok: true });
+      await fs.writeFile(path.join(stagingDir, 'README.md'), 'tampered\n');
+      expect(await verifyPackage(stagingDir)).toMatchObject({ ok: true });
+      expect(
+        await verifyPackage(stagingDir, chunks, built.value.files),
+      ).toMatchObject({
+        ok: false,
+        error: { code: 'PACKAGE_VERIFY_FAILED' },
+      });
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('renders untrusted cue lines as one escaped line per cue', () => {
     const chunk = {
       id: 'CHUNK-001',

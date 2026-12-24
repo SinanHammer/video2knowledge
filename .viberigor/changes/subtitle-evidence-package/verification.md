@@ -21,15 +21,18 @@
 
 ## 规格一致性
 
-待阶段 5 填写。
+- 需求覆盖：`subtitle-evidence-package`（8 条 ADD）与 `bili23-download`（1 条 MODIFIED）逐条映射到 `tasks.md` 1.1–4.2 与对应测试；正式规格已同步，无 TBD Purpose、无遗漏需求、无同名需求。
+- 规格一致性检查与独立代码审查发现的 CRITICAL/WARNING 已逐条核实并修复（见「审查」节），对应回归用例已补齐；最终全量 `npm test -- --maxWorkers=4` 22 文件 252/252 通过。
+- CRITICAL：无（已消除）。
+
 
 ## 回归验证
 
 | 类别 | 命令 | 结果 | 新增失败 | 历史遗留 |
 |---|---|---|---|---|
 | 静态检查 | npm run lint; npm run typecheck; node .agents/skills/vr-onboard/scripts/manifest.mjs verify | 全部退 0，12 个受管文件 `ok` | 无 | 无 |
-| 单元 | npm test -- --maxWorkers=4 | 22 文件 244/244 通过（含原 211 项基线） | 无 | 无 |
-| 集成 | npm test -- --maxWorkers=4 | 含 subtitle-package-flow 9/9、task-orchestration 24/24、ipc-security 10/10、external-boundary 3/3、task-store 6/6 | 无 | 无 |
+| 单元 | npm test -- --maxWorkers=4 | 22 文件 252/252 通过（含原 211 项基线） | 无 | 无 |
+| 集成 | npm test -- --maxWorkers=4 | 含 subtitle-package-flow 12/12、task-orchestration 24/24、ipc-security 10/10、external-boundary 3/3、task-store 6/6 | 无 | 无 |
 | 兼容性回归 | npm test -- external-boundary task-store ipc-security task-orchestration | 全部通过；schemaVersion 1、未知字段透传、origin 校验、三阶段链与单飞不回归 | 无 | 无 |
 | 端到端 | npm run make; npm start | zip 构建成功；Electron 主窗口 `video2knowledge` 正常启动并退出，无未捕获异常 | 无 | 旧 Electron 弃用提示 `webContents.canGoBack/canGoForward` 属历史遗留 |
 | 性能与安全 | npm test -- evidence-package --reporter=verbose; npm test -- external-boundary | 40 分钟/5000 句段解析+构建+校验 238ms（≤120 秒）；字幕/任务包模块无进程与 Cookie 访问；不可信 cue 文本单行转义 | 无 | 无 |
@@ -42,6 +45,13 @@
 | M1–M9、S1–S11 | 阶段 2 独立工程评审第 1 轮 | 全部采纳并按推荐方案修订 `design.md` |
 | N-M1、N-M2、N-S1–N-S6 | 阶段 2 独立工程评审第 2 轮 | 全部消除并修订 |
 | N2-S1–N2-S4 | 阶段 2 定向复查 | 已收敛进 `design.md` 与阶段 3 规格变更 |
+| 阶段 5 规格一致性检查 C1（`verifyPackage` 未对照期望 SHA-256 清单） | 独立只读子 agent | 已修复：`verifyPackage` 支持 `expectedFiles` 逐项比对 `sizeBytes`/`sha256`，编排同指纹分支传入 `result.files`，worker staging 落盘后回读校验；补 `detects tampered package contents against the expected SHA-256 manifest` 与编排篡改重建用例 |
+| 阶段 5 独立代码审查 C1（`subtitle`/`package` 重试与 `stage.attempt` 目录耦合） | 独立只读子 agent | 已修复：`subtitle`/`package` 目录从当前素材 attempt（`paths.source`/artifacts）推导，`stage.attempt` 仅作执行次数；补 `reuses the current source attempt directory on subtitle and package retries` 用例 |
+| 阶段 5 独立代码审查 C2（首次提交 swap 前写 `task.package` 导致脏状态持久化） | 独立只读子 agent | 已修复：首次提交仅在 swap 成功后写入 `revision`/`generatedAt`/`evidenceSha256`，并清空 `result.userResultPath`/`validation`；补首次提交 swap 失败用例 |
+| 阶段 5 独立代码审查 C3（语言/类型推断混淆 `.nfo` 与全部 `subtitleTracks`） | 独立只读子 agent | 已修复：逐候选按词边界匹配对应 track 与文件名，`.nfo` 不再混入；补 `infers language and type per candidate without leaking .nfo or track haystacks` 用例 |
+| 阶段 5 独立代码审查 C4（同指纹重生成无法发现内容篡改） | 独立只读子 agent | 已修复：同 `verifyPackage` C1 修复，篡改时改用 staging 重建并刷新 `generatedAt`；补编排篡改重建用例 |
+| 阶段 5 独立代码审查 W1/W2/W3/W4/W5/W6/W7/W8/W9 | 独立只读子 agent | 已修复：W1 `applyOutcome` 校验 `subtitle`/`package` 载荷并补 `rejects malformed package outcome payload as WORKER_CRASHED`；W2 编排经 `Bili23JobRequest` 下发权威 `packageRevision`/`packageGeneratedAt`；W3 字幕 artifact 按 path 去重；W4 swap 失败时恢复已归档笔记；W5 worker 外层异常捕获映射稳定错误码并补 `maps unreadable task.json to a stable error without crashing`；W6 `pendingChains` 队列化；W7 swap 注入点改为仅第二步失败并断言回滚后无 `package-old-*`；W8 `SubtitleCue.subtitleType` 与 `source.json` 允许 `null`；W9 跳过不可读未登记 `.srt` 并补用例 |
+| 阶段 5 规格一致性 W4/W5 与建议项 | 独立只读子 agent | 已修复：重建分支 swap 失败返回 `PACKAGE_WRITE_FAILED`；补 `SUBTITLE_INVALID_FORMAT` 与 `finished` 门闩 worker 用例；`options.subtitleLanguage` 仅对 `subtitle` 阶段解释；`ipc.ts` 仅对 `subtitle` 阶段解析 `options` |
 
 ## QA
 
@@ -50,8 +60,8 @@
 | 路径 | 检查方式 | 结果 |
 |---|---|---|
 | 五阶段中文状态与 `startedAt`、字幕/任务包详情、语言选择器、`.srt` 指引、重新生成入口 | `renderer-task-panel.test.ts` 14/14（jsdom） | 通过 |
-| 无可用字幕 → `needs_user` / `SUBTITLE_NO_AVAILABLE` → 手工放 `.srt` 或选语言重试 → 解析 → 生成 `package/` | `subtitle-processor` 7/7、`stage-worker-pipeline` 3/3、`subtitle-package-flow` 9/9、`ipc-security` 10/10 | 通过 |
-| 同指纹幂等、新指纹归档旧笔记与版本回退、归档/swap 失败回滚 | `subtitle-package-flow` 9/9 | 通过 |
+| 无可用字幕 → `needs_user` / `SUBTITLE_NO_AVAILABLE` → 手工放 `.srt` 或选语言重试 → 解析 → 生成 `package/` | `subtitle-processor` 9/9、`stage-worker-pipeline` 5/5、`subtitle-package-flow` 12/12、`ipc-security` 10/10 | 通过 |
+| 同指纹幂等、新指纹归档旧笔记与版本回退、归档/swap 失败回滚、篡改证据重建 | `subtitle-package-flow` 12/12、`evidence-package` 5/5 | 通过 |
 | 不可信 cue 文本（换行/伪造 cue 行/Markdown 标题与代码块） | `evidence-package.test.ts` `renders untrusted cue lines as one escaped line per cue`、`evidence-contracts.test.ts` | 通过 |
 | 生产构建与启动 | `npm run make`、`npm start`（主窗口 `video2knowledge` 正常启动并退出，无未捕获异常） | 通过 |
 | 真实浏览器人工上传/粘贴与真实 `bili23` 样本（人工/AI/无字幕） | 人工验收清单（见下） | 待用户本地执行 |
@@ -79,16 +89,16 @@
 
 | 验收条件 | 证据（测试名、命令输出或可观察结果） | 结论 |
 |---|---|---|
-| AC1 | `npm test -- --maxWorkers=4` 22 文件 244/244（含 211 项基线）；`npm run lint`/`npm run typecheck`/`npm run make` 退 0 | 通过（自动化） |
-| AC2 | `subtitle-processor.test.ts` 4 条用例（中文人工优先、显式语言仅在无中文时生效、current attempt 发现与未登记 `.srt`、越界路径忽略）；`stage-worker-pipeline.test.ts` `returns SUBTITLE_NO_AVAILABLE when no SRT candidate exists`；`evidence-contracts.test.ts` 错误码与 `needsUser` | 通过（自动化）；真实样本待人工验收 |
-| AC3 | `subtitle-processor.test.ts` `parses SRT into ordered cues with continuous cue IDs and coveredSeconds`、`sorts cues by start seconds while preserving file order on ties`、`rejects empty or malformed SRT with SUBTITLE_INVALID_FORMAT` | 通过（自动化） |
+| AC1 | `npm test -- --maxWorkers=4` 22 文件 252/252（含 211 项基线）；`npm run lint`/`npm run typecheck`/`npm run make` 退 0 | 通过（自动化） |
+| AC2 | `subtitle-processor.test.ts` 6 条用例（中文人工优先、显式语言仅在无中文时生效、current attempt 发现与未登记 `.srt`、越界路径忽略、逐候选推断、不可读候选跳过）；`stage-worker-pipeline.test.ts` `returns SUBTITLE_NO_AVAILABLE when no SRT candidate exists`；`evidence-contracts.test.ts` 错误码与 `needsUser` | 通过（自动化）；真实样本待人工验收 |
+| AC3 | `subtitle-processor.test.ts` `parses SRT into ordered cues with continuous cue IDs and coveredSeconds`、`sorts cues by start seconds while preserving file order on ties`、`rejects empty or malformed SRT with SUBTITLE_INVALID_FORMAT`；`stage-worker-pipeline.test.ts` `returns SUBTITLE_INVALID_FORMAT for a malformed SRT and exits once` | 通过（自动化） |
 | AC4 | `subtitle-processor.test.ts` `builds non-empty 600-second evidence chunks with full cue coverage`；`evidence-package.test.ts` `generates seven fixed files with valid source/evidence JSON and verifies hashes` | 通过（自动化） |
-| AC5 | `evidence-package.test.ts` `generates seven fixed files with valid source/evidence JSON and verifies hashes`、`fingerprint covers rules, metadata, cues and chunks but not generatedAt`；`evidence-contracts.test.ts` 规则镜像一致 | 通过（自动化） |
+| AC5 | `evidence-package.test.ts` `generates seven fixed files with valid source/evidence JSON and verifies hashes`、`fingerprint covers rules, metadata, cues and chunks but not generatedAt`、`detects tampered package contents against the expected SHA-256 manifest`；`evidence-contracts.test.ts` 规则镜像一致 | 通过（自动化） |
 | AC6 | `evidence-package.test.ts` `renders untrusted cue lines as one escaped line per cue`；`evidence-contracts.test.ts` `escapeCueText` 转义与规则文案断言 | 通过（自动化） |
-| AC7 | `subtitle-package-flow.test.ts` `keeps revision, generatedAt, final note and result unchanged on same fingerprint`、`archives final note and invalidates stale result on changed fingerprint`、`keeps old package and final note when archive fails`、`returns PACKAGE_WRITE_FAILED with rollback when swap fails` | 通过（自动化） |
+| AC7 | `subtitle-package-flow.test.ts` `keeps revision, generatedAt, final note and result unchanged on same fingerprint`、`archives final note and invalidates stale result on changed fingerprint`、`keeps old package and final note when archive fails`、`returns PACKAGE_WRITE_FAILED with rollback when swap fails`、`detects tampered package contents on same-fingerprint regeneration` | 通过（自动化） |
 | AC8 | 基准机 Intel Core i5-8365U（4 核 8 线程）/ 15.79 GB RAM / D 盘可用 59.58 GB；`npm test -- evidence-package --reporter=verbose` 输出 `[perf] 40min/5000cues parse+build+verify: 238ms`（≤120 秒） | 通过 |
-| AC9 | `renderer-task-panel.test.ts` 错误码/消息/重试入口与 `STAGE_BUSY` 用例、`offers language selection and manual .srt guidance when subtitle needs_user`；`subtitle-package-flow.test.ts` `dispatches only one job under concurrent retry requests`、`treats mismatched outcome.kind/stage as WORKER_CRASHED`；`ipc-security.test.ts` 五阶段与 `INVALID_SUBTITLE_LANGUAGE` | 通过（自动化） |
-| AC10 | 单元/集成测试清单见上：`evidence-contracts` 5、`subtitle-processor` 7、`evidence-package` 4、`download-contracts` 9、`stage-worker` 15、`stage-worker-pipeline` 3、`subtitle-package-flow` 9、`task-orchestration` 24、`ipc-security` 10、`external-boundary` 3、`task-store` 6、`renderer-task-panel` 14；真实样本人工验收清单见下 | 通过（自动化）；真实样本待人工验收 |
+| AC9 | `renderer-task-panel.test.ts` 错误码/消息/重试入口与 `STAGE_BUSY` 用例、`offers language selection and manual .srt guidance when subtitle needs_user`；`subtitle-package-flow.test.ts` `dispatches only one job under concurrent retry requests`、`treats mismatched outcome.kind/stage as WORKER_CRASHED`、`rejects malformed package outcome payload as WORKER_CRASHED`；`ipc-security.test.ts` 五阶段与 `INVALID_SUBTITLE_LANGUAGE` | 通过（自动化） |
+| AC10 | 单元/集成测试清单见上：`evidence-contracts` 5、`subtitle-processor` 9、`evidence-package` 5、`download-contracts` 9、`stage-worker` 15、`stage-worker-pipeline` 5、`subtitle-package-flow` 12、`task-orchestration` 24、`ipc-security` 10、`external-boundary` 3、`task-store` 6、`renderer-task-panel` 14；真实样本人工验收清单见下 | 通过（自动化）；真实样本待人工验收 |
 
 ## 未覆盖的范围
 
