@@ -111,4 +111,16 @@ describe('download contracts', () => {
       '仅环境检查、解析、下载、字幕与任务包阶段可手动执行。',
     );
   });
+
+  it('gives single-line actionable install guidance when bili23 is missing', () => {
+    const info = getDownloadError('BILI23_NOT_FOUND');
+    expect(info?.needsUser).toBe(false);
+    expect(info?.message).toBe('未找到 bili23 命令行工具。');
+    expect(info?.retryAction).toContain('pip install bili23-downloader');
+    expect(info?.retryAction).toContain('bili23 --version');
+    expect(info?.retryAction).toContain('PATH');
+    expect(info?.retryAction).toContain('bili23 --no-color login qr');
+    expect(info?.retryAction).toContain('重试');
+    expect(info?.retryAction).not.toMatch(/[A-Z]:\\|\\\\|\n/);
+  });
 });

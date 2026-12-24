@@ -42,7 +42,7 @@
   - Verify: `npm test -- app-resources external-boundary` 全通过；`npm run typecheck` 退 0
   - Depends on: 2.1
 
-- [ ] 2.3 `bili23` 缺失指引文案与任务详情渲染
+- [x] 2.3 `bili23` 缺失指引文案与任务详情渲染
   - Files: `src/shared/download-contracts.ts`、`tests/unit/download-contracts.test.ts`、`tests/unit/renderer-task-panel.test.ts`
   - Steps: 先写失败测试（`getDownloadError('BILI23_NOT_FOUND')` 为 `needsUser:false`、`message:'未找到 bili23 命令行工具。'`、`retryAction` 含 `pip install bili23-downloader`、`bili23 --version`、`PATH`、`bili23 --no-color login qr`、`重试`，且不匹配 `[A-Z]:\\`、`\\\\`、`\n`；`renderer-task-panel.test.ts` 新增用例：环境阶段 `failed`/`BILI23_NOT_FOUND` 时阶段行渲染该文案且存在重试按钮）→ 实现 `retryAction` 文案更新（单行）→ 运行 `npm test -- download-contracts renderer-task-panel`
   - Verify: `npm test -- download-contracts renderer-task-panel` 全通过；`npm run typecheck` 退 0

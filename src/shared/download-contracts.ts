@@ -50,7 +50,7 @@ const DOWNLOAD_ERROR_TABLE: Record<string, DownloadErrorInfo> = {
     needsUser: false,
     message: '未找到 bili23 命令行工具。',
     retryAction:
-      '安装 bili23（pip install bili23-downloader）并确认命令行可运行 bili23 --version 后重试。',
+      '安装 bili23（pip install bili23-downloader）；确认命令行可运行 bili23 --version，并位于 PATH；需要登录时运行 bili23 --no-color login qr；完成后点击重试。',
   },
   BILI23_VERSION_UNKNOWN: {
     code: 'BILI23_VERSION_UNKNOWN',

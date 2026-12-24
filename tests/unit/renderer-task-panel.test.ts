@@ -1341,6 +1341,64 @@ describe('task panel stage feedback', () => {
     expect(materialItem.textContent).toContain('—');
   });
 
+  it('shows the actionable bili23 missing guidance in the environment stage row', async () => {
+    const { getDownloadError } =
+      await import('../../src/shared/download-contracts.js');
+    const info = getDownloadError('BILI23_NOT_FOUND')!;
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        {
+          name: 'environment',
+          status: 'failed',
+          attempt: 1,
+          startedAt: '2026-12-24T00:00:00.000Z',
+          finishedAt: '2026-12-24T00:00:01.000Z',
+          code: info.code,
+          message: info.message,
+          retryAction: info.retryAction,
+        },
+        { name: 'link', status: 'pending', attempt: 0 },
+        { name: 'material', status: 'pending', attempt: 0 },
+        { name: 'subtitle', status: 'pending', attempt: 0 },
+        { name: 'package', status: 'pending', attempt: 0 },
+        { name: 'manual', status: 'pending', attempt: 0 },
+        { name: 'result', status: 'pending', attempt: 0 },
+      ],
+    };
+    const api = panelApi(detail);
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="stage-item-environment"]'),
+      ).not.toBeNull(),
+    );
+    const envItem = document.querySelector<HTMLElement>(
+      '[data-testid="stage-item-environment"]',
+    )!;
+    expect(envItem.textContent).toContain('BILI23_NOT_FOUND');
+    expect(envItem.textContent).toContain('未找到 bili23 命令行工具。');
+    const action = envItem.querySelector<HTMLElement>(
+      '[data-testid="stage-action"]',
+    )!;
+    expect(action.textContent).toContain('pip install bili23-downloader');
+    expect(action.textContent).toContain('bili23 --version');
+    expect(action.textContent).toContain('bili23 --no-color login qr');
+    expect(action.textContent).toContain('重试');
+    expect(
+      envItem.querySelector('[data-testid="stage-retry"]')?.textContent,
+    ).toBe('重试');
+  });
+
   it('shows a cancel button while a stage is running and calls cancelStage', async () => {
     const { renderTaskPanel } =
       await import('../../src/renderer/task-panel.js');
