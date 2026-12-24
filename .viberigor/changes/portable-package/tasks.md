@@ -22,7 +22,7 @@
   - Verify: `npm run make` 退 0 且产出 `out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.0.zip`；`npm test -- portable-package-config toolchain` 全通过
   - Depends on: 1.2
 
-- [ ] 1.4 CP1：解压 zip 到临时目录检查内容清单并冒烟启动
+- [x] 1.4 CP1：解压 zip 到临时目录检查内容清单并冒烟启动
   - Files: `.viberigor/changes/portable-package/verification.md`
   - Steps: 编写 `verification.md`（AC 逐条证据、设计偏离、命令记录）；用 PowerShell 解压 1.3 的 zip 到临时目录，列根目录与 `resources/`，确认条目清单；启动解压出的 `video2knowledge.exe` 约 3 秒观察进程存在后 `taskkill` 终止，记录结果并清理临时目录
   - Verify: 解压条目清单符合 `portable-package` 规格；进程启动记录写入 `verification.md`；`git status` 仅含预期文件
