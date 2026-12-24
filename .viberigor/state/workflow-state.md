@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 10（首版建设：`task-recovery`）阶段 3 规格与任务清单已写，进入阶段 4。
+- 活跃执行段：执行段 10（首版建设：`task-recovery`）阶段 5、6、7 已全部完成并归档；下一步为 roadmap 第 7 项 `portable-package` 阶段 1。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 10 `task-recovery` 阶段 3 完成：`specs/task-recovery/spec.md`（新建，8 条需求）+ 4 份规格变更（`bili23-download`、`local-task-workspace`、`application-settings`、`desktop-app-shell`）与 `tasks.md`（5 任务 + CP1/CP2）；门禁自检通过。
+- 当前阶段与步骤：执行段 10 `task-recovery` 已归档到 `.viberigor/changes/archive/2026-12-24-task-recovery/`；正式规格已同步（新建 `specs/task-recovery/spec.md`，修改 `bili23-download`、`local-task-workspace`、`application-settings`、`desktop-app-shell`）；`knowledge.md` 已写；`baseline.md` 与 `roadmap.md` 第 6 项已刷新为 337 测试/已完成。
 
-- 当前需求及其目录：`task-recovery`；`.viberigor/changes/task-recovery/`（阶段 1–3：`change.yaml`、`proposal.md`、`design.md`、`specs/`、`tasks.md`）。
+- 当前需求及其目录：无活跃需求；最近归档 `task-recovery`；`.viberigor/changes/archive/2026-12-24-task-recovery/`。
 
-- 下一步骤：阶段 4 开发：按 `tasks.md` 逐项“先写失败测试 → 实现 → Verify → 记录 → 打勾 → 提交”，起点 1.1。
+- 下一步骤：按 roadmap 开始第 7 项 `portable-package` 阶段 1（需求与分级、提案、`roadmap.md` 标进行中）；用户已授权“完成全部、推荐优先”自动推进。
 
-- 下一动作：提交阶段 3 文件（`specs/`、`tasks.md`、执行记录），随后在 `verification.md` 建记录并开始任务 1.1。
+- 下一动作：读取 `roadmap.md` 第 7 项、`prd.md` 与 `architecture.md` 中便携打包相关约束，写 `portable-package` 的 `proposal.md` 与 `change.yaml`。
 
-- 本任务起点提交与最近一次提交：任务起点 `1f98bed`，阶段 1 `62a38d2`、阶段 2 `510799e`，阶段 3 待提交。
+- 本任务起点提交与最近一次提交：任务起点 `1f98bed`，阶段 1 `62a38d2`、阶段 2 `510799e`，阶段 3 `e8e3b41`，阶段 4 任务 `5a2a885`–`499e419`，阶段 5/6 `6d50607`–`321ef7f`，阶段 7 归档提交见下（`baseline.md` 基于 `321ef7f`）。
 
-- 阻塞与所需输入：真实样本/网页人工验收清单（`result-validation` 6 项、`subtitle-evidence-package` 8 项、`bili23-link-download` CP3 7 项、`browser-workspace` GUI 验收）仍待用户执行；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：真实样本/网页人工验收清单（`result-validation` 6 项、`subtitle-evidence-package` 8 项、`bili23-link-download` CP3 7 项、`browser-workspace` GUI 验收、`task-recovery` 真机 5 项）仍待用户执行；离线环境 `npm run make` 因 `SHASUMS256.txt` 下载失败（已用本地缓存 zip 验证打包）；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-24 21:00:29 +08:00。
+- 最后更新时间：2026-12-24 23:55:00 +08:00。
 
 
 
@@ -1031,7 +1031,7 @@
 
 - 开始时间：2026-12-24 21:00:29 +08:00。
 
-- 结束时间：待定。
+- 结束时间：2026-12-24 23:55:00 +08:00（已归档，执行段关闭）。
 
 ### 计划文件清单
 
@@ -1062,6 +1062,12 @@
 | S10-5-3 | 完成前验证 | 实跑命令取证据记入 `verification.md`，输出阶段 5 小结 | vr-verify-done | 已完成：全量 337/337、typecheck/lint 退 0、`check-commit-msg --range 1f98bed..HEAD` 退 0、`manifest.mjs verify` 通过；`make` 离线失败已记录；R6 与 S1/S3/S5 延后，真机人工验收待用户；无 CRITICAL | 阶段 6 规格同步 |
 
 阶段 5 小结：规格一致性两轮（首轮 6 CRITICAL 修复并复查通过）→ 代码审查（1 CRITICAL R1 与 R2–R5/R7–R9 修复、S4 补断言）→ 完成前验证通过；阶段 5/6 未弹窗，L3 评审已完成。未解决项：R6（`TASK_NOT_FOUND` 不含 `message`，spec 未要求）、S1/S3/S5 延后、真机人工验收待用户本地执行、离线 `make` 限制。提交：`6d50607`、`b007693`、`46cc504`、`d69f228`。
+
+| S10-6 | 交付（规格同步） | 规格变更合并进正式规格，写变更说明，提交 | vr-spec-sync | 已完成：新建 `.viberigor/specs/task-recovery/spec.md`（8 需求/27 场景）；合并 `bili23-download`（+3 场景）、`local-task-workspace`（3 需求 +5 场景）、`application-settings`（1 需求 +1 场景）、`desktop-app-shell`（1 需求 +2 场景）；自检通过（无 delta 标题、每条需求含 SHALL/MUST、无同名需求）；`verification.md` 写「交付」变更说明与状态表；提交 `321ef7f`；推送/PR/合并/发布未做（待用户同意） | 阶段 7 |
+| S10-7 | 沉淀与归档 | 写 `knowledge.md`、归档需求目录、更新基线、roadmap 标已完成并提交 | vr-spec-archive、vr-test-baseline | 已完成：`knowledge.md`（含 W2/W4/R6 口径与失败尝试）；`git mv` 归档到 `.viberigor/changes/archive/2026-12-24-task-recovery/`；`baseline.md` 刷新为 337 测试/typecheck/lint 0、`make` 离线已知失败、新增 `task-recovery` 人工验收缺口；`roadmap.md` 第 6 项「已完成」；执行段 10 关闭 | 执行段 11 `portable-package` 阶段 1 |
+
+- `2026-12-24 23:50 +08:00` `S10-6`：阶段 6 规格同步与交付说明提交 `321ef7f`；`check-commit-msg --range 1f98bed..HEAD` 退 0。
+- `2026-12-24 23:55 +08:00` `S10-7`：写入 `knowledge.md`；归档需求目录到 `.viberigor/changes/archive/2026-12-24-task-recovery/`；刷新 `baseline.md` 与 `roadmap.md`；阶段 7 提交并关闭执行段 10。
 
 - `2026-12-24 23:31 +08:00` `S10-5-1`：`vr-spec-verify` 第 1 轮报告写入 `verification.md`（6 CRITICAL、5 WARNING、5 SUGGESTION）；回阶段 4 修复并提交 `6d50607`、复查报告与测试名统一提交 `b007693`；第 2 轮复查无 CRITICAL，通过。
 - `2026-12-24 23:45 +08:00` `S10-5-2` `S10-5-3`：代码审查报告写入 `verification.md`「审查」节；R1 修复提交 `d69f228`（8 文件），相关 4 文件 61/61、全量 337/337、typecheck/lint 退 0；审查通过。
