@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
 import { TaskStore } from '../../src/pipeline/task-store.js';
@@ -147,7 +148,49 @@ function eventFor(request: Bili23JobRequest): Bili23WorkerEvent {
 function createOrchestration(
   runJob: (request: Bili23JobRequest) => Promise<Bili23WorkerEvent>,
 ) {
-  return new TaskOrchestration({ taskStore: tasks, runJob });
+  return new TaskOrchestration({
+    taskStore: tasks,
+    runJob: async (request) => {
+      const event = await runJob(request);
+      if (
+        event.ok &&
+        event.outcome.kind === 'run-stage' &&
+        event.outcome.stage === 'material' &&
+        request.kind === 'run-stage'
+      ) {
+        // Materialize every declared artifact so predecessor hash verification
+        // (task-recovery D6) can verify the seeded outputs on later retries.
+        const attemptDir = path.join(
+          request.taskRootDir,
+          'source',
+          request.attemptDirName,
+        );
+        await fs.mkdir(attemptDir, { recursive: true });
+        const artifacts = await Promise.all(
+          event.outcome.artifacts.map(async (artifact) => {
+            const content = `${artifact.fileName}:${request.jobId}`;
+            await fs.writeFile(
+              path.join(attemptDir, artifact.fileName),
+              content,
+            );
+            const data = await fs.readFile(
+              path.join(attemptDir, artifact.fileName),
+            );
+            return {
+              ...artifact,
+              sizeBytes: data.length,
+              sha256: createHash('sha256').update(data).digest('hex'),
+            };
+          }),
+        );
+        return {
+          ...event,
+          outcome: { ...event.outcome, artifacts },
+        };
+      }
+      return event;
+    },
+  });
 }
 
 function stageOf(task: TaskRecord, name: string) {

@@ -6,3 +6,4 @@
 |---|---|---|
 | 1.1 恢复错误码表与 `TaskArtifact.lifecycle` 扩展 | `npx vitest run tests/unit/recovery-contracts.test.ts`：2/2 通过（先失败后通过）；`npm run typecheck` 退 0 | 2026-12-24 |
 | 1.2 任务锁模块 `task-lock.ts` | `npx vitest run tests/unit/task-lock.test.ts`：13/13 通过（先失败后通过）；`npm run typecheck` 退 0 | 2026-12-24 |
+| 1.3 编排：`initialize` 无主锁归一化、取锁/释放、`cancelStage` 与 `deleteVideo` | `npx vitest run tests/integration/task-recovery-flow.test.ts`：13/13 通过（先失败 7 项后通过）；`npx vitest run tests/integration/task-orchestration.test.ts tests/integration/subtitle-package-flow.test.ts tests/integration/result-validation-flow.test.ts`：48/48 通过（为旧 fake 补齐真实产物与哈希以符合 D6 前驱校验）；`npm run typecheck` 退 0；改动文件 `npx eslint` 退 0；全量 `npm test -- --maxWorkers=4` 306/306 通过（278 基线 + 28 新测试） | 2026-12-24 |

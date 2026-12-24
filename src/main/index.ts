@@ -67,7 +67,10 @@ void startApplicationShell(async () => {
   // One utilityProcess per stage job: fork the built worker entry, send the
   // job, await its done event, and treat an exit without result as a crash.
   const workerPath = path.join(currentDirectory, 'worker.cjs');
-  const runJob = (request: Bili23JobRequest): Promise<Bili23WorkerEvent> =>
+  const runJob = (
+    request: Bili23JobRequest,
+    controls?: { onCancelReady?: (cancel: () => void) => void },
+  ): Promise<Bili23WorkerEvent> =>
     new Promise((resolve) => {
       const child = utilityProcess.fork(workerPath, [], {
         serviceName: 'video2knowledge-stage-worker',
@@ -81,6 +84,13 @@ void startApplicationShell(async () => {
         settled = true;
         resolve(event);
       };
+      controls?.onCancelReady?.(() => {
+        try {
+          child.kill();
+        } catch {
+          // The worker may already have exited; the cancel timeout still settles.
+        }
+      });
       const crashEvent = (): Bili23WorkerEvent => ({
         jobId: request.jobId,
         kind: 'done',

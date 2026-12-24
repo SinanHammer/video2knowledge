@@ -82,7 +82,9 @@ export function isProcessAlive(pid: unknown): boolean {
 
 async function readLockEntry(
   taskDir: string,
-): Promise<{ state: 'missing' } | { state: 'present'; entry: LockEntry | null }> {
+): Promise<
+  { state: 'missing' } | { state: 'present'; entry: LockEntry | null }
+> {
   let text: string;
   try {
     text = await fs.readFile(lockPath(taskDir), 'utf8');

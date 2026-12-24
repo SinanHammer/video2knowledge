@@ -24,6 +24,11 @@ let directory: string;
 let taskRoot: string;
 let tasks: TaskStore;
 
+import { createHash } from 'node:crypto';
+function sha256Of(data: string | Buffer): string {
+  return createHash('sha256').update(data).digest('hex');
+}
+
 const SRT_A =
   '1\n00:00:00,000 --> 00:00:03,000\n第一条中文\n\n2\n00:00:04,000 --> 00:00:06,000\n第二条中文\n';
 const SRT_B =
@@ -71,7 +76,84 @@ function linkDone(title = '测试视频'): Bili23WorkerEvent {
   };
 }
 
-function materialDone(hasSubtitle = false): Bili23WorkerEvent {
+async function materialFiles(
+  taskDir: string,
+  attemptDirName: string,
+  hasSubtitle: boolean,
+): Promise<{
+  artifacts: Array<{
+    fileName: string;
+    kind: 'video' | 'subtitle' | 'metadata';
+    sizeBytes: number;
+    sha256: string;
+  }>;
+}> {
+  const dir = path.join(taskDir, 'source', attemptDirName);
+  await fs.mkdir(dir, { recursive: true });
+  const entries = [
+    { fileName: 'video.mp4', kind: 'video' as const, content: 'VIDEO-BYTES' },
+    ...(hasSubtitle
+      ? [
+          {
+            fileName: 'zh.human.srt',
+            kind: 'subtitle' as const,
+            content: SRT_A,
+          },
+        ]
+      : []),
+  ];
+  const artifacts = [];
+  for (const entry of entries) {
+    const target = path.join(dir, entry.fileName);
+    const existing = await fs
+      .readFile(target)
+      .then((data) => data.toString('utf8'))
+      .catch(() => null);
+    if (existing !== entry.content) {
+      await fs.writeFile(target, entry.content);
+    }
+    const data = await fs.readFile(target);
+    artifacts.push({
+      fileName: entry.fileName,
+      kind: entry.kind,
+      sizeBytes: data.length,
+      sha256: sha256Of(data),
+    });
+  }
+  return { artifacts };
+}
+
+async function materialDone(
+  taskDir?: string,
+  attemptDirName?: string,
+  hasSubtitle = false,
+): Promise<Bili23WorkerEvent> {
+  const artifacts =
+    taskDir && attemptDirName
+      ? (await materialFiles(taskDir, attemptDirName, hasSubtitle)).artifacts
+      : hasSubtitle
+        ? [
+            {
+              fileName: 'video.mp4',
+              kind: 'video' as const,
+              sizeBytes: 10,
+              sha256: 'a'.repeat(64),
+            },
+            {
+              fileName: 'zh.human.srt',
+              kind: 'subtitle' as const,
+              sizeBytes: SRT_A.length,
+              sha256: 'b'.repeat(64),
+            },
+          ]
+        : [
+            {
+              fileName: 'video.mp4',
+              kind: 'video' as const,
+              sizeBytes: 10,
+              sha256: 'a'.repeat(64),
+            },
+          ];
   return {
     jobId: 'job',
     kind: 'done',
@@ -81,29 +163,7 @@ function materialDone(hasSubtitle = false): Bili23WorkerEvent {
       stage: 'material',
       message: null,
       metadata: null,
-      artifacts: hasSubtitle
-        ? [
-            {
-              fileName: 'video.mp4',
-              kind: 'video',
-              sizeBytes: 10,
-              sha256: 'a'.repeat(64),
-            },
-            {
-              fileName: 'zh.human.srt',
-              kind: 'subtitle',
-              sizeBytes: SRT_A.length,
-              sha256: 'b'.repeat(64),
-            },
-          ]
-        : [
-            {
-              fileName: 'video.mp4',
-              kind: 'video',
-              sizeBytes: 10,
-              sha256: 'a'.repeat(64),
-            },
-          ],
+      artifacts,
     },
   };
 }
@@ -129,8 +189,8 @@ function subtitleDone(
         subtitleType: 'human',
         cueCount: 2,
         coveredSeconds: 6,
-        sha256: 'c'.repeat(64),
-        sizeBytes: srt.length,
+        sha256: sha256Of(srt),
+        sizeBytes: Buffer.byteLength(srt, 'utf8'),
       },
     },
   };
@@ -263,7 +323,11 @@ describe('subtitle and package orchestration flow', () => {
             ),
             SRT_A,
           );
-          return materialDone(true);
+          return materialDone(
+            request.taskRootDir,
+            request.attemptDirName,
+            true,
+          );
         }
         if (request.stage === 'subtitle') return subtitleDone(SRT_A);
         const current = (await tasks.getTask(taskId))!;
@@ -332,7 +396,11 @@ describe('subtitle and package orchestration flow', () => {
             ),
             SRT_A,
           );
-          return materialDone(true);
+          return materialDone(
+            request.taskRootDir,
+            request.attemptDirName,
+            true,
+          );
         }
         if (request.stage === 'subtitle') return subtitleDone(SRT_A);
         const current = (await tasks.getTask(taskId))!;
@@ -396,7 +464,11 @@ describe('subtitle and package orchestration flow', () => {
             ),
             SRT_A,
           );
-          return materialDone(true);
+          return materialDone(
+            request.taskRootDir,
+            request.attemptDirName,
+            true,
+          );
         }
         if (request.stage === 'subtitle') return subtitleDone(SRT_A);
         const current = (await tasks.getTask(taskId))!;
@@ -475,7 +547,11 @@ describe('subtitle and package orchestration flow', () => {
             ),
             SRT_A,
           );
-          return materialDone(true);
+          return materialDone(
+            request.taskRootDir,
+            request.attemptDirName,
+            true,
+          );
         }
         if (request.stage === 'subtitle') return subtitleDone(SRT_A);
         const current = (await tasks.getTask(taskId))!;
@@ -548,7 +624,11 @@ describe('subtitle and package orchestration flow', () => {
             ),
             SRT_A,
           );
-          return materialDone(false);
+          return materialDone(
+            request.taskRootDir,
+            request.attemptDirName,
+            false,
+          );
         }
         if (request.stage === 'subtitle') {
           return request.subtitleLanguage === 'en'
@@ -625,7 +705,11 @@ describe('subtitle and package orchestration flow', () => {
             (s) => s.name === 'material',
           )?.attempt;
           if (attempt && attempt > 1) {
-            return materialDone(true);
+            return materialDone(
+              request.taskRootDir,
+              request.attemptDirName,
+              true,
+            );
           }
           await fs.mkdir(path.join(taskDir, 'source', request.attemptDirName), {
             recursive: true,
@@ -639,7 +723,11 @@ describe('subtitle and package orchestration flow', () => {
             ),
             SRT_A,
           );
-          return materialDone(true);
+          return materialDone(
+            request.taskRootDir,
+            request.attemptDirName,
+            true,
+          );
         }
         if (request.stage === 'subtitle') {
           const attempt = (await tasks.getTask(taskId))?.stages.find(
@@ -751,7 +839,11 @@ describe('subtitle and package orchestration flow', () => {
             ),
             SRT_A,
           );
-          return materialDone(true);
+          return materialDone(
+            request.taskRootDir,
+            request.attemptDirName,
+            true,
+          );
         }
         if (request.stage === 'subtitle') return subtitleDone(SRT_A);
         const current = (await tasks.getTask(taskId))!;
@@ -817,7 +909,11 @@ describe('subtitle and package orchestration flow', () => {
             ),
             SRT_A,
           );
-          return materialDone(true);
+          return materialDone(
+            request.taskRootDir,
+            request.attemptDirName,
+            true,
+          );
         }
         attempts.push(`${request.stage}:${request.attemptDirName}`);
         if (request.stage === 'subtitle') {
@@ -890,7 +986,11 @@ describe('subtitle and package orchestration flow', () => {
             ),
             SRT_A,
           );
-          return materialDone(true);
+          return materialDone(
+            request.taskRootDir,
+            request.attemptDirName,
+            true,
+          );
         }
         if (request.stage === 'subtitle') return subtitleDone(SRT_A);
         return buildPackageOutcome(
@@ -935,7 +1035,11 @@ describe('subtitle and package orchestration flow', () => {
           await fs.mkdir(path.join(taskDir, 'source', request.attemptDirName), {
             recursive: true,
           });
-          return materialDone(true);
+          return materialDone(
+            request.taskRootDir,
+            request.attemptDirName,
+            true,
+          );
         }
         if (request.stage === 'subtitle') return subtitleDone(SRT_A);
         return {

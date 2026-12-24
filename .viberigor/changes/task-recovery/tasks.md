@@ -15,7 +15,7 @@
   - Verify: `npm test -- task-lock` 全通过；`npm run typecheck` 退 0
   - Depends on: 1.1
 
-- [ ] 1.3 编排：`initialize` 无主锁归一化、取锁/释放、`cancelStage` 与 `deleteVideo`
+- [x] 1.3 编排：`initialize` 无主锁归一化、取锁/释放、`cancelStage` 与 `deleteVideo`
   - Files: `src/main/task-orchestration.ts`、`src/main/index.ts`、`tests/integration/task-recovery-flow.test.ts`
   - Steps: 先写失败测试（`initialize` 对 `occupied` 跳过不改、`orphan` 有 `running` 先改 `failed`/`INTERRUPTED` 再删锁、无 `running` 只删锁、无锁 `running` 仍归一化不自动续跑、`needs_user` 与结果不动；`retryStage`/`continueTask` 在 lane 内先 `normalizeOrphanLock`、`occupied → STAGE_BUSY`；`markRunning` 先取锁再写 `running`，`runStageJob` `finally` 释放锁覆盖成功/失败/取消/`WORKER_CRASHED`/`commitPackage` 失败，失败后 `task.lock` 不残留且重试不被 `STAGE_BUSY` 阻挡；`cancelStage` 覆盖运行中（`DOWNLOAD_CANCELLED`、`material` 已写文件登记 `partial`、chain 停止、锁释放、`package-next-*` 清理）、`runJob` 前窗口期、成功已写盘后 `STAGE_NOT_RUNNING`、无运行阶段 `STAGE_NOT_RUNNING`；`deleteVideo` 删除当前 attempt 视频、`paths.video=null`、`video` artifact `deleted`、`material` 与下游保持不变、`material` 未成功 `MATERIAL_NOT_READY`、运行中 `STAGE_BUSY`、越界路径 `DELETE_FAILED`；删除后重试 `package` 不被视为 `material` 失效；`deps.runJob` 第二参数 `controls.onCancelReady` 可取消与 3s 超时结算共享 `settled`）→ 实现（`main/index.ts` 的 `runJob` 注册 `() => child.kill()`）→ 运行 `npm test -- task-recovery-flow task-orchestration`
   - Verify: `npm test -- task-recovery-flow task-orchestration` 全通过；`npm run typecheck` 退 0；`npm run lint` 对改动文件退 0

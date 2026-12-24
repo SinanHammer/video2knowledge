@@ -4,6 +4,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { canonicalizeVideoInput } from '../pipeline/canonical-url.js';
 import {
+  acquireTaskLock,
+  inspectTaskLock,
+  releaseTaskLock,
+  removeLockFile,
+  type LockSnapshot,
+} from './task-lock.js';
+import {
   computeEvidenceFingerprint,
   verifyPackage,
 } from '../pipeline/evidence-package.js';
@@ -43,9 +50,16 @@ import {
   type PipelineStageName,
 } from '../shared/download-contracts.js';
 
+export interface StageJobControls {
+  onCancelReady?: (cancel: () => void) => void;
+}
+
 export interface TaskOrchestrationDeps {
   taskStore: TaskStore;
-  runJob: (request: Bili23JobRequest) => Promise<Bili23WorkerEvent>;
+  runJob: (
+    request: Bili23JobRequest,
+    controls?: StageJobControls,
+  ) => Promise<Bili23WorkerEvent>;
   archiveNote?: (taskDir: string, finalNote: string) => Promise<boolean>;
   swapPackage?: (
     taskDir: string,
@@ -53,6 +67,7 @@ export interface TaskOrchestrationDeps {
     stagingDir: string,
     rename: (from: string, to: string) => void,
   ) => boolean;
+  onCancelTimeoutMs?: number;
 }
 
 export type OrchestrationResult =
@@ -207,37 +222,279 @@ export class TaskOrchestration {
     index: number;
     preStarted: boolean;
   }> = [];
+  private readonly activeLocks = new Map<string, LockSnapshot>();
+  private readonly activeRuns = new Map<
+    string,
+    {
+      stage: PipelineStageName;
+      attempt: number;
+      attemptId: string;
+      cancel: (() => void) | null;
+      cancelled: boolean;
+      settled: Promise<void>;
+      resolveSettled: () => void;
+    }
+  >();
+  private readonly applyOutcomeChains = new Map<string, Promise<void>>();
 
   constructor(deps: TaskOrchestrationDeps) {
     this.deps = deps;
   }
 
+  private taskDir(taskId: string): Promise<string> {
+    return this.deps.taskStore
+      .getTaskRootPath()
+      .then((root) => path.join(root, taskId));
+  }
+
+  private async normalizeOrphanLock(
+    task: TaskRecord,
+  ): Promise<{ normalized: boolean; occupied: boolean }> {
+    if (task.stages.some((stage) => stage.status === 'running')) {
+      // A running stage held by this very orchestration is an active run.
+      const active = this.activeRuns.get(task.id);
+      if (active) {
+        return { normalized: false, occupied: true };
+      }
+    }
+    const dir = await this.taskDir(task.id);
+    const inspected = await inspectTaskLock(dir, task.id, this.activeLocks);
+    if (inspected.state === 'occupied') {
+      return { normalized: false, occupied: true };
+    }
+    if (inspected.state === 'missing') {
+      const hasRunning = task.stages.some(
+        (stage) => stage.status === 'running',
+      );
+      if (!hasRunning) {
+        return { normalized: false, occupied: false };
+      }
+      this.markStagesInterrupted(task);
+      task.updatedAt = nowIso();
+      await this.deps.taskStore.updateTask(task);
+      return { normalized: true, occupied: false };
+    }
+    // orphan or corrupt: normalize running stages first, then delete the lock.
+    const hasRunning = task.stages.some((stage) => stage.status === 'running');
+    if (hasRunning) {
+      this.markStagesInterrupted(task);
+      task.updatedAt = nowIso();
+      await this.deps.taskStore.updateTask(task);
+    }
+    await removeLockFile(dir);
+    return { normalized: true, occupied: false };
+  }
+
+  private markStagesInterrupted(task: TaskRecord): void {
+    const info = getDownloadError('INTERRUPTED');
+    if (!info) {
+      return;
+    }
+    for (const stage of task.stages) {
+      if (stage.status !== 'running') {
+        continue;
+      }
+      stage.status = 'failed';
+      stage.code = info.code;
+      stage.message = info.message;
+      stage.retryAction = info.retryAction;
+      stage.finishedAt = nowIso();
+    }
+  }
+
+  private async acquireStageLock(
+    task: TaskRecord,
+    stageName: PipelineStageName,
+    attempt: number,
+  ): Promise<LockSnapshot | 'STAGE_BUSY' | 'LOCK_WRITE_FAILED'> {
+    const dir = await this.taskDir(task.id);
+    const entry = {
+      schemaVersion: 1 as const,
+      taskId: task.id,
+      ownerPid: process.pid,
+      stage: stageName,
+      attemptId: attemptDirName(attempt),
+      startedAt: nowIso(),
+    };
+    const acquired = await acquireTaskLock(dir, entry, this.activeLocks);
+    if (acquired === 'occupied') {
+      return 'STAGE_BUSY';
+    }
+    if (acquired === 'LOCK_WRITE_FAILED') {
+      return 'LOCK_WRITE_FAILED';
+    }
+    this.activeLocks.set(task.id, acquired);
+    return acquired;
+  }
+
+  private async releaseStageLock(taskId: string): Promise<void> {
+    const snapshot = this.activeLocks.get(taskId);
+    if (!snapshot) {
+      return;
+    }
+    this.activeLocks.delete(taskId);
+    try {
+      const dir = await this.taskDir(taskId);
+      await releaseTaskLock(dir, snapshot);
+    } catch {
+      // Lock cleanup is best effort; the next startup normalization removes
+      // an orphan lock whose owner process is no longer alive.
+    }
+  }
+
+  private registerActiveRun(
+    taskId: string,
+    stage: PipelineStageName,
+    attempt: number,
+  ): void {
+    let resolveSettled: () => void = () => {};
+    const settled = new Promise<void>((resolve) => {
+      resolveSettled = resolve;
+    });
+    this.activeRuns.set(taskId, {
+      stage,
+      attempt,
+      attemptId: attemptDirName(attempt),
+      cancel: null,
+      cancelled: false,
+      settled,
+      resolveSettled,
+    });
+  }
+
+  private finishActiveRun(taskId: string): void {
+    const run = this.activeRuns.get(taskId);
+    if (!run) {
+      return;
+    }
+    this.activeRuns.delete(taskId);
+    run.resolveSettled();
+  }
+
+  async cancelStage(taskId: string): Promise<OrchestrationResult> {
+    const run = this.activeRuns.get(taskId);
+    if (!run || run.cancelled) {
+      return errorResult('STAGE_NOT_RUNNING');
+    }
+    run.cancelled = true;
+    // Trigger the registered cancel callback if the job has already exposed it.
+    try {
+      run.cancel?.();
+    } catch {
+      // The timeout path still settles the job.
+    }
+    const timeoutMs = this.deps.onCancelTimeoutMs ?? 3000;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    await Promise.race([
+      run.settled,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+    if (timer) {
+      clearTimeout(timer);
+    }
+    const task = await this.deps.taskStore.getTask(taskId);
+    if (task) {
+      return { ok: true, task };
+    }
+    return { ok: true, task: null as unknown as TaskRecord };
+  }
+
+  async deleteVideo(taskId: string): Promise<OrchestrationResult> {
+    const acquired = this.acquireLane();
+    if (!acquired) {
+      return errorResult('STAGE_BUSY');
+    }
+    let released = false;
+    const release = () => {
+      if (!released) {
+        released = true;
+        this.releaseLane();
+      }
+    };
+    try {
+      const task = await this.deps.taskStore.getTask(taskId);
+      if (!task) {
+        return errorResult('TASK_NOT_FOUND');
+      }
+      const dir = await this.taskDir(taskId);
+      const inspected = await inspectTaskLock(dir, taskId, this.activeLocks);
+      const hasRunning = task.stages.some(
+        (stage) => stage.status === 'running',
+      );
+      if (
+        inspected.state === 'occupied' ||
+        (hasRunning &&
+          inspected.state !== 'orphan' &&
+          inspected.state !== 'corrupt')
+      ) {
+        return errorResult('STAGE_BUSY');
+      }
+      if (findStage(task, 'material').status !== 'succeeded') {
+        return errorResult('MATERIAL_NOT_READY');
+      }
+      const currentDir = resolveSourceAttemptDir(task);
+      const videoPath = task.paths.video;
+      if (
+        typeof videoPath !== 'string' ||
+        !videoPath.startsWith(`source/${currentDir}/`) ||
+        videoPath.split('/').includes('..')
+      ) {
+        return errorResult('DELETE_FAILED');
+      }
+      const absolute = path.join(dir, ...videoPath.split('/'));
+      const resolvedDir = path.resolve(dir);
+      const resolvedFile = path.resolve(absolute);
+      if (!resolvedFile.startsWith(resolvedDir + path.sep)) {
+        return errorResult('DELETE_FAILED');
+      }
+      try {
+        await fs.rm(absolute, { force: true });
+      } catch {
+        return errorResult('DELETE_FAILED');
+      }
+      task.paths.video = null;
+      for (const artifact of task.artifacts) {
+        if (
+          artifact.kind === 'video' &&
+          artifact.path === videoPath &&
+          artifact.lifecycle === 'current'
+        ) {
+          artifact.lifecycle = 'deleted';
+        }
+      }
+      task.updatedAt = nowIso();
+      await this.deps.taskStore.updateTask(task);
+      return { ok: true, task };
+    } finally {
+      release();
+    }
+  }
+
   async initialize(): Promise<void> {
-    const listed = await this.deps.taskStore.listTasks();
+    let listed;
+    try {
+      listed = await this.deps.taskStore.listTasks();
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ROOT_UNAVAILABLE') {
+        return;
+      }
+      throw error;
+    }
     for (const summary of listed.tasks) {
       const task = await this.deps.taskStore.getTask(summary.id);
       if (!task) {
         continue;
       }
-      let changed = false;
-      for (const stage of task.stages) {
-        if (stage.status !== 'running') {
-          continue;
+      try {
+        await this.normalizeOrphanLock(task);
+      } catch (error) {
+        // An unavailable task root or IO error must not crash startup.
+        if ((error as { code?: string }).code !== 'ROOT_UNAVAILABLE') {
+          throw error;
         }
-        const info = getDownloadError('INTERRUPTED');
-        if (!info) {
-          continue;
-        }
-        stage.status = 'failed';
-        stage.code = info.code;
-        stage.message = info.message;
-        stage.retryAction = info.retryAction;
-        stage.finishedAt = nowIso();
-        changed = true;
-      }
-      if (changed) {
-        task.updatedAt = nowIso();
-        await this.deps.taskStore.updateTask(task);
+        return;
       }
     }
   }
@@ -379,16 +636,23 @@ export class TaskOrchestration {
     index: number,
     preStarted: boolean,
   ): void {
-    const run = this.runFrom(taskId, index, preStarted)
-      .catch(() => {
-        // Keep the lane alive even if an unexpected orchestration error occurs.
-      })
-      .finally(() => {
-        if (this.chain === run) {
-          this.chain = null;
-        }
-      });
+    if (this.chain) {
+      this.pendingChains.push({ taskId, index, preStarted });
+      return;
+    }
+    const run = this.runFrom(taskId, index, preStarted).catch(() => {
+      // Keep the lane alive even if an unexpected orchestration error occurs.
+    });
     this.chain = run;
+    void run.finally(() => {
+      if (this.chain === run) {
+        this.chain = null;
+      }
+      const pending = this.pendingChains.shift();
+      if (pending) {
+        this.scheduleChain(pending.taskId, pending.index, pending.preStarted);
+      }
+    });
   }
 
   private startChainWhenIdle(
@@ -415,25 +679,42 @@ export class TaskOrchestration {
         this.releaseLane();
         return errorResult('TASK_NOT_FOUND');
       }
-      if (task.stages.some((stage) => stage.status === 'running')) {
+      const normalized = await this.normalizeOrphanLock(task);
+      if (normalized.occupied) {
+        this.releaseLane();
+        return errorResult('STAGE_BUSY');
+      }
+      const fresh = normalized.normalized
+        ? ((await this.deps.taskStore.getTask(taskId)) ?? task)
+        : task;
+      if (fresh.stages.some((stage) => stage.status === 'running')) {
         this.releaseLane();
         return errorResult('STAGE_BUSY');
       }
       const index = CHAIN_ORDER.findIndex(
-        (name) => findStage(task, name).status !== 'succeeded',
+        (name) => findStage(fresh, name).status !== 'succeeded',
       );
       if (index === -1) {
         this.releaseLane();
-        return { ok: true, task };
+        return { ok: true, task: fresh };
       }
-      const start = await this.markRunning(task, CHAIN_ORDER[index]!);
-      if (!start) {
+      const freshStage = findStage(fresh, CHAIN_ORDER[index]!);
+      if (
+        freshStage.status !== 'pending' &&
+        freshStage.status !== 'failed' &&
+        freshStage.status !== 'needs_user'
+      ) {
+        this.releaseLane();
+        return errorResult('STAGE_NOT_RETRYABLE');
+      }
+      const started = await this.markRunning(fresh, CHAIN_ORDER[index]!);
+      if (!started) {
         this.releaseLane();
         return errorResult('STAGE_NOT_RETRYABLE');
       }
       this.scheduleChain(taskId, index, true);
       const updated = await this.deps.taskStore.getTask(taskId);
-      return { ok: true, task: updated ?? task };
+      return { ok: true, task: updated ?? fresh };
     } catch (error) {
       this.releaseLane();
       throw error;
@@ -459,6 +740,20 @@ export class TaskOrchestration {
       if (!isPipelineStage(stageName)) {
         this.releaseLane();
         return errorResult('STAGE_NOT_AVAILABLE');
+      }
+      const normalized = await this.normalizeOrphanLock(task);
+      if (normalized.occupied) {
+        this.releaseLane();
+        return errorResult('STAGE_BUSY');
+      }
+      if (normalized.normalized) {
+        const refreshed = await this.deps.taskStore.getTask(taskId);
+        if (!refreshed) {
+          this.releaseLane();
+          return errorResult('TASK_NOT_FOUND');
+        }
+        task.stages = refreshed.stages;
+        task.updatedAt = refreshed.updatedAt;
       }
       if (task.stages.some((stage) => stage.status === 'running')) {
         this.releaseLane();
@@ -487,11 +782,28 @@ export class TaskOrchestration {
           return errorResult('STAGE_NOT_RETRYABLE');
         }
       }
-      if (language !== undefined && stageName === 'subtitle') {
-        (task as Record<string, unknown>).subtitlePreferredLanguage = language;
+      const invalid = await this.verifyPredecessorArtifacts(task, stageName);
+      if (invalid.length > 0) {
+        await this.invalidatePredecessorArtifacts(task, stageName, invalid);
+        this.releaseLane();
+        const info = getDownloadError('ARTIFACTS_INVALID');
+        return {
+          ok: false,
+          code: 'ARTIFACTS_INVALID',
+          message: `${info?.message ?? '现有产物校验失败。'}（${invalid.join('、')}）`,
+        };
       }
+      const revert = this.applyRetrySubtitleLanguage(task, stageName, language);
       const started = await this.markRunning(task, stageName);
-      if (!started || this.chain) {
+      if (typeof started === 'string') {
+        revert();
+        this.releaseLane();
+        return errorResult(started);
+      }
+      if (this.chain || this.pendingChains.length > 0) {
+        await this.releaseStageLock(taskId);
+        this.finishActiveRun(taskId);
+        revert();
         this.releaseLane();
         return errorResult('STAGE_BUSY');
       }
@@ -1047,12 +1359,44 @@ export class TaskOrchestration {
     return max + 1;
   }
 
+  private applyRetrySubtitleLanguage(
+    task: TaskRecord,
+    stageName: PipelineStageName,
+    language: unknown,
+  ): () => void {
+    if (
+      language === undefined ||
+      stageName !== 'subtitle' ||
+      !isSubtitleLanguage(language)
+    ) {
+      return () => {};
+    }
+    const record = task as Record<string, unknown>;
+    const had = Object.prototype.hasOwnProperty.call(
+      record,
+      'subtitlePreferredLanguage',
+    );
+    const previous = record.subtitlePreferredLanguage;
+    record.subtitlePreferredLanguage = language;
+    return () => {
+      if (had) {
+        record.subtitlePreferredLanguage = previous;
+      } else {
+        delete record.subtitlePreferredLanguage;
+      }
+    };
+  }
+
   private async markRunning(
     task: TaskRecord,
     stageName: PipelineStageName,
-  ): Promise<boolean> {
+  ): Promise<boolean | 'STAGE_BUSY' | 'LOCK_WRITE_FAILED'> {
     const entry = findStage(task, stageName);
     const attempt = await this.nextAttemptNumber(task, stageName);
+    const lock = await this.acquireStageLock(task, stageName, attempt);
+    if (lock === 'STAGE_BUSY' || lock === 'LOCK_WRITE_FAILED') {
+      return lock;
+    }
     entry.status = 'running';
     entry.attempt = attempt;
     entry.startedAt = nowIso();
@@ -1061,7 +1405,13 @@ export class TaskOrchestration {
     entry.message = null;
     entry.retryAction = null;
     task.updatedAt = nowIso();
-    await this.deps.taskStore.updateTask(task);
+    try {
+      await this.deps.taskStore.updateTask(task);
+    } catch (error) {
+      await this.releaseStageLock(task.id);
+      throw error;
+    }
+    this.registerActiveRun(task.id, stageName, attempt);
     return true;
   }
 
@@ -1073,6 +1423,8 @@ export class TaskOrchestration {
     try {
       await this.runChain(taskId, startIndex, preStarted);
     } finally {
+      await this.releaseStageLock(taskId);
+      this.finishActiveRun(taskId);
       this.releaseLane();
     }
   }
@@ -1106,7 +1458,10 @@ export class TaskOrchestration {
       if (stage.status === 'needs_user' || stage.status === 'failed') {
         return;
       }
-      await this.markRunning(task, stageName);
+      const started = await this.markRunning(task, stageName);
+      if (started !== true) {
+        return;
+      }
       const stop = await this.runStageJob(taskId, stageName);
       if (stop) {
         return;
@@ -1155,9 +1510,28 @@ export class TaskOrchestration {
         : task.package.revision;
       job.packageGeneratedAt = task.package.generatedAt ?? nowIso();
     }
+    const run = this.activeRuns.get(taskId);
     let event: Bili23WorkerEvent;
     try {
-      event = await this.deps.runJob(job);
+      if (run && run.cancelled) {
+        return await this.applyCancelledOutcome(taskId, stageName);
+      }
+      event = await this.deps.runJob(job, {
+        onCancelReady: (cancel) => {
+          const active = this.activeRuns.get(taskId);
+          if (!active) {
+            return;
+          }
+          active.cancel = cancel;
+          if (active.cancelled) {
+            try {
+              cancel();
+            } catch {
+              // The cancellation timeout still settles the run.
+            }
+          }
+        },
+      });
     } catch {
       event = {
         jobId: job.jobId,
@@ -1167,10 +1541,58 @@ export class TaskOrchestration {
         artifacts: [],
       };
     }
-    return this.applyOutcome(taskId, stageName, event);
+    if (run?.cancelled) {
+      this.lastEvents.set(taskId, event);
+      try {
+        return await this.applyCancelledOutcome(taskId, stageName);
+      } finally {
+        this.lastEvents.delete(taskId);
+        await this.releaseStageLock(taskId);
+      }
+    }
+    const stop = await this.applyOutcome(taskId, stageName, event);
+    await this.releaseStageLock(taskId);
+    return stop;
+  }
+
+  private async applyCancelledOutcome(
+    taskId: string,
+    stageName: PipelineStageName,
+  ): Promise<boolean> {
+    const info = getDownloadError('DOWNLOAD_CANCELLED')!;
+    return this.applyOutcome(taskId, stageName, {
+      jobId: `${taskId}:${stageName}:cancelled`,
+      kind: 'done',
+      ok: false,
+      error: info,
+      artifacts: [],
+    });
   }
 
   private async applyOutcome(
+    taskId: string,
+    stageName: PipelineStageName,
+    event: Bili23WorkerEvent,
+  ): Promise<boolean> {
+    const previous = this.applyOutcomeChains.get(taskId) ?? Promise.resolve();
+    const holder: { stop: boolean } = { stop: true };
+    const next: Promise<void> = previous
+      .catch(() => undefined)
+      .then(async () => {
+        holder.stop = await this.applyOutcomeSerial(taskId, stageName, event);
+      });
+    this.applyOutcomeChains.set(taskId, next);
+    try {
+      await next;
+      return holder.stop;
+    } finally {
+      if (this.applyOutcomeChains.get(taskId) === next) {
+        this.applyOutcomeChains.delete(taskId);
+      }
+    }
+  }
+
+  private async applyOutcomeSerial(
     taskId: string,
     stageName: PipelineStageName,
     event: Bili23WorkerEvent,
@@ -1179,8 +1601,20 @@ export class TaskOrchestration {
     if (!task) {
       return true;
     }
+    const run = this.activeRuns.get(taskId);
+    const cancelled = run?.cancelled === true;
     const stage = findStage(task, stageName);
     stage.finishedAt = nowIso();
+
+    if (cancelled) {
+      event = {
+        jobId: event.jobId,
+        kind: 'done',
+        ok: false,
+        error: getDownloadError('DOWNLOAD_CANCELLED')!,
+        artifacts: [],
+      };
+    }
 
     if (event.ok) {
       const outcome = event.outcome;
@@ -1274,7 +1708,9 @@ export class TaskOrchestration {
     stage.message = info.message;
     stage.retryAction = info.retryAction;
     stage.status = info.needsUser ? 'needs_user' : 'failed';
-    if (stageName === 'material' && event.artifacts.length > 0) {
+    if (cancelled) {
+      await this.recordCancelCleanup(task, stageName, stage);
+    } else if (stageName === 'material' && event.artifacts.length > 0) {
       const dir = attemptDirName(stage.attempt);
       for (const artifact of event.artifacts) {
         task.artifacts.push({
@@ -1289,6 +1725,99 @@ export class TaskOrchestration {
     task.updatedAt = nowIso();
     await this.deps.taskStore.updateTask(task);
     return true;
+  }
+
+  private async recordCancelCleanup(
+    task: TaskRecord,
+    stageName: PipelineStageName,
+    stage: TaskStage,
+  ): Promise<void> {
+    const root = await this.deps.taskStore.getTaskRootPath();
+    const taskDir = path.join(root, task.id);
+    if (stageName === 'material') {
+      const attempt = stage.attempt;
+      const dir = attemptDirName(attempt);
+      const attemptDir = path.join(taskDir, 'source', dir);
+      const event = await this.lastMaterialEvent(task.id);
+      const prefix = `source/${dir}/`;
+      if (event?.kind === 'done' && !event.ok) {
+        for (const artifact of event.artifacts) {
+          const artifactPath = `${prefix}${artifact.fileName}`;
+          const exists = task.artifacts.some(
+            (entry) =>
+              entry.path === artifactPath && entry.lifecycle === 'partial',
+          );
+          if (!exists) {
+            task.artifacts.push({
+              path: artifactPath,
+              kind: artifact.kind,
+              sizeBytes: artifact.sizeBytes,
+              sha256: artifact.sha256,
+              lifecycle: 'partial',
+            });
+          }
+        }
+      }
+      let entries;
+      try {
+        entries = await fs.readdir(attemptDir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (!entry.isFile()) {
+          continue;
+        }
+        const artifactPath = `${prefix}${entry.name}`;
+        if (task.artifacts.some((a) => a.path === artifactPath)) {
+          continue;
+        }
+        const absolute = path.join(attemptDir, entry.name);
+        let data: Buffer;
+        try {
+          data = await fs.readFile(absolute);
+        } catch {
+          continue;
+        }
+        const known = artifactPath.endsWith('.mp4')
+          ? 'video'
+          : artifactPath.endsWith('.srt')
+            ? 'subtitle'
+            : 'metadata';
+        task.artifacts.push({
+          path: artifactPath,
+          kind: known,
+          sizeBytes: data.length,
+          sha256: sha256Of(data),
+          lifecycle: 'partial',
+        });
+      }
+      return;
+    }
+    if (stageName === 'package') {
+      let entries;
+      try {
+        entries = await fs.readdir(taskDir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (entry.name.startsWith('package-next-')) {
+          await fs.rm(path.join(taskDir, entry.name), {
+            recursive: true,
+            force: true,
+          });
+        }
+      }
+    }
+  }
+
+  private lastEvents = new Map<string, Bili23WorkerEvent>();
+
+  private async lastMaterialEvent(
+    taskId: string,
+  ): Promise<Bili23WorkerEvent | null> {
+    return this.lastEvents.get(taskId) ?? null;
   }
 
   private async commitPackage(
@@ -1479,6 +2008,196 @@ export class TaskOrchestration {
         lifecycle: 'current',
       });
     }
+  }
+
+  private async verifyPredecessorArtifacts(
+    task: TaskRecord,
+    stageName: PipelineStageName,
+  ): Promise<string[]> {
+    const index = CHAIN_ORDER.indexOf(stageName);
+    const predecessors = CHAIN_ORDER.slice(0, index);
+    if (predecessors.length === 0) {
+      return [];
+    }
+    const root = await this.deps.taskStore.getTaskRootPath();
+    const taskDir = path.join(root, task.id);
+    const invalid: string[] = [];
+
+    const checkFile = async (
+      relative: string,
+      expected: { sizeBytes: number; sha256: string } | null,
+    ): Promise<void> => {
+      const absolute = path.join(taskDir, ...relative.split('/'));
+      const resolvedTask = path.resolve(taskDir);
+      if (!path.resolve(absolute).startsWith(resolvedTask + path.sep)) {
+        invalid.push(relative);
+        return;
+      }
+      let data: Buffer;
+      try {
+        data = await fs.readFile(absolute);
+      } catch {
+        invalid.push(relative);
+        return;
+      }
+      if (
+        data.length !== expected?.sizeBytes ||
+        sha256Of(data) !== expected?.sha256
+      ) {
+        invalid.push(relative);
+      }
+    };
+
+    if (
+      stageName === 'subtitle' ||
+      stageName === 'package' ||
+      findStage(task, 'material').status === 'succeeded'
+    ) {
+      if (predecessors.includes('material')) {
+        for (const artifact of task.artifacts) {
+          if (
+            artifact.lifecycle !== 'current' ||
+            (artifact.kind !== 'video' && artifact.kind !== 'metadata')
+          ) {
+            continue;
+          }
+          if (artifact.kind === 'video' && task.paths.video === null) {
+            continue;
+          }
+          for (const relative of await this.expandArtifactPaths(
+            taskDir,
+            artifact.path,
+          )) {
+            await checkFile(relative, {
+              sizeBytes: artifact.sizeBytes,
+              sha256: artifact.sha256,
+            });
+          }
+        }
+      }
+    }
+    if (predecessors.includes('subtitle')) {
+      for (const artifact of task.artifacts) {
+        if (artifact.lifecycle !== 'current' || artifact.kind !== 'subtitle') {
+          continue;
+        }
+        await checkFile(artifact.path, {
+          sizeBytes: artifact.sizeBytes,
+          sha256: artifact.sha256,
+        });
+      }
+    }
+    if (predecessors.includes('package')) {
+      const packageDir = path.join(taskDir, 'package');
+      const files = task.artifacts
+        .filter(
+          (artifact) =>
+            artifact.kind === 'package' && artifact.lifecycle === 'current',
+        )
+        .map((artifact) => ({
+          fileName: artifact.path.replace(/^package\//, ''),
+          sizeBytes: artifact.sizeBytes,
+          sha256: artifact.sha256,
+        }));
+      if (files.length > 0) {
+        const verified = await verifyPackage(packageDir, undefined, files);
+        if (!verified.ok) {
+          for (const file of files) {
+            invalid.push(`package/${file.fileName}`);
+          }
+        }
+      }
+    }
+    return invalid;
+  }
+
+  private async expandArtifactPaths(
+    taskDir: string,
+    artifactPath: string,
+  ): Promise<string[]> {
+    const absolute = path.join(taskDir, ...artifactPath.split('/'));
+    try {
+      const stat = await fs.stat(absolute);
+      if (stat.isDirectory()) {
+        const entries = await fs.readdir(absolute, { withFileTypes: true });
+        return entries
+          .filter((entry) => entry.isFile())
+          .map((entry) => `${artifactPath}/${entry.name}`);
+      }
+    } catch {
+      // Missing paths are reported through checkFile.
+    }
+    return [artifactPath];
+  }
+
+  private async invalidatePredecessorArtifacts(
+    task: TaskRecord,
+    stageName: PipelineStageName,
+    invalid: string[],
+  ): Promise<void> {
+    const index = CHAIN_ORDER.indexOf(stageName);
+    const predecessors = CHAIN_ORDER.slice(0, index);
+    const invalidSet = new Set(invalid);
+    const resetNames = new Set<TaskStageName>([stageName]);
+    if (predecessors.includes('material')) {
+      for (const artifact of task.artifacts) {
+        if (
+          artifact.kind === 'video' ||
+          artifact.kind === 'metadata' ||
+          artifact.kind === 'subtitle'
+        ) {
+          const matches = [...invalidSet].some(
+            (entry) =>
+              entry === artifact.path ||
+              entry.startsWith(`${artifact.path}/`) ||
+              artifact.path.startsWith(`${entry}/`),
+          );
+          if (matches || artifact.lifecycle === 'current') {
+            artifact.lifecycle = 'superseded';
+          }
+        }
+      }
+      resetNames.add('material');
+      resetNames.add('subtitle');
+      resetNames.add('package');
+      task.paths.source = null;
+      task.paths.video = null;
+      task.paths.subtitle = null;
+      task.subtitle = {
+        path: null,
+        language: null,
+        subtitleType: null,
+        cueCount: 0,
+        coveredSeconds: 0,
+      };
+      if (invalidSet.has('package') || predecessors.includes('package')) {
+        for (const artifact of task.artifacts) {
+          if (artifact.kind === 'package' && artifact.lifecycle === 'current') {
+            artifact.lifecycle = 'superseded';
+          }
+        }
+        if (invalid.length > 0) {
+          task.package = {
+            revision: task.package.revision,
+            evidenceSha256: null,
+            generatedAt: null,
+          };
+          task.paths.package = null;
+        }
+      }
+    }
+    for (const stage of task.stages) {
+      if (resetNames.has(stage.name)) {
+        stage.status = 'pending';
+        stage.code = null;
+        stage.message = null;
+        stage.retryAction = null;
+        stage.startedAt = null;
+        stage.finishedAt = null;
+      }
+    }
+    task.updatedAt = nowIso();
+    await this.deps.taskStore.updateTask(task);
   }
 
   private resetDownstreamStages(task: TaskRecord): void {

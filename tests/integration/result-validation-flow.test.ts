@@ -208,6 +208,8 @@ beforeEach(async () => {
         const attemptDir = path.join(taskDir, 'source', request.attemptDirName);
         await fs.mkdir(attemptDir, { recursive: true });
         await fs.writeFile(path.join(attemptDir, 'zh.human.srt'), currentSrt);
+        const videoBytes = Buffer.from('VIDEO-BYTES');
+        await fs.writeFile(path.join(attemptDir, 'video.mp4'), videoBytes);
         return {
           jobId: 'job',
           kind: 'done',
@@ -221,8 +223,8 @@ beforeEach(async () => {
               {
                 fileName: 'video.mp4',
                 kind: 'video',
-                sizeBytes: 10,
-                sha256: 'a'.repeat(64),
+                sizeBytes: videoBytes.length,
+                sha256: sha256Of(videoBytes),
               },
             ],
           },
@@ -566,8 +568,14 @@ describe('result validation orchestration flow', () => {
       path.join(taskDir, 'source', 'attempt-001', 'zh.human.srt'),
       SRT_CHANGED,
     );
-    const regenerated = await orchestration.retryStage(taskId, 'package');
+    // task-recovery D6: retrying package with a tampered predecessor is
+    // rejected with ARTIFACTS_INVALID and resets material/subtitle/package;
+    // recovery then restarts from material and re-runs the chain.
+    const direct = await orchestration.retryStage(taskId, 'package');
+    expect(direct).toMatchObject({ ok: false, code: 'ARTIFACTS_INVALID' });
+    const regenerated = await orchestration.retryStage(taskId, 'material');
     expect(regenerated.ok).toBe(true);
+    await orchestration.settle();
     await orchestration.settle();
     const updated = (await tasks.getTask(taskId))!;
     expect(updated.package.revision).toBe(2);
