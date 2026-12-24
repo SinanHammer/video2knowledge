@@ -103,7 +103,8 @@
 
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
-| 正式规格已同步 | | |
+| 正式规格已同步 | 已完成（阶段 6） | 新建 `.viberigor/specs/subtitle-evidence-package/spec.md`（8 条新增需求），合并 `.viberigor/specs/bili23-download/spec.md` 的 `Stage failures are visible, bounded, and retryable in session`；逐条自检通过 |
+| 变更说明 | 已完成 | 接入 `subtitle` 与 `package` 两阶段：在 `current` attempt 内发现并按中文人工→中文 AI→指定语言优先级选择 SRT，解析为带 cue ID 的有序句段与 600 秒证据分块，以两阶段目录 swap 生成固定 7 文件 `package/`；按 `evidenceSha256`/`packageRevision` 管理重复生成与旧最终笔记归档失效；无可用字幕停在 `needs_user` 并给出手工放置 `.srt`/语言选择指引，不执行 ASR。升级注意：`task.json` schemaVersion 1 不变，新增 `subtitle`/`package` 真实字段与可选 `subtitlePreferredLanguage` 按未知字段透传；`tasks:retry(package)` 在成功态下为显式重生成动作；`resources/processing-rules/` 已加入 Forge 打包资源。需本地 `bili23 3.0.0` 配置可用后完成人工验收清单 8 项 |
 | PR | 未执行（仅本地提交，需用户当次同意） | |
 | 合并 | 未执行（仅本地提交，需用户当次同意） | |
 | 发布 | 未执行（仅本地提交，需用户当次同意） | |
