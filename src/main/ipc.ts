@@ -4,6 +4,11 @@ import type { TaskOrchestration } from './task-orchestration.js';
 import type { BrowserWorkspace } from './browser-workspace.js';
 import { TASK_STAGE_NAMES, toTaskSummary } from '../shared/task-schema.js';
 import { getDownloadError } from '../shared/download-contracts.js';
+import {
+  getEvidenceError,
+  isSubtitleLanguage,
+  type SubtitleLanguage,
+} from '../shared/evidence-contracts.js';
 
 interface IpcEvent {
   senderFrame: { origin: string } | null;
@@ -129,10 +134,10 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
 
   dependencies.ipcMain.handle(
     'tasks:retry',
-    (event, taskId: unknown, stageName: unknown) =>
+    (event, taskId: unknown, stageName: unknown, options?: unknown) =>
       trusted(
         event,
-        async (id, stage) => {
+        async (id, stage, rawOptions) => {
           if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
             return {
               ok: false,
@@ -147,13 +152,45 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
             const info = getDownloadError('STAGE_NOT_AVAILABLE')!;
             return { ok: false, code: info.code, message: info.message };
           }
+          let retryOptions: { subtitleLanguage?: SubtitleLanguage } | undefined;
+          if (rawOptions !== undefined) {
+            if (
+              typeof rawOptions !== 'object' ||
+              rawOptions === null ||
+              Array.isArray(rawOptions)
+            ) {
+              const info = getEvidenceError('INVALID_SUBTITLE_LANGUAGE')!;
+              return {
+                ok: false,
+                code: info.code,
+                message: info.message,
+              };
+            }
+            const record = rawOptions as Record<string, unknown>;
+            if (
+              record.subtitleLanguage !== undefined &&
+              !isSubtitleLanguage(record.subtitleLanguage)
+            ) {
+              const info = getEvidenceError('INVALID_SUBTITLE_LANGUAGE')!;
+              return {
+                ok: false,
+                code: info.code,
+                message: info.message,
+              };
+            }
+            retryOptions = isSubtitleLanguage(record.subtitleLanguage)
+              ? { subtitleLanguage: record.subtitleLanguage }
+              : {};
+          }
           return dependencies.taskOrchestration.retryStage(
             id,
             stage as (typeof TASK_STAGE_NAMES)[number],
+            retryOptions,
           );
         },
         taskId,
         stageName,
+        options,
       ),
   );
 

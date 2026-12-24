@@ -188,6 +188,10 @@ describe('local IPC security', () => {
       'setBrowserVisible',
     ]);
     expect(invoke).not.toHaveBeenCalled();
+    await api.retryTask('t1', 'subtitle', { subtitleLanguage: 'en' });
+    expect(invoke).toHaveBeenCalledWith('tasks:retry', 't1', 'subtitle', {
+      subtitleLanguage: 'en',
+    });
     expect(api).not.toHaveProperty('ipcRenderer');
   });
 
@@ -405,6 +409,23 @@ describe('local IPC security', () => {
     expect(unavailable).toMatchObject({
       ok: false,
       code: 'STAGE_NOT_AVAILABLE',
+    });
+    const invalidLanguage = await retry?.listener(event, first.id, 'subtitle', {
+      subtitleLanguage: 'fr',
+    });
+    expect(invalidLanguage).toMatchObject({
+      ok: false,
+      code: 'INVALID_SUBTITLE_LANGUAGE',
+    });
+    const invalidOptions = await retry?.listener(
+      event,
+      first.id,
+      'subtitle',
+      'en',
+    );
+    expect(invalidOptions).toMatchObject({
+      ok: false,
+      code: 'INVALID_SUBTITLE_LANGUAGE',
     });
     const prerequisite = await retry?.listener(event, first.id, 'subtitle');
     expect(prerequisite).toMatchObject({

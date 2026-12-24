@@ -43,7 +43,7 @@
 
 ## 3. 契约边界与 IPC 安全
 
-- [ ] 3.1 IPC 与 preload 支持可选语言参数
+- [x] 3.1 IPC 与 preload 支持可选语言参数
   - Files: `src/main/ipc.ts`、`src/preload/index.ts`、`tests/integration/ipc-security.test.ts`
   - Steps: 先写失败测试（`tasks:retry` 第三参数校验白名单与对象形态、非法语言返回 `INVALID_SUBTITLE_LANGUAGE`、origin 校验不回归、`subtitle`/`package` 纳入可重试阶段、`STAGE_NOT_AVAILABLE` 文案演进）→ 实现 → 运行 `npm test -- ipc-security`
   - Verify: `npm test -- ipc-security` 全通过；`npm run typecheck` 退 0
