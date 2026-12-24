@@ -35,7 +35,7 @@
 
 ## 2. IPC 白名单、渲染器时间线与回归（CP2）
 
-- [ ] 2.1 preload 白名单与 `tasks:cancelStage`/`tasks:deleteVideo` 通道
+- [x] 2.1 preload 白名单与 `tasks:cancelStage`/`tasks:deleteVideo` 通道
   - Files: `src/preload/index.ts`、`tests/integration/ipc-security.test.ts`
   - Steps: 先写失败测试（精确通道清单与方法名断言更新；`cancelStage`/`deleteVideo` 仅本地 origin；成功返回 `{ok:true, task}`；非法 `taskId` 与非字符串返回 `INVALID_TASK_ID` 且不改文件；预加载 API 暴露这两个方法且远端视图不获得）→ 实现 → 运行 `npm test -- ipc-security`
   - Verify: `npm test -- ipc-security` 全通过；`npm run typecheck` 退 0

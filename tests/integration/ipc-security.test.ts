@@ -176,9 +176,11 @@ describe('local IPC security', () => {
 
     expect(Object.keys(api).sort()).toEqual([
       'archiveFutureVersion',
+      'cancelStage',
       'chooseTaskRoot',
       'clearBrowserProfile',
       'createTask',
+      'deleteVideo',
       'getBrowserState',
       'getSettings',
       'getTask',
@@ -198,7 +200,70 @@ describe('local IPC security', () => {
     expect(invoke).toHaveBeenCalledWith('tasks:retry', 't1', 'subtitle', {
       subtitleLanguage: 'en',
     });
+    await api.cancelStage('t1');
+    expect(invoke).toHaveBeenCalledWith('tasks:cancelStage', 't1');
+    await api.deleteVideo('t1');
+    expect(invoke).toHaveBeenCalledWith('tasks:deleteVideo', 't1');
     expect(api).not.toHaveProperty('ipcRenderer');
+  });
+
+  it('keeps the preload API surface fixed with no generic channel invocation', async () => {
+    const { createPreloadApi } = await import('../../src/preload/index.js');
+    const invoke = vi.fn(async (_channel: string, ..._args: unknown[]) => ({
+      ok: true,
+    }));
+    const api = createPreloadApi({ invoke });
+    // There is no invoke/send/on escape hatch on the exposed API object.
+    expect(api).not.toHaveProperty('invoke');
+    expect(api).not.toHaveProperty('send');
+    expect(api).not.toHaveProperty('on');
+    expect(api).not.toHaveProperty('ipcRenderer');
+    // Only whitelisted channels are ever invoked by the returned methods.
+    const allowed = new Set([
+      'settings:get',
+      'settings:chooseTaskRoot',
+      'settings:repairCorrupt',
+      'settings:archiveFutureVersion',
+      'tasks:create',
+      'tasks:list',
+      'tasks:get',
+      'tasks:retry',
+      'tasks:cancelStage',
+      'tasks:deleteVideo',
+      'results:saveUserResult',
+      'results:validateAndComplete',
+      'browser:getState',
+      'browser:open',
+      'browser:openCustom',
+      'browser:clearProfile',
+      'browser:setBounds',
+      'browser:setVisible',
+    ]);
+    await api.createTask('BV12345678901');
+    await api.listTasks();
+    await api.getTask('t1');
+    await api.retryTask('t1', 'environment');
+    await api.cancelStage('t1');
+    await api.deleteVideo('t1');
+    await api.saveUserResult('t1', '# 笔记');
+    await api.validateAndComplete('t1', '# 笔记');
+    await api.getBrowserState();
+    await api.openBrowser('deepseek');
+    await api.openCustomBrowser({
+      url: 'https://example.com/',
+      remember: false,
+    });
+    await api.clearBrowserProfile('chat.deepseek.com');
+    await api.setBrowserBounds({ x: 0, y: 0, width: 1, height: 1 });
+    await api.setBrowserVisible(false);
+    await api.getSettings();
+    await api.chooseTaskRoot();
+    await api.repairCorrupt();
+    await api.archiveFutureVersion();
+    for (const [channel] of invoke.mock.calls) {
+      expect(allowed.has(channel)).toBe(true);
+    }
+    expect(invoke).toHaveBeenCalledTimes(18);
   });
 
   it('rejects browser channels from a remote sender without touching state', async () => {
@@ -624,5 +689,11 @@ describe('local IPC security', () => {
       ok: false,
       code: 'MATERIAL_NOT_READY',
     });
+    // A valid id never produces INVALID_TASK_ID and never mutates task.json on
+    // the rejected paths above.
+    const untouched = (await setup.taskStore.getTask(taskId))!;
+    expect(untouched.stages.some((stage) => stage.status === 'running')).toBe(
+      false,
+    );
   });
 });
