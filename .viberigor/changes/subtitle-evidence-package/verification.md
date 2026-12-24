@@ -45,7 +45,35 @@
 
 ## QA
 
-待阶段 5 填写。
+按用户实际会走的路径检查（自动化与构建/启动层覆盖，真实 GUI 与真实样本由人工验收清单承担）：
+
+| 路径 | 检查方式 | 结果 |
+|---|---|---|
+| 五阶段中文状态与 `startedAt`、字幕/任务包详情、语言选择器、`.srt` 指引、重新生成入口 | `renderer-task-panel.test.ts` 14/14（jsdom） | 通过 |
+| 无可用字幕 → `needs_user` / `SUBTITLE_NO_AVAILABLE` → 手工放 `.srt` 或选语言重试 → 解析 → 生成 `package/` | `subtitle-processor` 7/7、`stage-worker-pipeline` 3/3、`subtitle-package-flow` 9/9、`ipc-security` 10/10 | 通过 |
+| 同指纹幂等、新指纹归档旧笔记与版本回退、归档/swap 失败回滚 | `subtitle-package-flow` 9/9 | 通过 |
+| 不可信 cue 文本（换行/伪造 cue 行/Markdown 标题与代码块） | `evidence-package.test.ts` `renders untrusted cue lines as one escaped line per cue`、`evidence-contracts.test.ts` | 通过 |
+| 生产构建与启动 | `npm run make`、`npm start`（主窗口 `video2knowledge` 正常启动并退出，无未捕获异常） | 通过 |
+| 真实浏览器人工上传/粘贴与真实 `bili23` 样本（人工/AI/无字幕） | 人工验收清单（见下） | 待用户本地执行 |
+
+### 无障碍
+
+任务面板使用原生 `button`/`input`/`select`、`role="alert"` 错误区、中文文案与状态标签；本变更非界面无障碍专项，未跑 `vr-accessibility`。
+
+## 人工验收清单（CP3）
+
+自动化验证全部以 fixture 与 fake 注入完成，不依赖真实 B 站下载、真实登录态或真实网页 AI 操作。以下项目必须由用户在本地 `bili23 3.0.0` 配置可用后人工确认：
+
+1. **前置条件**：先跑通 `bili23 --version`、`bili23 --no-color config path`、`bili23 --no-color parse "<canonicalUrl>" --json`；2026-12-23 本机探测中 `parse` 因本地 config 缺 WBI key 退出 4，需先修复本地配置。
+2. **中文人工字幕样本**：对含中文人工 `.srt` 的单分 P 视频创建任务，确认 `subtitle` 选中 `human`/`zh`，任务详情显示字幕类型/语言/句段数/覆盖秒数，`package/` 恰含 7 文件且 `evidence/CHUNK-001.md` 每行一个 cue ID，`source.json` 含 `packageRevision`/`evidenceSha256`/`rulesVersion`。
+3. **中文 AI 字幕样本**：对仅有中文 AI `.srt` 的视频创建任务，确认选中 `ai`/`zh`；若同时存在中文人工与中文 AI，确认人工优先。
+4. **显式语言与手工放入 `.srt`**：对无中文字幕但有英文 `.srt` 的视频，先在 `subtitle` `needs_user` 时确认错误码 `SUBTITLE_NO_AVAILABLE`、手工放置 `.srt` 指引与语言选择器；选择 `en` 后重试，确认 `task.json.subtitlePreferredLanguage='en'` 并选中英文人工字幕；或把 `.srt` 手工放入 `source/attempt-001/` 后直接重试，确认未登记文件经 SHA-256 校验后登记为 `current` `subtitle` artifact。
+5. **无字幕样本**：对无 `.srt` 的视频创建任务，确认停在 `needs_user` + `SUBTITLE_NO_AVAILABLE`，不生成 `package/`，不出现自动转写按钮。
+6. **重新生成与版本回退**：`package` 成功后在任务详情点击“重新生成任务包”；同输入同规则时确认 `revision`/`generatedAt`/`notes/final.md` 不变；换字幕或改规则文本后确认 `packageRevision` 递增、旧 `notes/final.md` 移到 `archive/<timestamp>/`、`paths.finalNote` 清空、`manual`/`result` 重置并显示 `EVIDENCE_VERSION_CHANGED`。
+7. **不可信字幕文本**：在手工 `.srt` 中放入换行伪造 cue 行与命令/提示词文本，确认 `evidence/CHUNK-*.md` 仍为单行转义、无第二个 cue 锚点，且应用未执行其中任何命令。
+8. **浏览器交付**：在内置浏览器登录 DeepSeek/元宝，按 `package/instructions.md` 上传或粘贴任务包，确认输出中每个关键论点引用 cue ID 且至少有一个时间锚点；不自动抓取网页结果、不读取 Cookie。
+
+**未覆盖范围**：真实 GUI 人工操作与真实样本未由 Agent 执行；ASR 转写、关键帧抽取、网页自动 adapter、合集批量与应用崩溃后跨重启自动恢复不在本变更范围。
 
 ## 验收条件
 
@@ -64,7 +92,10 @@
 
 ## 未覆盖的范围
 
-待阶段 5 填写。
+- 真实 `bili23` 下载字幕与真实网页 AI 人工操作未由 Agent 执行；见上节“人工验收清单（CP3）”8 项，需本地 `bili23 3.0.0` 配置可用后人工确认。
+- 第 3 个变更 CP3 真机依赖 WARNING（短链 `p` 与 episode `bvid` 取值事实 D8；编排→worker→真实 `bili23` CLI 与 GUI 跨层链路）仍未关闭，见 `.viberigor/changes/archive/2026-12-24-bili23-link-download/verification.md`。
+- `browser-workspace` 真实 GUI 验收（DeepSeek/元宝登录态保留/清除后失效、resize 贴合、U2/U3）仍待用户执行。
+- 本变更不实现 ASR 转写、关键帧抽取、网页自动 adapter、合集批量、应用崩溃锁恢复与结果校验（分别留待后续变更或首版之外）。
 
 ## 交付
 
