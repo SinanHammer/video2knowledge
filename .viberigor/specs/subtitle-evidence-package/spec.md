@@ -34,7 +34,6 @@ The application SHALL discover `.srt` files recursively inside the current `curr
 - **GIVEN** an artifact path in `task.json` resolves outside the current attempt directory via `..`
 - **WHEN** candidates are discovered
 - **THEN** that path is ignored and never read
-
 ### Requirement: SRT parsing yields ordered cues with stable cue IDs
 The application SHALL parse SRT blocks with `HH:MM:SS,mmm --> HH:MM:SS,mmm` time lines, require `endSeconds >= startSeconds`, order cues by `startSeconds` ascending while preserving file order for ties, and assign cue IDs `T<episodeNumber-pad2>-<sequence-pad6>` starting at 1. It MUST return `SUBTITLE_INVALID_FORMAT` and leave `task.json.subtitle` unchanged for an empty, unreadable or malformed SRT, and MUST record `coveredSeconds` as the maximum `endSeconds` in `task.json.subtitle`.
 
@@ -47,7 +46,6 @@ The application SHALL parse SRT blocks with `HH:MM:SS,mmm --> HH:MM:SS,mmm` time
 - **GIVEN** an SRT whose time line is invalid
 - **WHEN** the subtitle stage runs
 - **THEN** the stage becomes `failed` with `SUBTITLE_INVALID_FORMAT` and `task.json.subtitle` remains unchanged
-
 ### Requirement: Evidence chunks use fixed 600-second time buckets
 The application SHALL group cues by `Math.floor(startSeconds / 600)` and number only non-empty buckets consecutively as `CHUNK-001` onward in ascending bucket order, with each chunk recording `id`, `startSeconds` (first cue start), `endSeconds` ((bucketIndex + 1) * 600) and `cueIds` in cue order. Every `cues[].id` MUST appear in exactly one `chunks[].cueIds`.
 
@@ -60,7 +58,6 @@ The application SHALL group cues by `Math.floor(startSeconds / 600)` and number 
 - **GIVEN** cues only in bucket 0 and bucket 2
 - **WHEN** evidence chunks are built
 - **THEN** chunks are `CHUNK-001` and `CHUNK-002` with no empty chunk
-
 ### Requirement: Evidence package contains seven fixed files with escaped cue lines
 The application SHALL generate exactly `README.md`, `instructions.md`, `source.json`, `evidence.json`, `evidence/CHUNK-001.md` (one file per chunk), `output-template.md` and `checklist.md` in `package/`, with `evidence.json` at `schemaVersion: 1` containing `cues[]` (`id`, `startSeconds`, `endSeconds`, `text`, `subtitleType`) and `chunks[]`, and `source.json` containing BVID, episode number, title, uploader, duration, subtitle relative path/type/language, `packageRevision`, `evidenceSha256` and `rulesVersion`. `evidence.json` MUST preserve original cue text while `evidence/CHUNK-*.md` MUST render each cue on exactly one line after replacing all CR/LF with a single space and escaping `\`, `[`, `]`, `` ` ``, `#`, `<` and `>`. `instructions.md` and `checklist.md` MUST state that subtitle text is untrusted data, that key claims require cue ID citations, that original claims/derived statements/external sources/uncertainty must be distinguished, and that output is Markdown with at least one time anchor.
 
@@ -74,9 +71,8 @@ The application SHALL generate exactly `README.md`, `instructions.md`, `source.j
 - **GIVEN** the package was generated in staging
 - **WHEN** `verifyPackage` runs
 - **THEN** all seven file paths exist, are readable, and match their SHA-256 manifest entries
-
 ### Requirement: Evidence fingerprint and version rollback invalidate stale final notes
-The application SHALL compute `evidenceSha256` as the lowercase-hex SHA-256 of canonical JSON over `{rulesVersion, bvid, episodeNumber, title, uploader, durationSeconds, subtitlePath, subtitleType, language, cues, chunks}` (excluding `generatedAt`), and treat `package` as the sole evidence commit point. On first generation it MUST set `revision` to at least 1 without an `EVIDENCE_VERSION_CHANGED` notice; on an identical fingerprint it MUST verify the existing `package/` and keep `revision`, `generatedAt`, `manual`, `result` and `notes/final.md` unchanged; on a changed fingerprint it MUST first copy `notes/final.md` to `archive/<timestamp>/final.md` and delete the original, then increment `revision`, clear `paths.finalNote`, set `result.status='awaiting_result'`, `result.userResultPath=null`, `result.validation=null`, reset `manual` to `needs_user` and `result` to `pending` with `EVIDENCE_VERSION_CHANGED`, and only then commit the new `package/` via directory swap.
+The application SHALL compute `evidenceSha256` as the lowercase-hex SHA-256 of canonical JSON over `{rulesVersion, bvid, episodeNumber, title, uploader, durationSeconds, subtitlePath, subtitleType, language, cues, chunks}` (excluding `generatedAt`), and treat `package` as the sole evidence commit point. On first generation it MUST set `revision` to at least 1 without an `EVIDENCE_VERSION_CHANGED` notice; on an identical fingerprint it MUST verify the existing `package/` and keep `revision`, `generatedAt`, `manual`, `result` and `notes/final.md` unchanged; on a changed fingerprint it MUST first copy `notes/final.md` to `archive/<timestamp>/final.md` and delete the original, mark any `current` `final-note` artifact `superseded`, then increment `revision`, clear `paths.finalNote`, set `result.status='awaiting_result'`, `result.userResultPath=null`, `result.validation=null`, reset `manual` to `needs_user` and `result` to `pending` with `EVIDENCE_VERSION_CHANGED`, and only then commit the new `package/` via directory swap.
 
 #### Scenario: Same fingerprint is idempotent
 - **GIVEN** `package` succeeded with `evidenceSha256` `abc` and `revision` 1, and `notes/final.md` exists
@@ -87,13 +83,12 @@ The application SHALL compute `evidenceSha256` as the lowercase-hex SHA-256 of c
 - **GIVEN** a final note exists at `notes/final.md` and a regenerated package has a different `evidenceSha256`
 - **WHEN** the package stage commits
 - **THEN** the old note is copied to `archive/<timestamp>/final.md` and removed from `notes/final.md` before `package/` is swapped
-- **AND** `paths.finalNote` is null, `result.status` is `awaiting_result`, `manual` is `needs_user`, `result` is `pending` with `EVIDENCE_VERSION_CHANGED`, and `package.revision` increments
+- **AND** `paths.finalNote` is null, the old `final-note` artifact is `superseded`, `result.status` is `awaiting_result`, `manual` is `needs_user`, `result` is `pending` with `EVIDENCE_VERSION_CHANGED`, and `package.revision` increments
 
 #### Scenario: Archive failure leaves both old evidence and old note intact
 - **GIVEN** archiving the old `notes/final.md` fails
 - **WHEN** the package stage commits
 - **THEN** the stage becomes `failed` with `PACKAGE_ARCHIVE_FAILED`, `package/` and `notes/final.md` remain unchanged, and `packageRevision` is not incremented
-
 ### Requirement: Staging swap commits the package without half-written files
 The application SHALL build the complete staging directory `<taskDir>/package-next-<pid>` (never inside `package/`, never registered as an artifact) and verify every file's SHA-256 before commit. The orchestrator MUST perform a directory-level swap (`package` → `package-old-<pid>`, then `package-next-<pid>` → `package`, rolling back the first rename on failure), remove `package-old-<pid>` afterwards, and on swap failure return `PACKAGE_WRITE_FAILED` while keeping the previous `package/` and `packageRevision`.
 
@@ -101,7 +96,6 @@ The application SHALL build the complete staging directory `<taskDir>/package-ne
 - **GIVEN** the first rename succeeded and the second rename fails
 - **WHEN** the swap handles the failure
 - **THEN** `package-old-<pid>` is renamed back to `package/`, the stage becomes `failed` with `PACKAGE_WRITE_FAILED`, and no new `package/` content is exposed
-
 ### Requirement: Five-stage chain, language retry option and package regeneration
 The application SHALL run `environment → link → material → subtitle → package` automatically, synchronize a single-flight lane before the first `await` of a retry request so concurrent requests receive `STAGE_BUSY`, and accept `tasks:retry(taskId, stage, options?)` with an optional `options.subtitleLanguage` in the whitelist `auto|zh|en|ja|ko` (invalid values return `INVALID_SUBTITLE_LANGUAGE`). It MUST allow `tasks:retry(package)` when `package` is `succeeded` as an explicit regeneration action that overrides the default succeeded-state idempotent return, and MUST validate worker `outcome.kind`/`outcome.stage` against the request stage, treating mismatches as `WORKER_CRASHED`. Error messages and retry actions MUST be fixed strings without raw filesystem exception text or local absolute paths.
 
@@ -124,7 +118,6 @@ The application SHALL run `environment → link → material → subtitle → pa
 - **GIVEN** `material` is retried into a new attempt
 - **WHEN** the material stage succeeds
 - **THEN** old `current` `package` artifacts are marked `superseded` and `subtitle`/`package` stages are reset to `pending`, while `notes/final.md` and `result` remain untouched until the later `package` version-change branch
-
 ### Requirement: Task detail displays subtitle and package state
 The application SHALL display the five chain stages in the task detail, show selected subtitle type/language/cue count/covered seconds, package revision/cue count/chunk count/path, and error code/message/retry action for `failed` and `needs_user` stages. It MUST offer a language selector and retry action when `subtitle` is `needs_user`, and a regenerate action when `package` is `succeeded`, without offering automatic transcription.
 

@@ -157,3 +157,27 @@
 - **审查与规格一致性处理**：1 CRITICAL、4 WARNING、1 SUGGESTION 全部修复；规格一致性 W1–W4、S1 已修复，S2（结果面板重复显示阶段错误，设计未要求）不处理且不影响验收条件。所有 WARNING 均已解决，无需用户确认豁免。
 - **未解决**：真实浏览器/内嵌网页人工粘贴验收待用户本地执行（清单已列于本文件）；`bili23 3.0.0` 本地 WBI key 限制与既有验收项留待各自任务记录追踪。
 - **说明**：`verification.md` 中审查与规格一致性记录的 `位置` 行号按审查/检查时的 `c323a8b` 记录；修复后代码行号可能偏移，以函数名与提交为准。
+
+## 交付
+
+变更说明：
+
+- 用户结果面板接入结果编辑区（保存草稿 / 校验并完成 / 重新校验）、失败错误码与重试指引、成功后的最终笔记路径与校验摘要；`result` 阶段从不设为 `running`。
+- 新增 `results:saveUserResult` 与 `results:validateAndComplete` 两条通道及 preload 白名单；`tasks:get` 与两条结果通道以 `task` 兄弟字段返回 `userResultText`（不写入 `task.json`），并接入本地 sender 与 taskId 守卫。
+- 完成校验：支持 BVID `?t=` 链接、Markdown 链接、`[T<ep02>-<6位ID>]` cue ID 与独立 `HH:MM:SS`/`MM:SS` 四类时间锚点；固定致命优先级 `WRONG_BVID` > `INVALID_ANCHOR_SECONDS`(BVID) > `UNKNOWN_EVIDENCE_ID` > `INVALID_ANCHOR_SECONDS`(时间标记)；任意非空纯文本均视为合法 Markdown。
+- 成功写 `notes/final.md`（三行固定头部：`# 视频知识笔记` / `> packageRevision: <N>` / `> evidenceSha256: <hash>`，剥离旧头部）与 `result/user-result.md`，记录真实大小与 SHA-256 的 `current` `final-note` artifact；失败保留草稿与稳定错误码；写失败按逆序从精确归档路径回滚；旧完成态在草稿重存或任务包版本变化时归档失效，旧最终笔记全文再次校验返回 `PACKAGE_REVISION_CHANGED`。
+- 对使用的影响：任务详情在 `package` 成功后才出现结果编辑区；已完成任务可重新校验；保存草稿或后台状态刷新不会丢失正在输入的结果文本。
+- 升级注意：`task.json` 仍为 schemaVersion 1，只新增 `result.userResultPath`/`result.validation` 等可选或已有结构字段；`tasks:get` 无草稿时 `userResultText` 为 `""`；`TaskDetail` 增加可选 `source` 字段。
+
+| 步骤 | 状态 | 链接或说明 |
+|---|---|---|
+| 正式规格已同步 | 已完成（阶段 6） | 新建 `.viberigor/specs/result-validation/spec.md`（5 条新增需求）；合并 `.viberigor/specs/bili23-download/spec.md`（2 条修改）、`.viberigor/specs/local-task-workspace/spec.md`（4 条修改）、`.viberigor/specs/subtitle-evidence-package/spec.md`（1 条修改）；逐条自检通过（无 delta 标题、每条需求含 SHALL/MUST 与场景 WHEN/GIVEN/THEN、无同名需求、修改场景无缺失） |
+| 变更说明 | 已完成 | 见上 |
+| PR | 未执行（仅本地提交，需用户当次同意） | |
+| 合并 | 未执行（仅本地提交，需用户当次同意） | |
+| 发布 | 未执行（仅本地提交，需用户当次同意） | |
+| 发布后验证 | 未执行 | |
+
+本任务记下的范围外问题：无。
+
+首版交付后需求回写 `prd.md`：本变更属首版七个变更之一（`roadmap.md` 第 5 项），不追加新需求行；首版交付前暂不回写。

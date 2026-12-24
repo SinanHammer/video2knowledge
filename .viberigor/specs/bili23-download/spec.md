@@ -29,7 +29,6 @@ The application SHALL run `bili23 --version` and `bili23 --no-color config path`
 - **GIVEN** `bili23 --version` exits 0 but the output does not match `bili23 <semver>`
 - **WHEN** the environment stage runs
 - **THEN** the stage becomes `failed` with code `BILI23_VERSION_UNKNOWN`
-
 ### Requirement: Link stage persists metadata or fails without partial writes
 The application SHALL call `bili23 --no-color parse "<canonicalUrl>" --json` in the link stage. On exit 0 with all required episode fields present, it MUST persist title, uploader, duration and the target episode number and bvid into `task.json.source` and mark the stage `succeeded`. It MUST NOT write partial metadata when the parse fails or required fields are missing.
 
@@ -49,7 +48,6 @@ The application SHALL call `bili23 --no-color parse "<canonicalUrl>" --json` in 
 - **GIVEN** the parse call exits 70 or another unmapped non-zero code
 - **WHEN** the link stage runs
 - **THEN** the stage becomes `failed` with code `BILI23_OTHER`
-
 ### Requirement: Material downloads only the target episode into an isolated attempt directory
 The application SHALL invoke `bili23 --no-color download "<canonicalUrl>" -o "<taskDir>/source/attempt-<NNN>" --non-interactive --episodes "<N>" --video-quality 80 --subtitle srt --metadata nfo`, where `<NNN>` is a fresh attempt number (existing maximum plus one) and `<N>` is the target episode. It MUST NOT download other episodes, danmaku or cover images, and on retry MUST use a new attempt directory without modifying previous attempt directories.
 
@@ -63,7 +61,6 @@ The application SHALL invoke `bili23 --no-color download "<canonicalUrl>" -o "<t
 - **WHEN** the material stage is retried
 - **THEN** the new download writes into `source/attempt-002`
 - **AND** the files and manifest entries of attempt-001 are not modified or deleted
-
 ### Requirement: Artifacts are verified by snapshot diff and SHA-256 manifest
 The application MUST verify download results by diffing an attempt-directory snapshot taken before the CLI call against the directory afterwards, checking each new file exists and is readable, and recording path, kind, SHA-256 and size in `task.json.artifacts`. A video file MUST be present for material success; subtitle and metadata files are optional and their absence does not fail the stage.
 
@@ -89,7 +86,6 @@ The application MUST verify download results by diffing an attempt-directory sna
 - **GIVEN** a new file cannot be opened for reading
 - **WHEN** verification completes
 - **THEN** the stage becomes `failed` with code `ARTIFACT_UNREADABLE` and no `current` artifact is written for it
-
 ### Requirement: CLI exit codes map to stable error codes and next actions
 The application MUST map CLI exit codes independently of the specific command: 0 success; 3 `DOWNLOAD_CANCELLED`; 4 `LINK_PARSE_FAILED`; 5 `CREDENTIALS_REQUIRED` with `needs_user` and `bili23 --no-color login qr` guidance; 6 `NETWORK_ERROR`; 7 `DISK_FULL`; 8 `FFMPEG_MISSING`; 9 `CONFIG_ERROR`; 70 or any unknown code `BILI23_OTHER`. Each mapping carries a stable machine code, a user message and a retry action, and the application MUST NOT report success for a non-zero exit.
 
@@ -107,14 +103,18 @@ The application MUST map CLI exit codes independently of the specific command: 0
 - **GIVEN** any non-zero exit code
 - **WHEN** the stage finishes
 - **THEN** the stage is `failed` or `needs_user` per the mapping and never `succeeded`
-
 ### Requirement: Stage failures are visible, bounded, and retryable in session
-The application MUST display stage name, error code, user message and retry action for `failed` and `needs_user` stages; MUST keep `running` only while the stage job executes; MUST refuse concurrent stage jobs with `STAGE_BUSY`; MUST allow retry when the target stage of environment/link/material/subtitle/package is `pending` (as chain start), `failed` or `needs_user` and all predecessor stages are `succeeded`, with the additional explicit regeneration allowance for `package` when it is `succeeded` (see `subtitle-evidence-package` specification for version rollback behavior), returning `STAGE_NOT_RETRYABLE` otherwise; MUST accept optional `options.subtitleLanguage` on `tasks:retry` for the `subtitle` stage and return `INVALID_SUBTITLE_LANGUAGE` for values outside `auto|zh|en|ja|ko`; MUST mark the stage `failed` with `WORKER_CRASHED` when the worker exits without returning a result or returns a stage mismatch; and on application start MUST normalize residual `running` stages to `failed` with `INTERRUPTED` without auto-resuming. The `STAGE_NOT_AVAILABLE` retry action MUST read "仅环境检查、解析、下载、字幕与任务包阶段可手动执行。".
+The application MUST display stage name, error code, user message and retry action for `failed` and `needs_user` stages; MUST keep `running` only while a stage job executes in an external downloader or `utilityProcess` (the `result` stage validation runs as a pure in-process function and MUST NEVER set `running`); MUST refuse concurrent stage jobs with `STAGE_BUSY`; MUST allow retry when the target stage of environment/link/material/subtitle/package is `pending` (as chain start), `failed` or `needs_user` and all predecessor stages are `succeeded`, with the additional explicit regeneration allowance for `package` when it is `succeeded` (see `subtitle-evidence-package` specification for version rollback behavior), returning `STAGE_NOT_RETRYABLE` otherwise; MUST accept optional `options.subtitleLanguage` on `tasks:retry` for the `subtitle` stage and return `INVALID_SUBTITLE_LANGUAGE` for values outside `auto|zh|en|ja|ko`; MUST mark the stage `failed` with `WORKER_CRASHED` when the worker exits without returning a result or returns a stage mismatch; and on application start MUST normalize residual `running` stages to `failed` with `INTERRUPTED` without auto-resuming. The `STAGE_NOT_AVAILABLE` retry action MUST read "仅环境检查、解析、下载、字幕与任务包阶段可手动执行。".
 
 #### Scenario: Failed stage shows cause and action
 - **GIVEN** the material stage failed with a mapped code
 - **WHEN** the task detail renders
 - **THEN** it shows the stage name, error code, user message and retry action
+
+#### Scenario: Result validation failure shows code and action without running
+- **GIVEN** the user submits a result without a valid time anchor
+- **WHEN** `results:validateAndComplete` rejects it with `NO_TIME_ANCHOR`
+- **THEN** the `result` stage becomes `failed` with `NO_TIME_ANCHOR`, a user message and a retry action, no stage was `running`, and the user can correct the draft and validate again
 
 #### Scenario: Retry channel responses and UI presentation
 - **GIVEN** the renderer calls `tasks:retry(taskId, stageName)` or `tasks:retry(taskId, stageName, options)`
@@ -162,7 +162,6 @@ The application MUST display stage name, error code, user message and retry acti
 - **GIVEN** a task whose material stage is `running` from a previous session
 - **WHEN** the application starts
 - **THEN** that stage becomes `failed` with code `INTERRUPTED` and no job is auto-started
-
 ### Requirement: Credentials and CLI output stay at the trust boundary
 The application MUST NOT read, import, display or export Cookie or credential content, MUST NOT treat stderr output as evidence of success, and when a stage fails MUST limit embedded diagnostics to at most the last non-empty stderr line truncated to 200 characters with control characters removed and lines containing cookie or credential identifiers dropped.
 
