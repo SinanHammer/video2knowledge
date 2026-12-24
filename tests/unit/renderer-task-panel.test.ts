@@ -31,6 +31,14 @@ function withBrowserApi<T extends Record<string, unknown>>(api: T) {
     setBrowserBounds: vi.fn(async () => ({ ok: true })),
     setBrowserVisible: vi.fn(async () => ({ ok: true })),
     onBrowserStateChanged: vi.fn(() => () => undefined),
+    saveUserResult: vi.fn(async () => ({
+      ok: false as const,
+      code: 'PACKAGE_NOT_READY',
+    })),
+    validateAndComplete: vi.fn(async () => ({
+      ok: false as const,
+      code: 'PACKAGE_NOT_READY',
+    })),
     ...api,
   };
 }
@@ -466,7 +474,17 @@ interface PanelDetail {
     evidenceSha256: string | null;
     generatedAt: string | null;
   };
-  paths?: { package: string | null; subtitle: string | null };
+  paths?: {
+    package: string | null;
+    subtitle: string | null;
+    result?: string | null;
+    finalNote?: string | null;
+  };
+  result?: {
+    status?: 'empty' | 'awaiting_result' | 'invalid' | 'validated';
+    userResultPath?: string | null;
+    validation?: Record<string, unknown> | null;
+  };
   artifacts?: Array<{ path: string; kind: string; lifecycle: string }>;
 }
 
@@ -479,7 +497,35 @@ type RetryImpl = (
   | { ok: false; code: string; message?: string }
 >;
 
-function panelApi(detail: PanelDetail, extra: { retryTask?: RetryImpl } = {}) {
+function panelApi(
+  detail: PanelDetail,
+  extra: {
+    retryTask?: RetryImpl;
+    saveUserResult?: (
+      taskId: string,
+      markdown: string,
+    ) => Promise<
+      | { ok: true; task: PanelDetail; userResultText: string }
+      | { ok: false; code: string; message?: string }
+    >;
+    validateAndComplete?: (
+      taskId: string,
+      markdown: string,
+    ) => Promise<
+      | {
+          ok: true;
+          task: PanelDetail;
+          userResultText: string;
+          validation?: {
+            valid: true;
+            packageRevision: number;
+            anchorCount: number;
+          };
+        }
+      | { ok: false; code: string; message?: string }
+    >;
+  } = {},
+) {
   return {
     createTask: vi.fn(async () => ({
       ok: true as const,
@@ -503,6 +549,20 @@ function panelApi(detail: PanelDetail, extra: { retryTask?: RetryImpl } = {}) {
       skipped: [],
     })),
     getTask: vi.fn(async () => ({ ok: true as const, task: detail })),
+    saveUserResult: extra.saveUserResult
+      ? vi.fn(extra.saveUserResult)
+      : vi.fn(async () => ({
+          ok: true as const,
+          task: detail,
+          userResultText: '',
+        })),
+    validateAndComplete: extra.validateAndComplete
+      ? vi.fn(extra.validateAndComplete)
+      : vi.fn(async () => ({
+          ok: true as const,
+          task: detail,
+          userResultText: '',
+        })),
     retryTask: extra.retryTask
       ? vi.fn(extra.retryTask)
       : vi.fn(async () => ({ ok: true as const, task: detail })),
@@ -865,6 +925,192 @@ describe('task panel stage feedback', () => {
     await vi.waitFor(() =>
       expect(api.retryTask).toHaveBeenCalledWith('t1', 'package'),
     );
+  });
+
+  it('shows the result editor only after package succeeded and preserves the textarea DOM across polling', async () => {
+    vi.useFakeTimers();
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const readyStages = [
+      ...['environment', 'link', 'material', 'subtitle', 'package'].map(
+        (name) => ({ name, status: 'succeeded' }),
+      ),
+      { name: 'manual', status: 'needs_user', code: null, message: null },
+      { name: 'result', status: 'running', code: null, message: null },
+    ];
+    const detail: PanelDetail = { stages: readyStages };
+    const api = {
+      ...panelApi(detail),
+      getTask: vi.fn(async () => ({
+        ok: true as const,
+        task: detail,
+        userResultText: '# 回填草稿',
+      })),
+    };
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="result-input"]'),
+      ).not.toBeNull(),
+    );
+    const textarea = document.querySelector<HTMLTextAreaElement>(
+      '[data-testid="result-input"]',
+    )!;
+    expect(textarea.value).toBe('# 回填草稿');
+    expect(
+      document.querySelector('[data-testid="result-save"]'),
+    ).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid="result-validate"]'),
+    ).not.toBeNull();
+    textarea.value = '用户正在输入的未保存草稿 01:30';
+
+    const getTaskMock = api.getTask as ReturnType<typeof vi.fn>;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(
+      document.querySelector<HTMLTextAreaElement>(
+        '[data-testid="result-input"]',
+      ),
+    ).toBe(textarea);
+    expect(textarea.value).toBe('用户正在输入的未保存草稿 01:30');
+
+    getTaskMock.mockImplementation(async () => ({
+      ok: true as const,
+      task: { stages: SEVEN_PENDING.stages },
+      userResultText: undefined,
+    }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(document.querySelector('[data-testid="result-input"]')).toBeNull();
+  });
+
+  it('shows validation failure details and a validated final note with re-validate', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const succeededStages = [
+      ...['environment', 'link', 'material', 'subtitle', 'package'].map(
+        (name) => ({ name, status: 'succeeded' }),
+      ),
+      { name: 'manual', status: 'needs_user', code: null, message: null },
+      {
+        name: 'result',
+        status: 'failed',
+        code: 'NO_TIME_ANCHOR',
+        message: '结果中没有可解析的时间锚点。',
+        retryAction: '添加时间锚点后重试。',
+      },
+    ];
+    const detail: PanelDetail = {
+      stages: succeededStages,
+      result: { status: 'invalid', validation: null },
+      paths: {
+        package: 'package',
+        subtitle: null,
+        result: 'result/user-result.md',
+        finalNote: null,
+      },
+    };
+    const validatedDetail: PanelDetail = {
+      ...detail,
+      stages: succeededStages.map((stage) =>
+        stage.name === 'manual' || stage.name === 'result'
+          ? {
+              ...stage,
+              status: 'succeeded',
+              code: null,
+              message: null,
+              retryAction: null,
+            }
+          : stage,
+      ),
+      result: {
+        status: 'validated',
+        validation: { valid: true, packageRevision: 1, anchorCount: 2 },
+      },
+      paths: {
+        package: 'package',
+        subtitle: null,
+        result: 'result/user-result.md',
+        finalNote: 'notes/final.md',
+      },
+    };
+    const saveUserResult = vi.fn(async () => ({
+      ok: true as const,
+      task: detail,
+      userResultText: '# 草稿 01:30',
+    }));
+    const validateAndComplete = vi.fn(async () => ({
+      ok: true as const,
+      task: validatedDetail,
+      userResultText: '# 草稿 01:30',
+      validation: { valid: true as const, packageRevision: 1, anchorCount: 2 },
+    }));
+    const api = panelApi(detail, { saveUserResult, validateAndComplete });
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task:
+        validateAndComplete.mock.calls.length > 0 ? validatedDetail : detail,
+    }));
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="result-error-code"]')
+          ?.textContent,
+      ).toBe('NO_TIME_ANCHOR'),
+    );
+    expect(
+      document.querySelector('[data-testid="result-error-message"]')
+        ?.textContent,
+    ).toContain('时间锚点');
+    expect(
+      document.querySelector('[data-testid="result-retry-action"]')
+        ?.textContent,
+    ).toContain('重试');
+    const textarea = document.querySelector<HTMLTextAreaElement>(
+      '[data-testid="result-input"]',
+    )!;
+    textarea.value = '# 草稿 01:30';
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="result-save"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(saveUserResult).toHaveBeenCalledWith('t1', '# 草稿 01:30'),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="result-validate"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(validateAndComplete).toHaveBeenCalledWith('t1', '# 草稿 01:30'),
+    );
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="result-final-note"]')
+          ?.textContent,
+      ).toContain('notes/final.md'),
+    );
+    expect(
+      document.querySelector('[data-testid="result-validation"]')?.textContent,
+    ).toContain('锚点 2');
+    expect(
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="result-validate"]',
+      )?.textContent,
+    ).toBe('重新校验');
   });
 
   it('offers language selection and manual .srt guidance when subtitle needs_user', async () => {

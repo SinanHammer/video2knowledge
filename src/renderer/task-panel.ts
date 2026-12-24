@@ -28,7 +28,17 @@ export interface TaskDetail {
     evidenceSha256: string | null;
     generatedAt: string | null;
   };
-  paths?: { package?: string | null; subtitle?: string | null };
+  paths?: {
+    package?: string | null;
+    subtitle?: string | null;
+    result?: string | null;
+    finalNote?: string | null;
+  };
+  result?: {
+    status?: 'empty' | 'awaiting_result' | 'invalid' | 'validated';
+    userResultPath?: string | null;
+    validation?: Record<string, unknown> | null;
+  };
   artifacts?: Array<{
     path: string;
     kind: string;
@@ -55,7 +65,33 @@ export interface TaskApi {
   }>;
   getTask(
     taskId: string,
-  ): Promise<{ ok: true; task: TaskDetail } | { ok: false; code: string }>;
+  ): Promise<
+    | { ok: true; task: TaskDetail; userResultText?: string }
+    | { ok: false; code: string }
+  >;
+  saveUserResult(
+    taskId: string,
+    markdown: string,
+  ): Promise<
+    | { ok: true; task: TaskDetail; userResultText: string }
+    | { ok: false; code: string; message?: string }
+  >;
+  validateAndComplete(
+    taskId: string,
+    markdown: string,
+  ): Promise<
+    | {
+        ok: true;
+        task: TaskDetail;
+        userResultText: string;
+        validation?: {
+          valid: true;
+          packageRevision: number;
+          anchorCount: number;
+        };
+      }
+    | { ok: false; code: string; message?: string }
+  >;
   retryTask(
     taskId: string,
     stageName: string,
@@ -87,6 +123,8 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
   const tasks: TaskSummary[] = [];
   let skipped: Array<{ path: string; reason: string }> = [];
   let activeTaskId: string | null = null;
+  let resultEditorTaskId: string | null = null;
+  let resultEditor: HTMLTextAreaElement | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let closed = false;
   container.innerHTML = '';
@@ -190,8 +228,16 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
     return true;
   }
 
-  function renderDetail(taskId: string, detail: TaskDetail): void {
+  function renderDetail(
+    taskId: string,
+    detail: TaskDetail,
+    userResultText?: string,
+  ): void {
     detailRegion.innerHTML = '';
+    if (resultEditorTaskId !== taskId) {
+      resultEditor = null;
+      resultEditorTaskId = null;
+    }
     const heading = document.createElement('h2');
     heading.textContent = '任务阶段';
     const stages = document.createElement('ul');
@@ -306,9 +352,134 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
     const extraNodes = [
       renderSubtitleDetail(detail),
       renderPackageDetail(detail),
+      renderResultDetail(taskId, detail, userResultText),
     ].filter((node): node is HTMLElement => node !== null);
     detailRegion.append(heading, stages, ...extraNodes);
     schedulePolling(detail.stages);
+  }
+
+  function renderResultDetail(
+    taskId: string,
+    detail: TaskDetail,
+    userResultText?: string,
+  ): HTMLElement | null {
+    const packageSucceeded = detail.stages.some(
+      (stage) => stage.name === 'package' && stage.status === 'succeeded',
+    );
+    if (!packageSucceeded) {
+      return null;
+    }
+    const block = document.createElement('div');
+    block.dataset.testid = 'result-detail';
+    block.className = 'stage-detail result-detail';
+    const resultStage = detail.stages.find((stage) => stage.name === 'result');
+    const status = detail.result?.status;
+
+    let textarea = resultEditor;
+    if (textarea === null || resultEditorTaskId !== taskId) {
+      textarea = document.createElement('textarea');
+      textarea.dataset.testid = 'result-input';
+      textarea.className = 'result-input';
+      textarea.rows = 10;
+      textarea.placeholder =
+        '粘贴或输入网页 AI 生成的 Markdown 结果（含时间锚点）';
+      textarea.value = userResultText ?? '';
+      resultEditor = textarea;
+      resultEditorTaskId = taskId;
+    }
+    block.append(textarea);
+
+    const actions = document.createElement('div');
+    actions.className = 'result-actions';
+    const save = document.createElement('button');
+    save.dataset.testid = 'result-save';
+    save.textContent = '保存草稿';
+    save.addEventListener('click', () => {
+      callResultAction(taskId, 'save', textarea.value);
+    });
+    const validate = document.createElement('button');
+    validate.dataset.testid = 'result-validate';
+    validate.className = 'primary';
+    validate.textContent = status === 'validated' ? '重新校验' : '校验并完成';
+    validate.addEventListener('click', () => {
+      callResultAction(taskId, 'validate', textarea.value);
+    });
+    actions.append(save, validate);
+    block.append(actions);
+
+    if (status === 'validated') {
+      const done = document.createElement('div');
+      done.dataset.testid = 'result-final-note';
+      done.textContent = `最终笔记：${detail.paths?.finalNote ?? 'notes/final.md'}`;
+      const summary = document.createElement('div');
+      summary.dataset.testid = 'result-validation';
+      const validation = detail.result?.validation;
+      summary.textContent = `校验通过：版本 ${validation?.packageRevision ?? detail.package?.revision ?? '?'} / 锚点 ${validation?.anchorCount ?? '?'}`;
+      block.append(done, summary);
+    } else if (status === 'invalid' || status === 'awaiting_result') {
+      const statusNode = document.createElement('div');
+      statusNode.dataset.testid = 'result-status';
+      statusNode.textContent =
+        status === 'awaiting_result'
+          ? '结果草稿已保存，等待校验。'
+          : '结果校验未通过。';
+      block.append(statusNode);
+    }
+    if (
+      resultStage &&
+      (resultStage.status === 'failed' || resultStage.status === 'needs_user')
+    ) {
+      if (resultStage.code) {
+        const code = document.createElement('div');
+        code.dataset.testid = 'result-error-code';
+        code.textContent = resultStage.code;
+        block.append(code);
+      }
+      if (resultStage.message) {
+        const message = document.createElement('div');
+        message.dataset.testid = 'result-error-message';
+        message.textContent = resultStage.message;
+        block.append(message);
+      }
+      if (resultStage.retryAction) {
+        const action = document.createElement('div');
+        action.dataset.testid = 'result-retry-action';
+        action.textContent = resultStage.retryAction;
+        block.append(action);
+      }
+    }
+    return block;
+  }
+
+  function callResultAction(
+    taskId: string,
+    action: 'save' | 'validate',
+    markdown: string,
+  ): void {
+    errorRegion.textContent = '';
+    const request =
+      action === 'save'
+        ? api.saveUserResult(taskId, markdown)
+        : api.validateAndComplete(taskId, markdown);
+    void request
+      .then((result) => {
+        if (closed) {
+          return;
+        }
+        if (!result.ok) {
+          errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+          void loadDetail(taskId);
+          return;
+        }
+        if (resultEditorTaskId === taskId && resultEditor) {
+          resultEditor.value = result.userResultText;
+        }
+        void loadDetail(taskId, result.userResultText);
+        void refreshList();
+      })
+      .catch((error) => {
+        errorRegion.textContent = `结果处理失败: ${(error as Error).message}`;
+      });
   }
 
   function callRetry(
@@ -378,7 +549,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
     return block;
   }
 
-  function loadDetail(taskId: string): Promise<void> {
+  function loadDetail(taskId: string, knownResultText?: string): Promise<void> {
     return api
       .getTask(taskId)
       .then((result) => {
@@ -390,7 +561,11 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
           errorRegion.textContent = `打开任务失败: ${result.code}`;
           return;
         }
-        renderDetail(taskId, result.task);
+        renderDetail(
+          taskId,
+          result.task,
+          knownResultText ?? result.userResultText,
+        );
       })
       .catch((error) => {
         stopPolling();
@@ -400,6 +575,10 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
 
   function openTask(taskId: string): void {
     activeTaskId = taskId;
+    if (resultEditorTaskId !== taskId) {
+      resultEditor = null;
+      resultEditorTaskId = null;
+    }
     void loadDetail(taskId);
   }
 

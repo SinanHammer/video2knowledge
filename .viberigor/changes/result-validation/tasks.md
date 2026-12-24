@@ -29,7 +29,7 @@
   - Verify: `npm test -- ipc-security` 全通过；`npm run typecheck` 退 0
   - Depends on: 1.3
 
-- [ ] 2.2 任务详情结果编辑区与草稿保活
+- [x] 2.2 任务详情结果编辑区与草稿保活
   - Files: `src/renderer/task-panel.ts`、`tests/unit/renderer-task-panel.test.ts`
   - Steps: 先写失败测试（`TaskApi`/`ApplicationApi` 必填 `saveUserResult`/`validateAndComplete` 与 `withBrowserApi` mock 同步；仅 `package=succeeded` 显示 `result-input`/`result-save`/`result-validate`；`awaiting_result`/`invalid` 显示保存与校验按钮，错误码/消息/重试动作可见；`validated` 显示 `result-final-note`、`result-validation`、可编辑 `textarea` 与“重新校验”；轮询/状态刷新复用同一 `textarea` DOM 节点不丢草稿，切换任务时用 `userResultText` 回填）→ 实现 → 运行 `npm test -- renderer-task-panel`
   - Verify: `npm test -- renderer-task-panel` 全通过；`npm run typecheck` 退 0
