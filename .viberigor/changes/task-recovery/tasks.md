@@ -27,7 +27,7 @@
   - Verify: `npm test -- task-store ipc-security task-recovery-flow` 全通过；`npm run typecheck` 退 0
   - Depends on: 1.3
 
-- [ ] 1.5 编排：前驱产物 SHA-256 校验复用（`ARTIFACTS_INVALID`）
+- [x] 1.5 编排：前驱产物 SHA-256 校验复用（`ARTIFACTS_INVALID`）
   - Files: `src/main/task-orchestration.ts`、`tests/integration/task-recovery-flow.test.ts`
   - Steps: 先写失败测试（`continueTask`/`retryStage` 在取锁前校验所有前驱 `succeeded` 阶段：`material` 查 `current` 的 `video`/`metadata`（`paths.video===null` 跳过）、`subtitle` 查 `current` 的 `subtitle`、`package` 用 `verifyPackage`；存在/大小/流式 SHA-256 任一不符则重置最早失效阶段及下游为 `pending`、清错误时间、旧 `current` artifact 标 `superseded`、先写盘再返回 `{ok:false, code:'ARTIFACTS_INVALID', message}` 含失效路径，未取锁未写 `running` 未启动 job；全相符则正常进入；校验通过不登记 `partial`）→ 实现 → 运行 `npm test -- task-recovery-flow result-validation-flow`
   - Verify: `npm test -- task-recovery-flow result-validation-flow` 全通过；`npm run typecheck` 退 0

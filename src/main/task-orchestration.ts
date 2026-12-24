@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import fsSync from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import fsSync, { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { canonicalizeVideoInput } from '../pipeline/canonical-url.js';
@@ -2088,8 +2088,7 @@ export class TaskOrchestration {
     }
     const root = await this.deps.taskStore.getTaskRootPath();
     const taskDir = path.join(root, task.id);
-    const invalid: string[] = [];
-
+    const invalidArtifacts = new Set<string>();
     const checkFile = async (
       relative: string,
       expected: { sizeBytes: number; sha256: string } | null,
@@ -2097,21 +2096,32 @@ export class TaskOrchestration {
       const absolute = path.join(taskDir, ...relative.split('/'));
       const resolvedTask = path.resolve(taskDir);
       if (!path.resolve(absolute).startsWith(resolvedTask + path.sep)) {
-        invalid.push(relative);
+        invalidArtifacts.add(relative);
         return;
       }
-      let data: Buffer;
       try {
-        data = await fs.readFile(absolute);
+        const stat = await fs.stat(absolute);
+        if (!stat.isFile() || stat.size !== expected?.sizeBytes) {
+          invalidArtifacts.add(relative);
+          return;
+        }
       } catch {
-        invalid.push(relative);
+        invalidArtifacts.add(relative);
         return;
       }
-      if (
-        data.length !== expected?.sizeBytes ||
-        sha256Of(data) !== expected?.sha256
-      ) {
-        invalid.push(relative);
+      // Stream the digest instead of buffering large video files in memory.
+      const digest = createHash('sha256');
+      const stream = createReadStream(absolute);
+      try {
+        for await (const chunk of stream) {
+          digest.update(chunk as Buffer);
+        }
+      } catch {
+        invalidArtifacts.add(relative);
+        return;
+      }
+      if (digest.digest('hex') !== expected?.sha256) {
+        invalidArtifacts.add(relative);
       }
     };
 
@@ -2170,31 +2180,43 @@ export class TaskOrchestration {
         const verified = await verifyPackage(packageDir, undefined, files);
         if (!verified.ok) {
           for (const file of files) {
-            invalid.push(`package/${file.fileName}`);
+            invalidArtifacts.add(`package/${file.fileName}`);
           }
         }
       }
     }
-    return invalid;
+    return [...invalidArtifacts];
   }
 
   private async expandArtifactPaths(
     taskDir: string,
     artifactPath: string,
   ): Promise<string[]> {
-    const absolute = path.join(taskDir, ...artifactPath.split('/'));
-    try {
-      const stat = await fs.stat(absolute);
-      if (stat.isDirectory()) {
-        const entries = await fs.readdir(absolute, { withFileTypes: true });
-        return entries
-          .filter((entry) => entry.isFile())
-          .map((entry) => `${artifactPath}/${entry.name}`);
+    const walked: string[] = [];
+    const walk = async (relative: string): Promise<void> => {
+      const absolute = path.join(taskDir, ...relative.split('/'));
+      try {
+        const stat = await fs.stat(absolute);
+        if (stat.isDirectory()) {
+          const entries = await fs.readdir(absolute, {
+            withFileTypes: true,
+          });
+          if (entries.length === 0) {
+            walked.push(relative);
+            return;
+          }
+          for (const entry of entries) {
+            await walk(`${relative}/${entry.name}`);
+          }
+          return;
+        }
+      } catch {
+        // Missing paths are reported through checkFile.
       }
-    } catch {
-      // Missing paths are reported through checkFile.
-    }
-    return [artifactPath];
+      walked.push(relative);
+    };
+    await walk(artifactPath);
+    return walked;
   }
 
   private async invalidatePredecessorArtifacts(
@@ -2202,34 +2224,58 @@ export class TaskOrchestration {
     stageName: PipelineStageName,
     invalid: string[],
   ): Promise<void> {
-    const index = CHAIN_ORDER.indexOf(stageName);
-    const predecessors = CHAIN_ORDER.slice(0, index);
+    // Reset the earliest affected stage and every downstream stage (D6).
+    let earliest = CHAIN_ORDER.length - 1;
     const invalidSet = new Set(invalid);
-    const resetNames = new Set<TaskStageName>([stageName]);
-    if (predecessors.includes('material')) {
-      for (const artifact of task.artifacts) {
-        if (
-          artifact.kind === 'video' ||
-          artifact.kind === 'metadata' ||
-          artifact.kind === 'subtitle'
-        ) {
-          const matches = [...invalidSet].some(
-            (entry) =>
-              entry === artifact.path ||
-              entry.startsWith(`${artifact.path}/`) ||
-              artifact.path.startsWith(`${entry}/`),
-          );
-          if (matches || artifact.lifecycle === 'current') {
-            artifact.lifecycle = 'superseded';
-          }
+    for (let i = 0; i < CHAIN_ORDER.length; i += 1) {
+      const name = CHAIN_ORDER[i]!;
+      const affected = task.artifacts.some((artifact) => {
+        const ownsArtifact =
+          (name === 'material' &&
+            (artifact.kind === 'video' ||
+              artifact.kind === 'metadata' ||
+              artifact.kind === 'subtitle')) ||
+          (name === 'subtitle' && artifact.kind === 'subtitle') ||
+          (name === 'package' && artifact.kind === 'package');
+        if (!ownsArtifact) {
+          return false;
         }
+        return [...invalidSet].some(
+          (entry) =>
+            entry === artifact.path ||
+            entry.startsWith(`${artifact.path}/`) ||
+            artifact.path.startsWith(`${entry}/`),
+        );
+      });
+      if (affected) {
+        earliest = Math.min(earliest, i);
+        break;
       }
-      resetNames.add('material');
-      resetNames.add('subtitle');
-      resetNames.add('package');
+    }
+    const resetNames = new Set<TaskStageName>(
+      CHAIN_ORDER.slice(earliest, CHAIN_ORDER.indexOf(stageName) + 1),
+    );
+    for (const artifact of task.artifacts) {
+      if (artifact.lifecycle !== 'current') {
+        continue;
+      }
+      const inResetScope =
+        (resetNames.has('material') &&
+          (artifact.kind === 'video' ||
+            artifact.kind === 'metadata' ||
+            artifact.kind === 'subtitle')) ||
+        (resetNames.has('subtitle') && artifact.kind === 'subtitle') ||
+        (resetNames.has('package') && artifact.kind === 'package');
+      if (inResetScope) {
+        artifact.lifecycle = 'superseded';
+      }
+    }
+    if (resetNames.has('material')) {
       task.paths.source = null;
       task.paths.video = null;
       task.paths.subtitle = null;
+    }
+    if (resetNames.has('subtitle')) {
       task.subtitle = {
         path: null,
         language: null,
@@ -2237,21 +2283,14 @@ export class TaskOrchestration {
         cueCount: 0,
         coveredSeconds: 0,
       };
-      if (invalidSet.has('package') || predecessors.includes('package')) {
-        for (const artifact of task.artifacts) {
-          if (artifact.kind === 'package' && artifact.lifecycle === 'current') {
-            artifact.lifecycle = 'superseded';
-          }
-        }
-        if (invalid.length > 0) {
-          task.package = {
-            revision: task.package.revision,
-            evidenceSha256: null,
-            generatedAt: null,
-          };
-          task.paths.package = null;
-        }
-      }
+    }
+    if (resetNames.has('package')) {
+      task.package = {
+        revision: task.package.revision,
+        evidenceSha256: null,
+        generatedAt: null,
+      };
+      task.paths.package = null;
     }
     for (const stage of task.stages) {
       if (resetNames.has(stage.name)) {
