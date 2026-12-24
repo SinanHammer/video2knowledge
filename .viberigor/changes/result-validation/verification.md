@@ -18,19 +18,19 @@
 
 ## Acceptance Criteria Evidence
 
-- **AC1**：`npm test -- --maxWorkers=4` 273/273 通过（252 项基线 + 21 项新增）；`npm run lint`、`npm run typecheck` 退 0；`npm run make` 产出 `out/make` zip 包。
-- **AC2**：`tests/integration/result-validation-flow.test.ts` 的“saves a draft…”用例确认仅写 `result/user-result.md`，`manual`/`result` 为 `needs_user`、`result.status=awaiting_result`，无阶段 `running`、不写 `notes/final.md`；`tests/unit/renderer-task-panel.test.ts` 覆盖保存草稿按钮。
-- **AC3**：`tests/unit/result-processor.test.ts` 覆盖 `EMPTY_RESULT`/`NO_TIME_ANCHOR`/`INVALID_ANCHOR_SECONDS`/`WRONG_BVID`/`UNKNOWN_EVIDENCE_ID`/`PACKAGE_REVISION_CHANGED` 与固定致命优先级；`tests/unit/renderer-task-panel.test.ts` 覆盖失败错误码/消息/重试动作在界面可见。
+- **AC1**：`npm test -- --maxWorkers=4` 278/278 通过（252 项基线 + 26 项新增）；`npm run lint`、`npm run typecheck` 退 0；`npm run make` 产出 `out/make` zip 包。
+- **AC2**：`tests/integration/result-validation-flow.test.ts` 的“saves a draft…”用例确认仅写 `result/user-result.md`，`manual`/`result` 为 `needs_user`、`result.status=awaiting_result`，无阶段 `running`、不写 `notes/final.md`；`tests/unit/renderer-task-panel.test.ts` 覆盖保存草稿按钮；重启后草稿作为 `userResultText` 兄弟字段返回且不写入 `task.json`。
+- **AC3**：`tests/unit/result-processor.test.ts` 覆盖 `EMPTY_RESULT`/`NO_TIME_ANCHOR`/`INVALID_ANCHOR_SECONDS`/`WRONG_BVID`/`UNKNOWN_EVIDENCE_ID`/`PACKAGE_REVISION_CHANGED` 与固定致命优先级（含 `durationSeconds=null` 下致命锚点错误优先于 `PACKAGE_NOT_READY`）；`tests/unit/renderer-task-panel.test.ts` 覆盖失败错误码/消息/重试动作在界面可见。
 - **AC4**：`tests/unit/result-processor.test.ts` 覆盖 BVID `?t=`、Markdown 链接、`[T<ep2>-<6位ID>]`、独立 `HH:MM:SS`/`MM:SS` 四类锚点与幂等返回 `{valid:true, packageRevision, anchorCount}`。
-- **AC5**：`tests/integration/result-validation-flow.test.ts` 确认 `notes/final.md` 三行固定头部、剥离旧头部原文、`paths.finalNote`/`result.validation`、`final-note` artifact 真实大小与 SHA-256、重复校验幂等。
-- **AC6**：`result-validation-flow` 的失败态与重试用例确认保留草稿、`result=failed`、`result.status=invalid`、`manual=needs_user`、不写最终笔记/artifact，修正后校验成功；写失败回滚用例确认不留下部分完成态。
-- **AC7**：`result-validation-flow` 的版本失效用例确认新 `packageRevision`/`evidenceSha256` 使旧 `validated` 与 `paths.finalNote` 失效、旧笔记归档且 artifact 标 `superseded`，旧全文再次校验返回 `PACKAGE_REVISION_CHANGED`。
+- **AC5**：`tests/integration/result-validation-flow.test.ts` 确认 `notes/final.md` 三行固定头部、剥离旧头部原文、`paths.finalNote`/`result.validation`、`final-note` artifact 真实大小与 SHA-256、重复校验幂等（同版本重校验也会归档旧笔记）。
+- **AC6**：`result-validation-flow` 的失败态与重试用例确认保留草稿、`result=failed`、`result.status=invalid`、`manual=needs_user`、不写最终笔记/artifact，修正后校验成功；写失败回滚用例确认 `notes/final.md`、`task.json`、`result/user-result.md` 写失败均恢复旧笔记与旧草稿、不留下部分完成态。
+- **AC7**：`result-validation-flow` 的版本失效用例确认新 `packageRevision`/`evidenceSha256` 使旧 `validated` 与 `paths.finalNote` 失效、旧笔记归档且 artifact 标 `superseded`，旧全文再次校验返回 `PACKAGE_REVISION_CHANGED`（含超 1 MiB 的旧头部笔记）。
 - **AC8**：`tests/integration/ipc-security.test.ts` 的“guards result channels…”用例确认两条 `results:*` 通道远端 sender 返回 `UNTRUSTED_SENDER`、非法 taskId 返回 `INVALID_TASK_ID`、非字符串返回 `INVALID_RESULT`、超 1 MiB 返回 `RESULT_TOO_LARGE` 且不写文件；`tasks:get` 的 `userResultText` 为兄弟字段不进入 `task.json`。
-- **AC9**：上述单元/集成/渲染器测试与 `tests/integration/external-boundary.test.ts` 结果模块边界守卫覆盖锚点、六类错误码、成功/失败/重复校验、保存草稿、版本回退与 IPC 安全边界；真实网页人工粘贴验收见下节。
+- **AC9**：上述单元/集成/渲染器测试（含后台刷新不丢草稿、validated 仍可重新校验）与 `tests/integration/external-boundary.test.ts` 结果模块边界守卫覆盖锚点、六类错误码、成功/失败/重复校验、保存草稿、版本回退与 IPC 安全边界；真实网页人工粘贴验收见下节。
 
 ## 性能实测
 
-- 1 MiB / 5000 cue 结果校验实测 6.6ms（验收线 <1s），基准机 Intel Core i5-8365U（4 核 8 线程）/15.79 GB RAM / D 盘可用 59.58 GB。
+- 1 MiB / 5000 cue 结果校验实测 6.6ms（修复后复测 1.8ms），验收线 <1s；基准机 Intel Core i5-8365U（4 核 8 线程）/15.79 GB RAM / D 盘可用 59.58 GB。
 
 ## 真实网页人工粘贴验收清单（待用户本地执行）
 
@@ -112,15 +112,15 @@
 |---|---|---|---|
 | 静态检查（Lint） | `npm run lint` | 通过，退出 0 | `eslint .` |
 | 类型检查 | `npm run typecheck` | 通过，退出 0 | `tsc --noEmit -p tsconfig.json` |
-| 单元测试 | `npm test -- --maxWorkers=4` | 25 个文件、273/273 通过，退出 0 | 252 项基线 + 21 项新增（result-contracts 3、result-processor 6、result-validation-flow 8、renderer-task-panel 新增 3 + 扩展既有 1、ipc-security 扩展 1、external-boundary 新增 1） |
-| 集成测试 | `npm test -- --maxWorkers=4` | 含于全量 273/273，退出 0 | 9 个集成文件（含 `result-validation-flow`、`ipc-security`、`external-boundary`） |
-| 兼容性回归 | `npm test -- --maxWorkers=4`；`CI=true npm test -- --maxWorkers=4` | 273/273 通过；CI=true 复跑 25/25 文件、273/273 通过 | 既有 252 项全部通过，无历史失败；`task.json` schemaVersion 1、7 阶段、`subtitle`/`package` 链、单飞、attempt 隔离、产物差集、SHA-256 清单、Cookie 边界、IPC origin 校验均有既有测试守住 |
+| 单元测试 | `npm test -- --maxWorkers=4` | 25 个文件、278/278 通过，退出 0 | 252 项基线 + 26 项新增（result-contracts 3、result-processor 6、result-validation-flow 12、renderer-task-panel 新增 4、ipc-security 扩展 1、external-boundary 新增 1） |
+| 集成测试 | `npm test -- --maxWorkers=4` | 含于全量 278/278，退出 0 | 9 个集成文件（含 `result-validation-flow`、`ipc-security`、`external-boundary`） |
+| 兼容性回归 | `npm test -- --maxWorkers=4`；`CI=true npm test -- --maxWorkers=4` | 278/278 通过；CI=true 复跑 25/25 文件、278/278 通过 | 既有 252 项全部通过，无历史失败；`task.json` schemaVersion 1、7 阶段、`subtitle`/`package` 链、单飞、attempt 隔离、产物差集、SHA-256 清单、Cookie 边界、IPC origin 校验均有既有测试守住 |
 | 端到端 | jsdom 渲染器测试 + 全量测试；无真实浏览器/自动化 GUI 工具 | 通过（自动化替代） | **未做真实浏览器验证**；真实网页人工粘贴验收清单 6 项见本文件“真实网页人工粘贴验收清单（待用户本地执行）”，由用户本地执行 |
 | 性能与安全 | `npm test -- result-processor`（含 1 MiB/5000 cue 计时）；`npm test -- ipc-security external-boundary` | 结果校验 6.6ms（<1s）；ipc-security 11/11、external-boundary 8/8 通过 | 基准机 Intel Core i5-8365U（4 核 8 线程）/ 15.79 GB RAM / D 盘可用 59.58 GB；结果模块无进程/网络/Cookie 访问、用户笔记按纯文本处理；两条结果通道 origin/taskId/类型/1 MiB 守卫 |
 | 构建 | `npm run make` | 通过，退出 0 | 2026-12-24 复跑，产物 `out/make` zip；`out/make-results` 已保存 |
-| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 415a8e3..HEAD` | 通过，退出 0 | 覆盖 3ac95f9、6c81c60、6d9b836、61f6abe、c782633、c323a8b 全量 6 条提交；本地 hook 已接入（`core.hooksPath=tools/git-hooks`），未使用 `--no-verify` |
+| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 415a8e3..HEAD` | 通过，退出 0 | 覆盖 3ac95f9、6c81c60、6d9b836、61f6abe、c782633、c323a8b、a3ec1e2 全量 7 条提交；本地 hook 已接入（`core.hooksPath=tools/git-hooks`），未使用 `--no-verify` |
 | 受管工程文件 | `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 通过，全部受管文件 `ok` | 阶段 5 复跑 |
-| CI 等价检查 | `CI=true npm test -- --maxWorkers=4` | 通过，273/273 | 仓库暂无 `.github` CI 配置；CI 结果待阶段 6 推送后读取（若开 PR） |
+| CI 等价检查 | `CI=true npm test -- --maxWorkers=4` | 通过，278/278 | 仓库暂无 `.github` CI 配置；CI 结果待阶段 6 推送后读取（若开 PR） |
 
 历史失败对照：`baseline.md` “已知失败”为空，本轮无历史遗留失败；新增失败 0 项。`baseline.md` 覆盖缺口中的真实 GUI/登录态/resize/U2/U3 等仍未自动化验证，与本变更无关但继续留待用户人工验收。
 
@@ -136,3 +136,24 @@
 | [SUGGESTION][引入] `src/shared/result-contracts.ts:53-57` 与 `src/main/ipc.ts:222-229` `GetTaskResult.userResultText` 声明必填但无草稿/超限时被省略；依据：spec `result-validation`「`tasks:get` 与两条结果通道返回 `userResultText`…capped at 1 MiB」 | 子 agent 第 1 轮 #6 | 已修复（阶段 5 修复提交，同规格一致性 S1）：`tasks:get` 无草稿/超限时返回 `userResultText: ''` |
 
 门禁提示：CRITICAL 1 条（已修复）、WARNING 4 条（均已修复）、SUGGESTION 1 条（已修复）。
+
+## QA
+
+- **方式**：无真实浏览器/自动化 GUI 工具，按流程降级为端到端测试（jsdom 渲染器测试 + 全量集成测试）；**未做真实浏览器验证**。
+- **已走通主路径（自动化）**：应用以 `renderTaskPanel` → 任务详情 → 结果编辑区保存草稿 → 校验并完成 → 成功显示最终笔记路径/校验摘要/重新校验 → 失败显示错误码/消息/重试动作 → 版本变化后旧全文校验返回 `PACKAGE_REVISION_CHANGED` → 后台刷新保留草稿；主进程侧覆盖草稿落盘、最终笔记三行头部、artifact 哈希、逆序回滚、两条 `results:*` 通道守卫。
+- **未执行（需用户本地真实环境）**：内置浏览器人工打开 DeepSeek/元宝生成网页结果并粘贴的 6 项清单见上节「真实网页人工粘贴验收清单（待用户本地执行）」；真实 GUI 的按钮点击、文本域输入与拖拽/缩放布局未自动化验证。
+
+## 未覆盖范围
+
+- 真实浏览器/Electron 窗口与内置浏览器登录态人工路径（无工具，按项目约束由用户本地验收）。
+- `bili23 3.0.0` 本地配置缺 WBI key 时 `parse --json` 的 stderr/退出码行为、`--subtitle srt` 附件占位实现（属 `bili23-link-download` 已记录的既有限制，与本变更无关）。
+- 大规模真实任务根目录下多任务并发的 UI 刷新（单飞与并发由单元/集成测试单元级覆盖，未做真实文件系统压力测试）。
+- 与既有 `subtitle-evidence-package` / `browser-workspace` 相关的人工验收项仍待用户本地执行（不计本变更范围）。
+
+## 阶段小结
+
+- **范围与结果**：交付 `result-validation` 全部 6 项任务与 9 条验收条件；新增/修改源码 5 个（`src/shared/result-contracts.ts`、`src/pipeline/result-processor.ts`、`src/main/task-orchestration.ts`、`src/main/ipc.ts`、`src/renderer/task-panel.ts`），新增/扩展测试 5 个；全量 278/278 通过，lint/typecheck/make 通过。
+- **关键决定落地**：`result` 阶段从不设 `running`；两条 IPC 签名不变，由编排读磁盘旧版本/笔记头部/粘贴文本前三行判定 `PACKAGE_REVISION_CHANGED`；任意非空纯文本视为合法 Markdown；错误码固定优先级、三行固定头部、`userResultText` 兄弟字段、草稿 textarea DOM 保活、有序事务与逆序回滚均按 design D1–D5 实现。
+- **审查与规格一致性处理**：1 CRITICAL、4 WARNING、1 SUGGESTION 全部修复；规格一致性 W1–W4、S1 已修复，S2（结果面板重复显示阶段错误，设计未要求）不处理且不影响验收条件。所有 WARNING 均已解决，无需用户确认豁免。
+- **未解决**：真实浏览器/内嵌网页人工粘贴验收待用户本地执行（清单已列于本文件）；`bili23 3.0.0` 本地 WBI key 限制与既有验收项留待各自任务记录追踪。
+- **说明**：`verification.md` 中审查与规格一致性记录的 `位置` 行号按审查/检查时的 `c323a8b` 记录；修复后代码行号可能偏移，以函数名与提交为准。
