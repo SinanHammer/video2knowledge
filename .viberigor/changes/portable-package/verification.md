@@ -90,3 +90,42 @@
 - W9（D6 既定取舍）：启动资源校验失败仅 `console.error('[resources] ...')`，打包后的 GUI 应用无控制台窗口，用户默认看不到该日志；不新增 IPC/UI/弹窗。若用户希望可见提示，可作为后续增强（不改规格前提下可写 `userData` 下日志文件或设置页提示）。
 - 已知环境噪音：Windows 下并行两个会写 `out/` 的进程会 `EBUSY`，需串行执行打包/门控测试。
 - 历史遗留（范围外）：`bili23 3.0.0` 本地 `parse --json` 缺 WBI key 退出 4、`--subtitle srt` 附件 `_process_extras()` 占位（均未在本变更处理）；`subtitle-evidence-package` 归档 design D2 的 `.nfo` 兜底口径待核对。
+
+## 阶段 6 规格同步报告
+
+### 一、门禁前要用户处理的
+
+- 阻塞的能力：无。
+- 仍为 `TBD` 的 Purpose：无。
+- 退役的能力：无。
+
+### 二、本次同步的明细
+
+| 能力路径 | 正式规格路径 | 结果 | 新增需求 | 修改需求 | 删除/改名 |
+|---|---|---|---|---|---|
+| `portable-package` | `.viberigor/specs/portable-package/spec.md` | 新建（4 条需求，11 个场景） | `Portable Windows zip contains only runtime files and static resources`、`Executable carries the product name and icon`、`Processing rules directory is verified at startup`、`Missing bili23 shows actionable guidance in the task detail` | — | — |
+| `desktop-app-shell` | `.viberigor/specs/desktop-app-shell/spec.md` | 合并（其余需求与顺序未动） | — | `Local application shell starts`（整块替换，4 个场景：Development start opens local shell、Build checks complete、Offline build uses a local Electron cache、Window and page titles share the display name） | — |
+| `bili23-download` | `.viberigor/specs/bili23-download/spec.md` | 合并（其余需求与顺序未动） | — | `Environment probe records version and credential precheck`（整块替换，4 个场景：Version is recorded on success、Credential missing waits for the user、CLI missing fails with install guidance、Version output unrecognized） | — |
+
+自检：新建的 `portable-package/spec.md` 只有标题、Purpose、`## Requirements` 三部分，4 条需求均以 `### Requirement:` 开头、说明含 MUST/SHALL，每条至少 1 个场景且场景含 GIVEN/WHEN 与 THEN；两份合并规格中修改块与规格变更逐字一致，无 `ADDED/MODIFIED/REMOVED/RENAMED` 标题且无同名需求。
+
+门禁：实际交付范围、正式规格与 `tasks.md` 一致（4 条需求覆盖任务 1.1–2.4 的交付行为）；范围外问题清单：无新增 `.viberigor/issues.md` 条目。
+
+## 交付
+
+变更说明（写给使用者）：
+
+- **改了什么**：Windows 便携交付收口为 Electron Forge `MakerZIP` 便携 zip；应用图标（`resources/icon.ico` 与 256×256 `resources/icon.png`）、产品名 `video2knowledge · 视频知识速览` 显示在窗口标题、页面 `<title>` 与 exe 版本资源；`app.asar` 只含 `.vite/` 构建产物与裁剪后的 `package.json`，`resources/` 只含 `app.asar`、`icon.ico` 与 `processing-rules/*.md`；启动时校验规则文件存在且非空（失败仅记日志 `[resources] ...` 不阻塞）；`bili23` 缺失时的 `BILI23_NOT_FOUND` 改为单行可执行指引（安装、验证、登录、重试）；离线打包可从本机 Electron 缓存读取 zip。
+- **对使用有什么影响**：可直接解压 zip 运行 `video2knowledge.exe`，无需安装；未安装 `bili23` 时环境阶段失败并显示指引，按指引安装/登录后点重试即可；`bili23` 仍是外部依赖不随包分发。窗口/页面标题与 exe 元数据为中文展示名，但 zip/解压目录/可执行名保持 ASCII `video2knowledge`。
+- **升级时要注意什么**：`task.json` schemaVersion 1、`userData` 目录名、`settings.json`、`app://video2knowledge` 协议、preload API 与 IPC 通道均未改，无需迁移；`package.json` 未新增 `productName`、无运行时 `dependencies`；如删除或清空 `resources/processing-rules` 下任一文件，启动仍可进入主界面但日志会提示 `PACKAGE_RULES_MISSING`。
+
+| 步骤 | 状态 | 链接或说明 |
+|---|---|---|
+| 正式规格已同步 | 已完成 | 新建 `.viberigor/specs/portable-package/spec.md`（4 条需求）；合并 `.viberigor/specs/desktop-app-shell/spec.md` 与 `.viberigor/specs/bili23-download/spec.md` 的修改需求 |
+| PR | 未做 | 未推送、未开 PR（未获用户当次明确同意） |
+| 合并 | 未做 | — |
+| 发布 | 未做 | — |
+| 发布后验证 | 未做 | — |
+
+本任务记下的范围外问题：无新增（`.viberigor/issues.md` 未新增条目；已知历史遗留见上节）。
+
