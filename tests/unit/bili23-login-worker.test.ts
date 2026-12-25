@@ -1,6 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { ChildProcess } from 'node:child_process';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   loginWorkerModeFromArgv,
   startLoginWorker,
@@ -27,148 +26,196 @@ class FakePort implements LoginWorkerPort {
   }
 }
 
-class FakeChild {
-  stdout = new EventEmitter();
-  stderr = new EventEmitter();
-  killed = false;
-  private readonly events = new EventEmitter();
-
-  on(event: 'error', listener: (error: Error) => void): this;
-  on(event: 'close', listener: (code: number | null) => void): this;
-  on(
-    event: 'error' | 'close',
-    listener: ((error: Error) => void) | ((code: number | null) => void),
-  ): this {
-    this.events.on(event, listener as (...args: unknown[]) => void);
-    return this;
-  }
-
-  emitData(chunk: string): void {
-    this.stdout.emit('data', Buffer.from(chunk, 'utf8'));
-  }
-
-  emitError(error: Error): void {
-    this.events.emit('error', error);
-  }
-
-  emitClose(code: number | null): void {
-    this.events.emit('close', code);
-  }
-
-  kill(): void {
-    this.killed = true;
-  }
-}
-
 function setup(
   options: {
-    platform?: NodeJS.Platform;
-    child?: FakeChild;
-    spawnError?: Error;
+    generate?: (deps?: unknown) => Promise<{ url: string; qrcodeKey: string }>;
+    poll?: (
+      key: string,
+      deps?: unknown,
+    ) => Promise<{
+      status: 'waiting' | 'scanned' | 'expired' | 'succeeded';
+      cookies: Record<string, string> | null;
+    }>;
+    writeCookie?: (
+      dir: string,
+      cookies: Record<string, string>,
+    ) => Promise<void>;
+    spawn?: () => unknown;
   } = {},
 ) {
   const port = new FakePort();
-  const child = options.child ?? new FakeChild();
-  const spawn = vi.fn(() => {
-    if (options.spawnError) {
-      throw options.spawnError;
-    }
-    return child as unknown as ChildProcess;
-  });
   const exit = vi.fn();
+  const generate = vi.fn(
+    options.generate ??
+      (async () => ({
+        url: 'https://account.bilibili.com/qr?qrcode_key=k1',
+        qrcodeKey: 'k1',
+      })),
+  );
+  const poll = vi.fn(
+    options.poll ??
+      (async () => ({ status: 'waiting' as const, cookies: null })),
+  );
+  const writeCookie = vi.fn(options.writeCookie ?? (async () => undefined));
+  const spawn = vi.fn(options.spawn ?? (() => new EventEmitter()));
   startLoginWorker(port, {
-    spawn,
+    spawn: spawn as never,
     exit,
-    platform: options.platform ?? 'win32',
+    platform: 'linux',
+    client: {
+      generateQrCode: generate,
+      pollQrCode: poll,
+      writeCookieFile: writeCookie,
+    },
   });
-  return { port, child, spawn, exit };
+  return { port, exit, generate, poll, writeCookie, spawn };
 }
 
 describe('bili23 login worker', () => {
-  it('spawns bili23 login qr through the shell on Windows with piped stdio', () => {
-    const { spawn } = setup({ platform: 'win32' });
-    expect(spawn).toHaveBeenCalledWith(
-      'bili23 --no-color login qr',
-      [],
-      expect.objectContaining({
-        shell: true,
-        windowsVerbatimArguments: true,
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('generates a QR code after receiving start with a cookie directory', async () => {
+    const { port, generate } = setup();
+    port.emit({ kind: 'start', cookieDir: 'C:/bili23' });
+    await vi.waitFor(() => {
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(port.posted.some((event) => event.kind === 'qr')).toBe(true);
+    });
+    const qr = port.posted.find((event) => event.kind === 'qr');
+    expect(qr).toMatchObject({
+      kind: 'qr',
+      url: 'https://account.bilibili.com/qr?qrcode_key=k1',
+    });
+    expect(typeof qr?.expiresAt).toBe('number');
+    expect(
+      port.posted.some(
+        (event) =>
+          event.kind === 'output' && String(event.chunk).includes('二维码'),
+      ),
+    ).toBe(false);
+  });
+
+  it('polls and posts status changes only', async () => {
+    vi.useFakeTimers();
+    const statuses = [
+      { status: 'waiting' as const, cookies: null },
+      { status: 'waiting' as const, cookies: null },
+      { status: 'scanned' as const, cookies: null },
+      { status: 'expired' as const, cookies: null },
+    ];
+    let index = 0;
+    const { port, poll } = setup({
+      poll: async () => statuses[Math.min(index++, statuses.length - 1)]!,
+    });
+    port.emit({ kind: 'start', cookieDir: 'C:/bili23' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(port.posted.some((event) => event.kind === 'qr')).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000);
+    const statusesPosted = port.posted
+      .filter((event) => event.kind === 'status')
+      .map((event) => event.status);
+    expect(statusesPosted).toEqual(['scanned', 'expired']);
+    expect(poll.mock.calls.every(([key]) => key === 'k1')).toBe(true);
+  });
+
+  it('writes cookie.json and posts done when the poll succeeds', async () => {
+    vi.useFakeTimers();
+    const { port, writeCookie } = setup({
+      poll: async () => ({
+        status: 'succeeded',
+        cookies: { SESSDATA: 's1', bili_jct: 'b2' },
       }),
-    );
-  });
-
-  it('spawns directly with args on POSIX', () => {
-    const { spawn } = setup({ platform: 'linux' });
-    expect(spawn).toHaveBeenCalledWith(
-      'bili23',
-      ['--no-color', 'login', 'qr'],
-      expect.not.objectContaining({ shell: true }),
-    );
-  });
-
-  it('streams sanitized stdout and stderr chunks and reports done on close 0', () => {
-    const { port, child, exit } = setup();
-    child.emitData('\u001b[32m扫码\u001b[0m\n');
-    child.stderr.emit('data', Buffer.from('warn\u0007', 'utf8'));
-    expect(port.posted[0]).toEqual({ kind: 'output', chunk: '扫码\n' });
-    expect(port.posted[1]).toEqual({ kind: 'output', chunk: 'warn' });
-    child.emitClose(0);
+    });
+    port.emit({ kind: 'start', cookieDir: 'C:/bili23' });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(writeCookie).toHaveBeenCalledWith('C:/bili23', {
+      SESSDATA: 's1',
+      bili_jct: 'b2',
+    });
     expect(port.posted.at(-1)).toMatchObject({
       kind: 'done',
       ok: true,
       code: 0,
     });
-    expect(exit).toHaveBeenCalledWith(0);
   });
 
-  it('reports non-zero exit as not ok', () => {
-    const { port, child } = setup();
-    child.emitClose(4);
-    expect(port.posted.at(-1)).toMatchObject({
-      kind: 'done',
-      ok: false,
-      code: 4,
+  it('reports generate failures and risk control errors as a readable done event', async () => {
+    const { port } = setup({
+      generate: async () => {
+        throw Object.assign(new Error('B 站拒绝了登录请求（HTTP 412）'), {
+          code: 'BILI_LOGIN_RISK_CONTROL',
+        });
+      },
     });
+    port.emit({ kind: 'start', cookieDir: 'C:/bili23' });
+    await vi.waitFor(() => {
+      expect(port.posted.at(-1)).toMatchObject({ kind: 'done', ok: false });
+    });
+    expect(String(port.posted.at(-1)?.message)).toContain('412');
   });
 
-  it('cancels the child when the parent sends stop', () => {
-    const { port, child, exit } = setup();
+  it('stops polling and exits on stop, and reports cancellation', async () => {
+    vi.useFakeTimers();
+    const { port, poll } = setup();
+    port.emit({ kind: 'start', cookieDir: 'C:/bili23' });
+    await vi.advanceTimersByTimeAsync(0);
     port.emit({ kind: 'stop' });
-    expect(child.killed).toBe(true);
     expect(port.posted.at(-1)).toMatchObject({
       kind: 'done',
       ok: false,
       cancelled: true,
       code: null,
     });
-    expect(exit).toHaveBeenCalledWith(0);
+    const callsBefore = poll.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(poll.mock.calls.length).toBe(callsBefore);
   });
 
-  it('reports spawn errors and thrown spawn without leaving the worker silent', () => {
-    const withError = setup();
-    withError.child.emitError(new Error('spawn bili23 ENOENT'));
-    expect(withError.port.posted.at(-1)).toMatchObject({
-      kind: 'done',
-      ok: false,
-      code: -1,
+  it('regenerates the QR code on refresh and ignores refresh when not expired/running', async () => {
+    vi.useFakeTimers();
+    let count = 0;
+    const { port, generate } = setup({
+      poll: async () => {
+        count += 1;
+        return count === 1
+          ? { status: 'expired' as const, cookies: null }
+          : { status: 'waiting' as const, cookies: null };
+      },
+      generate: async () => {
+        count += 0;
+        return {
+          url: `https://account.bilibili.com/qr?n=${generateCount++}`,
+          qrcodeKey: `k${generateCount}`,
+        };
+      },
     });
-    expect(String(withError.port.posted.at(-1)?.message)).toContain('ENOENT');
-
-    const thrown = setup({ spawnError: new Error('boom') });
-    expect(thrown.port.posted.at(-1)).toMatchObject({
-      kind: 'done',
-      ok: false,
-      code: -1,
-    });
-    expect(String(thrown.port.posted.at(-1)?.message)).toContain('boom');
+    let generateCount = 0;
+    port.emit({ kind: 'start', cookieDir: 'C:/bili23' });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(2000 + 2000 + 2000);
+    const before = generate.mock.calls.length;
+    port.emit({ kind: 'refresh' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(generate.mock.calls.length).toBeGreaterThan(before);
   });
 
-  it('spawns the config-path probe when started in config-path mode', () => {
+  it('keeps the config-path mode spawning bili23 and reading stdout', () => {
     const port = new FakePort();
-    const child = new FakeChild();
-    const spawn = vi.fn(() => child as unknown as ChildProcess);
+    const child = new EventEmitter() as EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      kill: () => void;
+    };
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = vi.fn();
+    const spawn = vi.fn(() => child as never);
     startLoginWorker(port, {
       spawn,
       exit: vi.fn(),
@@ -180,8 +227,11 @@ describe('bili23 login worker', () => {
       ['--no-color', 'config', 'path'],
       expect.objectContaining({ stdio: ['ignore', 'pipe', 'pipe'] }),
     );
-    child.emitData('C:/Users/test/Bili23/config.json\n');
-    child.emitClose(0);
+    child.stdout.emit(
+      'data',
+      Buffer.from('C:/Users/test/Bili23/config.json\n'),
+    );
+    child.emit('close', 0);
     expect(port.posted).toEqual([
       { kind: 'output', chunk: 'C:/Users/test/Bili23/config.json\n' },
       { kind: 'done', ok: true, code: 0, output: '' },

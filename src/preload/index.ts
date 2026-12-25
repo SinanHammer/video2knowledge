@@ -63,6 +63,7 @@ export function createPreloadApi(ipc: IpcRendererLike) {
       ipc.invoke('browser:setVisible', visible),
     startBiliLogin: () => ipc.invoke('bili:loginStart'),
     stopBiliLogin: () => ipc.invoke('bili:loginStop'),
+    refreshBiliLogin: () => ipc.invoke('bili:loginRefresh'),
     getBiliLoginState: () => ipc.invoke('bili:loginState'),
     checkBiliCredentials: () => ipc.invoke('bili:checkCredentials'),
     onBrowserStateChanged: (callback: (state: BrowserState) => void) => {

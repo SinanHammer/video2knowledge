@@ -141,6 +141,7 @@ body {
 
 .login-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--spacing-unit);
 }
 
@@ -149,11 +150,54 @@ body {
   cursor: not-allowed;
 }
 
-.login-output {
+.login-qr-card {
   flex: 1 1 100%;
-  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--spacing-unit) * 0.5);
   padding: var(--spacing-unit);
-  max-height: 320px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+
+.login-qr-card[hidden] {
+  display: none;
+}
+
+.login-qr {
+  width: 220px;
+  height: 220px;
+  background: #ffffff;
+}
+
+.login-qr svg {
+  display: block;
+  width: 220px;
+  height: 220px;
+}
+
+.login-qr-card[data-phase='scanned'] .login-qr {
+  opacity: 0.85;
+}
+
+.login-qr-countdown,
+.login-qr-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.login-log {
+  flex: 1 1 100%;
+  font-size: 12px;
+}
+
+.login-output {
+  margin: var(--spacing-unit) 0 0;
+  padding: var(--spacing-unit);
+  max-height: 160px;
   overflow: auto;
   background: #0f1115;
   color: #e6e6e6;
@@ -161,7 +205,7 @@ body {
   font-family: 'Cascadia Code', Consolas, monospace;
   font-size: 12px;
   line-height: 1.2;
-  white-space: pre;
+  white-space: pre-wrap;
 }
 
 .login-panel[data-credentials='configured'] p {

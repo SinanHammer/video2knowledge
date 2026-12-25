@@ -555,6 +555,15 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
     }),
   );
 
+  dependencies.ipcMain.handle('bili:loginRefresh', (event) =>
+    trusted(event, async () => {
+      if (!login) {
+        return loginUnavailable();
+      }
+      return { ok: true, state: login.refresh().state };
+    }),
+  );
+
   dependencies.ipcMain.handle('bili:checkCredentials', (event) =>
     trusted(event, async () => {
       if (!login) {

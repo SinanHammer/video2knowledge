@@ -1,0 +1,218 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  BILI_LOGIN_GENERATE_URL,
+  BILI_LOGIN_POLL_URL,
+  BILI_LOGIN_RISK_CONTROL,
+  generateQrCode,
+  parseLoginCookies,
+  pollQrCode,
+  writeCookieFile,
+  type BiliLoginRequestOptions,
+} from '../../src/external/bili-login-client.js';
+
+const REQUEST_HEADERS = {
+  'User-Agent': expect.stringMatching(/Mozilla\/5\.0/),
+  Referer: 'https://www.bilibili.com/',
+  Accept: 'application/json',
+};
+
+function jsonResponse(
+  body: unknown,
+  status = 200,
+): {
+  status: number;
+  body: unknown;
+} {
+  return { status, body };
+}
+
+describe('bili login client', () => {
+  const directories: string[] = [];
+
+  afterEach(async () => {
+    for (const directory of directories.splice(0)) {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('requests a QR code URL with browser headers and returns url plus key', async () => {
+    const request = vi.fn(async () =>
+      jsonResponse({
+        code: 0,
+        data: {
+          url: 'https://account.bilibili.com/h5/account-h5/auth/scan-web?qrcode_key=abc',
+          qrcode_key: 'abc',
+        },
+      }),
+    );
+    const result = await generateQrCode({ request });
+    expect(result).toEqual({
+      url: 'https://account.bilibili.com/h5/account-h5/auth/scan-web?qrcode_key=abc',
+      qrcodeKey: 'abc',
+    });
+    const [url, options] = request.mock.calls[0] as unknown as [
+      string,
+      BiliLoginRequestOptions,
+    ];
+    expect(url.startsWith(`${BILI_LOGIN_GENERATE_URL}?`)).toBe(true);
+    expect(url).toContain('source=main-fe-header');
+    expect(options.headers).toEqual(REQUEST_HEADERS);
+    expect(options.timeoutMs).toBe(10_000);
+  });
+
+  it('maps HTTP 412 from the generate endpoint to a readable risk-control error', async () => {
+    const request = vi.fn(async () => ({ status: 412, body: null }));
+    await expect(generateQrCode({ request })).rejects.toMatchObject({
+      code: BILI_LOGIN_RISK_CONTROL,
+      message: expect.stringContaining('412'),
+    });
+  });
+
+  it('maps non-zero Bilibili codes from generate to an error message', async () => {
+    const request = vi.fn(async () =>
+      jsonResponse({ code: -400, message: 'bad request' }),
+    );
+    await expect(generateQrCode({ request })).rejects.toMatchObject({
+      message: expect.stringContaining('bad request'),
+    });
+  });
+
+  it('polls the qrcode_key and maps waiting, scanned, expired and success', async () => {
+    const request = vi.fn(async () =>
+      jsonResponse({ code: 0, data: { code: 86101 } }),
+    );
+    await expect(pollQrCode('abc', { request })).resolves.toEqual({
+      status: 'waiting',
+      cookies: null,
+    });
+    const [url, options] = request.mock.calls[0] as unknown as [
+      string,
+      BiliLoginRequestOptions,
+    ];
+    expect(url).toBe(`${BILI_LOGIN_POLL_URL}?qrcode_key=abc`);
+    expect(options.headers).toEqual(REQUEST_HEADERS);
+
+    request.mockResolvedValueOnce(
+      jsonResponse({ code: 0, data: { code: 86090 } }),
+    );
+    await expect(pollQrCode('abc', { request })).resolves.toEqual({
+      status: 'scanned',
+      cookies: null,
+    });
+
+    request.mockResolvedValueOnce(
+      jsonResponse({ code: 0, data: { code: 86038 } }),
+    );
+    await expect(pollQrCode('abc', { request })).resolves.toEqual({
+      status: 'expired',
+      cookies: null,
+    });
+
+    request.mockResolvedValueOnce(
+      jsonResponse({
+        code: 0,
+        data: {
+          code: 0,
+          url: 'https://passport.bilibili.com/cb?SESSDATA=s1&bili_jct=b2&DedeUserID=u3&DedeUserID__ckMd5=m4&refresh_token=r5',
+        },
+      }),
+    );
+    await expect(pollQrCode('abc', { request })).resolves.toEqual({
+      status: 'succeeded',
+      cookies: {
+        SESSDATA: 's1',
+        bili_jct: 'b2',
+        DedeUserID: 'u3',
+        DedeUserID__ckMd5: 'm4',
+      },
+    });
+  });
+
+  it('returns null for an unknown poll status', async () => {
+    const request = vi.fn(async () =>
+      jsonResponse({ code: 0, data: { code: 12345 } }),
+    );
+    await expect(pollQrCode('abc', { request })).resolves.toEqual({
+      status: 'waiting',
+      cookies: null,
+    });
+  });
+
+  it('rejects poll when the endpoint returns HTTP 412', async () => {
+    const request = vi.fn(async () => ({ status: 412, body: null }));
+    await expect(pollQrCode('abc', { request })).rejects.toMatchObject({
+      code: BILI_LOGIN_RISK_CONTROL,
+    });
+  });
+
+  it('parses only the four bili23 cookie fields from the callback URL', () => {
+    expect(
+      parseLoginCookies(
+        'https://passport.bilibili.com/cb?SESSDATA=s1&bili_jct=b2&DedeUserID=u3&DedeUserID__ckMd5=m4&refresh_token=r5',
+      ),
+    ).toEqual({
+      SESSDATA: 's1',
+      bili_jct: 'b2',
+      DedeUserID: 'u3',
+      DedeUserID__ckMd5: 'm4',
+    });
+    expect(parseLoginCookies('https://passport.bilibili.com/cb')).toEqual({});
+  });
+
+  it('writes cookie.json atomically with only the bili23 fields and no leftovers', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'bili-login-cookie-'));
+    directories.push(directory);
+    await writeCookieFile(directory, {
+      SESSDATA: 's1',
+      bili_jct: 'b2',
+      DedeUserID: 'u3',
+      DedeUserID__ckMd5: 'm4',
+      refresh_token: 'ignored',
+    });
+    const raw = await readFile(path.join(directory, 'cookie.json'), 'utf8');
+    expect(JSON.parse(raw)).toEqual({
+      SESSDATA: 's1',
+      bili_jct: 'b2',
+      DedeUserID: 'u3',
+      DedeUserID__ckMd5: 'm4',
+    });
+    expect(raw).toBe(
+      JSON.stringify(
+        {
+          SESSDATA: 's1',
+          bili_jct: 'b2',
+          DedeUserID: 'u3',
+          DedeUserID__ckMd5: 'm4',
+        },
+        null,
+        2,
+      ),
+    );
+    const leftovers = await readFile(
+      path.join(directory, 'cookie.json.tmp'),
+      'utf8',
+    ).catch(() => null);
+    expect(leftovers).toBeNull();
+  });
+
+  it('replaces an existing cookie.json and rejects when SESSDATA is missing', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'bili-login-cookie-'));
+    directories.push(directory);
+    await writeFile(
+      path.join(directory, 'cookie.json'),
+      '{"old":true}',
+      'utf8',
+    );
+    await writeCookieFile(directory, { SESSDATA: 'new' });
+    expect(
+      JSON.parse(await readFile(path.join(directory, 'cookie.json'), 'utf8')),
+    ).toEqual({ SESSDATA: 'new' });
+
+    await expect(
+      writeCookieFile(directory, { bili_jct: 'b2' }),
+    ).rejects.toThrow(/SESSDATA/);
+  });
+});

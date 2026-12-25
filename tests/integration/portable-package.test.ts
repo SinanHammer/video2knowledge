@@ -84,7 +84,7 @@ function readAsarEntries(asarPath: string): {
 // listed by `listPackage` as well, so each allowed file path also admits its
 // parent directories.
 const asarAllowedEntry =
-  /^(?:package\.json|\.vite|\.vite\/build|\.vite\/build\/(?:main|preload|worker|login-worker|evidence-package-[A-Za-z0-9_-]+|bili23-login-worker-[A-Za-z0-9_-]+)\.cjs|\.vite\/renderer|\.vite\/renderer\/main_window|\.vite\/renderer\/main_window\/assets|\.vite\/renderer\/main_window\/assets\/index-[A-Za-z0-9_-]+\.(?:js|css)|\.vite\/renderer\/main_window\/src|\.vite\/renderer\/main_window\/src\/renderer|\.vite\/renderer\/main_window\/src\/renderer\/index\.html)$/;
+  /^(?:package\.json|\.vite|\.vite\/build|\.vite\/build\/(?:main|preload|worker|login-worker|rolldown-runtime-[A-Za-z0-9_-]+|login-contracts-[A-Za-z0-9_-]+|evidence-package-[A-Za-z0-9_-]+|bili23-login-worker-[A-Za-z0-9_-]+)\.cjs|\.vite\/renderer|\.vite\/renderer\/main_window|\.vite\/renderer\/main_window\/assets|\.vite\/renderer\/main_window\/assets\/index-[A-Za-z0-9_-]+\.(?:js|css)|\.vite\/renderer\/main_window\/src|\.vite\/renderer\/main_window\/src\/renderer|\.vite\/renderer\/main_window\/src\/renderer\/index\.html)$/;
 
 describe.skipIf(!packagingEnabled)(
   'portable package integration (VIDEO2KNOWLEDGE_PACKAGING=1)',
@@ -238,7 +238,14 @@ describe.skipIf(!packagingEnabled)(
           expect(smoke.status, smoke.stderr).toBe(0);
           expect(smoke.stdout).toMatch(/ALIVE \d+/);
         } finally {
-          await rm(target, { recursive: true, force: true });
+          for (let attempt = 0; attempt < 10; attempt += 1) {
+            try {
+              await rm(target, { recursive: true, force: true });
+              break;
+            } catch {
+              await new Promise((resolve) => setTimeout(resolve, 500));
+            }
+          }
         }
       },
       3 * 60 * 1000,

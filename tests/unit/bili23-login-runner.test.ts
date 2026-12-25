@@ -77,7 +77,54 @@ describe('bili23 login runner', () => {
     const outcome = runner.start();
     expect(outcome.ok).toBe(true);
     expect(startWorker).toHaveBeenCalledTimes(1);
-    expect(runner.getState()).toMatchObject({ running: true, code: null });
+    expect(runner.getState()).toMatchObject({
+      running: true,
+      code: null,
+      phase: 'starting',
+      qrUrl: null,
+      expiresAt: null,
+    });
+  });
+
+  it('posts the resolved cookie directory to the worker and records QR state', async () => {
+    const { runner, worker } = createRunner({
+      configPath: async () => 'C:/bili23/config.json',
+    });
+    const outcome = runner.start();
+    expect(outcome.ok).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(worker.posted).toContainEqual({
+      kind: 'start',
+      cookieDir: 'C:/bili23',
+    });
+    worker.emitMessage({
+      kind: 'qr',
+      url: 'https://account.bilibili.com/qr',
+      expiresAt: 2_000,
+    });
+    expect(runner.getState()).toMatchObject({
+      phase: 'waiting',
+      qrUrl: 'https://account.bilibili.com/qr',
+      expiresAt: 2_000,
+    });
+    worker.emitMessage({ kind: 'status', status: 'scanned' });
+    expect(runner.getState().phase).toBe('scanned');
+    worker.emitMessage({ kind: 'status', status: 'expired' });
+    expect(runner.getState().phase).toBe('expired');
+  });
+
+  it('posts refresh to the worker and resets the QR state when asked', () => {
+    const { runner, worker } = createRunner();
+    runner.start();
+    worker.emitMessage({
+      kind: 'qr',
+      url: 'https://account.bilibili.com/qr',
+      expiresAt: 2_000,
+    });
+    runner.refresh();
+    expect(worker.posted).toContainEqual({ kind: 'refresh' });
+    expect(runner.getState().qrUrl).toBeNull();
   });
 
   it('streams worker output and finishes on done', () => {

@@ -167,6 +167,30 @@ describe('external boundary', () => {
     }
   });
 
+  it('keeps the login HTTP client as the only bili login network exit and never in main', async () => {
+    const httpClient = await readFile(
+      path.resolve(process.cwd(), 'src/external/bili-login-client.ts'),
+      'utf8',
+    );
+    expect(httpClient).toMatch(/node:https/);
+    expect(httpClient).toMatch(/passport\.bilibili\.com/);
+    expect(httpClient).toMatch(/Referer/);
+    const worker = await readFile(
+      path.resolve(process.cwd(), 'src/worker/bili23-login-worker.ts'),
+      'utf8',
+    );
+    expect(worker).toMatch(/\.\.\/external\/bili-login-client\.js/);
+    expect(worker).not.toMatch(/login['"]?,?\s*['"]qr/);
+    const mainDirectory = path.resolve(process.cwd(), 'src/main');
+    const entries = await readdir(mainDirectory);
+    for (const entry of entries.filter((name) => name.endsWith('.ts'))) {
+      const source = await readFile(path.join(mainDirectory, entry), 'utf8');
+      expect(source, entry).not.toMatch(
+        /node:https|node:http'|passport\.bilibili\.com/,
+      );
+    }
+  });
+
   it('never imports src/external from the main layer (design D2 dependency direction)', async () => {
     const mainDirectory = path.resolve(process.cwd(), 'src/main');
     const entries = await readdir(mainDirectory);

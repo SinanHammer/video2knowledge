@@ -1,4 +1,4 @@
-﻿import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
@@ -142,6 +142,7 @@ describe('local IPC security', () => {
 
     expect(setup.handlers.map((handler) => handler.channel).sort()).toEqual([
       'bili:checkCredentials',
+      'bili:loginRefresh',
       'bili:loginStart',
       'bili:loginState',
       'bili:loginStop',
@@ -205,6 +206,7 @@ describe('local IPC security', () => {
       'onBrowserStateChanged',
       'openBrowser',
       'openCustomBrowser',
+      'refreshBiliLogin',
       'removeBrowserEntry',
       'repairCorrupt',
       'retryTask',
@@ -261,6 +263,7 @@ describe('local IPC security', () => {
       'browser:setVisible',
       'bili:loginStart',
       'bili:loginStop',
+      'bili:loginRefresh',
       'bili:loginState',
       'bili:checkCredentials',
     ]);
@@ -284,6 +287,7 @@ describe('local IPC security', () => {
     await api.setBrowserVisible(false);
     await api.startBiliLogin();
     await api.stopBiliLogin();
+    await api.refreshBiliLogin();
     await api.getBiliLoginState();
     await api.checkBiliCredentials();
     await api.getSettings();
@@ -293,7 +297,7 @@ describe('local IPC security', () => {
     for (const [channel] of invoke.mock.calls) {
       expect(allowed.has(channel)).toBe(true);
     }
-    expect(invoke).toHaveBeenCalledTimes(23);
+    expect(invoke).toHaveBeenCalledTimes(24);
   });
 
   it('rejects login channels from a remote sender and reports unavailable without a runner', async () => {
@@ -306,6 +310,7 @@ describe('local IPC security', () => {
     for (const channel of [
       'bili:loginStart',
       'bili:loginStop',
+      'bili:loginRefresh',
       'bili:loginState',
       'bili:checkCredentials',
     ]) {

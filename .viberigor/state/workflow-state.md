@@ -12,13 +12,13 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 13 已完成并归档；无活跃需求。
+- 活跃执行段：执行段 14 已完成并归档；无活跃需求。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 13 交付完成；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
+- 当前阶段与步骤：执行段 14 交付完成；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
 
-- 当前需求及其目录：无活跃需求；最近归档 `.viberigor/changes/archive/2026-12-25-task-title-and-worker-timeout/`（含 `knowledge.md`、`verification.md`）；此前归档 `.viberigor/changes/archive/2026-12-25-portable-package/`。
+- 当前需求及其目录：无活跃需求；最近归档 `.viberigor/changes/archive/2026-12-25-bili23-login-qr-svg/`（含 `knowledge.md`、`verification.md`）；此前归档 `.viberigor/changes/archive/2026-12-25-bili23-login-ui/`。
 
 - 下一步骤：在可用 bili23 环境点击「登录 B 站」完成扫码，确认 cookie.json 生成后重试环境检查；推送/开 PR/合并/发布仍需用户当次明确同意。
 
@@ -1175,3 +1175,25 @@
 - 2026-12-25 16:10 +08:00 用户确认「一键拉起登录（推荐）」，要求按推荐一口气完成。
 - 2026-12-25 17:25 +08:00 全量测试首次运行失败 3 项：bili23-login-runner.test.ts 类型/断言、external-boundary.test.ts（src/main/index.ts 残留 node:child_process 字样）、task-lock.test.ts 偶发；修复后全量 412 passed。
 - 2026-12-25 17:55 +08:00 交付完成，归档并提交。
+
+## 执行段 14
+
+- 类型：功能变更（登录扫码二维码展示方式改造，方案 A）。
+- 目标与范围：用户反馈登录面板 ASCII 二维码不可扫；按所选方案 A，worker 直连 B 站登录接口 generate/poll，渲染层用 qrcode 包画内联 SVG 二维码，补状态机（等待扫码/已扫码待确认/已过期可刷新/成功/失败），成功后 worker 写 cookie.json（与 bili23 同格式）。同步放宽规则中“外部 bili23 只走命令行”“不读取 Cookie”两条口径（登录例外 + 允许写入本次所得 Cookie）。
+- 需求目录：已归档 `.viberigor/changes/archive/2026-12-25-bili23-login-qr-svg/`。
+- 流程级别：L2（C2/R2），用户确认提案与实现。
+- 开始时间：2026-12-25 19:40 +08:00，完成时间：2026-12-25 20:30 +08:00。
+
+### 步骤
+
+| 步骤 ID | 阶段 | 动作（做了什么） | 对应 Skill | 状态 | 产物或验证证据 |
+|---|---|---|---|---|---|
+| S14-1 | 提案与设计 | 写 change.yaml / proposal / design / spec delta / tasks；用户确认 qrcode 依赖与代理隧道方案 | vr-spec-propose | 已完成 | `change.yaml`、`proposal.md`、`design.md`、`specs/bili23-login-ui/spec.md`、`tasks.md` |
+| S14-2 | 实现 | 1.1 契约扩展；1.2 bili-login-client（generate/poll/cookies/原子写文件/代理隧道）；2.1 worker 重写；2.2 runner 状态；2.3 IPC bili:loginRefresh + preload refreshBiliLogin；3.1 qrcode 依赖；3.2 login-panel SVG + 状态 + 倒计时 + details 日志 | vr-implement | 已完成 | 提交见 git log；单测 427 passed |
+| S14-3 | 验证与归档 | 全量测试、lint、typecheck、make、打包测试；实测直连与代理隧道 generate；归档 | vr-verify-done / vr-spec-archive | 已完成 | verification.md；`archive/2026-12-25-bili23-login-qr-svg/` |
+
+### 事件历史
+
+- 2026-12-25 20:18 +08:00 代理隧道实测 412：`https.request` 自定义 `createConnection` 需 `agent: false`，已修并复测 200。
+- 2026-12-25 20:12 +08:00 打包 asar 出现共享块 `login-contracts-*.cjs` 与 `rolldown-runtime-*.cjs`，已加入 asarAllowedEntry 白名单。
+- 2026-12-25 20:30 +08:00 全量 427 passed / 3 skipped，lint/typecheck/make/打包测试通过，归档并提交。

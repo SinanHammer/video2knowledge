@@ -12,19 +12,39 @@ function state(overrides: Partial<LoginState> = {}): LoginState {
     code: null,
     output: '',
     message: '',
+    phase: 'idle',
+    qrUrl: null,
+    expiresAt: null,
     ...overrides,
   };
 }
+
+const QR_URL =
+  'https://account.bilibili.com/h5/account-h5/auth/scan-web?qrcode_key=abc&navhide=1';
 
 function createApi(overrides: Partial<LoginApi> = {}) {
   const api: LoginApi = {
     startBiliLogin: vi.fn(async () => ({
       ok: true as const,
-      state: state({ running: true, message: '正在启动 bili23 登录流程……' }),
+      state: state({
+        running: true,
+        phase: 'starting',
+        message: '正在启动登录流程……',
+      }),
     })),
     stopBiliLogin: vi.fn(async () => ({
       ok: true as const,
-      state: state({ message: '已取消登录。' }),
+      state: state({ message: '已取消登录。', phase: 'cancelled' }),
+    })),
+    refreshBiliLogin: vi.fn(async () => ({
+      ok: true as const,
+      state: state({
+        running: true,
+        phase: 'waiting',
+        qrUrl: QR_URL,
+        expiresAt: Date.now() + 180_000,
+        message: '请使用手机哔哩哔哩客户端扫码登录。',
+      }),
     })),
     getBiliLoginState: vi.fn(async () => ({
       ok: true as const,
@@ -57,6 +77,20 @@ function button(container: HTMLElement, testId: string): HTMLButtonElement {
   return element;
 }
 
+function panel(container: HTMLElement): HTMLElement {
+  const element = container.querySelector<HTMLElement>(
+    '[data-testid="login-panel"]',
+  );
+  if (!element) {
+    throw new Error('missing login panel');
+  }
+  return element;
+}
+
+function flush(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 describe('renderer login panel', () => {
   beforeEach(() => {
     document.body.innerHTML = '<main id="root"></main>';
@@ -68,127 +102,168 @@ describe('renderer login panel', () => {
     holder.__loginPanelCleanup?.();
   });
 
-  it('shows guidance when credentials are missing', async () => {
+  it('shows guidance when credentials are missing and when present', async () => {
     const container = mount(createApi());
-    await Promise.resolve();
-    await Promise.resolve();
-    const status = container.querySelector('[data-testid="login-status"]');
-    expect(status?.textContent).toContain('尚未检测到登录凭据');
+    await flush();
+    expect(panel(container).dataset.credentials).toBe('missing');
     expect(
-      container
-        .querySelector('[data-testid="login-panel"]')
-        ?.getAttribute('data-credentials'),
-    ).toBe('missing');
-  });
+      container.querySelector('[data-testid="login-status"]')?.textContent,
+    ).toContain('尚未检测到登录凭据');
 
-  it('reports configured credentials when cookie.json exists', async () => {
-    const api = createApi({
-      checkBiliCredentials: vi.fn(async () => ({
-        ok: true as const,
-        configured: true,
-      })),
-    });
-    const container = mount(api);
-    await Promise.resolve();
-    await Promise.resolve();
-    const status = container.querySelector('[data-testid="login-status"]');
-    expect(status?.textContent).toContain('已检测到登录凭据');
-    expect(
-      container
-        .querySelector('[data-testid="login-panel"]')
-        ?.getAttribute('data-credentials'),
-    ).toBe('configured');
-  });
-
-  it('starts login on button click and shows streaming output', async () => {
-    const api = createApi({
-      startBiliLogin: vi.fn(async () => ({
-        ok: true as const,
-        state: state({
-          running: true,
-          output: '扫码登录：https://example.com/qr',
-          message: '正在启动 bili23 登录流程……',
-        }),
-      })),
-    });
-    const container = mount(api);
-    await Promise.resolve();
-    await Promise.resolve();
-
-    button(container, 'login-start').click();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(api.startBiliLogin).toHaveBeenCalledTimes(1);
-    const output = container.querySelector<HTMLElement>(
-      '[data-testid="login-output"]',
+    const configured = mount(
+      createApi({
+        checkBiliCredentials: vi.fn(async () => ({
+          ok: true as const,
+          configured: true,
+        })),
+      }),
     );
-    expect(output?.hidden).toBe(false);
-    expect(output?.textContent).toBe('扫码登录：https://example.com/qr');
-    expect(button(container, 'login-start').disabled).toBe(true);
-    expect(button(container, 'login-stop').hidden).toBe(false);
+    await flush();
+    expect(panel(configured).dataset.credentials).toBe('configured');
+    expect(
+      configured.querySelector('[data-testid="login-status"]')?.textContent,
+    ).toContain('已检测到登录凭据');
   });
 
-  it('stops login and restores start button', async () => {
+  it('renders an inline SVG QR code (with quiet zone) for the login URL', async () => {
+    const expiresAt = Date.now() + 180_000;
     const api = createApi({
-      startBiliLogin: vi.fn(async () => ({
-        ok: true as const,
-        state: state({ running: true }),
-      })),
-    });
-    const container = mount(api);
-    await Promise.resolve();
-    await Promise.resolve();
-    button(container, 'login-start').click();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    button(container, 'login-stop').click();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(api.stopBiliLogin).toHaveBeenCalledTimes(1);
-    expect(button(container, 'login-start').disabled).toBe(false);
-    expect(button(container, 'login-stop').hidden).toBe(true);
-  });
-
-  it('polls login state while running and refreshes credentials on completion', async () => {
-    vi.useFakeTimers();
-    const check = vi.fn(async () => ({ ok: true as const, configured: true }));
-    const api = createApi({
-      startBiliLogin: vi.fn(async () => ({
-        ok: true as const,
-        state: state({ running: true, output: '二维码' }),
-      })),
       getBiliLoginState: vi.fn(async () => ({
         ok: true as const,
         state: state({
-          running: false,
-          code: 0,
-          message: '登录流程已结束，正在检查登录凭据……',
+          running: true,
+          phase: 'waiting',
+          qrUrl: QR_URL,
+          expiresAt,
+          message: '请使用手机哔哩哔哩客户端扫码登录。',
         }),
+      })),
+    });
+    const container = mount(api);
+    await flush();
+    const holder = container.querySelector<HTMLElement>(
+      '[data-testid="login-qr"]',
+    );
+    const svg = holder?.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg?.querySelectorAll('path').length).toBeGreaterThan(0);
+    // QR blank element (quiet zone) must exist and be white.
+    const blank = svg?.querySelector('path[fill="#ffffff"]');
+    expect(blank).not.toBeNull();
+    expect(holder?.innerHTML).not.toContain('##');
+    expect(
+      container
+        .querySelector('[data-testid="login-qr-card"]')
+        ?.hasAttribute('hidden'),
+    ).toBe(false);
+    expect(
+      container.querySelector('[data-testid="login-qr-countdown"]')
+        ?.textContent,
+    ).toMatch(/二维码有效期剩余 \d+ 秒/);
+    expect(
+      container.querySelector('[data-testid="login-status"]')?.textContent,
+    ).toContain('扫码登录');
+  });
+
+  it('shows scanned, expired and refresh button per phase', async () => {
+    let current = state({
+      running: true,
+      phase: 'waiting',
+      qrUrl: QR_URL,
+      expiresAt: Date.now() + 60_000,
+    });
+    const api = createApi({
+      getBiliLoginState: vi.fn(async () => ({
+        ok: true as const,
+        state: current,
+      })),
+    });
+    const container = mount(api);
+    await flush();
+    const refresh = button(container, 'login-refresh');
+    expect(refresh.hidden).toBe(true);
+
+    current = {
+      ...current,
+      phase: 'scanned',
+      message: '已扫码，请在手机上确认登录。',
+    };
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await flush();
+    const stop = button(container, 'login-stop');
+    expect(stop.hidden).toBe(false);
+    expect(
+      container.querySelector('[data-testid="login-qr-hint"]')?.textContent,
+    ).toContain('确认');
+
+    current = {
+      ...current,
+      phase: 'expired',
+      message: '二维码已过期，请点击刷新二维码。',
+    };
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await flush();
+    expect(panel(container).dataset.phase).toBe('expired');
+    expect(refresh.hidden).toBe(false);
+    expect(refresh.disabled).toBe(false);
+    expect(
+      container.querySelector('[data-testid="login-status"]')?.textContent,
+    ).toContain('二维码已过期');
+
+    refresh.click();
+    await flush();
+    expect(api.refreshBiliLogin).toHaveBeenCalledTimes(1);
+    expect(
+      container.querySelector('[data-testid="login-qr"] svg'),
+    ).not.toBeNull();
+  });
+
+  it('shows success, keeps manual log collapsed, and checks credentials', async () => {
+    let current = state({
+      running: true,
+      phase: 'waiting',
+      qrUrl: QR_URL,
+      expiresAt: Date.now() + 60_000,
+      output: '[排查] 轮询正常\n',
+    });
+    const check = vi.fn(async () => ({ ok: true as const, configured: true }));
+    const api = createApi({
+      getBiliLoginState: vi.fn(async () => ({
+        ok: true as const,
+        state: current,
       })),
       checkBiliCredentials: check,
     });
     const container = mount(api);
-    await vi.advanceTimersByTimeAsync(0);
+    await flush();
     check.mockClear();
 
-    button(container, 'login-start').click();
-    await vi.advanceTimersByTimeAsync(0);
-    await vi.advanceTimersByTimeAsync(1000);
-    await vi.advanceTimersByTimeAsync(0);
+    const log = container.querySelector<HTMLDetailsElement>(
+      '[data-testid="login-log"]',
+    );
+    expect(log?.hidden).toBe(false);
+    expect(log?.open).toBe(false);
+    expect(log?.querySelector('pre')?.textContent).toBe('[排查] 轮询正常\n');
 
-    expect(api.getBiliLoginState).toHaveBeenCalled();
-    expect(check).toHaveBeenCalled();
+    current = state({
+      running: false,
+      code: 0,
+      phase: 'succeeded',
+      message: '登录成功，已写入 cookie.json。',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await flush();
+    expect(panel(container).dataset.phase).toBe('succeeded');
+    expect(container.querySelector('[data-testid="login-qr"] svg')).toBeNull();
     expect(
-      container
-        .querySelector('[data-testid="login-panel"]')
-        ?.getAttribute('data-credentials'),
-    ).toBe('configured');
+      container.querySelector('[data-testid="login-qr-hint"]')?.textContent,
+    ).toContain('登录成功');
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(panel(container).dataset.credentials).toBe('configured');
+    expect(button(container, 'login-start').disabled).toBe(false);
   });
 
-  it('reports start failures without staying disabled', async () => {
+  it('shows start failure without staying disabled', async () => {
     const api = createApi({
       startBiliLogin: vi.fn(async () => ({
         ok: false as const,
@@ -197,13 +272,9 @@ describe('renderer login panel', () => {
       })),
     });
     const container = mount(api);
-    await Promise.resolve();
-    await Promise.resolve();
-
+    await flush();
     button(container, 'login-start').click();
-    await Promise.resolve();
-    await Promise.resolve();
-
+    await flush();
     expect(button(container, 'login-start').disabled).toBe(false);
     expect(
       container.querySelector('[data-testid="login-status"]')?.textContent,

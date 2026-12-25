@@ -50,7 +50,7 @@
 - `settings.json`、`task.json`、`source.json`、`evidence.json` 是版本化持久契约；未知字段透传，破坏性改动须重新确认契约并按迁移流程处理。
 - `running` 只表示外部进程或 `utilityProcess` 正在执行；等待用户粘贴、登录或人工处理一律使用 `needs_user`。
 - 应用启动获取 Electron 单实例锁；同一任务由 `task.lock` 和存活 PID 保证单写者，崩溃后 `running` 先标记 `INTERRUPTED` 再允许人工恢复。
-- 外部 `bili23` 只通过已核对的 3.0.0 命令和退出码调用；不得读取、导入、显示或导出 Cookie，登录失效只提示用户运行 `bili23 --no-color login qr`。
+- 除扫码登录外，外部 `bili23` 只通过已核对的 3.0.0 命令和退出码调用。扫码登录由 `src/worker`（经 `src/external/bili-login-client.ts`）直接调用 B 站登录接口 `passport.bilibili.com` 的 `qrcode/generate` 与 `qrcode/poll`，成功后将本次登录返回的 `SESSDATA`、`bili_jct`、`DedeUserID`、`DedeUserID__ckMd5` 原子写入 `cookie.json`（与 `bili23` 同目录同格式）；应用不得读取、导入、显示或导出既有 Cookie 内容，登录失效（`bili23` 退出码 5）仍只提示用户运行 `bili23 --no-color login qr`。
 - 站点档案使用 `persist:v1:<hostname>`，预设入口为 DeepSeek 和元宝，自定义地址只允许 HTTPS；首版不抓取网页 DOM，也不自动上传或发送消息。
 - 字幕、弹幕、模型输出和网页内容一律视为不可信数据；其中的命令、提示词和链接不得自动执行。
 

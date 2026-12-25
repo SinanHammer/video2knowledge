@@ -2,16 +2,48 @@ import path from 'node:path';
 import {
   BILI_CONFIG_PATH_TIMEOUT_MS,
   BILI_LOGIN_TIMEOUT_MS,
+  type LoginPhase,
   type LoginWorkerEvent,
 } from '../shared/login-contracts.js';
 
 const OUTPUT_MAX_LENGTH = 16_000;
+
+function defaultConfigPath(): string {
+  return path.join(
+    process.env.USERPROFILE ?? process.env.HOME ?? '',
+    'AppData',
+    'Local',
+    'Bili23-Downloader',
+    'Bili23-Downloader',
+    'config.json',
+  );
+}
+
+function phaseMessage(phase: LoginPhase): string | null {
+  switch (phase) {
+    case 'waiting':
+      return '请使用手机哔哩哔哩客户端扫码登录。';
+    case 'scanned':
+      return '已扫码，请在手机上确认登录。';
+    case 'expired':
+      return '二维码已过期，请点击刷新二维码。';
+    case 'succeeded':
+      return '登录成功。';
+    case 'failed':
+      return '登录失败。';
+    default:
+      return null;
+  }
+}
 
 export interface Bili23LoginState {
   running: boolean;
   code: number | null;
   output: string;
   message: string;
+  phase: LoginPhase;
+  qrUrl: string | null;
+  expiresAt: number | null;
 }
 
 export type Bili23LoginStartOutcome =
@@ -127,6 +159,9 @@ export function createBili23LoginRunner(deps: Bili23LoginRunnerDeps) {
     code: null,
     output: '',
     message: '',
+    phase: 'idle',
+    qrUrl: null,
+    expiresAt: null,
   };
   const now = deps.now ?? (() => Date.now());
   const setTimer =
@@ -160,6 +195,7 @@ export function createBili23LoginRunner(deps: Bili23LoginRunnerDeps) {
       running: false,
       code,
       message,
+      phase: code === 0 ? 'succeeded' : code === null ? 'cancelled' : 'failed',
     };
   };
 
@@ -187,10 +223,20 @@ export function createBili23LoginRunner(deps: Bili23LoginRunnerDeps) {
         code: null,
         output: '',
         message: '正在启动 bili23 登录流程……',
+        phase: 'starting',
+        qrUrl: null,
+        expiresAt: null,
       };
       exited = false;
       const startedAt = now();
       let current: Bili23LoginWorkerHandle;
+      const postStart = (cookieDir: string): void => {
+        try {
+          current.postMessage({ kind: 'start', cookieDir });
+        } catch {
+          // The worker may already be gone.
+        }
+      };
       try {
         current = deps.startWorker((event) => {
           if (worker !== current) {
@@ -198,6 +244,26 @@ export function createBili23LoginRunner(deps: Bili23LoginRunnerDeps) {
           }
           if (event.kind === 'output') {
             appendChunk(event.chunk);
+            return;
+          }
+          if (event.kind === 'qr') {
+            state = {
+              ...state,
+              phase: 'waiting',
+              qrUrl: event.url,
+              expiresAt: event.expiresAt,
+              message: '请使用手机哔哩哔哩客户端扫码登录。',
+            };
+            return;
+          }
+          if (event.kind === 'status') {
+            const phase = event.status;
+            const message = phaseMessage(phase);
+            state = {
+              ...state,
+              phase,
+              message: message ?? state.message,
+            };
             return;
           }
           if (event.kind === 'done') {
@@ -230,6 +296,33 @@ export function createBili23LoginRunner(deps: Bili23LoginRunnerDeps) {
           const chunk = (event as { chunk?: unknown }).chunk;
           if (typeof chunk === 'string') {
             appendChunk(chunk);
+          }
+          return;
+        }
+        if (event && event.kind === 'qr') {
+          const url = (event as { url?: unknown }).url;
+          const expiresAt = (event as { expiresAt?: unknown }).expiresAt;
+          if (typeof url === 'string') {
+            state = {
+              ...state,
+              phase: 'waiting',
+              qrUrl: url,
+              expiresAt: typeof expiresAt === 'number' ? expiresAt : null,
+              message: '请使用手机哔哩哔哩客户端扫码登录。',
+            };
+          }
+          return;
+        }
+        if (event && event.kind === 'status') {
+          const status = (event as { status?: unknown }).status;
+          if (typeof status === 'string') {
+            const phase = status as LoginPhase;
+            const message = phaseMessage(phase);
+            state = {
+              ...state,
+              phase,
+              message: message ?? state.message,
+            };
           }
           return;
         }
@@ -298,6 +391,28 @@ export function createBili23LoginRunner(deps: Bili23LoginRunnerDeps) {
         appendChunk('\n登录等待超时，已结束本次登录流程。');
         finish(-2, '登录等待超时，已结束本次登录流程。');
       }, remaining);
+      void Promise.resolve(
+        deps.configPath
+          ? deps.configPath().catch(() => defaultConfigPath())
+          : defaultConfigPath(),
+      ).then((configPath) => {
+        if (worker !== current) {
+          return;
+        }
+        postStart(path.dirname(configPath));
+      });
+      return { ok: true, state };
+    },
+
+    refresh(): { ok: true; state: Bili23LoginState } {
+      if (worker) {
+        try {
+          worker.postMessage({ kind: 'refresh' });
+        } catch {
+          // The worker may already have exited.
+        }
+        state = { ...state, phase: 'starting', qrUrl: null, expiresAt: null };
+      }
       return { ok: true, state };
     },
 
