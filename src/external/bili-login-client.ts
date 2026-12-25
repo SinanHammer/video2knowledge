@@ -32,6 +32,8 @@ export interface BiliLoginRequestOptions {
   platform?: NodeJS.Platform;
   /** Treat 3xx as a normal response instead of an HTTP error (crossDomain ticket exchange). */
   acceptRedirectStatus?: boolean;
+  /** Return the payload even when Bilibili reports a non-zero business code (nav -101 includes WBI keys). */
+  skipBilibiliCodeCheck?: boolean;
 }
 
 export interface BiliLoginHttpResponse {
@@ -274,7 +276,9 @@ export async function requestJson(
     );
   }
   const payload = parseJsonBody(response.body);
-  const bilibiliError = errorFromBilibiliPayload(payload);
+  const bilibiliError = options.skipBilibiliCodeCheck
+    ? null
+    : errorFromBilibiliPayload(payload);
   if (bilibiliError) {
     throw bilibiliError;
   }

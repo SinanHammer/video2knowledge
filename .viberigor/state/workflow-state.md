@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 16（修复：B 站 crossDomain 登录成功响应导致缺 SESSDATA）已完成并已归档；无活跃需求。
+- 活跃执行段：执行段 19（修复：`LINK_PARSE_FAILED` 因 bili23 config 缺 WBI key）已完成并已归档；无活跃需求。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 16 修复已提交并验证（单测/全量/lint/typecheck/make/打包版 waiting）；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
+- 当前阶段与步骤：执行段 19 修复已提交并验证（单测/全量/lint/typecheck/make/真实 parse）；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
 
-- 当前需求及其目录：`.viberigor/changes/bili23-login-crossdomain-cookies/`（已归档到 `.viberigor/changes/archive/2026-12-25-bili23-login-crossdomain-cookies/`），规格同步至 `.viberigor/specs/bili23-login-ui/spec.md`。
+- 当前需求及其目录：`.viberigor/changes/bili23-wbi-keys/`（已归档到 `.viberigor/changes/archive/2026-12-26-bili23-wbi-keys/`），规格同步至 `.viberigor/specs/bili23-download/spec.md`。
 
-- 下一步骤：用户在实际应用点击「登录 B 站」扫码确认，确认 cookie.json 生成；推送/开 PR/合并/发布仍需用户当次明确同意。
+- 下一步骤：用户用新打包版重启应用后重试「解析链接」任务应通过；下载素材阶段的 bili23 3.0.0 CLI 不兼容记为范围外问题 `I-001`，另开任务评估；推送/PR/合并/发布仍需用户当次明确同意。
 
 - 下一动作：等待用户确认或新需求。
 
-- 本任务起点提交与最近一次提交：执行段 16 起点 e7d009d；提交待补记。
+- 本任务起点提交与最近一次提交：执行段 19 起点 af145e1；提交待补记。
 
-- 阻塞与所需输入：真机扫码确认后的 crossDomain 兑换与 cookie.json 生成需用户手动确认；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：material 阶段需要先解决 `I-001`（bili23 3.0.0 `download` 必然退出 4）；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-25 22:20:00 +08:00。
+- 最后更新时间：2026-12-26 00:20:00 +08:00。
 
 
 
@@ -1244,3 +1244,20 @@
   - 规格同步：`.viberigor/specs/bili23-download/spec.md`、`.viberigor/specs/task-title-and-worker-timeout/spec.md`、`.viberigor/specs/bili23-login-ui/spec.md`。
 - 验证：单测 35 + 5 passed；全量 37 files / 435 passed / 3 skipped（重跑）；`npm run lint`、`npm run typecheck`、`npm run make` 退出 0；真实 `probeEnvironment()` 返回 `{ ok: true, version: '3.0.0', cookieConfigured: true }`。
 - 遗留：需用户用新打包版重启应用后在任务面板点「重试」确认环境检查通过；推送/PR/合并/发布需用户当次明确同意。
+
+## 执行段 19
+
+- 类型：缺陷修复（解析链接阶段 `LINK_PARSE_FAILED`）。
+- 需求目录：`.viberigor/changes/bili23-wbi-keys/`（实现完归档到 `.viberigor/changes/archive/2026-12-26-bili23-wbi-keys/`）。
+- 任务等级：L2。起点 `af145e1`。
+- 现场排查：任务 `20261225T150939-BV14TUozyEh8-p1` 的 environment 成功，link 尝试 2 失败 `LINK_PARSE_FAILED`。`bili23 login status` 显示已登录，cookie.json 存在（仅 4 字段）；`config.json` 缺 `img_key`/`sub_key`。原始 `bili23 --no-color parse "https://www.bilibili.com/video/BV14TUozyEh8?p=1" --json` 退出 4，traceback 指向 `util/parse/parser/base.py:48 enc_wbi` 的 `config.get("img_key") + config.get("sub_key")` 为 `None + None` 抛 `TypeError`。实际接口：带 cookie `nav` HTTP 200 code 0 isLogin true；按 WBI 签名请求 `wbi/view` HTTP 200 code 0（标题正常，duration 2985，pages 1）；视频页 HTTP 200 标题正确。无 cookie 的 `nav` 也返回 wbi_img（code -101）。写入 nav 返回的 WBI key 后，`bili23 parse` 对目标任务退出 0 并输出合法 JSON。
+- 根因：`Bili23Client.parseLink()`/`downloadEpisode()` 直接调用 bili23，未保证 bili23 3.0.0 需要的 WBI key 已写入 `config.json`；bili23 的 ParseError(4) 被映射为 `LINK_PARSE_FAILED`，界面提示误导。
+- 修复：
+  - 新增 `src/external/bili-wbi-client.ts`：无 cookie 请求 `https://api.bilibili.com/x/web-interface/nav`（`skipBilibiliCodeCheck` 放行 -101），从 `data.wbi_img.img_url`/`sub_url` 提取 32 位 `img_key`/`sub_key`。
+  - `src/external/bili-login-client.ts`：`BiliLoginRequestOptions` 增加可选 `skipBilibiliCodeCheck`。
+  - `src/external/bili23-client.ts`：`parseLink()`/`downloadEpisode()` 调用前经 `config path` 定位 `config.json`，把 WBI key 以原子替换合并写回（保留其它字段，不碰 `cookie.json`）；key 相同时不写；获取或写失败保留现有配置并继续调用 bili23。`probeEnvironment` 缓存 config path。
+  - 单测：`tests/unit/bili23-client.test.ts` 新增 WBI key 写入/刷新/失败回退 3 个用例；新增 `tests/unit/bili-wbi-client.test.ts` 2 个用例。
+  - 规格同步：`.viberigor/specs/bili23-download/spec.md` 新增 `WBI keys are refreshed before parse and download` 需求与 3 个场景。
+- 范围确认（vr-clarify）：用户选择「先只交付解析修复」。下载素材阶段 bili23 3.0.0 `download` 必然退出 4（空 `video_qualities` 触发 `ParseError`，`_run_download` 占位）记为范围外问题 `I-001`（`.viberigor/issues.md`），待提交状态，不在本次修复。
+- 验证：相关单测 44 passed；真实环境临时用例（先删真实 config.json 的 key 再跑 `new Bili23Client().parseLink('.../BV14TUozyEh8?p=1',1)`）通过并写回 32 位 key；全量 38 files / 440 passed / 3 skipped；`npm run lint`、`npm run typecheck`、`npm run make` 退出 0；打包产物更新到 `out/video2knowledge-win32-x64/video2knowledge.exe`。
+- 遗留：用户用新打包版重启后重试「解析链接」验证通过；material 阶段需另开任务处理 `I-001`；推送/PR/合并/发布需用户当次明确同意。

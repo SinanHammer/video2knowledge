@@ -12,6 +12,10 @@ import {
   type DownloadErrorInfo,
   type DownloadStageName,
 } from '../shared/download-contracts.js';
+import {
+  fetchWbiKeys as fetchWbiKeysFromNav,
+  type WbiKeys,
+} from './bili-wbi-client.js';
 
 export interface Bili23ClientOptions {
   command?: string;
@@ -21,6 +25,7 @@ export interface Bili23ClientOptions {
   listDir?: (dir: string) => Promise<string[]>;
   listDirRecursive?: (dir: string) => Promise<string[]>;
   hashFile?: (target: string) => Promise<{ sha256: string; sizeBytes: number }>;
+  fetchWbiKeys?: () => Promise<WbiKeys | null>;
 }
 
 export type Bili23Failure = {
@@ -140,6 +145,8 @@ export class Bili23Client {
     sha256: string;
     sizeBytes: number;
   }>;
+  private readonly fetchWbiKeys: () => Promise<WbiKeys | null>;
+  private configPath: string | null = null;
   private activeChild: { kill(): void } | null = null;
 
   constructor(options: Bili23ClientOptions = {}) {
@@ -150,6 +157,9 @@ export class Bili23Client {
     this.listDir = options.listDir ?? defaultListDir;
     this.listDirRecursive = options.listDirRecursive ?? defaultListDirRecursive;
     this.hashFile = options.hashFile ?? defaultHashFile;
+    this.fetchWbiKeys =
+      options.fetchWbiKeys ??
+      (() => fetchWbiKeysFromNav(this.spawnEnv ? { env: this.spawnEnv } : {}));
   }
 
   async probeEnvironment(): Promise<ProbeEnvironmentOutcome> {
@@ -178,6 +188,7 @@ export class Bili23Client {
     if (configPath.length === 0) {
       return this.wrap(getDownloadError('CONFIG_ERROR')!, configRun);
     }
+    this.configPath = configPath;
     let configConfigured = await this.fileExists(configPath);
     if (!configConfigured) {
       // bili23 keeps defaults in memory until a config value is saved; saving a
@@ -214,6 +225,7 @@ export class Bili23Client {
     source: string,
     episodeNumber: number,
   ): Promise<ParseLinkOutcome> {
+    await this.syncWbiKeys();
     const run = await this.run(['--no-color', 'parse', source, '--json']);
     const notFound = this.notFoundFrom(run);
     if (notFound) {
@@ -276,6 +288,7 @@ export class Bili23Client {
     outputDir: string;
     episodeNumber: number;
   }): Promise<DownloadOutcome> {
+    await this.syncWbiKeys();
     const run = await this.run([
       '--no-color',
       'download',
@@ -345,6 +358,68 @@ export class Bili23Client {
 
   async snapshotAttemptDir(attemptDir: string): Promise<string[]> {
     return this.listDirRecursive(attemptDir);
+  }
+
+  private async resolveConfigPath(): Promise<string | null> {
+    if (this.configPath !== null) {
+      return this.configPath;
+    }
+    const run = await this.run(['--no-color', 'config', 'path']);
+    if (run.spawnErrno !== null || run.exitCode !== 0) {
+      return null;
+    }
+    const value = run.stdout.trim();
+    if (value.length === 0) {
+      return null;
+    }
+    this.configPath = value;
+    return value;
+  }
+
+  private async syncWbiKeys(): Promise<void> {
+    const configPath = await this.resolveConfigPath();
+    if (configPath === null) {
+      return;
+    }
+    let raw: string;
+    try {
+      raw = await fsPromises.readFile(configPath, 'utf8');
+    } catch {
+      return;
+    }
+    let config: unknown;
+    try {
+      config = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!isRecord(config)) {
+      return;
+    }
+    let keys: WbiKeys | null;
+    try {
+      keys = await this.fetchWbiKeys();
+    } catch {
+      return;
+    }
+    if (keys === null) {
+      return;
+    }
+    if (config.img_key === keys.imgKey && config.sub_key === keys.subKey) {
+      return;
+    }
+    const next = { ...config, img_key: keys.imgKey, sub_key: keys.subKey };
+    const tmpPath = `${configPath}.${process.pid}.tmp`;
+    try {
+      await fsPromises.writeFile(
+        tmpPath,
+        JSON.stringify(next, null, 2),
+        'utf8',
+      );
+      await fsPromises.rename(tmpPath, configPath);
+    } catch {
+      await fsPromises.rm(tmpPath, { force: true }).catch(() => undefined);
+    }
   }
 
   private notFoundFrom(run: RunResult): Bili23Failure | null {

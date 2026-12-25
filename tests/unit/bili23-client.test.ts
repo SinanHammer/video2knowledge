@@ -184,6 +184,84 @@ describe('bili23 client', () => {
     });
   });
 
+  describe('WBI key sync', () => {
+    it('writes WBI keys into config.json before parsing while preserving other fields', async () => {
+      const configPath = path.join(temp.configDir, 'config.json');
+      await fs.writeFile(
+        configPath,
+        JSON.stringify({ video_quality_id: 80, user_agent: 'agent' }, null, 2),
+        'utf8',
+      );
+      let fetched = 0;
+      const client = createClient({
+        env: { FAKE_STDOUT: PARSE_JSON },
+        fetchWbiKeys: async () => {
+          fetched += 1;
+          return { imgKey: 'img-key', subKey: 'sub-key' };
+        },
+      });
+      const result = await client.parseLink(
+        'https://www.bilibili.com/video/BV12345678901?p=2',
+        2,
+      );
+      expect(result.ok).toBe(true);
+      expect(fetched).toBe(1);
+      expect(JSON.parse(await fs.readFile(configPath, 'utf8'))).toEqual({
+        video_quality_id: 80,
+        user_agent: 'agent',
+        img_key: 'img-key',
+        sub_key: 'sub-key',
+      });
+    });
+
+    it('refreshes stale WBI keys before downloading', async () => {
+      const configPath = path.join(temp.configDir, 'config.json');
+      await fs.writeFile(
+        configPath,
+        JSON.stringify({ img_key: 'old-img', sub_key: 'old-sub' }, null, 2),
+        'utf8',
+      );
+      const client = createClient({
+        env: { FAKE_CREATE_FILES: 'video.mp4' },
+        fetchWbiKeys: async () => ({ imgKey: 'new-img', subKey: 'new-sub' }),
+      });
+      const result = await client.downloadEpisode({
+        source: 'https://www.bilibili.com/video/BV12345678901?p=2',
+        outputDir: path.join(temp.root, 'source', 'attempt-001'),
+        episodeNumber: 2,
+      });
+      expect(result).toEqual({ ok: true });
+      expect(JSON.parse(await fs.readFile(configPath, 'utf8'))).toEqual({
+        img_key: 'new-img',
+        sub_key: 'new-sub',
+      });
+    });
+
+    it('keeps parse working with existing config when WBI key fetch fails', async () => {
+      const configPath = path.join(temp.configDir, 'config.json');
+      await fs.writeFile(
+        configPath,
+        JSON.stringify({ img_key: 'existing-img', sub_key: 'existing-sub' }),
+        'utf8',
+      );
+      const client = createClient({
+        env: { FAKE_STDOUT: PARSE_JSON },
+        fetchWbiKeys: async () => {
+          throw new Error('network unavailable');
+        },
+      });
+      const result = await client.parseLink(
+        'https://www.bilibili.com/video/BV12345678901?p=2',
+        2,
+      );
+      expect(result.ok).toBe(true);
+      expect(JSON.parse(await fs.readFile(configPath, 'utf8'))).toEqual({
+        img_key: 'existing-img',
+        sub_key: 'existing-sub',
+      });
+    });
+  });
+
   describe('parseLink', () => {
     it('returns metadata of the target episode on success (spec R2: Metadata persisted)', async () => {
       const client = createClient({ env: { FAKE_STDOUT: PARSE_JSON } });

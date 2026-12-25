@@ -29,6 +29,23 @@ The application SHALL run `bili23 --version` and `bili23 --no-color config path`
 - **GIVEN** `bili23 --version` exits 0 but the output does not match `bili23 <semver>`
 - **WHEN** the environment stage runs
 - **THEN** the stage becomes `failed` with code `BILI23_VERSION_UNKNOWN`
+### Requirement: WBI keys are refreshed before parse and download
+Before invoking `bili23 parse` or `bili23 download`, the application SHALL fetch the current WBI keys from `https://api.bilibili.com/x/web-interface/nav` (the nav response may report business code `-101` while still carrying `data.wbi_img`) and persist `img_key` and `sub_key` into bili23's `config.json` resolved by `bili23 --no-color config path`, preserving all other existing fields via an atomic replace. It MUST NOT read, modify, or display `cookie.json` content or display config values. If the nav request or config write fails, it MUST continue invoking bili23 without failing the stage on the sync error itself.
+
+#### Scenario: Missing WBI keys are added before parse
+- **GIVEN** `config.json` exists without `img_key` or `sub_key`
+- **WHEN** the link stage (or short-link probe) invokes parse
+- **THEN** the application fetches nav, writes `img_key` and `sub_key` alongside the existing config fields, and then runs `bili23 --no-color parse "<canonicalUrl>" --json`
+
+#### Scenario: Stale WBI keys are refreshed before download
+- **GIVEN** `config.json` contains old `img_key` and `sub_key` values
+- **WHEN** the material stage invokes download
+- **THEN** the application replaces them with the keys returned by nav before spawning `bili23`
+
+#### Scenario: WBI refresh failure does not block bili23 invocation
+- **GIVEN** the nav request fails or returns no `wbi_img`
+- **WHEN** the link stage invokes parse
+- **THEN** the existing `config.json` is left unchanged and bili23 is still invoked so its exit code determines the stage outcome
 ### Requirement: Link stage persists metadata or fails without partial writes
 The application SHALL call `bili23 --no-color parse "<canonicalUrl>" --json` in the link stage. On exit 0 with all required episode fields present, it MUST persist title, uploader, duration and the target episode number and bvid into `task.json.source` and mark the stage `succeeded`. It MUST NOT write partial metadata when the parse fails or required fields are missing.
 
