@@ -1217,3 +1217,14 @@
 - 规格同步：`.viberigor/specs/bili23-login-ui/spec.md` 更新 `Cookie file is written in bili23 format` 与 crossDomain 场景。
 - 遗留：真机扫码确认后的 crossDomain 兑换与 cookie.json 生成需用户手动确认；推送/PR/合并/发布需用户当次明确同意。
 - 提交：修复 `adfb530`，归档 `bf74e52`；变更目录已归档到 `.viberigor/changes/archive/2026-12-25-bili23-login-crossdomain-cookies/`。
+
+## 执行段 17
+
+- 类型：缺陷修复（crossDomain 兑换后真机报「轮询扫码状态失败：B 站登录接口返回 HTTP 302。」）。
+- 需求目录：`.viberigor/changes/bili23-login-crossdomain-redirect/`（实现完归档）。
+- 任务等级：L2。起点 `02774e7`。
+- 根因：有效 crossDomain 票据返回 302（跳转 `https://www.bilibili.com`），cookie 在 302 响应本身的 `Set-Cookie` 头；`fetchCrossDomainCookies` 只接受 2xx，且生产路径 `requestJson` 对非 2xx 先抛 `BILI_LOGIN_HTTP_ERROR` 并丢弃 `setCookie`。
+- 修复：`BiliLoginRequestOptions` 增加可选 `acceptRedirectStatus`；`requestJson` 在该选项下接受 3xx 并透传 `setCookie`；`fetchCrossDomainCookies` 传 `acceptRedirectStatus: true`、接受 2xx/3xx 解析 `Set-Cookie`，不跟随跳转。`tests/unit/bili-login-client.test.ts` 覆盖 302 兑换与 `requestJson` 302 透传/默认拒绝。
+- 验证：两单测文件 23 passed；全量 37 files / 434 passed / 3 skipped；`npm run lint`、`npm run typecheck`、`npm run make` 退出 0。
+- 规格同步：`.viberigor/specs/bili23-login-ui/spec.md` 更新 crossDomain 场景接受 2xx/3xx、不跟随跳转。
+- 遗留：真机扫码确认后的 `cookie.json` 生成需用户手动确认；推送/PR/合并/发布需用户当次明确同意。

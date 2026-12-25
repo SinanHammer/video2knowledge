@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,9 +10,52 @@ import {
   generateQrCode,
   parseLoginCookies,
   pollQrCode,
+  requestJson,
   writeCookieFile,
   type BiliLoginRequestOptions,
 } from '../../src/external/bili-login-client.js';
+
+const { httpsRequestMock } = vi.hoisted(() => ({
+  httpsRequestMock: vi.fn(),
+}));
+
+vi.mock('node:https', () => ({
+  default: { request: httpsRequestMock },
+}));
+
+interface FakeHttpsResponse extends EventEmitter {
+  statusCode: number;
+  headers: Record<string, string | string[]>;
+}
+
+function mockHttpsResponse(
+  status: number,
+  headers: Record<string, string | string[]>,
+  bodyText = '',
+): void {
+  httpsRequestMock.mockImplementationOnce(
+    (_options: unknown, callback: (response: FakeHttpsResponse) => void) => {
+      const request = new EventEmitter() as EventEmitter & {
+        setTimeout: () => void;
+        destroy: () => void;
+        end: () => void;
+      };
+      request.setTimeout = () => {};
+      request.destroy = () => {};
+      request.end = () => {
+        const response = new EventEmitter() as FakeHttpsResponse;
+        response.statusCode = status;
+        response.headers = headers;
+        callback(response);
+        queueMicrotask(() => {
+          response.emit('data', Buffer.from(bodyText));
+          response.emit('end');
+        });
+      };
+      return request;
+    },
+  );
+}
 
 const REQUEST_HEADERS = {
   'User-Agent': expect.stringMatching(/Mozilla\/5\.0/),
@@ -143,7 +187,7 @@ describe('bili login client', () => {
         });
       }
       return {
-        status: 200,
+        status: 302,
         body: null,
         setCookie: [
           'SESSDATA=s1%2Cabc; Path=/; Domain=.biligame.com; HttpOnly',
@@ -173,6 +217,36 @@ describe('bili login client', () => {
     );
     expect(crossOptions.headers).toEqual(REQUEST_HEADERS);
     expect(crossOptions.timeoutMs).toBe(10_000);
+    expect(crossOptions.acceptRedirectStatus).toBe(true);
+  });
+
+  it('returns the 302 crossDomain response with its Set-Cookie headers from requestJson', async () => {
+    mockHttpsResponse(
+      302,
+      {
+        location: 'https://www.bilibili.com',
+        'set-cookie': ['SESSDATA=s1; Path=/'],
+      },
+      '',
+    );
+    await expect(
+      requestJson(
+        'https://passport.biligame.com/x/passport-login/web/crossDomain?ticket=t',
+        { env: {}, acceptRedirectStatus: true },
+      ),
+    ).resolves.toEqual({
+      status: 302,
+      body: null,
+      setCookie: ['SESSDATA=s1; Path=/'],
+    });
+
+    mockHttpsResponse(302, { location: 'https://www.bilibili.com' }, '');
+    await expect(
+      requestJson(
+        'https://passport.biligame.com/x/passport-login/web/crossDomain?ticket=t',
+        { env: {} },
+      ),
+    ).rejects.toMatchObject({ message: expect.stringContaining('HTTP 302') });
   });
 
   it('does not request an unexpected crossDomain URL and never leaks the ticket', async () => {
@@ -206,7 +280,7 @@ describe('bili login client', () => {
           },
         });
       }
-      return { status: 200, body: null, setCookie: ['bili_jct=b2; Path=/'] };
+      return { status: 302, body: null, setCookie: ['bili_jct=b2; Path=/'] };
     });
     await expect(pollQrCode('abc', { request })).resolves.toEqual({
       status: 'succeeded',

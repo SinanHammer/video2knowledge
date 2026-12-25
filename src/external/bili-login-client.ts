@@ -30,6 +30,8 @@ export interface BiliLoginRequestOptions {
   timeoutMs?: number;
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
+  /** Treat 3xx as a normal response instead of an HTTP error (crossDomain ticket exchange). */
+  acceptRedirectStatus?: boolean;
 }
 
 export interface BiliLoginHttpResponse {
@@ -261,7 +263,11 @@ export async function requestJson(
       'B 站拒绝了登录请求（HTTP 412），请稍后重试。',
     );
   }
-  if (response.status < 200 || response.status >= 300) {
+  const isRedirect = response.status >= 300 && response.status < 400;
+  if (
+    (response.status < 200 || response.status >= 300) &&
+    !(options.acceptRedirectStatus && isRedirect)
+  ) {
     throw new BiliLoginError(
       'BILI_LOGIN_HTTP_ERROR',
       `B 站登录接口返回 HTTP ${response.status}。`,
@@ -272,7 +278,13 @@ export async function requestJson(
   if (bilibiliError) {
     throw bilibiliError;
   }
-  return { status: response.status, body: payload };
+  return {
+    status: response.status,
+    body: payload,
+    ...(response.setCookie && response.setCookie.length > 0
+      ? { setCookie: response.setCookie }
+      : {}),
+  };
 }
 
 interface GeneratePayload {
@@ -402,6 +414,7 @@ async function fetchCrossDomainCookies(
   const response = await request(callbackUrl, {
     headers: BILI_LOGIN_HEADERS,
     timeoutMs: REQUEST_TIMEOUT_MS,
+    acceptRedirectStatus: true,
     ...(env ? { env } : {}),
   });
   if (response.status === 412) {
@@ -410,7 +423,9 @@ async function fetchCrossDomainCookies(
       'B 站拒绝了登录请求（HTTP 412），请稍后重试。',
     );
   }
-  if (response.status < 200 || response.status >= 300) {
+  // A valid ticket answers 302 to www.bilibili.com with the login cookies in
+  // its own Set-Cookie headers; do not follow the redirect.
+  if (response.status < 200 || response.status >= 400) {
     throw new BiliLoginError(
       'BILI_LOGIN_HTTP_ERROR',
       `B 站登录接口返回 HTTP ${response.status}。`,
