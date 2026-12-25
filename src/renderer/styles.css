@@ -230,25 +230,65 @@ ul {
 }
 
 .stage-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: var(--spacing-unit);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .stage-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-unit);
+  flex-direction: column;
+  gap: 0;
   padding: var(--spacing-unit) calc(var(--spacing-unit) * 1.5);
   background: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
 
+.stage-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-unit);
+  min-width: 0;
+}
+
+.stage-index {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  line-height: 18px;
+  text-align: center;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+}
+
+.stage-name {
+  flex: 0 0 auto;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stage-attempt {
+  flex: 0 0 auto;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
 .stage-status {
+  flex: 0 0 auto;
   padding: 0 var(--spacing-unit);
   font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
   color: var(--color-text-secondary);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -278,10 +318,37 @@ ul {
   border-color: var(--color-primary);
 }
 
-.stage-started {
-  flex-basis: 100%;
+.stage-row > .stage-started,
+.stage-row > .stage-finished {
+  display: none;
+}
+
+.stage-extra {
+  display: none;
+}
+
+.stage-extra-filled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-unit);
+  margin-top: var(--spacing-unit);
+  padding-top: var(--spacing-unit);
+  border-top: 1px dashed var(--color-border);
   font-size: 12px;
-  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.stage-extra-filled > .stage-retry {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.stage-extra-filled > .stage-code,
+.stage-extra-filled > .stage-message,
+.stage-extra-filled > .stage-action,
+.stage-extra-filled > .stage-language {
+  flex: 1 1 100%;
 }
 
 .stage-code {
@@ -292,9 +359,9 @@ ul {
 
 .stage-message,
 .stage-action {
-  flex-basis: 100%;
   font-size: 12px;
   color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .stage-action {
@@ -313,13 +380,20 @@ ul {
 
 .stage-language {
   display: flex;
-  flex-basis: 100%;
   align-items: center;
   gap: var(--spacing-unit);
+  min-width: 0;
+}
+
+.stage-language .stage-retry {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .stage-language select {
   padding: calc(var(--spacing-unit) / 2) var(--spacing-unit);
+  min-width: 0;
+  flex: 1 1 auto;
   font: inherit;
   font-size: 12px;
   color: var(--color-text);

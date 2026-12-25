@@ -127,6 +127,15 @@ export interface TaskApi {
   >;
 }
 
+const STAGE_LABELS: Record<string, string> = {
+  environment: '环境检查',
+  link: '解析链接',
+  material: '下载素材',
+  subtitle: '选择字幕',
+  package: '生成任务包',
+  manual: '浏览器人工处理',
+  result: '粘贴结果',
+};
 const STATUS_LABELS: Record<string, string> = {
   pending: '待执行',
   running: '执行中',
@@ -325,44 +334,54 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       item.className = 'stage-item';
       item.dataset.status = stage.status;
       item.dataset.testid = `stage-item-${stage.name}`;
+      const row = document.createElement('div');
+      row.className = 'stage-row';
+      const extra = document.createElement('div');
+      extra.className = 'stage-extra';
+
+      const indexBadge = document.createElement('span');
+      indexBadge.className = 'stage-index';
+      indexBadge.textContent = String(index + 1);
       const name = document.createElement('span');
-      name.textContent = stage.name;
+      name.className = 'stage-name';
+      name.textContent = STAGE_LABELS[stage.name] ?? stage.name;
+      name.dataset.testid = `stage-name-${stage.name}`;
       const status = document.createElement('span');
       status.className = 'stage-status';
       status.dataset.testid = `stage-status-${stage.name}`;
       status.textContent = STATUS_LABELS[stage.status] ?? stage.status;
-      item.append(name, status);
+      row.append(indexBadge, name, status);
       if (stage.status === 'running' && stage.startedAt) {
         const started = document.createElement('span');
         started.className = 'stage-started';
         started.dataset.testid = `stage-started-${stage.name}`;
         started.textContent = `开始于 ${stage.startedAt}`;
-        item.append(started);
+        row.append(started);
       }
-      if (typeof stage.attempt === 'number') {
+      if (typeof stage.attempt === 'number' && stage.attempt > 0) {
         const attempt = document.createElement('span');
         attempt.className = 'stage-attempt';
         attempt.dataset.testid = `stage-attempt-${stage.name}`;
-        attempt.textContent = stage.attempt > 0 ? `#${stage.attempt}` : '—';
-        item.append(attempt);
+        attempt.textContent = `#${stage.attempt}`;
+        extra.append(attempt);
       }
       if (stage.status !== 'running') {
         const time = document.createElement('span');
         time.className = 'stage-started';
         time.dataset.testid = `stage-time-${stage.name}`;
         time.textContent = `开始 ${stage.startedAt ?? '—'}`;
-        item.append(time);
+        row.append(time);
         const finished = document.createElement('span');
         finished.className = 'stage-finished';
         finished.dataset.testid = `stage-finished-${stage.name}`;
         finished.textContent = `结束 ${stage.finishedAt ?? '—'}`;
-        item.append(finished);
+        row.append(finished);
       } else {
         const finished = document.createElement('span');
         finished.className = 'stage-finished';
         finished.dataset.testid = `stage-finished-${stage.name}`;
         finished.textContent = '结束 —';
-        item.append(finished);
+        row.append(finished);
       }
 
       if (
@@ -375,21 +394,21 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
           code.className = 'stage-code';
           code.dataset.testid = 'stage-code';
           code.textContent = stage.code;
-          item.append(code);
+          extra.append(code);
         }
         if (stage.message) {
           const message = document.createElement('span');
           message.className = 'stage-message';
           message.dataset.testid = 'stage-message';
           message.textContent = stage.message;
-          item.append(message);
+          extra.append(message);
         }
         if (stage.retryAction) {
           const action = document.createElement('span');
           action.className = 'stage-action';
           action.dataset.testid = 'stage-action';
           action.textContent = stage.retryAction;
-          item.append(action);
+          extra.append(action);
         }
       }
 
@@ -416,7 +435,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         retry.addEventListener('click', () => {
           callRetry(taskId, stage.name);
         });
-        item.append(retry);
+        extra.append(retry);
       }
 
       if (stage.status === 'running' && CHAIN_ORDER.includes(stage.name)) {
@@ -427,7 +446,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         cancel.addEventListener('click', () =>
           callStageAction(taskId, 'cancel'),
         );
-        item.append(cancel);
+        extra.append(cancel);
       }
 
       if (
@@ -440,7 +459,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         guidance.dataset.testid = 'subtitle-guidance';
         guidance.textContent =
           '在当前素材目录手工放入 .srt 字幕后重试，或选择字幕语言后重试；MVP 不执行 ASR 转写。';
-        item.append(guidance);
+        extra.append(guidance);
         const languageRow = document.createElement('span');
         languageRow.className = 'stage-language';
         const select = document.createElement('select');
@@ -461,9 +480,14 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
           });
         });
         languageRow.append(select, languageRetry);
-        item.append(languageRow);
+        extra.append(languageRow);
       }
 
+      if (extra.childElementCount > 0) {
+        extra.classList.add('stage-extra-filled');
+      }
+
+      item.append(row, extra);
       stages.append(item);
     });
     const hasRunning = detail.stages.some(

@@ -381,9 +381,9 @@ describe('renderer task workspace', () => {
       ?.click();
 
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain('environment'),
+      expect(document.body.textContent).toContain('环境检查'),
     );
-    expect(document.body.textContent).toContain('result');
+    expect(document.body.textContent).toContain('粘贴结果');
 
     api.listTasks.mockRejectedValueOnce(new Error('任务根目录不可用'));
     await document
@@ -1762,6 +1762,70 @@ describe('task panel stage feedback', () => {
     expect(
       document.querySelector('[data-testid="stage-started-link"]')?.textContent,
     ).toBe('开始于 2026-12-24T02:00:00.000Z');
+  });
+
+  it('renders the stage flow as a compact single-line row per stage', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        {
+          name: 'environment',
+          status: 'succeeded',
+          startedAt: '2026-12-25T00:00:01.000Z',
+          finishedAt: '2026-12-25T00:00:02.000Z',
+        },
+        {
+          name: 'material',
+          status: 'pending',
+          startedAt: null,
+          finishedAt: null,
+        },
+      ],
+    };
+    const api = panelApi(detail);
+    const container = document.createElement('section');
+    document.body.append(container);
+    renderTaskPanel(container, withBrowserApi(api));
+
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="stage-item-material"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      container.querySelector('[data-testid="stage-item-material"]')
+        ?.textContent,
+    ).toContain('下载素材');
+    expect(
+      container.querySelector('[data-testid="stage-status-material"]')
+        ?.textContent,
+    ).toBe('待执行');
+    const rows = container.querySelectorAll(
+      '[data-testid="stage-item-material"] .stage-row',
+    );
+    expect(rows.length).toBe(1);
+    const row = rows[0]!;
+    expect(row.textContent).toContain('下载素材');
+    expect(row.textContent).toContain('待执行');
+    expect(row.textContent).not.toContain('2026-12-25');
+    const extras = container.querySelectorAll(
+      '[data-testid="stage-item-material"] .stage-extra-filled',
+    );
+    expect(extras.length).toBe(1);
+    const extra = extras[0]!;
+    expect(extra.textContent).toContain('开始处理');
+    expect(extra.textContent).not.toContain('开始 ');
+    expect(extra.textContent).not.toContain('结束 ');
+    container.remove();
   });
 
   it('surfaces deleteVideo failure codes and messages and refreshes the detail (S3)', async () => {
