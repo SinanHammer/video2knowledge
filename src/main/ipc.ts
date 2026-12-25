@@ -5,6 +5,7 @@ import type { TaskStore } from '../pipeline/task-store.js';
 import { RootUnavailableError } from '../pipeline/task-store.js';
 import type { TaskOrchestration } from './task-orchestration.js';
 import type { BrowserWorkspace } from './browser-workspace.js';
+import type { createBili23LoginRunner } from './bili23-login-runner.js';
 import { TASK_STAGE_NAMES, toTaskSummary } from '../shared/task-schema.js';
 import { getDownloadError } from '../shared/download-contracts.js';
 import {
@@ -38,6 +39,7 @@ export interface IpcDependencies {
   taskStore: TaskStore;
   taskOrchestration: TaskOrchestration;
   browserWorkspace?: BrowserWorkspace;
+  biliLoginRunner?: ReturnType<typeof createBili23LoginRunner>;
   chooseDirectory: () => Promise<DirectorySelection>;
   allowedOrigins: string[];
 }
@@ -86,6 +88,12 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
     ...args: T
   ) => onlyLocal(event, dependencies.allowedOrigins, handler, ...args);
   const browser = dependencies.browserWorkspace;
+  const login = dependencies.biliLoginRunner;
+  const loginUnavailable = async () => ({
+    ok: false,
+    code: 'BILI_LOGIN_UNAVAILABLE',
+    message: 'B 站登录不可用。',
+  });
   const unavailable = async () => ({
     ok: false,
     code: 'BROWSER_UNAVAILABLE',
@@ -515,5 +523,53 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
       },
       visible,
     ),
+  );
+
+  dependencies.ipcMain.handle('bili:loginStart', (event) =>
+    trusted(event, async () => {
+      if (!login) {
+        return loginUnavailable();
+      }
+      const result = login.start();
+      return result.ok
+        ? { ok: true, state: result.state }
+        : { ok: false, code: result.code, message: result.message };
+    }),
+  );
+
+  dependencies.ipcMain.handle('bili:loginStop', (event) =>
+    trusted(event, async () => {
+      if (!login) {
+        return loginUnavailable();
+      }
+      return { ok: true, state: login.stop().state };
+    }),
+  );
+
+  dependencies.ipcMain.handle('bili:loginState', (event) =>
+    trusted(event, async () => {
+      if (!login) {
+        return loginUnavailable();
+      }
+      return { ok: true, state: login.getState() };
+    }),
+  );
+
+  dependencies.ipcMain.handle('bili:checkCredentials', (event) =>
+    trusted(event, async () => {
+      if (!login) {
+        return loginUnavailable();
+      }
+      try {
+        const result = await login.checkCredentials();
+        return { ok: true, configured: result.configured };
+      } catch {
+        return {
+          ok: false,
+          code: 'BILI_LOGIN_CHECK_FAILED',
+          message: '无法检查 B 站登录状态。',
+        };
+      }
+    }),
   );
 }

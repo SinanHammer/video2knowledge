@@ -1,8 +1,12 @@
 import { renderBrowserPanel, type BrowserPanelApi } from './browser-panel.js';
+import { renderLoginPanel, type LoginApi } from './login-panel.js';
 import { renderSettingsPanel, type SettingsApi } from './settings-panel.js';
 import { renderTaskPanel, type TaskApi } from './task-panel.js';
 
-export type ApplicationApi = SettingsApi & TaskApi & BrowserPanelApi;
+export type ApplicationApi = SettingsApi &
+  TaskApi &
+  BrowserPanelApi &
+  Partial<LoginApi>;
 
 function cleanupBrowserPanel(): void {
   const holder = window as unknown as { __browserPanelCleanup?: () => void };
@@ -16,12 +20,19 @@ function cleanupTaskPanel(): void {
   delete holder.__taskPanelCleanup;
 }
 
+function cleanupLoginPanel(): void {
+  const holder = window as unknown as { __loginPanelCleanup?: () => void };
+  holder.__loginPanelCleanup?.();
+  delete holder.__loginPanelCleanup;
+}
+
 export async function renderApplication(
   root: HTMLElement,
   api: ApplicationApi,
 ): Promise<void> {
   cleanupBrowserPanel();
   cleanupTaskPanel();
+  cleanupLoginPanel();
   const settings = await api.getSettings();
 
   if (!settings.ok) {
@@ -62,7 +73,11 @@ export async function renderApplication(
   browserContainer.className = 'browser-panel-container';
   browserContainer.dataset.testid = 'browser-panel-container';
 
-  workspace.append(sidebar, browserContainer);
+  const loginContainer = document.createElement('section');
+  loginContainer.className = 'login-panel-container';
+  loginContainer.dataset.testid = 'login-panel-container';
+
+  workspace.append(loginContainer, sidebar, browserContainer);
   root.replaceChildren(workspace);
 
   function setSidebarCollapsed(collapsed: boolean): void {
@@ -73,6 +88,16 @@ export async function renderApplication(
 
   setSidebarCollapsed(false);
   renderTaskPanel(taskContainer, api);
+  if (
+    typeof api.startBiliLogin === 'function' &&
+    typeof api.stopBiliLogin === 'function' &&
+    typeof api.getBiliLoginState === 'function' &&
+    typeof api.checkBiliCredentials === 'function'
+  ) {
+    renderLoginPanel(loginContainer, api as LoginApi);
+  } else {
+    loginContainer.hidden = true;
+  }
   renderBrowserPanel(
     browserContainer,
     api as BrowserPanelApi,

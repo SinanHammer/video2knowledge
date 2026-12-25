@@ -1,4 +1,5 @@
 import path from 'node:path';
+import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import {
   app,
@@ -25,6 +26,14 @@ import {
 } from './protocol.js';
 import { createStageJobRunner } from './stage-job-runner.js';
 import {
+  createBili23LoginRunner,
+  probeBili23ConfigPath,
+} from './bili23-login-runner.js';
+import {
+  createConfigPathWorkerLauncher,
+  createLoginWorkerLauncher,
+} from './login-worker-fork.js';
+import {
   startApplicationShell,
   syncLocalViewBounds,
   type CreatedApplicationWindow,
@@ -37,6 +46,29 @@ import {
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
+
+const loginWorkerPath = path.join(currentDirectory, 'login-worker.cjs');
+const probeConfigPathWorker = createConfigPathWorkerLauncher(loginWorkerPath);
+
+async function resolveBili23ConfigPath(): Promise<string> {
+  // `bili23 --no-color config path` prints the config file path; probe only
+  // the path string, never the file content. Fall back to the per-user
+  // default so credential checks stay best-effort when bili23 is unavailable.
+  const fallback = path.join(
+    process.env.USERPROFILE ?? process.env.HOME ?? '',
+    'AppData',
+    'Local',
+    'Bili23-Downloader',
+    'Bili23-Downloader',
+    'config.json',
+  );
+  try {
+    const probed = await probeBili23ConfigPath(probeConfigPathWorker);
+    return probed.length > 0 ? probed : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 configureRendererScheme();
 
@@ -151,12 +183,26 @@ void startApplicationShell(async () => {
     },
   });
 
+  const biliLoginRunner = createBili23LoginRunner({
+    startWorker: createLoginWorkerLauncher(loginWorkerPath),
+    fileExists: async (target) => {
+      try {
+        await fs.access(target);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    configPath: resolveBili23ConfigPath,
+  });
+
   registerLocalIpc({
     ipcMain,
     settingsStore,
     taskStore,
     taskOrchestration,
     browserWorkspace,
+    biliLoginRunner,
     chooseDirectory: async () => {
       const result = await dialog.showOpenDialog({
         properties: ['openDirectory', 'createDirectory'],

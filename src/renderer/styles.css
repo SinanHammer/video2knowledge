@@ -43,9 +43,30 @@ body {
 .workspace {
   display: grid;
   grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: calc(var(--spacing-unit) * 2);
   height: 100%;
   min-height: 0;
+}
+
+.workspace-sidebar {
+  display: flex;
+  align-items: stretch;
+  min-height: 0;
+  min-width: 0;
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.login-panel-container {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.browser-panel-container {
+  grid-column: 2;
+  grid-row: 2;
 }
 
 .workspace[data-sidebar-collapsed='true'] {
@@ -91,6 +112,60 @@ body {
 
 .browser-panel-container {
   display: flex;
+}
+
+.login-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-unit);
+  padding: calc(var(--spacing-unit) * 1.5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.login-panel h2 {
+  margin: 0;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.login-panel p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.login-actions {
+  display: flex;
+  gap: var(--spacing-unit);
+}
+
+.login-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.login-output {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: var(--spacing-unit);
+  max-height: 320px;
+  overflow: auto;
+  background: #0f1115;
+  color: #e6e6e6;
+  border-radius: var(--radius);
+  font-family: 'Cascadia Code', Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: pre;
+}
+
+.login-panel[data-credentials='configured'] p {
+  color: var(--color-primary);
 }
 
 h1 {

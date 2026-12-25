@@ -44,6 +44,7 @@ const config = {
           entry: {
             main: 'src/main/index.ts',
             worker: 'src/worker/stage-worker.ts',
+            'login-worker': 'src/worker/bili23-login-worker.ts',
           },
           config: 'vite.main.config.mts',
           target: 'main',

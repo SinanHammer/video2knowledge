@@ -24,6 +24,7 @@ interface RegisteredHandler {
 async function register(
   options: {
     withBrowser?: boolean;
+    withLogin?: boolean;
   } = {},
 ) {
   const handlers: RegisteredHandler[] = [];
@@ -90,6 +91,14 @@ async function register(
     sendState: (state) => sentStates.push(state),
   });
 
+  const { createBili23LoginRunner } =
+    await import('../../src/main/bili23-login-runner.js');
+  const biliLoginRunner = createBili23LoginRunner({
+    startWorker: () => {
+      throw new Error('not used in ipc tests');
+    },
+  });
+
   return {
     directory,
     handlers,
@@ -106,6 +115,7 @@ async function register(
       taskStore,
       taskOrchestration: orchestration,
       ...(options.withBrowser === false ? {} : { browserWorkspace }),
+      ...(options.withLogin === false ? {} : { biliLoginRunner }),
       chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
       allowedOrigins: ['app://video2knowledge'],
     },
@@ -131,6 +141,10 @@ describe('local IPC security', () => {
     registerLocalIpc(setup.dependencies);
 
     expect(setup.handlers.map((handler) => handler.channel).sort()).toEqual([
+      'bili:checkCredentials',
+      'bili:loginStart',
+      'bili:loginState',
+      'bili:loginStop',
       'browser:clearProfile',
       'browser:getState',
       'browser:open',
@@ -178,10 +192,12 @@ describe('local IPC security', () => {
     expect(Object.keys(api).sort()).toEqual([
       'archiveFutureVersion',
       'cancelStage',
+      'checkBiliCredentials',
       'chooseTaskRoot',
       'clearBrowserProfile',
       'createTask',
       'deleteVideo',
+      'getBiliLoginState',
       'getBrowserState',
       'getSettings',
       'getTask',
@@ -195,6 +211,8 @@ describe('local IPC security', () => {
       'saveUserResult',
       'setBrowserBounds',
       'setBrowserVisible',
+      'startBiliLogin',
+      'stopBiliLogin',
       'validateAndComplete',
     ]);
     expect(invoke).not.toHaveBeenCalled();
@@ -241,6 +259,10 @@ describe('local IPC security', () => {
       'browser:removeEntry',
       'browser:setBounds',
       'browser:setVisible',
+      'bili:loginStart',
+      'bili:loginStop',
+      'bili:loginState',
+      'bili:checkCredentials',
     ]);
     await api.createTask('BV12345678901');
     await api.listTasks();
@@ -260,6 +282,10 @@ describe('local IPC security', () => {
     await api.removeBrowserEntry('custom-chatglm-cn');
     await api.setBrowserBounds({ x: 0, y: 0, width: 1, height: 1 });
     await api.setBrowserVisible(false);
+    await api.startBiliLogin();
+    await api.stopBiliLogin();
+    await api.getBiliLoginState();
+    await api.checkBiliCredentials();
     await api.getSettings();
     await api.chooseTaskRoot();
     await api.repairCorrupt();
@@ -267,7 +293,35 @@ describe('local IPC security', () => {
     for (const [channel] of invoke.mock.calls) {
       expect(allowed.has(channel)).toBe(true);
     }
-    expect(invoke).toHaveBeenCalledTimes(19);
+    expect(invoke).toHaveBeenCalledTimes(23);
+  });
+
+  it('rejects login channels from a remote sender and reports unavailable without a runner', async () => {
+    const setup = await register({ withLogin: false });
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const remote = {
+      senderFrame: { origin: 'https://chat.deepseek.com' },
+    };
+    for (const channel of [
+      'bili:loginStart',
+      'bili:loginStop',
+      'bili:loginState',
+      'bili:checkCredentials',
+    ]) {
+      const handler = setup.handlers.find(
+        (candidate) => candidate.channel === channel,
+      );
+      expect(handler).toBeDefined();
+      await expect(
+        (handler as RegisteredHandler).listener(remote),
+      ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
+      await expect(
+        (handler as RegisteredHandler).listener({
+          senderFrame: { origin: 'app://video2knowledge' },
+        }),
+      ).resolves.toMatchObject({ ok: false, code: 'BILI_LOGIN_UNAVAILABLE' });
+    }
   });
 
   it('rejects browser channels from a remote sender without touching state', async () => {
