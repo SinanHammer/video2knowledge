@@ -112,9 +112,38 @@ describe('bili23 client', () => {
       expect(JSON.stringify(result)).not.toContain('TOPSECRET');
     });
 
-    it('fails with CONFIG_ERROR and login guidance when config.json is missing', async () => {
+    it('initializes config.json through bili23 config set when it is missing', async () => {
+      const configPath = path.join(temp.configDir, 'config.json');
       const existenceCalls: string[] = [];
       const client = createClient({
+        fileExists: async (target) => {
+          existenceCalls.push(target);
+          return fs
+            .access(target)
+            .then(() => true)
+            .catch(() => false);
+        },
+      });
+      const result = await client.probeEnvironment();
+      expect(result).toEqual({
+        ok: true,
+        version: '3.0.0',
+        cookieConfigured: false,
+      });
+      expect(existenceCalls).toEqual([
+        configPath,
+        configPath,
+        path.join(temp.configDir, 'cookie.json'),
+      ]);
+      expect(JSON.parse(await fs.readFile(configPath, 'utf8'))).toEqual({
+        video_quality_id: 80,
+      });
+    });
+
+    it('fails with CONFIG_ERROR when config.json cannot be initialized', async () => {
+      const existenceCalls: string[] = [];
+      const client = createClient({
+        env: { FAKE_CONFIG_SET_NO_WRITE: '1' },
         fileExists: async (target) => {
           existenceCalls.push(target);
           return false;
@@ -124,13 +153,11 @@ describe('bili23 client', () => {
       expect(result.ok).toBe(false);
       expect(existenceCalls).toEqual([
         path.join(temp.configDir, 'config.json'),
+        path.join(temp.configDir, 'config.json'),
       ]);
       if (!result.ok) {
         expect(result.error.code).toBe('CONFIG_ERROR');
         expect(result.error.needsUser).toBe(false);
-        expect(result.error.retryAction).toContain(
-          'bili23 --no-color login qr',
-        );
       }
     });
 

@@ -26,6 +26,22 @@ if (argv.includes('--version')) {
 }
 
 if (argv.includes('config')) {
+  if (argv.includes('set')) {
+    if (env.FAKE_CONFIG_PATH && !env.FAKE_CONFIG_SET_NO_WRITE) {
+      fs.mkdirSync(path.dirname(env.FAKE_CONFIG_PATH), { recursive: true });
+      fs.writeFileSync(
+        env.FAKE_CONFIG_PATH,
+        JSON.stringify({ video_quality_id: 80 }, null, 2),
+      );
+    }
+    process.stdout.write(env.FAKE_CONFIG_PATH ?? '');
+    emitStderr(env.FAKE_STDERR ?? '');
+    process.exit(
+      env.FAKE_CONFIG_SET_EXIT
+        ? Number.parseInt(env.FAKE_CONFIG_SET_EXIT, 10)
+        : exitCode,
+    );
+  }
   process.stdout.write(env.FAKE_CONFIG_PATH ?? '');
   emitStderr(env.FAKE_STDERR ?? '');
   process.exit(exitCode);

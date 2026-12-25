@@ -43,12 +43,12 @@ The application SHALL catch `utilityProcess.fork` failures and SHALL apply a tim
 - **THEN** the event is returned unchanged, the timer is cleared, and no timeout event is emitted
 
 ### Requirement: Environment probe guides user to initialize and log in to bili23
-The application SHALL check only for the existence of `bili23`'s `config.json` and `cookie.json` during the environment probe without reading their content. When `config.json` is missing, the stage SHALL fail with code `CONFIG_ERROR` and `retryAction` instructing the user to run `bili23 --no-color login qr` to initialize configuration and log in; when `cookie.json` is missing, the stage SHALL report `CREDENTIALS_MISSING` with `needsUser:true` and the same login command.
+The application SHALL check only for the existence of `bili23`'s `config.json` and `cookie.json` during the environment probe without reading their content. When `config.json` is missing, the probe SHALL first initialize it by running `bili23 --no-color config set video_quality_id 80`; if initialization fails or the file is still missing, the stage SHALL fail with code `CONFIG_ERROR` and `retryAction` instructing the user to run `bili23 --no-color login qr` to initialize configuration and log in; when `cookie.json` is missing, the stage SHALL report `CREDENTIALS_MISSING` with `needsUser:true` and the same login command.
 
 #### Scenario: bili23 config file is missing
 - **GIVEN** `bili23 --version` and `bili23 --no-color config path` succeed but the reported `config.json` does not exist
 - **WHEN** the environment probe runs
-- **THEN** the result is a failure with code `CONFIG_ERROR` whose `retryAction` includes `bili23 --no-color login qr`, and no credential file content is read
+- **THEN** it runs `bili23 --no-color config set video_quality_id 80`, and if that creates `config.json` the probe succeeds; otherwise the result is a failure with code `CONFIG_ERROR` whose `retryAction` includes `bili23 --no-color login qr`, and no credential file content is read
 
 #### Scenario: Cookie file is missing
 - **GIVEN** `config.json` exists but `cookie.json` does not

@@ -178,9 +178,28 @@ export class Bili23Client {
     if (configPath.length === 0) {
       return this.wrap(getDownloadError('CONFIG_ERROR')!, configRun);
     }
-    const configConfigured = await this.fileExists(configPath);
+    let configConfigured = await this.fileExists(configPath);
     if (!configConfigured) {
-      return this.wrap(getDownloadError('CONFIG_ERROR')!, configRun);
+      // bili23 keeps defaults in memory until a config value is saved; saving a
+      // default value makes it persist config.json using its own schema.
+      const initRun = await this.run([
+        '--no-color',
+        'config',
+        'set',
+        'video_quality_id',
+        '80',
+      ]);
+      const initNotFound = this.notFoundFrom(initRun);
+      if (initNotFound) {
+        return initNotFound;
+      }
+      if (initRun.exitCode !== 0) {
+        return this.wrap(getDownloadError('CONFIG_ERROR')!, initRun);
+      }
+      configConfigured = await this.fileExists(configPath);
+      if (!configConfigured) {
+        return this.wrap(getDownloadError('CONFIG_ERROR')!, initRun);
+      }
     }
     const cookiePath = path.join(path.dirname(configPath), 'cookie.json');
     const cookieConfigured = await this.fileExists(cookiePath);

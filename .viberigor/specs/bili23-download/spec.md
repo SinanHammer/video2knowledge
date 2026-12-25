@@ -210,12 +210,12 @@ For short stage jobs (`kind:'probe-short-link'` and `stage` in `environment`/`li
 - **THEN** the job settles with `WORKER_CRASHED`, any already-forked child is killed, and the stage becomes `failed` with the task lock released
 
 ### Requirement: Environment probe checks config and cookie existence with login guidance
-The application SHALL check only for the existence of `bili23`'s `config.json` and `cookie.json` during the environment probe without reading their content. When `config.json` is missing, the stage SHALL become `failed` with code `CONFIG_ERROR` (`needsUser:false`) and `retryAction` instructing the user to run `bili23 --no-color login qr` to initialize configuration and log in; when `cookie.json` is missing, the stage SHALL report `CREDENTIALS_MISSING` with `needsUser:true` and the same login command.
+The application SHALL check only for the existence of `bili23`'s `config.json` and `cookie.json` during the environment probe without reading their content. When `config.json` is missing, the probe SHALL first initialize it by running `bili23 --no-color config set video_quality_id 80` (so bili23 persists its own schema defaults); if initialization still leaves `config.json` missing or fails, the stage SHALL become `failed` with code `CONFIG_ERROR` (`needsUser:false`) and `retryAction` instructing the user to run `bili23 --no-color login qr` to initialize configuration and log in; when `cookie.json` is missing, the stage SHALL report `CREDENTIALS_MISSING` with `needsUser:true` and the same login command.
 
 #### Scenario: bili23 config file is missing
 - **GIVEN** `bili23 --version` and `bili23 --no-color config path` succeed but the reported `config.json` file does not exist
 - **WHEN** the environment probe runs
-- **THEN** the stage becomes `failed` with code `CONFIG_ERROR` whose `retryAction` includes `bili23 --no-color login qr`, and no credential file content is read
+- **THEN** it runs `bili23 --no-color config set video_quality_id 80`, and if that creates `config.json` the probe succeeds; if initialization fails or the file is still missing the stage becomes `failed` with code `CONFIG_ERROR` whose `retryAction` includes `bili23 --no-color login qr`, and no credential file content is read
 
 #### Scenario: Cookie file is missing
 - **GIVEN** `config.json` exists but `cookie.json` does not

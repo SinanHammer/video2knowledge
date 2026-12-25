@@ -1228,3 +1228,19 @@
 - 验证：两单测文件 23 passed；全量 37 files / 434 passed / 3 skipped；`npm run lint`、`npm run typecheck`、`npm run make` 退出 0。
 - 规格同步：`.viberigor/specs/bili23-login-ui/spec.md` 更新 crossDomain 场景接受 2xx/3xx、不跟随跳转。
 - 遗留：真机扫码确认后的 `cookie.json` 生成需用户手动确认；推送/PR/合并/发布需用户当次明确同意。
+
+## 执行段 18
+
+- 类型：缺陷修复（环境检查 `CONFIG_ERROR`；登录成功面板仍显示空白二维码卡片与倒计时）。
+- 需求目录：`.viberigor/changes/bili23-config-auto-init/`（实现完归档）。
+- 任务等级：L2。起点 `a38e5ff`（工作区含未提交面板修复）。
+- 根因（环境检查）：`Bili23Client.probeEnvironment()` 要求 `config.json` 存在；bili23 3.0.0 的 `Config` 只在 `config set` 等保存操作时写 `config.json`，`login qr` 只写 `cookie.json`，所以页面提示的 `bili23 --no-color login qr` 无法初始化配置。现场 `cookie.json` 已写入（22:31），`config.json` 缺失。
+- 根因（面板）：`layout()` 成功分支先清空倒计时，随后旧 `state.qrUrl`/`expiresAt` 逻辑又把倒计时写回并显示空白 `qrCard`；`refreshCredentials` 还覆盖了成功状态文案。
+- 修复：
+  - `src/external/bili23-client.ts`：`config.json` 缺失时先运行 `bili23 --no-color config set video_quality_id 80` 自动初始化；失败或仍缺失才报 `CONFIG_ERROR`。
+  - 本机已执行该命令生成 `%LOCALAPPDATA%\Bili23-Downloader\Bili23-Downloader\config.json`（811 字节）。
+  - `src/renderer/login-panel.ts`：成功时隐藏二维码卡片、停止并清空倒计时、调用凭据检查时不覆盖成功文案。
+  - 单测：`tests/unit/bili23-client.test.ts` 覆盖自动初始化与失败；`tests/unit/renderer-login-panel.test.ts` 覆盖成功面板状态。
+  - 规格同步：`.viberigor/specs/bili23-download/spec.md`、`.viberigor/specs/task-title-and-worker-timeout/spec.md`、`.viberigor/specs/bili23-login-ui/spec.md`。
+- 验证：单测 35 + 5 passed；全量 37 files / 435 passed / 3 skipped（重跑）；`npm run lint`、`npm run typecheck`、`npm run make` 退出 0；真实 `probeEnvironment()` 返回 `{ ok: true, version: '3.0.0', cookieConfigured: true }`。
+- 遗留：需用户用新打包版重启应用后在任务面板点「重试」确认环境检查通过；推送/PR/合并/发布需用户当次明确同意。
