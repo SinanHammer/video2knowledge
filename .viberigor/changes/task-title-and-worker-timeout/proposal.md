@@ -24,11 +24,11 @@
 
 ## Acceptance Criteria
 
-1. 创建任务时列表显示 BV 号与分 P（或阶段），不出现空白标题；`link` 阶段成功写入标题后，无需重启应用即可在列表中看到视频标题。
+1. 创建任务时列表显示 BV 号与分 P（`BV号 · P<n>`），不出现空白标题；`link` 阶段成功写入标题后，无需重启应用即可在列表中看到视频标题。
 2. 历史任务中已写入标题的，重启应用后仍显示标题；标题为空的旧任务继续回退显示 BV 号。
-3. `utilityProcess.fork` 抛错或 worker 在超时前未返回任何 `done` 事件时，阶段在有限时间内变为 `failed` 并带稳定错误码与重试动作，`task.lock` 被删除，后续重试可以启动，不会永久停在 `running`。
+3. `utilityProcess.fork` / `child.postMessage` 抛错或短阶段 worker（`environment`、`link`、`probe-short-link`、`subtitle`、`package`）在 60s 内未返回 `done` 事件时，阶段在有限时间内变为 `failed` 并带稳定错误码（`WORKER_CRASHED` / `WORKER_TIMEOUT`）与重试动作，`task.lock` 被删除，后续重试可以启动，不会永久停在 `running`；`material` 下载阶段不设超时以免误杀长视频下载，但 fork/postMessage 抛错仍立即失败。
 4. 正常作业在超时前返回结果时，行为与现有流程完全一致；取消阶段仍立即生效。
-5. 本机缺少 `cookie.json` 或 `bili23` 配置文件时，环境检查在有限时间内给出 `CREDENTIALS_MISSING` 或 `CONFIG_ERROR` 的稳定错误码、`needs_user`/`failed` 正确状态，以及包含 `bili23 --no-color login qr` 的登录指引；应用不读取或保存 Cookie 内容。
+5. 本机缺少 `cookie.json` 或 `bili23` 配置文件时，环境检查在有限时间内分别给出 `CREDENTIALS_MISSING`（`needs_user: true`）或 `CONFIG_ERROR`（`needs_user: false`，阶段 `failed`）的稳定错误码，以及包含 `bili23 --no-color login qr` 的登录指引；应用不读取或保存 Cookie 内容。
 6. 全量测试、lint、typecheck 通过，且新增测试覆盖标题回填、worker 超时/启动失败与登录指引三条路径。
 
 ## Capabilities
@@ -44,6 +44,6 @@
 
 ## Impact
 
-- 直接触及 `src/renderer/task-panel.ts`、`src/main/index.ts`、`src/main/task-orchestration.ts`（必要时）、`src/external/bili23-client.ts`、`src/shared/download-contracts.ts` 与对应测试。
+- 直接触及 `src/renderer/task-panel.ts`、`src/renderer/styles.css`、`src/main/stage-job-runner.ts`（新增）、`src/main/index.ts`、`src/external/bili23-client.ts`、`src/shared/download-contracts.ts` 与对应测试。
 - `tasks:list`/`tasks:create` 返回结构不变（复用既有 `title` 字段）；`task.json` 契约不变。
 - 外部依赖 `bili23` 3.0.0 的调用命令与退出码不变；本机 B 站侧需要用户手动扫码登录生成 `cookie.json`，应用只提示，不代登录。
