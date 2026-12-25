@@ -1216,3 +1216,4 @@
 - 验证：`tests/unit/bili-login-client.test.ts` + `tests/unit/bili23-login-worker.test.ts` 22 passed；全量 37 files / 433 passed / 3 skipped；`npm run lint`、`npm run typecheck`、`npm run make` 退出 0；打包版 Playwright 实测点击「登录 B 站」进入 `data-phase="waiting"` 并显示 220×220 SVG 二维码。
 - 规格同步：`.viberigor/specs/bili23-login-ui/spec.md` 更新 `Cookie file is written in bili23 format` 与 crossDomain 场景。
 - 遗留：真机扫码确认后的 crossDomain 兑换与 cookie.json 生成需用户手动确认；推送/PR/合并/发布需用户当次明确同意。
+- 提交：修复 `adfb530`，归档 `bf74e52`；变更目录已归档到 `.viberigor/changes/archive/2026-12-25-bili23-login-crossdomain-cookies/`。
