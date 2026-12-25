@@ -197,10 +197,12 @@ ul {
 .task-item {
   display: block;
   width: 100%;
+  min-width: 0;
   padding: calc(var(--spacing-unit) * 1.5);
   text-align: left;
-  font-family:
-    'Consolas', 'Courier New', monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .skipped-list {

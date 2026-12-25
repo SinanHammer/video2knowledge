@@ -569,6 +569,8 @@ function panelApi(
       task: {
         id: 't1',
         bvid: 'BV12345678901',
+        episodeNumber: 1,
+        title: '',
         currentStage: 'environment',
         createdAt: '2026-12-24T00:00:00.000Z',
       },
@@ -578,6 +580,8 @@ function panelApi(
         {
           id: 't1',
           bvid: 'BV12345678901',
+          episodeNumber: 1,
+          title: '',
           currentStage: 'environment',
           createdAt: '2026-12-24T00:00:00.000Z',
         },
@@ -1873,5 +1877,91 @@ describe('task panel stage feedback', () => {
       'DELETE_FAILED: 删除视频文件失败。',
     );
     await vi.waitFor(() => expect(api.getTask).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows video title in the task list and refreshes it after link succeeds', async () => {
+    vi.useFakeTimers();
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        { name: 'environment', status: 'running', attempt: 1 },
+        { name: 'link', status: 'pending', attempt: 0 },
+      ],
+    };
+    const longTitle = '【漫士】宇宙中找不到外星人，意味着我们的未来很危险'.repeat(3);
+    let title = '';
+    const api = panelApi(detail);
+    api.listTasks.mockImplementation(async () => ({
+      tasks: [
+        {
+          id: 't1',
+          bvid: 'BV1pGCHzdErG',
+          episodeNumber: 2,
+          title,
+          currentStage: 'environment',
+          createdAt: '2026-12-24T00:00:00.000Z',
+        },
+      ],
+      skipped: [],
+    }));
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      document.querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+        ?.textContent,
+    ).toBe('BV1pGCHzdErG · P2');
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.advanceTimersByTimeAsync(0);
+
+    title = longTitle;
+    await vi.advanceTimersByTimeAsync(1000);
+    const refreshedButton = document.querySelector<HTMLButtonElement>(
+      '[data-testid="task-item"]',
+    );
+    expect(refreshedButton?.textContent?.endsWith('…')).toBe(true);
+    expect([...(refreshedButton?.textContent ?? '')].length).toBe(61);
+    expect(refreshedButton?.title).toBe(longTitle);
+    (window as unknown as { __taskPanelCleanup?: () => void })
+      .__taskPanelCleanup?.();
+    container.remove();
+  });
+
+  it('shows an exact short title with full tooltip', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const shortTitle = '【漫士】宇宙中找不到外星人，意味着我们的未来很危险';
+    const api = panelApi({ stages: [] });
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        {
+          id: 't1',
+          bvid: 'BV1pGCHzdErG',
+          episodeNumber: 1,
+          title: shortTitle,
+          currentStage: 'link',
+          createdAt: '2026-12-24T00:00:00.000Z',
+        },
+      ],
+      skipped: [],
+    });
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+          ?.textContent,
+      ).toBe(shortTitle),
+    );
+    expect(
+      document.querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+        ?.title,
+    ).toBe(shortTitle);
+    (window as unknown as { __taskPanelCleanup?: () => void })
+      .__taskPanelCleanup?.();
+    container.remove();
   });
 });

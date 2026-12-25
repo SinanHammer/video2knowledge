@@ -3,6 +3,8 @@ export interface TaskSummary {
   bvid: string;
   currentStage: string;
   createdAt: string;
+  title?: string;
+  episodeNumber?: number;
 }
 
 export interface TaskStageView {
@@ -152,6 +154,20 @@ const SUBTITLE_LABELS: Record<string, string> = {
 };
 const CHAIN_ORDER = ['environment', 'link', 'material', 'subtitle', 'package'];
 const POLL_INTERVAL_MS = 1000;
+const TITLE_MAX_CODE_POINTS = 60;
+
+function taskLabel(task: TaskSummary): string {
+  const title = task.title?.trim();
+  if (title) {
+    const points = [...title];
+    return points.length > TITLE_MAX_CODE_POINTS
+      ? `${points.slice(0, TITLE_MAX_CODE_POINTS).join('')}…`
+      : title;
+  }
+  return task.episodeNumber
+    ? `${task.bvid} · P${task.episodeNumber}`
+    : task.bvid;
+}
 
 export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
   const tasks: TaskSummary[] = [];
@@ -281,6 +297,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
         if (activeTaskId) {
           void loadDetail(activeTaskId);
         }
+        void refreshList();
       }, POLL_INTERVAL_MS);
     }
     if (!running) {
@@ -797,7 +814,8 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       const button = document.createElement('button');
       button.dataset.testid = 'task-item';
       button.className = 'task-item';
-      button.textContent = `${task.bvid}（${task.currentStage}）`;
+      button.textContent = taskLabel(task);
+      button.title = task.title?.trim() || taskLabel(task);
       button.addEventListener('click', () => openTask(task.id));
       item.append(button);
       list.append(item);
