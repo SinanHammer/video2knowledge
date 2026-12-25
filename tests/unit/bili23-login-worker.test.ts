@@ -97,6 +97,19 @@ describe('bili23 login worker', () => {
     ).toBe(false);
   });
 
+  it('unwraps Electron utilityProcess { data } message envelopes', async () => {
+    const { port, generate } = setup();
+    // In a real utilityProcess, parentPort 'message' emits `{ data, ports }`.
+    port.emit({
+      data: { kind: 'start', cookieDir: 'C:/bili23' },
+      ports: [],
+    });
+    await vi.waitFor(() => {
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(port.posted.some((event) => event.kind === 'qr')).toBe(true);
+    });
+  });
+
   it('polls and posts status changes only', async () => {
     vi.useFakeTimers();
     const statuses = [

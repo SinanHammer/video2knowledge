@@ -12,15 +12,15 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 14 已完成并归档；无活跃需求。
+- 活跃执行段：执行段 15（修复：utilityProcess 消息信封导致登录二维码不显示）已完成，待提交；无活跃需求。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 14 交付完成；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
+- 当前阶段与步骤：执行段 15 修复完成并已真机（打包应用）验证二维码显示；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
 
-- 当前需求及其目录：无活跃需求；最近归档 `.viberigor/changes/archive/2026-12-25-bili23-login-qr-svg/`（含 `knowledge.md`、`verification.md`）；此前归档 `.viberigor/changes/archive/2026-12-25-bili23-login-ui/`。
+- 当前需求及其目录：修复类变更，无独立变更目录；记录见本文件执行段 15；此前归档 `.viberigor/changes/archive/2026-12-25-bili23-login-qr-svg/`。
 
-- 下一步骤：在可用 bili23 环境点击「登录 B 站」完成扫码，确认 cookie.json 生成后重试环境检查；推送/开 PR/合并/发布仍需用户当次明确同意。
+- 下一步骤：用户在实际应用点击「登录 B 站」扫码确认，确认 cookie.json 生成；推送/开 PR/合并/发布仍需用户当次明确同意。
 
 - 下一动作：等待用户确认或新需求。
 
@@ -1197,3 +1197,11 @@
 - 2026-12-25 20:18 +08:00 代理隧道实测 412：`https.request` 自定义 `createConnection` 需 `agent: false`，已修并复测 200。
 - 2026-12-25 20:12 +08:00 打包 asar 出现共享块 `login-contracts-*.cjs` 与 `rolldown-runtime-*.cjs`，已加入 asarAllowedEntry 白名单。
 - 2026-12-25 20:30 +08:00 全量 427 passed / 3 skipped，lint/typecheck/make/打包测试通过，归档并提交。
+
+## 执行段 15
+
+- 类型：缺陷修复（登录面板二维码不显示）。
+- 根因：Electron `utilityProcess` 的 `process.parentPort` 以 `{ data, ports }`（MessageEvent 风格）信封派发 `message` 事件，而 `src/worker/bili23-login-worker.ts` 直接把参数当命令对象（`command.kind`），`start` 命令被丢弃，二维码 `qr` 事件从未产生；面板停在 `starting`（按钮置灰、显示取消登录、无二维码）。阶段 worker 存在同源隐患。
+- 修复：`bili23-login-worker.ts` 新增 `unwrapUtilityPortMessage` 解包 `{ data, ports }`（同时兼容裸消息的测试假端口）；`stage-worker.ts` 的 `message` 监听同样解包。补单测覆盖信封形态（`tests/unit/bili23-login-worker.test.ts`、`tests/unit/stage-worker.test.ts`）。
+- 验证：单元测试 22 passed（两文件）；`npm run lint`、`npm run typecheck` 通过；`npm run make` 重新打包；用 Playwright 启动打包后的 `video2knowledge.exe` 实际点击「登录 B 站」，面板进入 `phase: waiting`，显示 220×220 内联 SVG 二维码与 179 秒倒计时。
+- 遗留：尚未提交/推送（推送、PR、合并、发布需用户当次明确同意）。

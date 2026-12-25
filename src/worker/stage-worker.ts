@@ -81,13 +81,25 @@ export function startStageWorker(deps: StageWorkerDeps): void {
   let finished = false;
 
   deps.port.on('message', (raw: unknown) => {
-    void handle(raw).catch(() => {
+    // Same contract as the login worker: unwrap Electron's `{ data, ports }`
+    // utilityProcess envelopes while accepting raw payloads from tests/ports.
+    const message =
+      raw !== null &&
+      typeof raw === 'object' &&
+      'data' in raw &&
+      !('kind' in raw) &&
+      !('jobId' in raw)
+        ? (raw as { data: unknown }).data
+        : raw;
+    void handle(message).catch(() => {
       if (finished) {
         return;
       }
       finished = true;
       const jobId =
-        isRecord(raw) && typeof raw.jobId === 'string' ? raw.jobId : 'unknown';
+        isRecord(message) && typeof message.jobId === 'string'
+          ? message.jobId
+          : 'unknown';
       post(failureEvent(jobId, getEvidenceError('SUBTITLE_UNREADABLE')!));
       exit(0);
     });

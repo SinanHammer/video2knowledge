@@ -53,6 +53,20 @@ export interface LoginWorkerSpawnDeps {
 const CONFIG_PATH_ARGS = ['--no-color', 'config', 'path'];
 const OUTPUT_MAX_LENGTH = 16_000;
 
+/**
+ * Electron's `utilityProcess` `parentPort` emits `{ data, ports }`
+ * (MessageEvent-like) events on `'message'`; plain `MessagePort` ports and
+ * unit-test fakes deliver the payload directly. Accept both shapes.
+ */
+export function unwrapUtilityPortMessage(raw: unknown): unknown {
+  return raw !== null &&
+    typeof raw === 'object' &&
+    'data' in raw &&
+    !('kind' in raw)
+    ? (raw as { data: unknown }).data
+    : raw;
+}
+
 function quoteWindowsArg(arg: string): string {
   if (!/[\s&|<>^%!"]/.test(arg)) {
     return arg;
@@ -282,7 +296,8 @@ function startQrLoginWorker(
     }
   };
 
-  port.on('message', (message: unknown) => {
+  port.on('message', (raw: unknown) => {
+    const message = unwrapUtilityPortMessage(raw);
     if (!message || typeof message !== 'object') {
       return;
     }

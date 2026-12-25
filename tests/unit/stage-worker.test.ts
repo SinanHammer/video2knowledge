@@ -380,6 +380,38 @@ describe('stage worker', () => {
     }
   });
 
+  it('unwraps Electron utilityProcess { data } message envelopes', async () => {
+    const client = createFakeClient();
+    const port = createFakePort();
+    const exits: number[] = [];
+    startStageWorker({
+      port,
+      client: client as never,
+      exit: (code) => {
+        exits.push(code);
+      },
+    });
+    // Electron's parentPort 'message' emits MessageEvent-like `{ data, ports }`.
+    port.deliver({
+      data: {
+        jobId: 'job-envelope',
+        kind: 'probe-short-link',
+        source: 'https://b23.tv/abc123',
+        episodeNumber: 2,
+      },
+      ports: [],
+    });
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if (port.emitted.length > 0 && exits.length > 0) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && event.ok).toBe(true);
+    expect(exits).toEqual([0]);
+  });
+
   it('rejects an unknown job kind with STAGE_NOT_AVAILABLE (tasks 1.3)', async () => {
     const { port, exits } = await runJob(
       { jobId: 'job-8', kind: 'bogus' },
