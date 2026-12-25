@@ -138,14 +138,6 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
         artifacts: [],
       });
 
-      controls?.onCancelReady?.(() => {
-        try {
-          child.kill();
-        } catch {
-          // The worker may already have exited; the cancel timeout still settles.
-        }
-      });
-
       child.on('message', (message: unknown) => {
         if (isWorkerEvent(message, request.jobId)) {
           messageReceived = true;
@@ -168,6 +160,16 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
           return;
         }
         finish(failureEvent('WORKER_CRASHED'));
+      });
+
+      // Register listeners and the timeout before exposing the cancel hook so
+      // a synchronous cancellation cannot kill a child with no exit listener.
+      controls?.onCancelReady?.(() => {
+        try {
+          child.kill();
+        } catch {
+          // The worker may already have exited; the cancel timeout still settles.
+        }
       });
 
       if (timeoutMs !== null) {

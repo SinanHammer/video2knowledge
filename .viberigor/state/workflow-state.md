@@ -1119,13 +1119,13 @@
 
 - 目标与范围：交付 `task-title-and-worker-timeout`：任务列表以视频标题标识已解析任务（未解析时回退 BV 号），`utilityProcess` 阶段作业有启动失败与超时兜底，环境检查给出可操作的 B 站登录与配置指引。
 
-- 关联需求或任务编号、需求目录：`task-title-and-worker-timeout`；`.viberigor/changes/task-title-and-worker-timeout/`。
+- 关联需求或任务编号、需求目录：`task-title-and-worker-timeout`；已归档到 `.viberigor/changes/archive/2026-12-25-task-title-and-worker-timeout/`。
 
-- 任务等级（L0–L4）：L3（C3/R3，提案待确认）。
+- 任务等级（L0–L4）：L3（C3/R3，用户确认按推荐一口气完成）。
 
 - 开始时间：2026-12-25 14:45 +08:00。
 
-- 结束时间：待定。
+- 结束时间：2026-12-25 16:00 +08:00。
 
 ### 计划文件清单
 
@@ -1137,11 +1137,16 @@
 
 | 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
 |---|---|---|---|---|---|---|
-| S12-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，用户确认 | vr-spec-propose | 待确认 | 已写 `change.yaml`、`proposal.md`（6 条 AC，L3），待用户确认 | 提交阶段 1 产物并进入阶段 2 |
+| S12-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，用户确认 | vr-spec-propose | 已完成（用户授权一口气完成，按推荐执行） | 已写 `change.yaml`、`proposal.md`（6 条 AC，L3），提交 `2f5355d` | 阶段 2/3 |
+| S12-2 | 方案 | 设计、独立评审与规格/任务清单 | vr-spec-propose / vr-critique | 已完成 | `design.md`（D1–D4）、3 份规格变更、`tasks.md`，提交 `7570d16` | 阶段 4 |
+| S12-3 | 实现 | 1.1 标题回填；2.1 worker 超时与启动失败兜底；2.2 环境登录指引 | vr-implement | 已完成 | 提交 `be7c0b1`、`a7bd405`、`3c87452`、`74318bf`；`npm run lint`/`typecheck` 退 0 | 阶段 5 |
+| S12-4 | 验证与审查 | 规格一致性、全量测试、独立代码审查与修复 | vr-spec-verify / vr-code-review | 已完成 | `npm test -- --maxWorkers=1 --testTimeout=30000` 375 passed / 3 skipped；`npm run make` 退 0；独立审查补 3 个回归用例（14/14） | 阶段 6/7 |
+| S12-5 | 规格同步与归档 | 合并正式规格、写验证与经验、归档需求目录 | vr-spec-sync / vr-spec-archive | 已完成 | 提交 `83f43fd`、`d728442`、`67dc241` 及修复提交 | 关闭 |
 
 ### 事件历史
 
 - `2026-12-25 14:35 +08:00` 诊断：用户反馈任务命名与执行流程慢；现场 `task.json` 停在 `environment` `running`（attempt 2，startedAt 06:31:39Z，超过 11 分钟），`task.lock` 的 `ownerPid 20912` 存活，无 `bili23.exe` 或 worker 子进程；真机 `bili23 --version` 3.17s、`config path` 3.00s；`C:\Users\ThinkPad\AppData\Local\Bili23-Downloader\Bili23-Downloader\` 缺 `config.json`/`cookie.json`；B 站 API 可返回标题「【漫士】宇宙中找不到外星人，意味着我们的未来很危险」。根因：`src/main/index.ts:86-155` 的 `runJob` 只监听 `message`/`exit`，无超时与 fork 异常兜底，worker 无响应时 Promise 永久 pending，阶段与锁永久 `running`。
-- `2026-12-25 14:45 +08:00` 用户确认「两项都修（推荐）」与「加登录指引（推荐）」；建立执行段 12，按 `vr-spec-propose` 写阶段 1 提案，等待门禁。
+- `2026-12-25 14:45 +08:00` 用户确认「两项都修（推荐）」与「加登录指引（推荐）」，并授权「一口气完成任务，有需要选择的按推荐来」；建立执行段 12，连续完成阶段 1–7。
+- `2026-12-25 16:00 +08:00` 交付完成：规格同步到 `.viberigor/specs/`，需求目录归档到 `.viberigor/changes/archive/2026-12-25-task-title-and-worker-timeout/`；全量串行测试 375 passed / 3 skipped，`npm run lint`、`npm run typecheck`、`npm run make`、提交信息检查与技能清单校验均通过；用户待办为手动执行 `bili23 --no-color login qr` 初始化配置并扫码登录。
 
 

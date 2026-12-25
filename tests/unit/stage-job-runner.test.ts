@@ -307,4 +307,63 @@ describe('createStageJobRunner', () => {
     expect(event.ok).toBe(true);
     vi.useRealTimers();
   });
+
+  it('accepts a valid numeric timeout override', async () => {
+    vi.useFakeTimers();
+    const child = new FakeChild();
+    const run = createStageJobRunner({
+      fork: () => child,
+      workerPath: 'worker.cjs',
+      fallbackTimeoutMs: 2000,
+    });
+    const pending = run(environmentRequest());
+    await vi.advanceTimersByTimeAsync(2000);
+    const event = await pending;
+    expect(child.killed).toBe(true);
+    expect(event.ok).toBe(false);
+    if (!event.ok) {
+      expect(event.error.code).toBe('WORKER_TIMEOUT');
+    }
+    vi.useRealTimers();
+  });
+
+  it('cancels cleanly when cancellation fires synchronously during fork', async () => {
+    const child = new FakeChild();
+    const run = createStageJobRunner({
+      fork: () => child,
+      workerPath: 'worker.cjs',
+      timeoutMs: 1000,
+    });
+    const pending = run(environmentRequest(), {
+      onCancelReady: (fn) => {
+        fn();
+      },
+    });
+    expect(child.killed).toBe(true);
+    expect(child.listeners.exit.length).toBe(1);
+    child.emitExit(1);
+    const event = await pending;
+    expect(event.ok).toBe(false);
+    if (!event.ok) {
+      expect(event.error.code).toBe('WORKER_CRASHED');
+    }
+  });
+
+  it('does not report timeout after a clean exit right before the deadline', async () => {
+    vi.useFakeTimers();
+    const child = new FakeChild();
+    const run = createStageJobRunner({
+      fork: () => child,
+      workerPath: 'worker.cjs',
+      timeoutMs: 1000,
+    });
+    const pending = run(environmentRequest());
+    await vi.advanceTimersByTimeAsync(990);
+    child.emitExit(0);
+    await vi.advanceTimersByTimeAsync(20);
+    child.emitMessage(successEvent('job-1'));
+    const event = await pending;
+    expect(event).toEqual(successEvent('job-1'));
+    vi.useRealTimers();
+  });
 });

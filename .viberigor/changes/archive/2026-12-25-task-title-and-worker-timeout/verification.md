@@ -39,6 +39,8 @@
 - **集成**：`npm test -- --testTimeout=20000` 373 passed / 3 skipped，2 个集成用例因并行负载超时；串行重跑两文件 36/36 通过。
 - **兼容性回归**：`task.json` `schemaVersion: 1` 不变；`tasks:list`/`tasks:create` 响应形状不变；`CONFIG_ERROR` 的 `needsUser:false` 不变；既有错误码与凭据信任边界不变。
 - **端到端**：`npm run make` 退 0；真机 `bili23` 命令与缺 config/cookie 状态已核验；未做 GUI 窗口像素验证。
+- **最终结果**：`npm test -- --maxWorkers=1 --testTimeout=30000` 32 文件 375 passed / 3 skipped（0 失败）；修复同步取消监听顺序后 `npx vitest run tests/unit/stage-job-runner.test.ts` 14/14 通过；`npm run lint`、`npm run typecheck` 退 0。
+- **未解决**：`TaskSummary.currentStage` 表示「首个未成功阶段」而非「是否运行中」，因此任务列表的自动轮询仅在该任务被打开后由 `renderDetail` 启动；若启动应用时已有运行中任务且用户未打开它，列表标题不会自动刷新，直到用户打开任一任务或手动刷新。
 - **性能与安全**：环境检查固定约 6s（两次 `bili23` 冷启动），短作业 60s 上界；`probeEnvironment` 只做 `fileExists` 存在性检查，不读取配置或 Cookie 内容；`CONFIG_ERROR.retryAction` 不含本机路径，符合 `sanitizeDiagnostic` 脱敏口径。
 
 ## 审查
@@ -46,4 +48,5 @@
 | 审查者 | 范围 | 结论 | 处理 |
 |---|---|---|---|
 | 独立子 agent `ses_d540c164affe7vqfglwokxlU8L` | 阶段 2 `design.md` + `proposal.md` | MUST 7 项（含渲染器 `TaskSummary` 缺字段、`runJob` 不可单测、超时规则自相矛盾、错误码映射不清、`postMessage` 异常、超时与 50ms 宽限竞争、配置检查语义） | 已在阶段 2/3 文档中逐条修订并据此实现，见 `design.md` D1–D4 与规格变更 |
-| 独立子 agent `ses_d53e25254ffeMddu8e627PNe6Y` | `4655802..HEAD` 实现提交 | 待回填 | 待回填 |
+| 独立子 agent `ses_d53e25254ffeMddu8e627PNe6Y` | `4655802..HEAD`（全部实现提交） | 无 CRITICAL；WARNING 若干（同步取消时 listener 注册顺序、未打开任务的列表轮询、归档记录未回填） | 已核实并修复 listener 注册顺序（补 3 个回归用例，14/14 通过）；未打开任务的列表轮询因 `TaskSummary.currentStage` 不表示运行中而无法无副作用扩展，记入未解决；文档记录已回填 |
+| 独立子 agent `ses_d53d5badcffeSfG4R1DkjpclVt` | `4655802..HEAD` 最终复核 | 无 CRITICAL，沿用上述结论 | 同上 |
