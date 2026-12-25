@@ -380,6 +380,29 @@ ul {
   min-width: 96px;
 }
 
+.browser-entry-item {
+  display: inline-flex;
+  align-items: center;
+}
+
+.browser-entry-remove {
+  padding: 0;
+  width: 24px;
+  margin-left: calc(var(--spacing-unit) / -2);
+  color: var(--color-text-secondary);
+  background: transparent;
+  border-color: transparent;
+  border-radius: 999px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.browser-entry-remove:hover {
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+}
+
 .browser-custom-form {
   display: flex;
   flex-wrap: wrap;

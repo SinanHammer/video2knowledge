@@ -33,6 +33,7 @@ interface ApiOverrides {
   openBrowser?: BrowserPanelApi['openBrowser'];
   openCustomBrowser?: BrowserPanelApi['openCustomBrowser'];
   clearBrowserProfile?: BrowserPanelApi['clearBrowserProfile'];
+  removeBrowserEntry?: BrowserPanelApi['removeBrowserEntry'];
   setBrowserBounds?: BrowserPanelApi['setBrowserBounds'];
   setBrowserVisible?: BrowserPanelApi['setBrowserVisible'];
   onBrowserStateChanged?: BrowserPanelApi['onBrowserStateChanged'];
@@ -57,6 +58,7 @@ function createApi(overrides: ApiOverrides = {}) {
     openBrowser: BrowserPanelApi['openBrowser'];
     openCustomBrowser: BrowserPanelApi['openCustomBrowser'];
     clearBrowserProfile: BrowserPanelApi['clearBrowserProfile'];
+    removeBrowserEntry: BrowserPanelApi['removeBrowserEntry'];
     setBrowserBounds: BrowserPanelApi['setBrowserBounds'];
     setBrowserVisible: BrowserPanelApi['setBrowserVisible'];
     onBrowserStateChanged: BrowserPanelApi['onBrowserStateChanged'];
@@ -111,6 +113,12 @@ function createApi(overrides: ApiOverrides = {}) {
         ok: false as const,
         code: 'BROWSER_UNAVAILABLE',
         message: '浏览器不可用。',
+      })),
+    removeBrowserEntry:
+      overrides.removeBrowserEntry ??
+      vi.fn(async () => ({
+        ok: true as const,
+        entries: structuredClone(defaultEntries),
       })),
     setBrowserBounds:
       overrides.setBrowserBounds ?? vi.fn(async () => ({ ok: true })),
@@ -621,6 +629,58 @@ describe('browser panel', () => {
         ?.textContent,
     ).toBe('当前站点：无');
     expect(clearBrowserProfile).toHaveBeenCalledWith('yuanbao.tencent.com');
+  });
+
+  it('removes a remembered custom entry via its delete button', async () => {
+    const entries: BrowserEntry[] = [
+      ...structuredClone(defaultEntries),
+      {
+        id: 'custom-chatglm-cn',
+        label: '智谱清言',
+        url: 'https://chatglm.cn/',
+      },
+    ];
+    const removeBrowserEntry = vi.fn(async () => ({
+      ok: true as const,
+      entries: structuredClone(defaultEntries),
+    }));
+    const { api, browserListeners } = createApi({ removeBrowserEntry });
+    await render(api);
+    browserListeners[0]?.({
+      entries: structuredClone(entries),
+      active: null,
+      lastError: null,
+    });
+    await vi.waitFor(() =>
+      expect(
+        document.querySelectorAll('[data-testid="browser-entry-remove"]'),
+      ).toHaveLength(1),
+    );
+
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="browser-entry-remove"][data-entry-id="custom-chatglm-cn"]',
+      )
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(removeBrowserEntry).toHaveBeenCalledWith('custom-chatglm-cn'),
+    );
+    await vi.waitFor(() =>
+      expect(
+        [...document.querySelectorAll('[data-testid="browser-entry"]')].map(
+          (button) => button.textContent,
+        ),
+      ).toEqual(['DeepSeek', '元宝']),
+    );
+  });
+
+  it('does not show a delete button on preset entries', async () => {
+    const { api } = createApi();
+    await render(api);
+    expect(
+      document.querySelectorAll('[data-testid="browser-entry-remove"]'),
+    ).toHaveLength(0);
   });
 
   it('unsubscribes from browser state changes when the panel is replaced', async () => {

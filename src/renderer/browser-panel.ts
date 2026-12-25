@@ -26,6 +26,12 @@ export interface BrowserPanelApi {
     | { ok: true; hostname: string }
     | { ok: false; code: string; message?: string }
   >;
+  removeBrowserEntry(
+    entryId: string,
+  ): Promise<
+    | { ok: true; entries: BrowserEntry[] }
+    | { ok: false; code: string; message?: string }
+  >;
   setBrowserBounds(rect: {
     x: number;
     y: number;
@@ -162,39 +168,102 @@ export function renderBrowserPanel(
     return button;
   }
 
+  function isCustomEntry(entry: BrowserEntry): boolean {
+    return entry.id !== 'deepseek' && entry.id !== 'yuanbao';
+  }
+
+  function handleRemoveEntry(entry: BrowserEntry): void {
+    void api
+      .removeBrowserEntry(entry.id)
+      .then((result) => {
+        if (!result.ok) {
+          showError(`${result.code}: ${result.message ?? '删除站点失败'}`);
+          return;
+        }
+        state.errorText = '';
+        const activeRemoved = state.active?.entryId === entry.id;
+        applyState({
+          entries: result.entries,
+          active: activeRemoved ? null : state.active,
+          lastError: state.lastError,
+        });
+        if (activeRemoved) {
+          state.visible = false;
+          state.collapsed = false;
+          renderStatus();
+          void api.setBrowserVisible(false);
+        }
+      })
+      .catch((error) => {
+        showError(`删除站点失败: ${(error as Error).message}`);
+      });
+  }
+
+  function createEntryItem(entry: BrowserEntry): HTMLLIElement {
+    const item = document.createElement('li');
+    item.className = 'browser-entry-item';
+    item.append(createEntryButton(entry));
+    if (isCustomEntry(entry)) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'browser-entry-remove';
+      remove.dataset.testid = 'browser-entry-remove';
+      remove.dataset.entryId = entry.id;
+      remove.setAttribute('aria-label', `删除 ${entry.label}`);
+      remove.textContent = '×';
+      remove.addEventListener('click', () => handleRemoveEntry(entry));
+      item.append(remove);
+    }
+    return item;
+  }
+
   function renderEntries(): void {
     const nextEntries = state.entries;
     const ids = new Set(nextEntries.map((entry) => entry.id));
     for (const item of [...entryList.children]) {
-      const button = item.querySelector<HTMLButtonElement>('[data-entry-id]');
+      const button = item.querySelector<HTMLButtonElement>(
+        '[data-testid="browser-entry"]',
+      );
       const id = button?.dataset.entryId ?? '';
       if (!button || !ids.has(id)) {
         item.remove();
       }
     }
-    const existingButtons = new Map(
-      [...entryList.querySelectorAll<HTMLButtonElement>('[data-entry-id]')].map(
-        (button) => [button.dataset.entryId ?? '', button] as const,
-      ),
+    const existingItems = new Map(
+      [...entryList.children]
+        .map((item) => {
+          const button = item.querySelector<HTMLButtonElement>(
+            '[data-testid="browser-entry"]',
+          );
+          return button
+            ? ([button.dataset.entryId ?? '', item] as const)
+            : undefined;
+        })
+        .filter((pair): pair is readonly [string, HTMLLIElement] =>
+          Boolean(pair),
+        ),
     );
-    for (const item of [...entryList.children]) {
-      const button = item.querySelector<HTMLButtonElement>('[data-entry-id]');
-      if (button) {
-        existingButtons.set(button.dataset.entryId ?? '', button);
-      }
-    }
     for (const entry of nextEntries) {
-      let button = existingButtons.get(entry.id);
-      if (!button) {
-        button = createEntryButton(entry);
-      } else if (button.textContent !== entry.label) {
-        button.textContent = entry.label;
+      let item = existingItems.get(entry.id);
+      if (!item) {
+        item = createEntryItem(entry);
+      } else {
+        const button = item.querySelector<HTMLButtonElement>(
+          '[data-testid="browser-entry"]',
+        );
+        if (button && button.textContent !== entry.label) {
+          button.textContent = entry.label;
+        }
+        const remove = item.querySelector<HTMLButtonElement>(
+          '[data-testid="browser-entry-remove"]',
+        );
+        if (isCustomEntry(entry) && !remove) {
+          item.append(createEntryItem(entry).lastElementChild as HTMLElement);
+        } else if (!isCustomEntry(entry) && remove) {
+          remove.remove();
+        }
       }
-      let item = button.parentElement;
-      if (!item || item === entryList) {
-        item = document.createElement('li');
-        item.append(button);
-      }
+      item.className = 'browser-entry-item';
       entryList.append(item);
     }
   }

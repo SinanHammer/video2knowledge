@@ -557,6 +557,43 @@ describe('BrowserWorkspace', () => {
     });
   });
 
+  it('removes a remembered entry and closes its active view', async () => {
+    const h = track(await setup({ contentSize: { width: 1000, height: 600 } }));
+    await h.workspace.openCustom({
+      url: 'https://chatglm.cn/',
+      remember: true,
+      label: '智谱清言',
+    });
+    expect(h.views).toHaveLength(1);
+    const state = await h.workspace.getState();
+    const entryId = state.ok
+      ? (state.state.entries.find((entry) => entry.label === '智谱清言')?.id ??
+        '')
+      : '';
+    expect(entryId).not.toBe('');
+
+    const result = await h.workspace.removeEntry(entryId);
+    expect(result).toEqual(
+      expect.objectContaining({
+        ok: true,
+        entries: expect.arrayContaining([
+          expect.objectContaining({ id: 'deepseek' }),
+        ]),
+      }),
+    );
+    expect(h.parent.removeChildView).toHaveBeenCalledWith(h.views[0]);
+    expect(h.sent.at(-1)).toMatchObject({
+      active: null,
+      entries: expect.arrayContaining([
+        expect.objectContaining({ id: 'deepseek' }),
+      ]),
+    });
+    const afterRemoval = await h.workspace.getState();
+    expect(
+      afterRemoval.ok && afterRemoval.state.entries.map((entry) => entry.id),
+    ).toEqual(['deepseek', 'yuanbao']);
+  });
+
   it('keeps visibility controlled only by setVisible when setBounds runs', async () => {
     const h = track(await setup({ contentSize: { width: 1000, height: 600 } }));
     await h.workspace.openEntry('deepseek');

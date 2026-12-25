@@ -36,6 +36,10 @@ function withBrowserApi<T extends Record<string, unknown>>(api: T) {
       ok: true as const,
       hostname: '',
     })),
+    removeBrowserEntry: vi.fn(async () => ({
+      ok: true as const,
+      entries: [],
+    })),
     setBrowserBounds: vi.fn(async () => ({ ok: true })),
     setBrowserVisible: vi.fn(async () => ({ ok: true })),
     onBrowserStateChanged: vi.fn(() => () => undefined),

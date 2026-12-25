@@ -446,6 +446,28 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
   );
 
   dependencies.ipcMain.handle(
+    'browser:removeEntry',
+    (event, entryId: unknown) =>
+      trusted(
+        event,
+        async (id) => {
+          if (!browser) {
+            return unavailable();
+          }
+          if (typeof id !== 'string') {
+            return {
+              ok: false,
+              code: 'UNKNOWN_ENTRY',
+              message: '未知的浏览器入口。',
+            };
+          }
+          return browser.removeEntry(id);
+        },
+        entryId,
+      ),
+  );
+
+  dependencies.ipcMain.handle(
     'browser:clearProfile',
     (event, hostname: unknown) =>
       trusted(

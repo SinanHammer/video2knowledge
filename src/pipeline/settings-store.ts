@@ -33,6 +33,10 @@ export type BrowserEntrySaveResult =
   | { ok: true; entry: BrowserEntry; entries: BrowserEntry[] }
   | { ok: false; code: string; message: string };
 
+export type BrowserEntryDeleteResult =
+  | { ok: true; entries: BrowserEntry[] }
+  | { ok: false; code: string; message: string };
+
 export type LastOpenedSaveResult =
   { ok: true } | { ok: false; code: string; message: string };
 
@@ -460,6 +464,45 @@ export class SettingsStore {
     };
     await writeAtomic(this.settingsPath, settings);
     return { ok: true, entry: built.entry, entries };
+  }
+
+  async removeBrowserEntry(entryId: string): Promise<BrowserEntryDeleteResult> {
+    const readable = await this.readWritableSettings();
+    if (!readable.ok) {
+      return { ok: false, code: readable.code, message: readable.message };
+    }
+    const isDefault = DEFAULT_BROWSER_ENTRIES.some(
+      (entry) => entry.id === entryId,
+    );
+    if (isDefault) {
+      return {
+        ok: false,
+        code: 'DEFAULT_ENTRY_IMMUTABLE',
+        message: '预设站点不可删除。',
+      };
+    }
+    const existing = readable.settings.browserEntries.some(
+      (entry) => entry.id === entryId,
+    );
+    if (!existing) {
+      return {
+        ok: false,
+        code: 'UNKNOWN_ENTRY',
+        message: '未知的浏览器入口。',
+      };
+    }
+    const entries = sanitizeBrowserEntries(
+      readable.settings.browserEntries.filter((entry) => entry.id !== entryId),
+    );
+    const settings: AppSettings = {
+      ...readable.settings,
+      browserEntries: entries,
+      ...(readable.settings.lastOpened.entryId === entryId
+        ? { lastOpened: { entryId: null, openedAt: null } }
+        : {}),
+    };
+    await writeAtomic(this.settingsPath, settings);
+    return { ok: true, entries };
   }
 
   async updateLastOpened(

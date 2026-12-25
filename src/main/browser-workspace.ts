@@ -563,6 +563,23 @@ export class BrowserWorkspace {
     return { ok: true, state: this.buildState(input.entries) };
   }
 
+  async removeEntry(
+    entryId: string,
+  ): Promise<BrowserResult<{ entries: BrowserEntry[] }>> {
+    return this.enqueue(async () => {
+      const removed = await this.settingsStore.removeBrowserEntry(entryId);
+      if (!removed.ok) {
+        return removed;
+      }
+      const active = this.active;
+      if (active && active.entryId === entryId) {
+        this.closeCurrentView();
+      }
+      this.notify(removed.entries);
+      return { ok: true, entries: removed.entries };
+    });
+  }
+
   async clearProfile(
     hostnameInput: string,
   ): Promise<BrowserResult<{ hostname: string }>> {

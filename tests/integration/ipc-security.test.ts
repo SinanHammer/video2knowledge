@@ -135,6 +135,7 @@ describe('local IPC security', () => {
       'browser:getState',
       'browser:open',
       'browser:openCustom',
+      'browser:removeEntry',
       'browser:setBounds',
       'browser:setVisible',
       'results:saveUserResult',
@@ -188,6 +189,7 @@ describe('local IPC security', () => {
       'onBrowserStateChanged',
       'openBrowser',
       'openCustomBrowser',
+      'removeBrowserEntry',
       'repairCorrupt',
       'retryTask',
       'saveUserResult',
@@ -236,6 +238,7 @@ describe('local IPC security', () => {
       'browser:open',
       'browser:openCustom',
       'browser:clearProfile',
+      'browser:removeEntry',
       'browser:setBounds',
       'browser:setVisible',
     ]);
@@ -254,6 +257,7 @@ describe('local IPC security', () => {
       remember: false,
     });
     await api.clearBrowserProfile('chat.deepseek.com');
+    await api.removeBrowserEntry('custom-chatglm-cn');
     await api.setBrowserBounds({ x: 0, y: 0, width: 1, height: 1 });
     await api.setBrowserVisible(false);
     await api.getSettings();
@@ -263,7 +267,7 @@ describe('local IPC security', () => {
     for (const [channel] of invoke.mock.calls) {
       expect(allowed.has(channel)).toBe(true);
     }
-    expect(invoke).toHaveBeenCalledTimes(18);
+    expect(invoke).toHaveBeenCalledTimes(19);
   });
 
   it('rejects browser channels from a remote sender without touching state', async () => {
@@ -279,6 +283,7 @@ describe('local IPC security', () => {
       ['browser:open', ['deepseek']],
       ['browser:openCustom', [{ url: 'https://example.com/', remember: true }]],
       ['browser:clearProfile', ['chat.deepseek.com']],
+      ['browser:removeEntry', ['custom-chatglm-cn']],
       ['browser:setBounds', [{ x: 0, y: 0, width: 100, height: 100 }]],
       ['browser:setVisible', [true]],
     ] as const;

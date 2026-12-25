@@ -51,6 +51,8 @@ export function createPreloadApi(ipc: IpcRendererLike) {
     }) => ipc.invoke('browser:openCustom', input),
     clearBrowserProfile: (hostname: string) =>
       ipc.invoke('browser:clearProfile', hostname),
+    removeBrowserEntry: (entryId: string) =>
+      ipc.invoke('browser:removeEntry', entryId),
     setBrowserBounds: (rect: {
       x: number;
       y: number;

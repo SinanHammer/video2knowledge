@@ -337,6 +337,33 @@ describe('SettingsStore', () => {
       expect(raw.browserEntries).toHaveLength(2);
     });
 
+    it('removeBrowserEntry deletes a custom entry, resets lastOpened, and refuses presets', async () => {
+      await store.saveTaskRoot(path.join(directory, 'tasks'));
+      const added = await store.upsertBrowserEntry({
+        label: '智谱清言',
+        url: 'https://chatglm.cn/',
+      });
+      expect(added.ok).toBe(true);
+      const entryId = added.ok ? added.entry.id : '';
+      await store.updateLastOpened(entryId, '2026-12-25T00:00:00.000Z');
+
+      const blocked = await store.removeBrowserEntry('deepseek');
+      expect(blocked).toMatchObject({
+        ok: false,
+        code: 'DEFAULT_ENTRY_IMMUTABLE',
+      });
+      const unknown = await store.removeBrowserEntry('missing-entry');
+      expect(unknown).toMatchObject({ ok: false, code: 'UNKNOWN_ENTRY' });
+
+      const removed = await store.removeBrowserEntry(entryId);
+      expect(removed.ok).toBe(true);
+      const raw = await readRawSettings();
+      expect(
+        raw.browserEntries.map((entry: { id: string }) => entry.id),
+      ).toEqual(defaultIds);
+      expect(raw.lastOpened).toEqual({ entryId: null, openedAt: null });
+    });
+
     it('does not overwrite corrupt or future-version settings when upserting or updating lastOpened', async () => {
       const corrupt = '{ broken';
       await writeFile(settingsPath, corrupt, 'utf8');
