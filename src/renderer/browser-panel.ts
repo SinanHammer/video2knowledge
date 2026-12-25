@@ -49,6 +49,7 @@ export function renderBrowserPanel(
   container: HTMLElement,
   api: BrowserPanelApi,
   initialEntries: BrowserEntry[],
+  onBeforeViewOpen?: () => void,
 ): void {
   const state: PanelState = {
     entries: initialEntries,
@@ -76,6 +77,10 @@ export function renderBrowserPanel(
 
   const customRow = document.createElement('form');
   customRow.className = 'browser-custom-form';
+  const labelInput = document.createElement('input');
+  labelInput.dataset.testid = 'browser-custom-label';
+  labelInput.placeholder = '名称（可选）';
+  labelInput.setAttribute('aria-label', '自定义站点名称');
   const urlInput = document.createElement('input');
   urlInput.dataset.testid = 'browser-custom-url';
   urlInput.placeholder = 'https://example.com';
@@ -91,7 +96,7 @@ export function renderBrowserPanel(
   openCustom.className = 'primary';
   openCustom.dataset.testid = 'browser-open-custom';
   openCustom.textContent = '打开';
-  customRow.append(urlInput, rememberLabel, openCustom);
+  customRow.append(labelInput, urlInput, rememberLabel, openCustom);
 
   const statusRow = document.createElement('div');
   statusRow.className = 'browser-status-row';
@@ -130,6 +135,7 @@ export function renderBrowserPanel(
   }
 
   function handleEntryClick(entry: BrowserEntry): void {
+    onBeforeViewOpen?.();
     void api
       .openBrowser(entry.id)
       .then((result) => {
@@ -280,16 +286,23 @@ export function renderBrowserPanel(
 
   customRow.addEventListener('submit', (event) => {
     event.preventDefault();
+    onBeforeViewOpen?.();
     const url = urlInput.value;
     const shouldRemember = remember.checked;
+    const label = labelInput.value.trim();
     void api
-      .openCustomBrowser({ url, remember: shouldRemember })
+      .openCustomBrowser({
+        url,
+        remember: shouldRemember,
+        ...(label !== '' ? { label } : {}),
+      })
       .then((result) => {
         if (!result.ok) {
           showError(`${result.code}: ${result.message ?? '无法打开该地址'}`);
           return;
         }
         state.errorText = '';
+        labelInput.value = '';
         applyState(result.state);
       })
       .catch((error) => {

@@ -25,6 +25,7 @@ export async function renderApplication(
   const settings = await api.getSettings();
 
   if (!settings.ok) {
+    root.replaceChildren();
     renderSettingsPanel(
       root,
       api,
@@ -34,17 +35,48 @@ export async function renderApplication(
     return;
   }
 
-  const heading = document.createElement('h1');
-  heading.textContent = '本地任务';
+  const workspace = document.createElement('div');
+  workspace.className = 'workspace';
+  workspace.dataset.testid = 'workspace';
+
+  const sidebar = document.createElement('aside');
+  sidebar.className = 'workspace-sidebar';
+  sidebar.dataset.testid = 'workspace-sidebar';
+
+  const sidebarToggle = document.createElement('button');
+  sidebarToggle.type = 'button';
+  sidebarToggle.className = 'sidebar-toggle';
+  sidebarToggle.dataset.testid = 'sidebar-toggle';
+  sidebarToggle.setAttribute('aria-label', '展开或折叠任务侧栏');
+  sidebarToggle.textContent = '‹';
+  sidebarToggle.addEventListener('click', () => {
+    setSidebarCollapsed(workspace.dataset.sidebarCollapsed !== 'true');
+  });
+
   const taskContainer = document.createElement('section');
   taskContainer.className = 'task-panel';
+  taskContainer.dataset.testid = 'task-panel';
+  sidebar.append(sidebarToggle, taskContainer);
+
   const browserContainer = document.createElement('section');
   browserContainer.className = 'browser-panel-container';
-  root.replaceChildren(heading, taskContainer, browserContainer);
+  browserContainer.dataset.testid = 'browser-panel-container';
+
+  workspace.append(sidebar, browserContainer);
+  root.replaceChildren(workspace);
+
+  function setSidebarCollapsed(collapsed: boolean): void {
+    workspace.dataset.sidebarCollapsed = collapsed ? 'true' : 'false';
+    sidebarToggle.textContent = collapsed ? '›' : '‹';
+    sidebarToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  }
+
+  setSidebarCollapsed(false);
   renderTaskPanel(taskContainer, api);
   renderBrowserPanel(
     browserContainer,
     api as BrowserPanelApi,
     settings.value.browserEntries,
+    () => setSidebarCollapsed(true),
   );
 }

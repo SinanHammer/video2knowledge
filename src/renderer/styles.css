@@ -23,6 +23,7 @@
 
 body {
   margin: 0;
+  overflow: hidden;
   font-family:
     'Segoe UI',
     'Microsoft YaHei',
@@ -35,9 +36,61 @@ body {
 }
 
 #root {
-  max-width: 880px;
-  margin: 0 auto;
-  padding: calc(var(--spacing-unit) * 4) calc(var(--spacing-unit) * 3);
+  height: 100vh;
+  padding: calc(var(--spacing-unit) * 2);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+  gap: calc(var(--spacing-unit) * 2);
+  height: 100%;
+  min-height: 0;
+}
+
+.workspace[data-sidebar-collapsed='true'] {
+  grid-template-columns: 28px minmax(0, 1fr);
+}
+
+.workspace-sidebar {
+  display: flex;
+  align-items: stretch;
+  min-height: 0;
+  min-width: 0;
+}
+
+.sidebar-toggle {
+  flex: 0 0 28px;
+  padding: 0;
+  border-radius: var(--radius) 0 0 var(--radius);
+  border-right: none;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--color-text-secondary);
+}
+
+.workspace[data-sidebar-collapsed='true'] .sidebar-toggle {
+  border-radius: var(--radius);
+  border-right: 1px solid var(--color-border);
+}
+
+.workspace[data-sidebar-collapsed='true'] .task-panel {
+  display: none;
+}
+
+.task-panel,
+.browser-panel-container {
+  min-height: 0;
+  min-width: 0;
+}
+
+.task-panel {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.browser-panel-container {
+  display: flex;
 }
 
 h1 {
@@ -292,16 +345,21 @@ ul {
   color: var(--color-danger);
 }
 
-.browser-panel-container {
-  margin-top: calc(var(--spacing-unit) * 3);
-}
-
 .browser-panel {
-  padding: calc(var(--spacing-unit) * 3);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  padding: calc(var(--spacing-unit) * 2) calc(var(--spacing-unit) * 3);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
+}
+
+.browser-panel h2 {
+  margin-bottom: var(--spacing-unit);
 }
 
 .browser-toolbar {
@@ -309,7 +367,7 @@ ul {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-unit);
-  margin-bottom: calc(var(--spacing-unit) * 2);
+  margin-bottom: var(--spacing-unit);
 }
 
 .browser-entry-list {
@@ -327,11 +385,15 @@ ul {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-unit);
-  margin-bottom: calc(var(--spacing-unit) * 2);
+  margin-bottom: var(--spacing-unit);
 }
 
 .browser-custom-form input:not([type='checkbox']) {
   flex: 1 1 260px;
+}
+
+.browser-custom-form input[data-testid='browser-custom-label'] {
+  flex: 0 1 160px;
 }
 
 .browser-remember {
@@ -385,7 +447,8 @@ ul {
 }
 
 .browser-view-host {
-  min-height: 320px;
+  flex: 1;
+  min-height: 240px;
   border: 1px dashed var(--color-border);
   border-radius: var(--radius);
   background: var(--color-bg);

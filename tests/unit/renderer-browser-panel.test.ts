@@ -197,6 +197,53 @@ describe('browser panel', () => {
     expect(api.getBrowserState).not.toHaveBeenCalled();
   });
 
+  it('uses a two-column workspace with the browser beside the task panel', async () => {
+    const { api } = createApi();
+    await render(api);
+
+    const workspace = document.querySelector('[data-testid="workspace"]');
+    expect(workspace).not.toBeNull();
+    expect(
+      workspace?.querySelector('[data-testid="task-panel"]'),
+    ).not.toBeNull();
+    expect(
+      workspace?.querySelector('[data-testid="browser-panel"]'),
+    ).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid="browser-view-host"]'),
+    ).not.toBeNull();
+  });
+
+  it('collapses the task sidebar when opening a browser entry and expands it again', async () => {
+    const { api } = createApi({
+      openBrowser: vi.fn(async () => ({
+        ok: true as const,
+        state: {
+          entries: structuredClone(defaultEntries),
+          active: activeState({ loading: true }),
+          lastError: null,
+        },
+      })),
+    });
+    await render(api);
+    const workspace = document.querySelector<HTMLElement>(
+      '[data-testid="workspace"]',
+    ) as HTMLElement;
+    expect(workspace.dataset.sidebarCollapsed).not.toBe('true');
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="browser-entry"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(workspace.dataset.sidebarCollapsed).toBe('true'),
+    );
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="sidebar-toggle"]')
+      ?.click();
+    expect(workspace.dataset.sidebarCollapsed).not.toBe('true');
+  });
+
   it('renders the local task panel beside the browser entries and a hidden view host', async () => {
     const { api } = createApi();
     await render(api);
@@ -272,6 +319,62 @@ describe('browser panel', () => {
         '[data-testid="browser-clear-profile"]',
       )?.disabled,
     ).toBe(false);
+  });
+
+  it('submits a custom label with the URL when remembering a site', async () => {
+    const openCustomBrowser = vi.fn(async () => ({
+      ok: true as const,
+      state: {
+        entries: [
+          ...structuredClone(defaultEntries),
+          {
+            id: 'custom-chatglm-cn',
+            label: '智谱清言',
+            url: 'https://chatglm.cn/',
+          },
+        ],
+        active: activeState({
+          entryId: 'custom-chatglm-cn',
+          url: 'https://chatglm.cn/',
+          hostname: 'chatglm.cn',
+        }),
+        lastError: null,
+      },
+    }));
+    const { api } = createApi({ openCustomBrowser });
+    await render(api);
+
+    const labelInput = document.querySelector<HTMLInputElement>(
+      '[data-testid="browser-custom-label"]',
+    ) as HTMLInputElement;
+    const urlInput = document.querySelector<HTMLInputElement>(
+      '[data-testid="browser-custom-url"]',
+    ) as HTMLInputElement;
+    const remember = document.querySelector<HTMLInputElement>(
+      '[data-testid="browser-remember"]',
+    ) as HTMLInputElement;
+    labelInput.value = '智谱清言';
+    urlInput.value = 'https://chatglm.cn/';
+    remember.checked = true;
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="browser-open-custom"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(openCustomBrowser).toHaveBeenCalledWith({
+        url: 'https://chatglm.cn/',
+        remember: true,
+        label: '智谱清言',
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(
+        [...document.querySelectorAll('[data-testid="browser-entry"]')].map(
+          (button) => button.textContent,
+        ),
+      ).toContain('智谱清言'),
+    );
   });
 
   it('submits a custom URL with the remember flag and surfaces validation errors', async () => {
