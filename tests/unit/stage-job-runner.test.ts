@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createStageJobRunner, type StageWorkerChild } from '../../src/main/stage-job-runner.js';
-import type { Bili23JobRequest, Bili23WorkerEvent } from '../../src/shared/download-contracts.js';
+import {
+  createStageJobRunner,
+  type StageWorkerChild,
+} from '../../src/main/stage-job-runner.js';
+import type {
+  Bili23JobRequest,
+  Bili23WorkerEvent,
+} from '../../src/shared/download-contracts.js';
 
 class FakeChild implements StageWorkerChild {
   readonly listeners: {
@@ -61,7 +67,12 @@ function environmentRequest(): Bili23JobRequest {
 }
 
 function shortLinkRequest(): Bili23JobRequest {
-  return { jobId: 'probe-1', kind: 'probe-short-link', source: 'b23.tv/abc', episodeNumber: 1 };
+  return {
+    jobId: 'probe-1',
+    kind: 'probe-short-link',
+    source: 'b23.tv/abc',
+    episodeNumber: 1,
+  };
 }
 
 function materialRequest(): Bili23JobRequest {
@@ -175,7 +186,12 @@ describe('createStageJobRunner', () => {
       jobId: 'job-material',
       kind: 'done',
       ok: false,
-      error: { code: 'DOWNLOAD_FAILED', needsUser: false, message: 'x', retryAction: 'y' },
+      error: {
+        code: 'DOWNLOAD_FAILED',
+        needsUser: false,
+        message: 'x',
+        retryAction: 'y',
+      },
       artifacts: [],
     });
     const event = await pending;

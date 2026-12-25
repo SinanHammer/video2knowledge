@@ -12,7 +12,6 @@ import {
 import { SettingsStore } from '../pipeline/settings-store.js';
 import { TaskStore } from '../pipeline/task-store.js';
 import { TaskOrchestration } from './task-orchestration.js';
-import { getDownloadError } from '../shared/download-contracts.js';
 import {
   BrowserWorkspace,
   type BrowserViewLike,

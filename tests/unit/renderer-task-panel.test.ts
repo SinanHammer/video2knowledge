@@ -1889,7 +1889,8 @@ describe('task panel stage feedback', () => {
         { name: 'link', status: 'pending', attempt: 0 },
       ],
     };
-    const longTitle = '【漫士】宇宙中找不到外星人，意味着我们的未来很危险'.repeat(3);
+    const longTitle =
+      '【漫士】宇宙中找不到外星人，意味着我们的未来很危险'.repeat(3);
     let title = '';
     const api = panelApi(detail);
     api.listTasks.mockImplementation(async () => ({
@@ -1925,8 +1926,9 @@ describe('task panel stage feedback', () => {
     expect(refreshedButton?.textContent?.endsWith('…')).toBe(true);
     expect([...(refreshedButton?.textContent ?? '')].length).toBe(61);
     expect(refreshedButton?.title).toBe(longTitle);
-    (window as unknown as { __taskPanelCleanup?: () => void })
-      .__taskPanelCleanup?.();
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
     container.remove();
   });
 
@@ -1960,8 +1962,9 @@ describe('task panel stage feedback', () => {
       document.querySelector<HTMLButtonElement>('[data-testid="task-item"]')
         ?.title,
     ).toBe(shortTitle);
-    (window as unknown as { __taskPanelCleanup?: () => void })
-      .__taskPanelCleanup?.();
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
     container.remove();
   });
 });

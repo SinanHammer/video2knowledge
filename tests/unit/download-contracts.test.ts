@@ -49,7 +49,9 @@ describe('download contracts', () => {
     expect(getDownloadError('NETWORK_ERROR')?.needsUser).toBe(false);
     expect(getDownloadError('WORKER_CRASHED')?.needsUser).toBe(false);
     expect(getDownloadError('WORKER_TIMEOUT')?.needsUser).toBe(false);
-    expect(getDownloadError('WORKER_TIMEOUT')?.retryAction).toContain('重试该阶段');
+    expect(getDownloadError('WORKER_TIMEOUT')?.retryAction).toContain(
+      '重试该阶段',
+    );
     expect(getDownloadError('CONFIG_ERROR')?.retryAction).toContain(
       'bili23 --no-color login qr',
     );

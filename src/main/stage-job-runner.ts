@@ -1,4 +1,8 @@
-import { getDownloadError, type Bili23JobRequest, type Bili23WorkerEvent } from '../shared/download-contracts.js';
+import {
+  getDownloadError,
+  type Bili23JobRequest,
+  type Bili23WorkerEvent,
+} from '../shared/download-contracts.js';
 
 export interface StageWorkerChild {
   on(event: 'message', listener: (message: unknown) => void): unknown;
@@ -8,7 +12,11 @@ export interface StageWorkerChild {
 }
 
 export interface StageJobRunnerDeps {
-  fork(workerPath: string, args: string[], options: { serviceName: string }): StageWorkerChild;
+  fork(
+    workerPath: string,
+    args: string[],
+    options: { serviceName: string },
+  ): StageWorkerChild;
   workerPath: string;
   fallbackTimeoutMs?: number | undefined;
   timeoutMs?: number | undefined;
@@ -22,7 +30,10 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 const MIN_TIMEOUT_MS = 1_000;
 const MAX_TIMEOUT_MS = 600_000;
 
-function resolveTimeoutMs(request: Bili23JobRequest, deps: StageJobRunnerDeps): number | null {
+function resolveTimeoutMs(
+  request: Bili23JobRequest,
+  deps: StageJobRunnerDeps,
+): number | null {
   // Long-running downloads are bounded by bili23 retries and user cancellation.
   if (request.kind === 'run-stage' && request.stage === 'material') {
     return null;
@@ -32,13 +43,19 @@ function resolveTimeoutMs(request: Bili23JobRequest, deps: StageJobRunnerDeps): 
   }
   const raw = deps.fallbackTimeoutMs ?? DEFAULT_TIMEOUT_MS;
   const value =
-    typeof raw === 'number' && Number.isInteger(raw) && raw >= MIN_TIMEOUT_MS && raw <= MAX_TIMEOUT_MS
+    typeof raw === 'number' &&
+    Number.isInteger(raw) &&
+    raw >= MIN_TIMEOUT_MS &&
+    raw <= MAX_TIMEOUT_MS
       ? raw
       : DEFAULT_TIMEOUT_MS;
   return value;
 }
 
-function isWorkerEvent(value: unknown, jobId: string): value is Bili23WorkerEvent {
+function isWorkerEvent(
+  value: unknown,
+  jobId: string,
+): value is Bili23WorkerEvent {
   if (!value || typeof value !== 'object') {
     return false;
   }
@@ -111,7 +128,9 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
         resolve(event);
       };
 
-      const failureEvent = (code: 'WORKER_CRASHED' | 'WORKER_TIMEOUT'): Bili23WorkerEvent => ({
+      const failureEvent = (
+        code: 'WORKER_CRASHED' | 'WORKER_TIMEOUT',
+      ): Bili23WorkerEvent => ({
         jobId: request.jobId,
         kind: 'done',
         ok: false,
@@ -142,25 +161,31 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
             clearTimer(timeoutTimer);
             timeoutTimer = null;
           }
-          graceTimer = setTimer(() => finish(failureEvent('WORKER_CRASHED')), EXIT_GRACE_MS);
+          graceTimer = setTimer(
+            () => finish(failureEvent('WORKER_CRASHED')),
+            EXIT_GRACE_MS,
+          );
           return;
         }
         finish(failureEvent('WORKER_CRASHED'));
       });
 
       if (timeoutMs !== null) {
-        timeoutTimer = setTimer(() => {
-          timeoutTimer = null;
-          if (cleanExit || messageReceived || settled) {
-            return;
-          }
-          try {
-            child.kill();
-          } catch {
-            // The worker may already have exited.
-          }
-          finish(failureEvent('WORKER_TIMEOUT'));
-        }, Math.max(0, timeoutMs - (now() - startedAt)));
+        timeoutTimer = setTimer(
+          () => {
+            timeoutTimer = null;
+            if (cleanExit || messageReceived || settled) {
+              return;
+            }
+            try {
+              child.kill();
+            } catch {
+              // The worker may already have exited.
+            }
+            finish(failureEvent('WORKER_TIMEOUT'));
+          },
+          Math.max(0, timeoutMs - (now() - startedAt)),
+        );
       }
 
       try {
