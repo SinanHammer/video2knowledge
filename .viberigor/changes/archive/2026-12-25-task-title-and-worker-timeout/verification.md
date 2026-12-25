@@ -39,7 +39,7 @@
 - **集成**：`npm test -- --testTimeout=20000` 373 passed / 3 skipped，2 个集成用例因并行负载超时；串行重跑两文件 36/36 通过。
 - **兼容性回归**：`task.json` `schemaVersion: 1` 不变；`tasks:list`/`tasks:create` 响应形状不变；`CONFIG_ERROR` 的 `needsUser:false` 不变；既有错误码与凭据信任边界不变。
 - **端到端**：`npm run make` 退 0；真机 `bili23` 命令与缺 config/cookie 状态已核验；未做 GUI 窗口像素验证。
-- **最终结果**：`npm test -- --maxWorkers=1 --testTimeout=30000` 32 文件 375 passed / 3 skipped（0 失败）；修复同步取消监听顺序后 `npx vitest run tests/unit/stage-job-runner.test.ts` 14/14 通过；`npm run lint`、`npm run typecheck` 退 0。
+- **最终结果**：`npm test -- --maxWorkers=1 --testTimeout=30000` 32 文件 375 passed / 3 skipped（0 失败）；修复同步取消监听顺序后 `npx vitest run tests/unit/stage-job-runner.test.ts` 14/14 通过；`npm run lint`、`npm run typecheck` 退 0。后续把 `maxWorkers: 4`、`testTimeout: 30000` 固化进 `vitest.config.ts`，使 `npm test` 免参数并行（32 文件 378 passed / 3 skipped，多次运行 0 失败；39–120s 随机器负载波动）。
 - **未解决**：`TaskSummary.currentStage` 表示「首个未成功阶段」而非「是否运行中」，因此任务列表的自动轮询仅在该任务被打开后由 `renderDetail` 启动；若启动应用时已有运行中任务且用户未打开它，列表标题不会自动刷新，直到用户打开任一任务或手动刷新。
 - **性能与安全**：环境检查固定约 6s（两次 `bili23` 冷启动），短作业 60s 上界；`probeEnvironment` 只做 `fileExists` 存在性检查，不读取配置或 Cookie 内容；`CONFIG_ERROR.retryAction` 不含本机路径，符合 `sanitizeDiagnostic` 脱敏口径。
 
