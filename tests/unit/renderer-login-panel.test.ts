@@ -256,8 +256,20 @@ describe('renderer login panel', () => {
     expect(panel(container).dataset.phase).toBe('succeeded');
     expect(container.querySelector('[data-testid="login-qr"] svg')).toBeNull();
     expect(
+      container
+        .querySelector('[data-testid="login-qr-card"]')
+        ?.hasAttribute('hidden'),
+    ).toBe(true);
+    expect(
+      container.querySelector('[data-testid="login-qr-countdown"]')
+        ?.textContent,
+    ).toBe('');
+    expect(
       container.querySelector('[data-testid="login-qr-hint"]')?.textContent,
     ).toContain('登录成功');
+    expect(
+      container.querySelector('[data-testid="login-status"]')?.textContent,
+    ).toContain('登录成功，已写入 cookie.json');
     expect(check).toHaveBeenCalledTimes(1);
     expect(panel(container).dataset.credentials).toBe('configured');
     expect(button(container, 'login-start').disabled).toBe(false);

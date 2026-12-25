@@ -245,10 +245,8 @@ export function renderLoginPanel(
     refreshButton.hidden = phase !== 'expired';
     refreshButton.disabled = phase !== 'expired';
     if (phase === 'succeeded') {
-      qrCard.hidden = false;
-      qrHolder.replaceChildren();
-      renderedQrUrl = null;
-      renderedQrSvg = '';
+      qrCard.hidden = true;
+      stopCountdown();
       qrHint.textContent = '扫码登录成功，已写入登录凭据。';
       countdown.textContent = '';
     } else {
@@ -256,6 +254,16 @@ export function renderLoginPanel(
         phase === 'scanned'
           ? '已扫码，请在手机上点击确认'
           : '请使用手机哔哩哔哩客户端扫描二维码';
+      if (state.qrUrl) {
+        stopCountdown();
+        updateCountdown();
+        if (phase === 'waiting' || phase === 'scanned') {
+          countdownTimer = setInterval(updateCountdown, 1000);
+        }
+      } else {
+        stopCountdown();
+        countdown.textContent = '';
+      }
     }
     if (state.running && phase !== 'scanned' && phase !== 'waiting') {
       // starting: no qr yet
@@ -268,16 +276,6 @@ export function renderLoginPanel(
     } else {
       status.textContent = phaseLabel(phase);
     }
-    if (state.qrUrl) {
-      stopCountdown();
-      updateCountdown();
-      if (phase === 'waiting' || phase === 'scanned') {
-        countdownTimer = setInterval(updateCountdown, 1000);
-      }
-    } else {
-      stopCountdown();
-      countdown.textContent = '';
-    }
     if (state.running) {
       startPolling();
     } else {
@@ -289,7 +287,7 @@ export function renderLoginPanel(
         !credentialsCheckedForSuccess
       ) {
         credentialsCheckedForSuccess = true;
-        void refreshCredentials();
+        void refreshCredentials(true);
       }
     }
   };
@@ -312,15 +310,17 @@ export function renderLoginPanel(
     layout();
   };
 
-  const refreshCredentials = async (): Promise<void> => {
+  const refreshCredentials = async (preserveStatus = false): Promise<void> => {
     const result = await api.checkBiliCredentials();
     if (closed || !result.ok) {
       return;
     }
     const configured = result.configured;
-    status.textContent = configured
-      ? '已检测到登录凭据，环境检查可以重试。'
-      : '尚未检测到登录凭据，请完成上方二维码扫码登录。';
+    if (!preserveStatus) {
+      status.textContent = configured
+        ? '已检测到登录凭据，环境检查可以重试。'
+        : '尚未检测到登录凭据，请完成上方二维码扫码登录。';
+    }
     checkButton.disabled = false;
     section.dataset.credentials = configured ? 'configured' : 'missing';
     onCredentialsChanged?.(configured);

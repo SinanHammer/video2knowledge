@@ -32,7 +32,7 @@ The renderer SHALL expose a "B 站登录" panel that starts a QR login through a
 #### Scenario: Login succeeds and credentials file is written
 - **GIVEN** the user confirms the login on the phone and the poll returns `data.code: 0` with a callback URL carrying `SESSDATA`
 - **WHEN** the worker handles the success
-- **THEN** the worker writes `cookie.json` into the resolved config directory with `SESSDATA`, `bili_jct`, `DedeUserID`, `DedeUserID__ckMd5` (only those fields, `JSON.stringify(cookies, null, 2)`, atomic replace), posts `done` with `{ ok: true, code: 0 }`, and the runner's state becomes `running: false, code: 0, phase: 'succeeded'` and the panel calls `bili:checkCredentials`
+- **THEN** the worker writes `cookie.json` into the resolved config directory with `SESSDATA`, `bili_jct`, `DedeUserID`, `DedeUserID__ckMd5` (only those fields, `JSON.stringify(cookies, null, 2)`, atomic replace), posts `done` with `{ ok: true, code: 0 }`, and the runner's state becomes `running: false, code: 0, phase: 'succeeded'`; the panel calls `bili:checkCredentials`, hides the QR card, clears the countdown, and keeps the success message visible
 
 #### Scenario: User cancels a running login
 - **GIVEN** a login is running
