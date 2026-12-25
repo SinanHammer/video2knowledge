@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义应用级设置的首次选择、任务根目录校验、浏览器预设入口、持久化格式以及损坏或版本过高文件的恢复行为，为所有任务目录提供经过验证的可写位置。
+定义应用级设置的首次选择、任务根目录校验、浏览器预设入口与自定义命名/删除入口、持久化格式以及损坏或版本过高文件的恢复行为，为所有任务目录提供经过验证的可写位置。
 
 ## Requirements
 
@@ -34,7 +34,7 @@ The application MUST validate that the configured task root exists and remains w
 - **THEN** the channel returns `{ ok: false, code: 'ROOT_UNAVAILABLE', message }` and the panel shows the root-unavailable state with a task-root selection control instead of an empty list
 
 ### Requirement: Default browser entries are persisted
-The application MUST store two immutable default browser entries, `deepseek` and `yuanbao`, in `settings.json` and MUST allow custom HTTPS entries to be appended to `browserEntries` only when the user opts in.
+The application MUST store two immutable default browser entries, `deepseek` and `yuanbao`, in `settings.json` and MUST allow custom HTTPS entries to be appended to `browserEntries` only when the user opts in. Custom entries MAY be given a user-defined `label` at creation and MAY be removed later, while the two defaults are immutable.
 
 #### Scenario: Settings written for first time
 - **GIVEN** no settings file exists
@@ -45,6 +45,18 @@ The application MUST store two immutable default browser entries, `deepseek` and
 - **GIVEN** settings are valid and the browser panel has a custom HTTPS URL with remember enabled
 - **WHEN** the user opens the custom site
 - **THEN** an entry with a unique id, label, and HTTPS URL without fragment is appended after the two defaults and written atomically with `schemaVersion: 1`
+- **AND** the label uses the user-provided custom name when present, otherwise the hostname
+
+#### Scenario: Custom entry is removed and persisted
+- **GIVEN** settings contain valid custom entries
+- **WHEN** the user removes a custom entry by its id
+- **THEN** only that entry is removed from `browserEntries` atomically
+- **AND** if `lastOpened.entryId` pointed to it, `lastOpened.entryId` is set to null
+- **AND** the two defaults remain first and other custom entries are unchanged
+
+#### Scenario: Default entry removal is rejected
+- **WHEN** a removal request targets `deepseek`, `yuanbao`, or an unknown id
+- **THEN** `browserEntries` is unchanged and the request returns `{ ok: false }` without overwriting settings
 
 #### Scenario: Custom entry is temporary
 - **GIVEN** settings are valid and the browser panel has a custom HTTPS URL with remember disabled

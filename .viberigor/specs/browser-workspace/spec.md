@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义主窗口内独立浏览器面板的远端视图安全边界、预设与自定义 HTTPS 入口、按 hostname 隔离的站点档案，以及按单个 hostname 清除档案的行为与错误码。
+定义主窗口内独立浏览器面板的左右分栏布局与左侧折叠、远端视图安全边界、预设与自定义 HTTPS 入口（含自定义命名）、按 hostname 隔离的站点档案、单个 hostname 档案清除以及删除已记住自定义站点的行为与错误码。
 
 ## Requirements
 
@@ -14,6 +14,14 @@ The application MUST render the browser panel beside the local task panel in the
 - **WHEN** the user clicks the DeepSeek or Yuanbao entry in the browser panel
 - **THEN** the remote page loads in a WebContentsView while the local task panel remains visible
 - **AND** the menu bar and local renderer stay operable
+- **AND** the browser panel occupies the right side of the split workspace while the task panel occupies the left side
+
+#### Scenario: Left task sidebar collapses on browser entry
+- **GIVEN** the split workspace is rendered with the left task panel expanded
+- **WHEN** the user opens a preset entry or submits a custom HTTPS URL
+- **THEN** the left task sidebar collapses automatically to a narrow toggle strip
+- **AND** the remote view expands to use the freed width
+- **AND** the user can toggle the sidebar button to expand or collapse it again
 
 #### Scenario: Browser panel unavailable without valid settings
 - **GIVEN** settings are missing, corrupt, or future-version
@@ -44,7 +52,7 @@ The remote WebContentsView MUST use `nodeIntegration: false`, `contextIsolation:
 - **THEN** the permission request and check handlers deny the request
 
 ### Requirement: Preset entries are fixed and custom HTTPS entries are opt-in
-The application MUST provide immutable `deepseek` and `yuanbao` entries and MUST allow a custom HTTPS URL to be opened temporarily or saved to `settings.browserEntries` only when the user opts in.
+The application MUST provide immutable `deepseek` and `yuanbao` entries and MUST allow a custom HTTPS URL to be opened temporarily or saved to `settings.browserEntries` only when the user opts in. A custom entry MAY carry an optional user-defined label; when omitted, its hostname is used as the label.
 
 #### Scenario: Unknown entry is rejected without creating a view
 - **WHEN** the browser open channel receives an entry id not present in `browserEntries`
@@ -64,12 +72,21 @@ The application MUST provide immutable `deepseek` and `yuanbao` entries and MUST
 - **GIVEN** a valid HTTPS URL and the remember option is true
 - **WHEN** the user opens the custom site
 - **THEN** an entry with a unique `id`, `label`, and URL without fragment is appended to `settings.browserEntries` atomically
+- **AND** the label is the user-provided custom name when one was supplied, otherwise the hostname
 - **AND** opening the same hostname again reuses the existing entry without duplicate entries
 - **AND** after restart the entry is still listed
+
+#### Scenario: Remembered custom site is deleted
+- **GIVEN** a remembered custom entry is listed in the browser panel
+- **WHEN** the user clicks its delete control
+- **THEN** the entry is removed from `settings.browserEntries` atomically and disappears from the list
+- **AND** if that entry was active, the remote view is closed and active state becomes null
+- **AND** other entries and their site profiles are unchanged
 
 #### Scenario: Default entries cannot be removed
 - **WHEN** settings are loaded from any valid or partially invalid file
 - **THEN** the `deepseek` and `yuanbao` entries are present first and no API exists to remove them
+- **AND** the browser panel shows no delete control for those default entries
 
 ### Requirement: Site profiles are isolated per hostname and cleared individually
 The application MUST isolate site profiles by `persist:v1:<hostname>` and MUST clear only the requested hostname's profile without modifying settings or task files.

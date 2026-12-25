@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义 BV 号和完整 B 站视频 URL 的本地规范化、单分 P 任务创建、七阶段初始状态、同 URL 去重、任务列表和重启恢复，为后续外部下载与证据处理提供稳定任务入口。
+定义 BV 号和完整 B 站视频 URL 的本地规范化、单分 P 任务创建、七阶段初始状态、同 URL 去重、任务列表与阶段流程展示和重启恢复，为后续外部下载与证据处理提供稳定任务入口。
 
 ## Requirements
 
@@ -67,6 +67,12 @@ The application MUST list valid tasks under the configured task root ordered by 
 - **GIVEN** the user has created one local task
 - **WHEN** the application exits and starts again
 - **THEN** the task appears in the list and opens with its seven-stage record
+
+#### Scenario: Stage flow stays readable in a narrow sidebar
+- **GIVEN** a task detail is rendered in the left task sidebar
+- **WHEN** the seven stages are displayed
+- **THEN** each stage occupies one compact row with a step number, localized Chinese stage name, and localized status capsule, with no vertical wrapping of short labels
+- **AND** timestamps, error codes, guidance, and action buttons are hidden from the primary row, appearing only in a secondary detail row when present
 
 #### Scenario: Restart preserves result state without persisting the draft inside task.json
 - **GIVEN** a task with a saved `result/user-result.md` and `result.status='awaiting_result'` or `'validated'`
