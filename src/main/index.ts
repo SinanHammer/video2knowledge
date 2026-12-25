@@ -12,11 +12,7 @@ import {
 import { SettingsStore } from '../pipeline/settings-store.js';
 import { TaskStore } from '../pipeline/task-store.js';
 import { TaskOrchestration } from './task-orchestration.js';
-import {
-  getDownloadError,
-  type Bili23JobRequest,
-  type Bili23WorkerEvent,
-} from '../shared/download-contracts.js';
+import { getDownloadError } from '../shared/download-contracts.js';
 import {
   BrowserWorkspace,
   type BrowserViewLike,
@@ -28,6 +24,7 @@ import {
   configureRendererScheme,
   registerRendererProtocol,
 } from './protocol.js';
+import { createStageJobRunner } from './stage-job-runner.js';
 import {
   startApplicationShell,
   syncLocalViewBounds,
@@ -80,79 +77,17 @@ void startApplicationShell(async () => {
     ? [new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin]
     : ['app://video2knowledge'];
 
-  // One utilityProcess per stage job: fork the built worker entry, send the
-  // job, await its done event, and treat an exit without result as a crash.
+  // One utilityProcess per stage job: bounded short jobs, fork/postMessage
+  // failures reported as WORKER_CRASHED, and hangs reported as WORKER_TIMEOUT.
   const workerPath = path.join(currentDirectory, 'worker.cjs');
-  const runJob = (
-    request: Bili23JobRequest,
-    controls?: { onCancelReady?: (cancel: () => void) => void },
-  ): Promise<Bili23WorkerEvent> =>
-    new Promise((resolve) => {
-      const child = utilityProcess.fork(workerPath, [], {
-        serviceName: 'video2knowledge-stage-worker',
-      });
-      let settled = false;
-      let messageReceived = false;
-      const finish = (event: Bili23WorkerEvent) => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        resolve(event);
-      };
-      controls?.onCancelReady?.(() => {
-        try {
-          child.kill();
-        } catch {
-          // The worker may already have exited; the cancel timeout still settles.
-        }
-      });
-      const crashEvent = (): Bili23WorkerEvent => ({
-        jobId: request.jobId,
-        kind: 'done',
-        ok: false,
-        error: getDownloadError('WORKER_CRASHED')!,
-        artifacts: [],
-      });
-      const isWorkerEvent = (value: unknown): value is Bili23WorkerEvent => {
-        if (!value || typeof value !== 'object') {
-          return false;
-        }
-        const event = value as Partial<Bili23WorkerEvent>;
-        if (event.kind !== 'done' || event.jobId !== request.jobId) {
-          return false;
-        }
-        if (event.ok === true) {
-          return (
-            !!event.outcome &&
-            typeof event.outcome === 'object' &&
-            'kind' in event.outcome
-          );
-        }
-        return (
-          event.ok === false &&
-          !!event.error &&
-          typeof event.error.code === 'string' &&
-          Array.isArray(event.artifacts)
-        );
-      };
-      child.on('message', (message: unknown) => {
-        if (isWorkerEvent(message)) {
-          messageReceived = true;
-          finish(message);
-        }
-      });
-      child.on('exit', (code: number) => {
-        // Electron may deliver `exit` before the queued `message`; a clean
-        // exit right after a result is not a crash.
-        if (code === 0 && !messageReceived) {
-          setTimeout(() => finish(crashEvent()), 50);
-          return;
-        }
-        finish(crashEvent());
-      });
-      child.postMessage(request);
-    });
+  const runJob = createStageJobRunner({
+    fork: (target, args, options) => utilityProcess.fork(target, args, options),
+    workerPath,
+    fallbackTimeoutMs: (() => {
+      const raw = process.env.VIDEO2KNOWLEDGE_STAGE_TIMEOUT_MS;
+      return raw === undefined ? undefined : Number(raw);
+    })(),
+  });
 
   const taskOrchestration = new TaskOrchestration({
     taskStore,

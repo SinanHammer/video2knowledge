@@ -104,7 +104,7 @@ const DOWNLOAD_ERROR_TABLE: Record<string, DownloadErrorInfo> = {
     code: 'CONFIG_ERROR',
     needsUser: false,
     message: 'bili23 配置错误。',
-    retryAction: '检查 bili23 配置后重试。',
+    retryAction: '运行 bili23 --no-color login qr 初始化配置并登录后重试。',
   },
   DOWNLOAD_CANCELLED: {
     code: 'DOWNLOAD_CANCELLED',
@@ -141,6 +141,12 @@ const DOWNLOAD_ERROR_TABLE: Record<string, DownloadErrorInfo> = {
     needsUser: false,
     message: '处理进程异常退出。',
     retryAction: '重试该阶段。',
+  },
+  WORKER_TIMEOUT: {
+    code: 'WORKER_TIMEOUT',
+    needsUser: false,
+    message: '阶段处理超时，已停止该次执行。',
+    retryAction: '重试该阶段；若反复超时，请检查 bili23 与网络连接后重试。',
   },
   INTERRUPTED: {
     code: 'INTERRUPTED',
