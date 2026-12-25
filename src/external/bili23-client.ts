@@ -178,6 +178,10 @@ export class Bili23Client {
     if (configPath.length === 0) {
       return this.wrap(getDownloadError('CONFIG_ERROR')!, configRun);
     }
+    const configConfigured = await this.fileExists(configPath);
+    if (!configConfigured) {
+      return this.wrap(getDownloadError('CONFIG_ERROR')!, configRun);
+    }
     const cookiePath = path.join(path.dirname(configPath), 'cookie.json');
     const cookieConfigured = await this.fileExists(cookiePath);
     return {

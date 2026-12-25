@@ -67,6 +67,7 @@ function createClient(
 describe('bili23 client', () => {
   describe('probeEnvironment', () => {
     it('records version and credential existence on success (spec R1: Version is recorded)', async () => {
+      await fs.writeFile(path.join(temp.configDir, 'config.json'), '{}', 'utf8');
       const client = createClient();
       const result = await client.probeEnvironment();
       expect(result).toEqual({
@@ -77,6 +78,7 @@ describe('bili23 client', () => {
     });
 
     it('reports cookie.json existence without reading its content (spec R7: Credential file content is never read)', async () => {
+      await fs.writeFile(path.join(temp.configDir, 'config.json'), '{}', 'utf8');
       await fs.writeFile(
         path.join(temp.configDir, 'cookie.json'),
         'TOPSECRET-COOKIE-CONTENT',
@@ -95,9 +97,29 @@ describe('bili23 client', () => {
         version: '3.0.0',
         cookieConfigured: true,
       });
-      expect(existenceCalls.length).toBe(1);
-      expect(existenceCalls[0]).toBe(path.join(temp.configDir, 'cookie.json'));
+      expect(existenceCalls).toEqual([
+        path.join(temp.configDir, 'config.json'),
+        path.join(temp.configDir, 'cookie.json'),
+      ]);
       expect(JSON.stringify(result)).not.toContain('TOPSECRET');
+    });
+
+    it('fails with CONFIG_ERROR and login guidance when config.json is missing', async () => {
+      const existenceCalls: string[] = [];
+      const client = createClient({
+        fileExists: async (target) => {
+          existenceCalls.push(target);
+          return false;
+        },
+      });
+      const result = await client.probeEnvironment();
+      expect(result.ok).toBe(false);
+      expect(existenceCalls).toEqual([path.join(temp.configDir, 'config.json')]);
+      if (!result.ok) {
+        expect(result.error.code).toBe('CONFIG_ERROR');
+        expect(result.error.needsUser).toBe(false);
+        expect(result.error.retryAction).toContain('bili23 --no-color login qr');
+      }
     });
 
     it('fails with BILI23_NOT_FOUND when the CLI is missing (spec R1: CLI missing)', async () => {

@@ -48,6 +48,11 @@ describe('download contracts', () => {
     expect(getDownloadError('CREDENTIALS_REQUIRED')?.needsUser).toBe(true);
     expect(getDownloadError('NETWORK_ERROR')?.needsUser).toBe(false);
     expect(getDownloadError('WORKER_CRASHED')?.needsUser).toBe(false);
+    expect(getDownloadError('WORKER_TIMEOUT')?.needsUser).toBe(false);
+    expect(getDownloadError('WORKER_TIMEOUT')?.retryAction).toContain('重试该阶段');
+    expect(getDownloadError('CONFIG_ERROR')?.retryAction).toContain(
+      'bili23 --no-color login qr',
+    );
   });
 
   it('every error entry has a non-empty code, message and retry action (design D3)', () => {
@@ -68,6 +73,7 @@ describe('download contracts', () => {
       'ARTIFACTS_MISSING',
       'ARTIFACT_UNREADABLE',
       'WORKER_CRASHED',
+      'WORKER_TIMEOUT',
       'INTERRUPTED',
       'STAGE_BUSY',
       'STAGE_NOT_AVAILABLE',
