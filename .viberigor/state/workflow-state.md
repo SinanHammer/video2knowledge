@@ -18,11 +18,11 @@
 
 - 当前阶段与步骤：首版交付完成；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
 
-- 当前需求及其目录：无活跃需求；最近归档 `.viberigor/changes/archive/2026-12-25-portable-package/`（含 `knowledge.md`、`verification.md`）。
+- 当前需求及其目录：执行段 12 进行中（变更 `task-title-and-worker-timeout`，阶段 1 提案已写待确认）；`.viberigor/changes/task-title-and-worker-timeout/`；最近归档 `.viberigor/changes/archive/2026-12-25-portable-package/`（含 `knowledge.md`、`verification.md`）；首版 7 项后另有 4 个界面/规格提交至 `4655802`。
 
-- 下一步骤：等用户决定是否推送、开 PR、合并或发布；用户待办：干净 Windows 人工验收清单（`portable-package` 8 项，及既往人工清单）。
+- 下一步骤：用户确认阶段 1 提案（范围、AC1–AC6、L3 定级）后提交阶段 1 产物并进入阶段 2 方案；推送/开 PR/合并/发布仍需用户当次明确同意。
 
-- 下一动作：无。
+- 下一动作：等待阶段 1 门禁确认。
 
 - 本任务起点提交与最近一次提交：任务起点 `9211452`（`task-recovery` 归档后）；阶段 1 `ad14f66`；阶段 2/3 `b2ca4dc`；阶段 4 任务 1.1–2.4 提交至 `2252090`（`ba584f5`、`4207b9f`、`e6b33e8`、`5a0b8fc`、`424430b`、`8e58e94`、`0841d23`、`2252090`）；阶段 4 收尾 `f74e2b1`；阶段 5 审查修复 `84643da`；阶段 6 规格同步 `a816ae6`；阶段 7 归档提交见 `git log` 最新。
 
@@ -1112,3 +1112,36 @@
 - `2026-12-25 01:15 +08:00` `S11-5`：阶段 5 完成——规格一致性核对通过（无 CRITICAL）；独立代码审查子 agent `ses_d5714c4a7ffe6gmZCSIcEedkIZ` 报 0 CRITICAL/若干 WARNING，已修复 W1–W8/W10/W12 并重跑门控 `npm test` 3 passed/1 skipped、全量 353 passed/3 skipped、lint/typecheck 退 0、提交信息与 manifest 通过；`verification.md` 补齐规格一致性、六类验证、审查、QA、AC1–AC8 与干净 Windows 人工清单；进入阶段 6。
 - `2026-12-25 01:20 +08:00` `S11-6`：阶段 5 修复提交 `84643da`；`vr-spec-sync` 新建 `.viberigor/specs/portable-package/spec.md` 并合并 `desktop-app-shell`、`bili23-download` 两条修改需求，写同步报告与「交付」节；提交 `a816ae6` 后进入阶段 7。
 - `2026-12-25 01:25 +08:00` `S11-7`：写 `knowledge.md`；需求目录 `git mv` 归档到 `.viberigor/changes/archive/2026-12-25-portable-package/`；刷新 `baseline.md`（基于 `a816ae6`）与 `roadmap.md` 第 7 项「已完成」；执行段 11 关闭，首版 7 项全部完成。
+
+## 执行段 12
+
+- 类型（接入／升级／前置阶段／首版建设／任务）：任务（增量功能，首版之后的新需求）。
+
+- 目标与范围：交付 `task-title-and-worker-timeout`：任务列表以视频标题标识已解析任务（未解析时回退 BV 号），`utilityProcess` 阶段作业有启动失败与超时兜底，环境检查给出可操作的 B 站登录与配置指引。
+
+- 关联需求或任务编号、需求目录：`task-title-and-worker-timeout`；`.viberigor/changes/task-title-and-worker-timeout/`。
+
+- 任务等级（L0–L4）：L3（C3/R3，提案待确认）。
+
+- 开始时间：2026-12-25 14:45 +08:00。
+
+- 结束时间：待定。
+
+### 计划文件清单
+
+- 输入：`.viberigor/specs/local-task-workspace/spec.md`、`.viberigor/specs/bili23-download/spec.md`、`src/renderer/task-panel.ts`、`src/main/index.ts`、`src/external/bili23-client.ts`、`src/shared/download-contracts.ts`、现场 `task.json`/`task.lock` 与真机 `bili23` 计时。
+
+- 阶段 1：`.viberigor/changes/task-title-and-worker-timeout/change.yaml`、`proposal.md`。
+
+### 步骤
+
+| 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
+|---|---|---|---|---|---|---|
+| S12-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，用户确认 | vr-spec-propose | 待确认 | 已写 `change.yaml`、`proposal.md`（6 条 AC，L3），待用户确认 | 提交阶段 1 产物并进入阶段 2 |
+
+### 事件历史
+
+- `2026-12-25 14:35 +08:00` 诊断：用户反馈任务命名与执行流程慢；现场 `task.json` 停在 `environment` `running`（attempt 2，startedAt 06:31:39Z，超过 11 分钟），`task.lock` 的 `ownerPid 20912` 存活，无 `bili23.exe` 或 worker 子进程；真机 `bili23 --version` 3.17s、`config path` 3.00s；`C:\Users\ThinkPad\AppData\Local\Bili23-Downloader\Bili23-Downloader\` 缺 `config.json`/`cookie.json`；B 站 API 可返回标题「【漫士】宇宙中找不到外星人，意味着我们的未来很危险」。根因：`src/main/index.ts:86-155` 的 `runJob` 只监听 `message`/`exit`，无超时与 fork 异常兜底，worker 无响应时 Promise 永久 pending，阶段与锁永久 `running`。
+- `2026-12-25 14:45 +08:00` 用户确认「两项都修（推荐）」与「加登录指引（推荐）」；建立执行段 12，按 `vr-spec-propose` 写阶段 1 提案，等待门禁。
+
+
