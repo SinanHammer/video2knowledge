@@ -35,6 +35,8 @@ export interface BiliLoginRequestOptions {
 export interface BiliLoginHttpResponse {
   status: number;
   body: unknown;
+  /** Raw `Set-Cookie` header values from the HTTP response, when present. */
+  setCookie?: string[];
 }
 
 export type BiliLoginRequest = (
@@ -151,9 +153,11 @@ function requestOnce(
           } catch {
             parsed = null;
           }
+          const setCookie = response.headers['set-cookie'];
           resolve({
             status: response.statusCode ?? 0,
             body: parsed,
+            ...(setCookie && setCookie.length > 0 ? { setCookie } : {}),
           });
         });
         response.on('error', reject);
@@ -324,6 +328,11 @@ function parseCookieValue(raw: string): string {
   }
 }
 
+const CROSS_DOMAIN_ALLOWED_HOSTS = new Set([
+  'passport.bilibili.com',
+  'passport.biligame.com',
+]);
+
 export function parseLoginCookies(callbackUrl: string): LoginCookies {
   let parsed: URL;
   try {
@@ -339,6 +348,75 @@ export function parseLoginCookies(callbackUrl: string): LoginCookies {
     }
   }
   return cookies;
+}
+
+/**
+ * Since 2026-08 Bilibili's WEB QR-login success response returns a one-time
+ * `passport.biligame.com/.../crossDomain?ticket=...` link instead of a
+ * callback URL carrying `SESSDATA=...`; the real cookies are delivered in the
+ * `Set-Cookie` headers when that link is requested with a browser User-Agent.
+ */
+function parseSetCookieHeaders(setCookie: string[]): LoginCookies {
+  const cookies: LoginCookies = {};
+  for (const header of setCookie) {
+    const first = header.split(';', 1)[0] ?? '';
+    const separator = first.indexOf('=');
+    if (separator <= 0) {
+      continue;
+    }
+    const name = first.slice(0, separator).trim();
+    const value = first.slice(separator + 1).trim();
+    if (name === 'SESSDATA' && value.length > 0) {
+      cookies.SESSDATA = parseCookieValue(value);
+    } else if (name === 'bili_jct' && value.length > 0) {
+      cookies.bili_jct = parseCookieValue(value);
+    } else if (name === 'DedeUserID' && value.length > 0) {
+      cookies.DedeUserID = parseCookieValue(value);
+    } else if (name === 'DedeUserID__ckMd5' && value.length > 0) {
+      cookies.DedeUserID__ckMd5 = parseCookieValue(value);
+    }
+  }
+  return cookies;
+}
+
+function isAllowedCrossDomainUrl(callbackUrl: string): boolean {
+  try {
+    const parsed = new URL(callbackUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      CROSS_DOMAIN_ALLOWED_HOSTS.has(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function fetchCrossDomainCookies(
+  callbackUrl: string,
+  request: BiliLoginRequest,
+  env: NodeJS.ProcessEnv | undefined,
+): Promise<LoginCookies> {
+  if (!isAllowedCrossDomainUrl(callbackUrl)) {
+    return {};
+  }
+  const response = await request(callbackUrl, {
+    headers: BILI_LOGIN_HEADERS,
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    ...(env ? { env } : {}),
+  });
+  if (response.status === 412) {
+    throw new BiliLoginError(
+      BILI_LOGIN_RISK_CONTROL,
+      'B 站拒绝了登录请求（HTTP 412），请稍后重试。',
+    );
+  }
+  if (response.status < 200 || response.status >= 300) {
+    throw new BiliLoginError(
+      'BILI_LOGIN_HTTP_ERROR',
+      `B 站登录接口返回 HTTP ${response.status}。`,
+    );
+  }
+  return parseSetCookieHeaders(response.setCookie ?? []);
 }
 
 interface PollPayload {
@@ -382,7 +460,11 @@ export async function pollQrCode(
   }
   if (code === 0) {
     const callbackUrl = typeof data?.url === 'string' ? data.url : '';
-    const cookies = parseLoginCookies(callbackUrl);
+    const urlCookies = parseLoginCookies(callbackUrl);
+    const cookies =
+      'SESSDATA' in urlCookies
+        ? urlCookies
+        : await fetchCrossDomainCookies(callbackUrl, request, deps.env);
     return { status: 'succeeded', cookies };
   }
   if (code === 86090) {

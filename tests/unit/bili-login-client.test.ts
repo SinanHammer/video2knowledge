@@ -131,6 +131,107 @@ describe('bili login client', () => {
     });
   });
 
+  it('exchanges the crossDomain ticket link for Set-Cookie login cookies', async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url.startsWith(BILI_LOGIN_POLL_URL)) {
+        return jsonResponse({
+          code: 0,
+          data: {
+            code: 0,
+            url: 'https://passport.biligame.com/x/passport-login/web/crossDomain?ticket=one-time-ticket',
+          },
+        });
+      }
+      return {
+        status: 200,
+        body: null,
+        setCookie: [
+          'SESSDATA=s1%2Cabc; Path=/; Domain=.biligame.com; HttpOnly',
+          'bili_jct=b2; Path=/',
+          'DedeUserID=u3; Path=/',
+          'DedeUserID__ckMd5=m4; Path=/',
+          'buvid3=ignored; Path=/',
+        ],
+      };
+    });
+    await expect(pollQrCode('abc', { request })).resolves.toEqual({
+      status: 'succeeded',
+      cookies: {
+        SESSDATA: 's1,abc',
+        bili_jct: 'b2',
+        DedeUserID: 'u3',
+        DedeUserID__ckMd5: 'm4',
+      },
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    const [crossUrl, crossOptions] = request.mock.calls[1] as unknown as [
+      string,
+      BiliLoginRequestOptions,
+    ];
+    expect(crossUrl).toBe(
+      'https://passport.biligame.com/x/passport-login/web/crossDomain?ticket=one-time-ticket',
+    );
+    expect(crossOptions.headers).toEqual(REQUEST_HEADERS);
+    expect(crossOptions.timeoutMs).toBe(10_000);
+  });
+
+  it('does not request an unexpected crossDomain URL and never leaks the ticket', async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url.startsWith(BILI_LOGIN_POLL_URL)) {
+        return jsonResponse({
+          code: 0,
+          data: {
+            code: 0,
+            url: 'https://evil.example/x/passport-login/web/crossDomain?ticket=secret',
+          },
+        });
+      }
+      throw new Error('unexpected request');
+    });
+    await expect(pollQrCode('abc', { request })).resolves.toEqual({
+      status: 'succeeded',
+      cookies: {},
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns empty cookies when the crossDomain response has no SESSDATA Set-Cookie', async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url.startsWith(BILI_LOGIN_POLL_URL)) {
+        return jsonResponse({
+          code: 0,
+          data: {
+            code: 0,
+            url: 'https://passport.biligame.com/x/passport-login/web/crossDomain?ticket=t',
+          },
+        });
+      }
+      return { status: 200, body: null, setCookie: ['bili_jct=b2; Path=/'] };
+    });
+    await expect(pollQrCode('abc', { request })).resolves.toEqual({
+      status: 'succeeded',
+      cookies: { bili_jct: 'b2' },
+    });
+  });
+
+  it('maps 412 from the crossDomain exchange to the risk-control error', async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url.startsWith(BILI_LOGIN_POLL_URL)) {
+        return jsonResponse({
+          code: 0,
+          data: {
+            code: 0,
+            url: 'https://passport.biligame.com/x/passport-login/web/crossDomain?ticket=t',
+          },
+        });
+      }
+      return { status: 412, body: null };
+    });
+    await expect(pollQrCode('abc', { request })).rejects.toMatchObject({
+      code: BILI_LOGIN_RISK_CONTROL,
+    });
+  });
+
   it('returns null for an unknown poll status', async () => {
     const request = vi.fn(async () =>
       jsonResponse({ code: 0, data: { code: 12345 } }),

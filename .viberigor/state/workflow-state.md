@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 15（修复：utilityProcess 消息信封导致登录二维码不显示）已完成，待提交；无活跃需求。
+- 活跃执行段：执行段 16（修复：B 站 crossDomain 登录成功响应导致缺 SESSDATA）已完成并已归档；无活跃需求。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 15 修复完成并已真机（打包应用）验证二维码显示；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
+- 当前阶段与步骤：执行段 16 修复已提交并验证（单测/全量/lint/typecheck/make/打包版 waiting）；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
 
-- 当前需求及其目录：修复类变更，无独立变更目录；记录见本文件执行段 15；此前归档 `.viberigor/changes/archive/2026-12-25-bili23-login-qr-svg/`。
+- 当前需求及其目录：`.viberigor/changes/bili23-login-crossdomain-cookies/`（已归档到 `.viberigor/changes/archive/2026-12-25-bili23-login-crossdomain-cookies/`），规格同步至 `.viberigor/specs/bili23-login-ui/spec.md`。
 
 - 下一步骤：用户在实际应用点击「登录 B 站」扫码确认，确认 cookie.json 生成；推送/开 PR/合并/发布仍需用户当次明确同意。
 
 - 下一动作：等待用户确认或新需求。
 
-- 本任务起点提交与最近一次提交：执行段 13 起点 5a360f8；交付提交 8d1d750（最新）。
+- 本任务起点提交与最近一次提交：执行段 16 起点 e7d009d；提交待补记。
 
-- 阻塞与所需输入：B 站侧需用户手动执行 `bili23 --no-color login qr` 初始化 `config.json` 并扫码登录生成 `cookie.json`；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：真机扫码确认后的 crossDomain 兑换与 cookie.json 生成需用户手动确认；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-25 17:55:00 +08:00。
+- 最后更新时间：2026-12-25 22:20:00 +08:00。
 
 
 
@@ -1205,3 +1205,14 @@
 - 修复：`bili23-login-worker.ts` 新增 `unwrapUtilityPortMessage` 解包 `{ data, ports }`（同时兼容裸消息的测试假端口）；`stage-worker.ts` 的 `message` 监听同样解包。补单测覆盖信封形态（`tests/unit/bili23-login-worker.test.ts`、`tests/unit/stage-worker.test.ts`）。
 - 验证：单元测试 22 passed（两文件）；`npm run lint`、`npm run typecheck` 通过；`npm run make` 重新打包；用 Playwright 启动打包后的 `video2knowledge.exe` 实际点击「登录 B 站」，面板进入 `phase: waiting`，显示 220×220 内联 SVG 二维码与 179 秒倒计时。
 - 遗留：尚未提交/推送（推送、PR、合并、发布需用户当次明确同意）。
+
+## 执行段 16
+
+- 类型：缺陷修复（扫码登录成功后报「写入 cookie.json 失败：登录结果缺少 SESSDATA」）。
+- 需求目录：`.viberigor/changes/bili23-login-crossdomain-cookies/`（实现完后归档到 `.viberigor/changes/archive/2026-12-25-bili23-login-crossdomain-cookies/`）。
+- 任务等级：L2（C2/R2）。起点 `e7d009d`。
+- 根因：B 站 2026-08 起 WEB 扫码登录成功响应的 `data.url` 从带 `SESSDATA=` 查询参数的链接改为 `https://passport.biligame.com/x/passport-login/web/crossDomain?ticket=...` 一次性票据链接；`poll` 响应不带 `Set-Cookie`，cookie 需带浏览器 UA 请求 crossDomain 链接后从 `Set-Cookie` 响应头读取。`pollQrCode` 只做 URL 解析得到 `{}`。
+- 修复：`src/external/bili-login-client.ts`：`BiliLoginHttpResponse` 增加可选 `setCookie`，`requestOnce` 收集 `set-cookie`；新增 `parseSetCookieHeaders`/`fetchCrossDomainCookies`（仅 `passport.bilibili.com`/`passport.biligame.com` 的 HTTPS 链接；412 → `BILI_LOGIN_RISK_CONTROL`，非 2xx → `BILI_LOGIN_HTTP_ERROR`）；`pollQrCode` 成功分支在 `data.url` 不含 `SESSDATA=` 时兑换 crossDomain 链接。`tests/unit/bili-login-client.test.ts` 新增 4 个用例。
+- 验证：`tests/unit/bili-login-client.test.ts` + `tests/unit/bili23-login-worker.test.ts` 22 passed；全量 37 files / 433 passed / 3 skipped；`npm run lint`、`npm run typecheck`、`npm run make` 退出 0；打包版 Playwright 实测点击「登录 B 站」进入 `data-phase="waiting"` 并显示 220×220 SVG 二维码。
+- 规格同步：`.viberigor/specs/bili23-login-ui/spec.md` 更新 `Cookie file is written in bili23 format` 与 crossDomain 场景。
+- 遗留：真机扫码确认后的 crossDomain 兑换与 cookie.json 生成需用户手动确认；推送/PR/合并/发布需用户当次明确同意。
