@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 12 已完成并归档；无活跃需求。
+- 活跃执行段：执行段 13 已完成并归档；无活跃需求。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 12 交付完成；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
+- 当前阶段与步骤：执行段 13 交付完成；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
 
 - 当前需求及其目录：无活跃需求；最近归档 `.viberigor/changes/archive/2026-12-25-task-title-and-worker-timeout/`（含 `knowledge.md`、`verification.md`）；此前归档 `.viberigor/changes/archive/2026-12-25-portable-package/`。
 
-- 下一步骤：用户手动执行 `bili23 --no-color login qr` 初始化配置并扫码登录，再重试环境检查；推送/开 PR/合并/发布仍需用户当次明确同意。
+- 下一步骤：在可用 bili23 环境点击「登录 B 站」完成扫码，确认 cookie.json 生成后重试环境检查；推送/开 PR/合并/发布仍需用户当次明确同意。
 
 - 下一动作：等待用户确认或新需求。
 
-- 本任务起点提交与最近一次提交：执行段 12 起点 `4655802`；阶段 1 `2f5355d`；阶段 2/3 `7570d16`；任务 1.1 `be7c0b1`；任务 2.1 `a7bd405`；任务 2.2 `3c87452`；格式化 `74318bf`；规格同步 `83f43fd`；验证与经验 `d728442`；归档 `67dc241`；审查修复 `2fe9343`；并行测试配置 `89b0b6f`（最新）。
+- 本任务起点提交与最近一次提交：执行段 13 起点 5a360f8；交付提交 8d1d750（最新）。
 
 - 阻塞与所需输入：B 站侧需用户手动执行 `bili23 --no-color login qr` 初始化 `config.json` 并扫码登录生成 `cookie.json`；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-25 15:25:00 +08:00。
+- 最后更新时间：2026-12-25 17:55:00 +08:00。
 
 
 
@@ -1150,3 +1150,28 @@
 - `2026-12-25 16:00 +08:00` 交付完成：规格同步到 `.viberigor/specs/`，需求目录归档到 `.viberigor/changes/archive/2026-12-25-task-title-and-worker-timeout/`；全量串行测试 375 passed / 3 skipped，`npm run lint`、`npm run typecheck`、`npm run make`、提交信息检查与技能清单校验均通过；用户待办为手动执行 `bili23 --no-color login qr` 初始化配置并扫码登录。
 
 
+
+
+## 执行段 13
+
+- 类型：任务（增量功能，首版之后的新需求）。
+- 目标与范围：交付 `bili23-login-ui`：客户端内一键拉起 `bili23 --no-color login qr`，展示二维码/输出，支持取消与 180s 超时，登录结束后仅检查 `cookie.json` 是否存在。
+- 关联需求目录：已归档到 `.viberigor/changes/archive/2026-12-25-bili23-login-ui/`。
+- 任务等级：L2（C2/R2，用户确认按推荐一口气完成）。
+- 开始时间：2026-12-25 16:10 +08:00；结束时间：2026-12-25 17:55 +08:00。
+
+### 步骤
+
+| 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 |
+|---|---|---|---|---|---|
+| S13-1 | 需求与分级 | 用户选择「一键拉起登录（推荐）」，范围、验收条件与 L2 分级确认 | vr-spec-propose | 已完成 | change.yaml、proposal.md |
+| S13-2 | 方案 | design.md、spec delta、tasks.md | vr-spec-propose | 已完成 | design.md、specs/bili23-login-ui/spec.md、tasks.md |
+| S13-3 | 实现 | 登录契约/运行器、login-worker、IPC/preload、渲染器面板、构建入口与白名单 | vr-implement | 已完成 | 交付提交 8d1d750；定向测试 91 passed；lint/typecheck 退 0 |
+| S13-4 | 验证与审查 | 全量测试、构建、边界与安全测试 | vr-spec-verify | 已完成 | 全量 412 passed / 3 skipped（35 文件）；npm run make 退 0 |
+| S13-5 | 规格同步与归档 | 正式规格与归档 | vr-spec-sync / vr-spec-archive | 已完成 | .viberigor/specs/bili23-login-ui/spec.md；归档至 archive/2026-12-25-bili23-login-ui/ |
+
+### 事件历史
+
+- 2026-12-25 16:10 +08:00 用户确认「一键拉起登录（推荐）」，要求按推荐一口气完成。
+- 2026-12-25 17:25 +08:00 全量测试首次运行失败 3 项：bili23-login-runner.test.ts 类型/断言、external-boundary.test.ts（src/main/index.ts 残留 node:child_process 字样）、task-lock.test.ts 偶发；修复后全量 412 passed。
+- 2026-12-25 17:55 +08:00 交付完成，归档并提交。
