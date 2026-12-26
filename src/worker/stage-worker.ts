@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import { Bili23Client } from '../external/bili23-client.js';
+import { BiliMaterialClient } from '../external/bili-material-client.js';
 import {
   buildPackage,
   computeEvidenceFingerprint,
@@ -26,11 +27,11 @@ import type {
 } from '../shared/download-contracts.js';
 import type { TaskRecord } from '../shared/task-schema.js';
 import type {
-  DownloadOutcome,
   ParseLinkOutcome,
   ProbeEnvironmentOutcome,
   VerifyArtifactsOutcome,
 } from '../external/bili23-client.js';
+import type { MaterialDownloadOutcome } from '../external/bili-material-client.js';
 
 export interface StageWorkerPort {
   on(_event: 'message', _listener: (message: unknown) => void): unknown;
@@ -46,7 +47,7 @@ export interface StageWorkerClient {
     source: string;
     outputDir: string;
     episodeNumber: number;
-  }): Promise<DownloadOutcome>;
+  }): Promise<MaterialDownloadOutcome>;
   snapshotAttemptDir(dir: string): Promise<string[]>;
   verifyArtifacts(
     dir: string,
@@ -483,8 +484,23 @@ const utilityParentPort = (
   process as unknown as { parentPort?: StageWorkerPort }
 ).parentPort;
 if (utilityParentPort) {
+  const bili23 = new Bili23Client();
+  const material = new BiliMaterialClient({
+    resolveConfigPath: () => bili23.resolveConfigPath(),
+  });
   startStageWorker({
     port: utilityParentPort,
-    client: new Bili23Client(),
+    client: {
+      probeEnvironment: () => bili23.probeEnvironment(),
+      parseLink: (source, episodeNumber) =>
+        bili23.parseLink(source, episodeNumber),
+      downloadEpisode: (params) => material.downloadEpisode(params),
+      snapshotAttemptDir: (dir) => bili23.snapshotAttemptDir(dir),
+      verifyArtifacts: (dir, before) => bili23.verifyArtifacts(dir, before),
+      killChild: () => {
+        bili23.killChild();
+        material.killChild();
+      },
+    },
   });
 }

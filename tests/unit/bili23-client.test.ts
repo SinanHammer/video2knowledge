@@ -214,29 +214,6 @@ describe('bili23 client', () => {
       });
     });
 
-    it('refreshes stale WBI keys before downloading', async () => {
-      const configPath = path.join(temp.configDir, 'config.json');
-      await fs.writeFile(
-        configPath,
-        JSON.stringify({ img_key: 'old-img', sub_key: 'old-sub' }, null, 2),
-        'utf8',
-      );
-      const client = createClient({
-        env: { FAKE_CREATE_FILES: 'video.mp4' },
-        fetchWbiKeys: async () => ({ imgKey: 'new-img', subKey: 'new-sub' }),
-      });
-      const result = await client.downloadEpisode({
-        source: 'https://www.bilibili.com/video/BV12345678901?p=2',
-        outputDir: path.join(temp.root, 'source', 'attempt-001'),
-        episodeNumber: 2,
-      });
-      expect(result).toEqual({ ok: true });
-      expect(JSON.parse(await fs.readFile(configPath, 'utf8'))).toEqual({
-        img_key: 'new-img',
-        sub_key: 'new-sub',
-      });
-    });
-
     it('keeps parse working with existing config when WBI key fetch fails', async () => {
       const configPath = path.join(temp.configDir, 'config.json');
       await fs.writeFile(
@@ -337,70 +314,6 @@ describe('bili23 client', () => {
       if (!result.ok) {
         expect(result.error.code).toBe('BILI23_OTHER');
       }
-    });
-  });
-
-  describe('downloadEpisode', () => {
-    it('spawns the exact download argv for the target episode (spec R3: Download command)', async () => {
-      const argvFile = path.join(temp.root, 'argv.json');
-      const outputDir = path.join(temp.root, 'source', 'attempt-001');
-      const client = createClient({
-        env: { FAKE_ARGV_FILE: argvFile, FAKE_CREATE_FILES: 'video.mp4' },
-      });
-      const result = await client.downloadEpisode({
-        source: 'https://www.bilibili.com/video/BV12345678901?p=2',
-        outputDir,
-        episodeNumber: 2,
-      });
-      expect(result).toEqual({ ok: true });
-      const argv = JSON.parse(await fs.readFile(argvFile, 'utf8')) as string[];
-      expect(argv).toEqual([
-        '--no-color',
-        'download',
-        'https://www.bilibili.com/video/BV12345678901?p=2',
-        '-o',
-        outputDir,
-        '--non-interactive',
-        '--episodes',
-        '2',
-        '--video-quality',
-        '80',
-        '--subtitle',
-        'srt',
-        '--metadata',
-        'nfo',
-      ]);
-    });
-
-    it('maps network failure exit 6 to NETWORK_ERROR with diagnostic (spec R5)', async () => {
-      const client = createClient({
-        env: { FAKE_EXIT: '6', FAKE_STDERR: 'connection refused' },
-      });
-      const result = await client.downloadEpisode({
-        source: 'https://example.com',
-        outputDir: path.join(temp.root, 'attempt'),
-        episodeNumber: 1,
-      });
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe('NETWORK_ERROR');
-        expect(result.diagnostic).toContain('connection refused');
-      }
-    });
-
-    it('succeeds despite stderr warnings (spec R7: Success is judged by exit code and artifacts only)', async () => {
-      const client = createClient({
-        env: {
-          FAKE_STDERR: '无法导入 orjson 模块，已回退使用标准库的 json 模块\n',
-          FAKE_CREATE_FILES: 'video.mp4',
-        },
-      });
-      const result = await client.downloadEpisode({
-        source: 'https://example.com',
-        outputDir: path.join(temp.root, 'attempt'),
-        episodeNumber: 1,
-      });
-      expect(result).toEqual({ ok: true });
     });
   });
 
@@ -572,11 +485,7 @@ describe('bili23 client', () => {
           FAKE_STDERR_B64: 'zfjC57TtzvOjusGsvdOzrMqx',
         },
       });
-      const result = await client.downloadEpisode({
-        source: 'https://example.com',
-        outputDir: path.join(temp.root, 'attempt'),
-        episodeNumber: 1,
-      });
+      const result = await client.parseLink('https://example.com', 1);
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.error.code).toBe('NETWORK_ERROR');

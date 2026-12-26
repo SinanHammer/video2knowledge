@@ -10,7 +10,7 @@
 | 任务重活放在 Electron `utilityProcess` | 官方子进程 API 保留 Node.js 能力，不占主进程事件循环；下载、SRT 解析、分块和校验可统一报告阶段事件；用户已选定此方案；[utilityProcess](https://www.electronjs.org/docs/latest/api/utility-process) | 主进程直接执行：实现简单，但大文件读取和外部进程编排会拖慢窗口；renderer 执行：破坏本地文件与远端站点的安全边界。 |
 | 最小子集移植到 TypeScript | MVP 只需 SRT 解析、字幕来源选择、证据分块和时间锚点校验；不要求用户安装 Python，Electron 包可自洽。`video2knowledge-lite v0.6.2` 仅作为处理规则和证据组织依据，不作为运行时依赖。 | 打包 Python 脚本：复用完整多源与视觉路线，但增加 Python 探测、版本兼容和体积；依赖已安装 Skill：版本与路径不稳定。 |
 | JSON 文件存储 | 单用户、任务目录天然分页，按任务读写；使用 `schemaVersion`、临时文件和 rename 原子更新，避免数据库与 Electron 原生依赖。 | SQLite：适合复杂筛选和跨任务查询，但 MVP 不需要，且需数据库迁移和 native 依赖维护；Electron settings：状态和产物清单会挤进全局键值存储。 |
-| 外部 `bili23-downloader` `3.0.0` CLI | PyPI 官方文档明确 `parse --json`、`download --non-interactive --episodes --subtitle srt --metadata nfo`、退出码 `0/3/4/5/6/7/8/9/70`，以及 Windows 10+、Python ≥3.9 依赖；本机已安装 `bili23 3.0.0`，[bili23-downloader 3.0.0](https://pypi.org/project/bili23-downloader/) | 自行实现 B 站解析下载：扩大范围和合规风险；要求用户手工下载：无法满足一条链接串起来。 |
+| 外部 `bili23-downloader` `3.0.0` CLI + 应用内媒体下载模块 | PyPI 官方文档明确 `parse --json`、退出码 `0/3/4/5/6/7/8/9/70`，以及 Windows 10+、Python ≥3.9 依赖；本机已安装 `bili23 3.0.0`。2026-12-26 实测 3.0.0 的 `download` 为占位实现，用户确认 material 改由应用内 `src/external` 经 B 站 WBI API 下载 DASH 音视频、本机 `ffmpeg` 合并并生成 srt/nfo；外部层是唯一可读取 `cookie.json` 作认证的模块，不显示/记录/导出 Cookie 值。 | 仅依赖外部 `bili23` 下载：3.0.0 CLI `download` 必然退出 4 且不执行下载；要求用户手工下载：无法满足一条链接串起来；修改本机第三方 Python 包：不可随应用分发。 |
 | Electron Forge zip maker | 官方 Makers 支持平台产物；首版本地个人工具选择便携 zip，不做安装器和自动更新；[Electron Forge Makers](https://www.electronforge.io/config/makers) | Squirrel：安装/更新链路成熟，但配置、签名和卸载语义超出 MVP；不打包：无法形成可交付桌面应用。 |
 | DeepSeek、元宝作为固定入口，允许自定义 HTTPS 地址 | 满足用户要求的内置浏览器登录与人工操作；站点不自动抓取，站点改版不会阻塞任务编排。 | 仅预设站：用户不能处理其他模型；系统浏览器：不是内置浏览器。 |
 
@@ -21,7 +21,7 @@
 | 应用界面 | 显示任务输入、环境状态、阶段状态、浏览器面板、设置与结果编辑 | 任务编排、浏览器工作区 | 创建或继续任务、重试阶段、取消当前阶段、打开站点、清除站点档案、保存结果、删除视频 |
 | 任务编排 | 按去重键查找或创建任务，维护阶段状态机，管理任务锁，调度工作进程，把校验结果落到任务存储 | 任务存储、处理工作进程 | `startTask`、`continueTask`、`retryStage`、`cancelStage`、`deleteVideo` |
 | 处理工作进程 | 在 `utilityProcess` 中运行环境探测、外部下载、字幕处理、任务包生成和结果校验，并回传事件 | 下载适配、字幕处理、证据任务包、结果处理 | `executeStage(job)`、进度事件、错误事件 |
-| 下载适配 | 探测 `bili23` 版本、配置目录和 `cookie.json` 是否存在，调用解析与下载，按任务目录前后差集校验产物 | 无 | `probeEnvironment`、`parseLink`、`downloadEpisode`、`verifyArtifacts` |
+| 下载适配 | 探测 `bili23` 版本、配置目录和 `cookie.json` 是否存在，调用 `bili23 parse` 并同步 WBI key；在 `src/external` 内直接调用 B 站 API 下载目标分 P 视频/音频/字幕/元数据并用 ffmpeg 合并；按任务目录前后差集校验产物 | 无 | `probeEnvironment`、`parseLink`、`downloadEpisode`、`verifyArtifacts` |
 | 字幕处理 | 发现候选 SRT，按优先级选择 **字幕选择** 结果，解析 **字幕句段** 和分块 | 无 | `discoverSubtitles`、`selectSubtitle`、`parseSrt` |
 | 证据任务包 | 从元数据、字幕句段和已确认处理规则生成浏览器可上传的任务包及产物哈希 | 无 | `buildPackage`、`verifyPackage` |
 | 浏览器工作区 | 管理 WebContentsView、按 hostname 隔离持久站点档案、拒绝非 HTTPS 导航 | 应用界面（不依赖任务存储） | `openEntry`、`openCustom`、`closeActiveView`、`clearProfile`、`getState`、`setBounds`、`setVisible` |
@@ -92,12 +92,12 @@
   - `bili23 --no-color config path`：stdout 为绝对配置文件路径，应用只取父目录判断同级 `cookie.json` 是否存在，不读取文件内容。缺少文件显示“未登录或凭据未配置”，存在文件只表示“已配置凭据，有效性待解析确认”。
   - 不调用 `bili23 login status` 作为机器接口；本机验证显示其输出为人读文本且需要终端编码处理，退出 0 不能区分已登录与未登录。
 - `bili23 --no-color parse "<source>" --json`：stdout 为 JSON 对象，至少包含 `title`、`uploader`、`category`、`episodes`、`video_qualities`、`audio_qualities`；每个 episode 至少包含 `number`、`title`、`duration`、`bvid`、`cid`。
-- `bili23 --no-color download "<source>" -o "<task-dir>/source/attempt-001" --non-interactive --episodes "<N>" --video-quality 80 --subtitle srt --metadata nfo`：只处理目标分 P，不下载弹幕/封面；输出文件名由外部工具决定，应用比较调用前快照和调用后的新增文件，不承诺具体文件名。
+- `bili23 --no-color download` 在 3.0.0 中为未完成占位实现（`parse_url` 返回空画质列表导致 `parse_quality` 抛 `ParseError` 退出 4，`_run_download` 不执行下载），应用不再调用；material 阶段改由应用内媒体模块完成（2026-12-26，用户确认的方案）：`src/worker/stage-worker.ts` 组合 `Bili23Client` 与 `src/external/bili-material-client.ts`，后者经 `bili23 --no-color config path` 定位目录，仅在 `src/external` 内读取 `cookie.json` 作为 `api.bilibili.com` 的认证头（不显示、不记录、不导出 Cookie 值，主进程与 renderer 不接触，媒体 CDN 与字幕请求不带 Cookie）。流程为 WBI 签名调用 `x/web-interface/wbi/view` 定位目标 `page` 的 `cid`、调用 `x/player/wbi/playurl`（`qn=80`, `fnval=4048`, `fnver=0`, `fourk=1`）选最高 ≤80 的 DASH 视频（优先 `avc1`）与最高音频、从允许的 HTTPS Bilibili 主机下载并带备用 URL 回退、用本机 `ffmpeg` 合并为 `video.mp4`、调用 `x/player/v2` 把可用字幕转为 `ai-<lang>.srt`/`human-<lang>.srt` 并写 `video.nfo`；失败映射 `CREDENTIALS_REQUIRED`/`NETWORK_ERROR`/`FFMPEG_MISSING`/`EPISODE_NOT_FOUND`/`DISK_FULL`/`DOWNLOAD_FAILED`，重试仍使用新 attempt 目录。
 - 退出码：0 成功；3 用户取消；4 解析失败；5 需要登录；6 网络错误；7 磁盘不足；8 FFmpeg 缺失；9 配置错误；70 其他。应用把 5 映射为环境动作“运行 `bili23 --no-color login qr`”，不读取、导入或显示既有 Cookie。
 - 扫码登录例外（2026-12-25，用户确认的方案 A）：`src/worker/bili23-login-worker.ts` 在 `login` 模式下经 `src/external/bili-login-client.ts` 直接调用 `https://passport.bilibili.com/x/passport-login/web/qrcode/generate` 与 `/qrcode/poll`（带浏览器 `User-Agent` 与 `Referer: https://www.bilibili.com/`；环境存在 `HTTPS_PROXY`/`HTTP_PROXY` 时经 `CONNECT` 隧道，Node `https` 需 `agent: false`，否则代理路径返回 412）。面板用渲染层 `qrcode` 包把 `url` 画成内联 SVG，状态机为 `starting → waiting ↔ scanned → succeeded | expired | failed | cancelled`，过期后经 `bili:loginRefresh` 重新生成。成功时 worker 把 `SESSDATA`、`bili_jct`、`DedeUserID`、`DedeUserID__ckMd5` 以 `JSON.stringify(cookies, null, 2)` 原子写入 `cookie.json`（目录取 `bili23 --no-color config path` 的父目录）；`checkCredentials` 仍只判断存在性。worker 构建会拆出 `.vite/build/rolldown-runtime-*.cjs` 与 `.vite/build/login-contracts-*.cjs` 共享块，已加入 `portable-package.test.ts` 的 `asarAllowedEntry`。
 - 重复调用：同一任务同一阶段在获取锁后运行；成功产物优先复用。显式刷新 `material` 创建新 attempt；不承诺外部工具对半截下载可恢复。
 - 不保证：下载器 stdout 的人类格式、文件命名模板、`parse` 返回的画质/音质数组完整性、凭据文件路径在 3.1+ 的稳定性。路径规则只按已核对 3.0.0 使用，升级依赖时重新验证。
-- 本机实测（2026-12-23，`bili23 3.0.0`，Windows）：`--version` 与 `config path` 退出 0；**成功命令的 stderr 也可能有 orjson 回退警告**，成功判定只看退出码与产物校验，stderr 仅作失败诊断材料；控制台输出为 GBK，读取须 UTF-8 解码失败后回退 GBK；`parse` 在本地 config 缺 WBI key 时退出 4 并输出含本机路径的 Python traceback，诊断信息必须脱敏（截断、去控制字符、过滤含 cookie/credential 的行）。
+- 本机实测（2026-12-23，`bili23 3.0.0`，Windows）：`--version` 与 `config path` 退出 0；**成功命令的 stderr 也可能有 orjson 回退警告**，成功判定只看退出码与产物校验，stderr 仅作失败诊断材料；控制台输出为 GBK，读取须 UTF-8 解码失败后回退 GBK；`parse` 在本地 config 缺 WBI key 时退出 4 并输出含本机路径的 Python traceback，诊断信息必须脱敏（截断、去控制字符、过滤含 cookie/credential 的行）。2026-12-25 补充：`parse` 前从 `api.bilibili.com/x/web-interface/nav` 取 `wbi_img` key 并合并写入 `config.json`（`img_key`/`sub_key`）后 `parse` 退出 0；2026-12-26 实测应用内 material 下载可下载 1080P DASH 音视频、经 ffmpeg 合并为 mp4 并生成 srt/nfo。
 
 ### 文件：`settings.json`
 

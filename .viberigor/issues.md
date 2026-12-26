@@ -5,7 +5,7 @@
 
 ## I-001 bili23 3.0.0 CLI 的 download 命令必然退出 4 且不执行实际下载
 
-- 状态：待提交
+- 状态：已修复（bili23-material-downloader）
 - 严重程度：高
 - 发现于：2026-12-25，bili23-wbi-keys，阶段 1，提交 af145e1
 - 位置：`src/external/bili23-client.ts:274`（`downloadEpisode` 调用 `bili23 download`）；外部 bili23 3.0.0 包内 `cli/commands/download.py:243`（`_select_quality` 校验空画质列表）、`cli/commands/download.py:128`（`_run_download` 占位，未执行下载，仅 `download.py:144` 引用 `Downloader`）、`cli/commands/_shared.py:96`（`video_qualities`/`audio_qualities` 固定返回空数组）、`cli/interact/quality_selector.py:149`（列表为空时抛 `ParseError`）

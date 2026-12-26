@@ -48,8 +48,6 @@ export type ParseLinkOutcome =
     }
   | Bili23Failure;
 
-export type DownloadOutcome = { ok: true } | Bili23Failure;
-
 export type VerifyArtifactsOutcome =
   | { ok: true; files: DownloadArtifactManifestEntry[] }
   | {
@@ -283,38 +281,6 @@ export class Bili23Client {
     };
   }
 
-  async downloadEpisode(params: {
-    source: string;
-    outputDir: string;
-    episodeNumber: number;
-  }): Promise<DownloadOutcome> {
-    await this.syncWbiKeys();
-    const run = await this.run([
-      '--no-color',
-      'download',
-      params.source,
-      '-o',
-      params.outputDir,
-      '--non-interactive',
-      '--episodes',
-      String(params.episodeNumber),
-      '--video-quality',
-      '80',
-      '--subtitle',
-      'srt',
-      '--metadata',
-      'nfo',
-    ]);
-    const notFound = this.notFoundFrom(run);
-    if (notFound) {
-      return notFound;
-    }
-    if (run.exitCode !== 0) {
-      return this.failureFrom(run);
-    }
-    return { ok: true };
-  }
-
   async verifyArtifacts(
     attemptDir: string,
     beforeNames: string[],
@@ -360,7 +326,7 @@ export class Bili23Client {
     return this.listDirRecursive(attemptDir);
   }
 
-  private async resolveConfigPath(): Promise<string | null> {
+  async resolveConfigPath(): Promise<string | null> {
     if (this.configPath !== null) {
       return this.configPath;
     }

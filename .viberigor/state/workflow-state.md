@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 19（修复：`LINK_PARSE_FAILED` 因 bili23 config 缺 WBI key）已完成并已归档；无活跃需求。
+- 活跃执行段：执行段 20（修复：material 阶段因 bili23 3.0.0 `download` 占位实现失败，改为应用内 B 站 API 下载）已完成并已归档；无活跃需求。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 19 修复已提交并验证（单测/全量/lint/typecheck/make/真实 parse）；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
+- 当前阶段与步骤：执行段 20 修复已提交并验证（单测/全量/lint/typecheck/make/真实短视频下载）；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
 
-- 当前需求及其目录：`.viberigor/changes/bili23-wbi-keys/`（已归档到 `.viberigor/changes/archive/2026-12-26-bili23-wbi-keys/`），规格同步至 `.viberigor/specs/bili23-download/spec.md`。
+- 当前需求及其目录：`.viberigor/changes/bili23-material-downloader/`（已归档到 `.viberigor/changes/archive/2026-12-26-bili23-material-downloader/`），规格同步至 `.viberigor/specs/bili23-download/spec.md`，架构/PRD/规则已更新。
 
-- 下一步骤：用户用新打包版重启应用后重试「解析链接」任务应通过；下载素材阶段的 bili23 3.0.0 CLI 不兼容记为范围外问题 `I-001`，另开任务评估；推送/PR/合并/发布仍需用户当次明确同意。
+- 下一步骤：用户用新打包版重启后在任务面板重试「下载素材」阶段（目标任务已有 link 成功、material 失败），验证 material/subtitle/package 链路；推送/PR/合并/发布仍需用户当次明确同意。
 
 - 下一动作：等待用户确认或新需求。
 
-- 本任务起点提交与最近一次提交：执行段 19 起点 af145e1；提交待补记。
+- 本任务起点提交与最近一次提交：执行段 20 起点 36e881c；提交待补记。
 
-- 阻塞与所需输入：material 阶段需要先解决 `I-001`（bili23 3.0.0 `download` 必然退出 4）；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：material 真实下载需要本机 `ffmpeg` 在 PATH（本机 8.0.1 已验证）；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-26 00:20:00 +08:00。
+- 最后更新时间：2026-12-26 00:45:00 +08:00。
 
 
 
@@ -1261,3 +1261,21 @@
 - 范围确认（vr-clarify）：用户选择「先只交付解析修复」。下载素材阶段 bili23 3.0.0 `download` 必然退出 4（空 `video_qualities` 触发 `ParseError`，`_run_download` 占位）记为范围外问题 `I-001`（`.viberigor/issues.md`），待提交状态，不在本次修复。
 - 验证：相关单测 44 passed；真实环境临时用例（先删真实 config.json 的 key 再跑 `new Bili23Client().parseLink('.../BV14TUozyEh8?p=1',1)`）通过并写回 32 位 key；全量 38 files / 440 passed / 3 skipped；`npm run lint`、`npm run typecheck`、`npm run make` 退出 0；打包产物更新到 `out/video2knowledge-win32-x64/video2knowledge.exe`。
 - 遗留：用户用新打包版重启后重试「解析链接」验证通过；material 阶段需另开任务处理 `I-001`；推送/PR/合并/发布需用户当次明确同意。
+
+## 执行段 20
+
+- 类型：缺陷修复 + 最小架构调整（material 阶段 `bili23 download` 占位实现导致失败，改为应用内 B 站 API 下载）。
+- 需求目录：`.viberigor/changes/bili23-material-downloader/`（实现完归档到 `.viberigor/changes/archive/2026-12-26-bili23-material-downloader/`）。
+- 任务等级：L3（C3/R3，涉及 material 核心链路与 Cookie 信任边界；方案已由用户确认）。起点 `36e881c`。
+- 现场：任务 `20261225T150939-BV14TUozyEh8-p1` link attempt 3 成功（AI幼儿园教程，2021s），material attempt 1 失败 `LINK_PARSE_FAILED`。`bili23 --no-color download ... --dry-run` 退出 4、无输出；源码 `_shared.py:96` 固定返回空 `video_qualities`/`audio_qualities`，`quality_selector.py:149` 抛 ParseError，`download.py:128` `_run_download` 仅占位引用 `Downloader`。带 cookie 探查 API：view code 0 cid=44626283686；playurl qn=80/fnval=4048 code 0 返回 1080P DASH（id 80 avc1 + audio 30280）与 `ai-zh`/`ai-ja` 字幕；本机 ffmpeg 8.0.1 可用。
+- 方案确认：用户选择「应用内实现下载」——允许 `src/external` 层读取 `cookie.json` 仅作 B 站 API 认证，不显示/记录/导出 Cookie 值，主进程与 renderer 不接触。
+- 实现：
+  - 新增 `src/external/bili-material-client.ts`：读取 config 同目录 cookie（仅 `api.bilibili.com` 请求带 Cookie）；WBI 签名 view 定位 page/cid；playurl（qn=80, fnval=4048）选最高 ≤80 视频（优先 avc1）与最高音频；媒体下载仅允许 HTTPS Bilibili 主机并支持 backupUrl 回退（不带 Cookie）；ffmpeg 合并 `video.mp4`；`x/player/v2` 字幕转 `ai-<lang>.srt`/`human-<lang>.srt`；生成 `video.nfo`；错误映射 CREDENTIALS_REQUIRED/NETWORK_ERROR/EPISODE_NOT_FOUND/FFMPEG_MISSING/DISK_FULL/DOWNLOAD_FAILED/CONFIG_ERROR；`killChild()` 中止 HTTP/ffmpeg。
+  - 新增 `src/external/bili-media-download.ts`：支持 HTTPS 代理 CONNECT、重定向次数限制、主机白名单的流式下载器。
+  - `src/external/bili-wbi-client.ts`：新增 `encodeWbiParams`（WBI 签名与时间戳）。
+  - `src/external/bili23-client.ts`：移除 bili23 `downloadEpisode`，公开 `resolveConfigPath()`。
+  - `src/worker/stage-worker.ts`：生产入口组合 `Bili23Client` 与 `BiliMaterialClient`；`killChild` 同时终止两者。
+  - 单测：新增 `tests/unit/bili-material-client.test.ts`（9 用例）与 `tests/unit/bili-media-download.test.ts`；更新 `bili-wbi-client.test.ts`（WBI 向量）与 `bili23-client.test.ts`（移除 download 旧断言）。
+  - 规格/文档同步：`.viberigor/specs/bili23-download/spec.md`、`.viberigor/artifacts/project/architecture/architecture.md`、`.viberigor/artifacts/project/product/prd.md`、`.viberigor/rules/project.md`；`.viberigor/issues.md` 的 `I-001` 标记已修复（bili23-material-downloader）。
+- 验证：相关单测通过；真实环境临时用例下载 `BV1GJ411x7h7?p=1` 成功（7.5s，video.mp4 75,234,071 字节、ai-zh.srt 1,364 字节、video.nfo 417 字节）；全量 40 files / 447 passed / 3 skipped（首轮 `task-lock.test.ts` 已知 flaky 失败，重跑通过）；`npm run lint`、`npm run typecheck`、`npm run make` 退出 0；打包产物更新到 `out/video2knowledge-win32-x64/video2knowledge.exe`。
+- 遗留：用户用新打包版重启后重试目标任务 material 阶段验证完整链路；待用户确认推送/PR/合并/发布。

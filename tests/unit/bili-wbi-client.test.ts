@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BILI_NAV_URL,
+  encodeWbiParams,
   fetchWbiKeys,
   parseWbiKeys,
 } from '../../src/external/bili-wbi-client.js';
@@ -41,6 +42,27 @@ describe('bili WBI client', () => {
       'User-Agent': expect.stringMatching(/Mozilla\/5\.0/),
       Referer: 'https://www.bilibili.com/',
     });
+  });
+
+  it('encodes WBI-signed query parameters matching the Bilibili algorithm', () => {
+    const query = encodeWbiParams(
+      {
+        bvid: 'BV14TUozyEh8',
+        cid: 44626283686,
+        qn: 80,
+        fnver: 0,
+        fnval: 4048,
+        fourk: 1,
+      },
+      {
+        imgKey: '7cd084941338484aae1ad9425b84077c',
+        subKey: '4932caff0ff746eab6f01bf08b70ac45',
+      },
+      1700000000,
+    );
+    expect(query).toBe(
+      'bvid=BV14TUozyEh8&cid=44626283686&fnval=4048&fnver=0&fourk=1&qn=80&wts=1700000000&w_rid=beb48792f7c0f0a3551fac49908fc0af',
+    );
   });
 
   it('returns null when the nav payload lacks WBI image URLs', () => {

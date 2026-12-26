@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义通过外部 `bili23` 3.0.0 CLI 驱动 environment/link/material 三阶段的行为：环境探测与凭据预检、链接解析元数据落盘、目标分 P 下载到独立 attempt 目录、产物差集校验与 SHA-256 清单、退出码到稳定错误码的映射，以及失败可见、会话内重试与凭据信任边界。
+定义通过外部 `bili23` 3.0.0 CLI 驱动 environment/link 阶段、通过应用内媒体模块完成 material 阶段的行为：环境探测与凭据预检、链接解析元数据落盘、目标分 P 下载到独立 attempt 目录、产物差集校验与 SHA-256 清单、退出码到稳定错误码的映射，以及失败可见、会话内重试与凭据信任边界。
 
 ## Requirements
 
@@ -29,20 +29,20 @@ The application SHALL run `bili23 --version` and `bili23 --no-color config path`
 - **GIVEN** `bili23 --version` exits 0 but the output does not match `bili23 <semver>`
 - **WHEN** the environment stage runs
 - **THEN** the stage becomes `failed` with code `BILI23_VERSION_UNKNOWN`
-### Requirement: WBI keys are refreshed before parse and download
-Before invoking `bili23 parse` or `bili23 download`, the application SHALL fetch the current WBI keys from `https://api.bilibili.com/x/web-interface/nav` (the nav response may report business code `-101` while still carrying `data.wbi_img`) and persist `img_key` and `sub_key` into bili23's `config.json` resolved by `bili23 --no-color config path`, preserving all other existing fields via an atomic replace. It MUST NOT read, modify, or display `cookie.json` content or display config values. If the nav request or config write fails, it MUST continue invoking bili23 without failing the stage on the sync error itself.
+### Requirement: WBI keys are refreshed before parse and for material download
+Before invoking `bili23 parse`, the application SHALL fetch the current WBI keys from `https://api.bilibili.com/x/web-interface/nav` (the nav response may report business code `-101` while still carrying `data.wbi_img`) and persist `img_key` and `sub_key` into bili23's `config.json` resolved by `bili23 --no-color config path`, preserving all other existing fields via an atomic replace. The environment probe and link-stage sync MUST NOT read, modify, or display `cookie.json` content or display config values. The material downloader SHALL also fetch current WBI keys from the same nav endpoint to sign its video-info and playurl requests, falling back to `img_key`/`sub_key` already stored in `config.json` when nav is unavailable. If the link-stage nav request or config write fails, it MUST continue invoking bili23 without failing the stage on the sync error itself.
 
 #### Scenario: Missing WBI keys are added before parse
 - **GIVEN** `config.json` exists without `img_key` or `sub_key`
 - **WHEN** the link stage (or short-link probe) invokes parse
 - **THEN** the application fetches nav, writes `img_key` and `sub_key` alongside the existing config fields, and then runs `bili23 --no-color parse "<canonicalUrl>" --json`
 
-#### Scenario: Stale WBI keys are refreshed before download
-- **GIVEN** `config.json` contains old `img_key` and `sub_key` values
-- **WHEN** the material stage invokes download
-- **THEN** the application replaces them with the keys returned by nav before spawning `bili23`
+#### Scenario: Material download signs API requests with WBI keys
+- **GIVEN** the material stage runs for a target episode
+- **WHEN** it requests video info and playurl
+- **THEN** both `api.bilibili.com` URLs contain `wts` and `w_rid` signed with keys obtained from nav (or the `config.json` fallback)
 
-#### Scenario: WBI refresh failure does not block bili23 invocation
+#### Scenario: WBI refresh failure does not block bili23 parse invocation
 - **GIVEN** the nav request fails or returns no `wbi_img`
 - **WHEN** the link stage invokes parse
 - **THEN** the existing `config.json` is left unchanged and bili23 is still invoked so its exit code determines the stage outcome
@@ -65,13 +65,23 @@ The application SHALL call `bili23 --no-color parse "<canonicalUrl>" --json` in 
 - **GIVEN** the parse call exits 70 or another unmapped non-zero code
 - **WHEN** the link stage runs
 - **THEN** the stage becomes `failed` with code `BILI23_OTHER`
-### Requirement: Material downloads only the target episode into an isolated attempt directory
-The application SHALL invoke `bili23 --no-color download "<canonicalUrl>" -o "<taskDir>/source/attempt-<NNN>" --non-interactive --episodes "<N>" --video-quality 80 --subtitle srt --metadata nfo`, where `<NNN>` is a fresh attempt number (existing maximum plus one) and `<N>` is the target episode. It MUST NOT download other episodes, danmaku or cover images, and on retry MUST use a new attempt directory without modifying previous attempt directories.
+### Requirement: Material downloader fetches the target episode into an isolated attempt directory
+The application SHALL download the target episode itself through `src/external/bili-material-client.ts` (the `bili23` 3.0.0 CLI `download` command is not used). It SHALL resolve the config directory via `bili23 --no-color config path`, read `cookie.json` only inside the external layer to authenticate `https://api.bilibili.com` requests, and MUST NOT display, log, or export any Cookie value. It SHALL request `x/web-interface/wbi/view` for the canonical BVID, locate the page whose `page` equals the target episode number (`EPISODE_NOT_FOUND` when absent), request `x/player/wbi/playurl` with `qn=80`, `fnval=4048`, `fnver=0`, `fourk=1`, select the highest available DASH video id at most 80 (preferring `avc1`) and the highest audio id, download the streams over HTTPS from `*.bilivideo.com`/`*.hdslb.com`/`*.bilibili.com` hosts with backup-URL failover and no Cookie header, merge them with the local `ffmpeg` binary into `video.mp4` (`FFMPEG_MISSING` when ffmpeg is unavailable), convert available `x/player/v2` subtitle tracks to SRT files named with `ai-`/`human-` and the language code, and write `video.nfo`. It MUST NOT download other episodes, danmaku, or cover images, and on retry MUST use a new attempt directory without modifying previous attempt directories. Missing or rejected credentials MUST fail with `CREDENTIALS_REQUIRED` (`needsUser:true`); API/network failure maps to `NETWORK_ERROR`, disk exhaustion to `DISK_FULL`, and other download failures to `DOWNLOAD_FAILED`.
 
-#### Scenario: Download command targets one episode
+#### Scenario: Download targets one episode
 - **WHEN** the material stage runs for episode 2
-- **THEN** the spawned argv contains the canonical URL, `-o` pointing at `source/attempt-001`, `--non-interactive`, `--episodes "2"`, `--video-quality 80`, `--subtitle srt`, `--metadata nfo`
-- **AND** no danmaku or cover download flags are present
+- **THEN** only the page with `page === 2` is downloaded, `source/attempt-001/video.mp4` is produced, subtitle tracks become `.srt` files, and `video.nfo` is written
+- **AND** no danmaku, cover, or other episode files are produced
+
+#### Scenario: Cookie stays on API hosts
+- **GIVEN** the material download makes API, CDN, and subtitle requests
+- **WHEN** the requests are built
+- **THEN** the `Cookie` header is sent only to `api.bilibili.com` and never to media CDN or subtitle hosts
+
+#### Scenario: Missing credentials waits for login
+- **GIVEN** `cookie.json` is missing or lacks a required field
+- **WHEN** the material stage runs
+- **THEN** the stage fails with `CREDENTIALS_REQUIRED` and `needsUser:true` without reading any Cookie value into logs or task output
 
 #### Scenario: Retry uses a fresh attempt directory
 - **GIVEN** attempt-001 failed and its files are marked `partial`
@@ -79,7 +89,7 @@ The application SHALL invoke `bili23 --no-color download "<canonicalUrl>" -o "<t
 - **THEN** the new download writes into `source/attempt-002`
 - **AND** the files and manifest entries of attempt-001 are not modified or deleted
 ### Requirement: Artifacts are verified by snapshot diff and SHA-256 manifest
-The application MUST verify download results by diffing an attempt-directory snapshot taken before the CLI call against the directory afterwards, checking each new file exists and is readable, and recording path, kind, SHA-256 and size in `task.json.artifacts`. A video file MUST be present for material success; subtitle and metadata files are optional and their absence does not fail the stage.
+The application MUST verify download results by diffing an attempt-directory snapshot taken before the download against the directory afterwards, checking each new file exists and is readable, and recording path, kind, SHA-256 and size in `task.json.artifacts`. A video file MUST be present for material success; subtitle and metadata files are optional and their absence does not fail the stage.
 
 #### Scenario: Manifest written for verified files
 - **GIVEN** the diff finds one video, one subtitle and one nfo file, all readable
