@@ -214,6 +214,24 @@ const DOWNLOAD_ERROR_TABLE: Record<string, DownloadErrorInfo> = {
     message: '任务根目录不可用，请重新选择任务根目录。',
     retryAction: '重新选择任务根目录后刷新任务列表。',
   },
+  INVALID_DISPLAY_NAME: {
+    code: 'INVALID_DISPLAY_NAME',
+    needsUser: false,
+    message: '任务名称无效：必须是文本且不超过 200 个字符。',
+    retryAction: '修改任务名称后重试。',
+  },
+  DELETE_TASK_FAILED: {
+    code: 'DELETE_TASK_FAILED',
+    needsUser: false,
+    message: '删除任务失败，任务仍保留在列表中。',
+    retryAction: '检查任务目录是否可写或文件是否被占用后重试。',
+  },
+  METADATA_FETCH_FAILED: {
+    code: 'METADATA_FETCH_FAILED',
+    needsUser: false,
+    message: '获取视频信息失败。',
+    retryAction: '检查网络连接后点击「刷新信息」重试。',
+  },
 };
 
 export function getDownloadError(code: string): DownloadErrorInfo | null {

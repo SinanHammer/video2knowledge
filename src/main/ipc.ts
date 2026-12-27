@@ -8,6 +8,7 @@ import type { BrowserWorkspace } from './browser-workspace.js';
 import type { createBili23LoginRunner } from './bili23-login-runner.js';
 import { loadPackagePrompt } from './package-prompt.js';
 import { TASK_STAGE_NAMES, toTaskSummary } from '../shared/task-schema.js';
+import { isValidTaskId } from '../shared/task-id.js';
 import { getDownloadError } from '../shared/download-contracts.js';
 import {
   getEvidenceError,
@@ -47,9 +48,6 @@ export interface IpcDependencies {
 }
 
 const MAX_CLIPBOARD_BYTES = 1_000_000;
-
-const TASK_ID_PATTERN =
-  /^\d{8}T\d{6}-BV[0-9A-Za-z]+-p[1-9]\d*(?:-[0-9a-f]{6})?$/;
 
 function isTrusted(event: IpcEvent, allowedOrigins: string[]): boolean {
   return (
@@ -193,7 +191,7 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
         event,
         (id, stage, rawOptions) =>
           withRootGuard(async () => {
-            if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+            if (!isValidTaskId(id)) {
               return {
                 ok: false,
                 code: 'INVALID_TASK_ID',
@@ -268,7 +266,7 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
       event,
       (id) =>
         withRootGuard(async () => {
-          if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+          if (!isValidTaskId(id)) {
             return invalidTaskId();
           }
           // The orchestration cancels a live run in this process without
@@ -285,7 +283,7 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
       event,
       (id) =>
         withRootGuard(async () => {
-          if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+          if (!isValidTaskId(id)) {
             return invalidTaskId();
           }
           return dependencies.taskOrchestration.deleteVideo(id);
@@ -299,7 +297,7 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
       event,
       (id) =>
         withRootGuard(async () => {
-          if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+          if (!isValidTaskId(id)) {
             return invalidTaskId();
           }
           const listed = await dependencies.taskStore.listTasks();
@@ -367,7 +365,7 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
       event,
       (id, raw) =>
         withRootGuard(async () => {
-          if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+          if (!isValidTaskId(id)) {
             return {
               ok: false,
               code: 'INVALID_TASK_ID',
@@ -411,7 +409,7 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
         event,
         (id, rawIndex) =>
           withRootGuard(async () => {
-            if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+            if (!isValidTaskId(id)) {
               return {
                 ok: false,
                 code: 'INVALID_TASK_ID',

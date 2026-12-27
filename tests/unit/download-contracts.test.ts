@@ -21,6 +21,24 @@ describe('download contracts', () => {
     expect(bili23ExitCodeToError(0)).toBeNull();
   });
 
+  it('exposes Chinese error entries for task management and metadata failures', () => {
+    for (const code of [
+      'INVALID_DISPLAY_NAME',
+      'DELETE_TASK_FAILED',
+      'METADATA_FETCH_FAILED',
+      'STAGE_BUSY',
+      'TASK_NOT_FOUND',
+    ]) {
+      const info = getDownloadError(code);
+      expect(info?.code).toBe(code);
+      expect(info?.message.length).toBeGreaterThan(0);
+      expect(info?.message).toMatch(/[\u4e00-\u9fff]/);
+      expect(info?.retryAction.length).toBeGreaterThan(0);
+    }
+    expect(getDownloadError('DELETE_TASK_FAILED')?.message).toContain('删除任务失败');
+    expect(getDownloadError('INVALID_DISPLAY_NAME')?.message).toContain('任务名称');
+  });
+
   it('unknown exit codes map to BILI23_OTHER (spec R5: 70 或未知码)', () => {
     expect(bili23ExitCodeToError(70)?.code).toBe('BILI23_OTHER');
     expect(bili23ExitCodeToError(42)?.code).toBe('BILI23_OTHER');

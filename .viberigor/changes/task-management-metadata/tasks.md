@@ -2,7 +2,7 @@
 
 ## 1. 数据与外部层（检查点 1）
 
-- [ ] 1.1 共享任务数据契约、任务 ID 校验、内置分区映射与错误码
+- [x] 1.1 共享任务数据契约、任务 ID 校验、内置分区映射与错误码
   - Files: `src/shared/task-schema.ts`、`src/shared/task-id.ts`（新增）、`src/shared/bilibili-zones.ts`（新增）、`src/shared/download-contracts.ts`、`src/main/ipc.ts`、`tests/unit/task-schema.test.ts`（新增）、`tests/unit/bilibili-zones.test.ts`（新增）、`tests/unit/task-id.test.ts`（新增）、`tests/unit/download-contracts.test.ts`
   - Steps: 先写失败的测试覆盖 `TaskRecord` 可选 `displayName`/`metadata` 与未知字段透传、`TaskVideoMetadata` 字段、`toTaskSummary` 五态汇总（running 优先、failed、needs_user、全部 succeeded 为 completed、否则 pending）及 `metadata`/`displayName` 复制、`resolveBilibiliZone` 已知映射与未知/缺失降级 `未分类`、`isValidTaskId` 合法与非法样本、`INVALID_DISPLAY_NAME`/`DELETE_TASK_FAILED`/`METADATA_FETCH_FAILED` 错误表中文文案 → 在共享模块实现类型、纯函数与 `src/shared/bilibili-zones.ts` 的 236 条快照（注释写明来源 URL、抓取日期与样本核对）→ 把 `src/main/ipc.ts` 的 `TASK_ID_PATTERN` 改用共享 `isValidTaskId` 并保持现有 IPC 行为 → 运行测试与 typecheck
   - Verify: `npx vitest run tests/unit/task-schema.test.ts tests/unit/bilibili-zones.test.ts tests/unit/task-id.test.ts tests/unit/download-contracts.test.ts tests/integration/ipc-security.test.ts` 通过，`npm run typecheck` 通过

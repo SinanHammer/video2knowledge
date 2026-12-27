@@ -39,6 +39,30 @@ export interface TaskArtifact {
   lifecycle: 'current' | 'partial' | 'superseded' | 'deleted';
 }
 
+export interface TaskVideoMetadata {
+  status: 'ok' | 'failed';
+  fetchedAt: string | null;
+  lastAttemptAt: string;
+  errorCode: string | null;
+  tid: number | null;
+  tidV2: number | null;
+  mainCategory: string;
+  subCategory: string | null;
+  tags: string[];
+  uploader: string | null;
+  publishedAt: string | null;
+  durationSeconds: number | null;
+  stats: { views: number; likes: number; danmaku: number } | null;
+  description: string | null;
+}
+
+export type TaskAggregateStatus =
+  | 'pending'
+  | 'running'
+  | 'failed'
+  | 'needs_user'
+  | 'completed';
+
 export interface TaskRecord {
   schemaVersion: 1;
   id: string;
@@ -88,6 +112,8 @@ export interface TaskRecord {
   };
   createdAt: string;
   updatedAt: string;
+  displayName?: string;
+  metadata?: TaskVideoMetadata;
   [key: string]: unknown;
 }
 
@@ -100,6 +126,36 @@ export interface TaskSummary {
   createdAt: string;
   updatedAt: string;
   currentStage: TaskStageName;
+  displayName?: string;
+  status: TaskAggregateStatus;
+  metadata?: TaskVideoMetadata;
+}
+
+function aggregateStatus(stages: TaskStage[]): TaskAggregateStatus {
+  if (stages.some((stage) => stage.status === 'running')) {
+    return 'running';
+  }
+  if (stages.some((stage) => stage.status === 'failed')) {
+    return 'failed';
+  }
+  if (stages.some((stage) => stage.status === 'needs_user')) {
+    return 'needs_user';
+  }
+  if (
+    stages.length > 0 &&
+    stages.every((stage) => stage.status === 'succeeded')
+  ) {
+    return 'completed';
+  }
+  return 'pending';
+}
+
+function cloneMetadata(metadata: TaskVideoMetadata): TaskVideoMetadata {
+  return {
+    ...metadata,
+    tags: [...metadata.tags],
+    stats: metadata.stats ? { ...metadata.stats } : null,
+  };
 }
 
 export function toTaskSummary(task: TaskRecord): TaskSummary {
@@ -116,6 +172,13 @@ export function toTaskSummary(task: TaskRecord): TaskSummary {
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
     currentStage,
+    status: aggregateStatus(task.stages),
+    ...(typeof task.displayName === 'string' && task.displayName.length > 0
+      ? { displayName: task.displayName }
+      : {}),
+    ...(task.metadata !== undefined
+      ? { metadata: cloneMetadata(task.metadata) }
+      : {}),
   };
 }
 
