@@ -57,11 +57,7 @@ export interface TaskVideoMetadata {
 }
 
 export type TaskAggregateStatus =
-  | 'pending'
-  | 'running'
-  | 'failed'
-  | 'needs_user'
-  | 'completed';
+  'pending' | 'running' | 'failed' | 'needs_user' | 'completed';
 
 export interface TaskRecord {
   schemaVersion: 1;

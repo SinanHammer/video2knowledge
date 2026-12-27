@@ -133,6 +133,9 @@ function eventFor(request: Bili23JobRequest): Bili23WorkerEvent {
   if (request.kind === 'probe-short-link') {
     return probeDone();
   }
+  if (request.kind !== 'run-stage') {
+    return failure('METADATA_FETCH_FAILED');
+  }
   if (request.stage === 'environment') {
     return environmentDone();
   }
@@ -755,6 +758,9 @@ describe('task orchestration', () => {
           expect(listed.tasks).toEqual([]);
           expect(await fs.readdir(taskRoot)).toEqual([]);
           return probeDone('BV98765432109');
+        }
+        if (request.kind !== 'run-stage') {
+          return failure('METADATA_FETCH_FAILED');
         }
         if (request.stage === 'link') {
           return {

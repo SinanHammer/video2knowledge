@@ -322,12 +322,31 @@ export interface SubtitleTrackMeta {
   subtitleType?: string | null;
 }
 
+export interface BiliMetadataPayload {
+  title: string;
+  tid: number | null;
+  tidV2: number | null;
+  mainCategory: string;
+  subCategory: string | null;
+  tags: string[];
+  uploader: string | null;
+  publishedAt: string | null;
+  durationSeconds: number | null;
+  stats: { views: number; likes: number; danmaku: number } | null;
+  description: string | null;
+}
+
 export type Bili23JobRequest =
   | {
       jobId: string;
       kind: 'probe-short-link';
       source: string;
       episodeNumber: number;
+    }
+  | {
+      jobId: string;
+      kind: 'fetch-metadata';
+      bvid: string;
     }
   | {
       jobId: string;
@@ -345,6 +364,7 @@ export type Bili23JobRequest =
 
 export type Bili23JobOutcome =
   | { kind: 'probe-short-link'; bvid: string; episodeNumber: number }
+  | { kind: 'fetch-metadata'; metadata: BiliMetadataPayload }
   | {
       kind: 'run-stage';
       stage: DownloadStageName;

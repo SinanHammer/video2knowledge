@@ -120,9 +120,8 @@ describe('task schema metadata contract', () => {
       ).status,
     ).toBe('needs_user');
     expect(
-      toTaskSummary(
-        makeTask(Array<TaskStageStatus>(7).fill('succeeded')),
-      ).status,
+      toTaskSummary(makeTask(Array<TaskStageStatus>(7).fill('succeeded')))
+        .status,
     ).toBe('completed');
     expect(toTaskSummary(makeTask([])).status).toBe('pending');
   });

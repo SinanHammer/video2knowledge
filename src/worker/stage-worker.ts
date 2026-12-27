@@ -4,6 +4,10 @@ import path from 'node:path';
 import { Bili23Client } from '../external/bili23-client.js';
 import { BiliMaterialClient } from '../external/bili-material-client.js';
 import {
+  BiliMetadataClient,
+  type BiliMetadataFetchOutcome,
+} from '../external/bili-metadata-client.js';
+import {
   buildPackage,
   computeEvidenceFingerprint,
   verifyPackage,
@@ -53,6 +57,7 @@ export interface StageWorkerClient {
     dir: string,
     beforeNames: string[],
   ): Promise<VerifyArtifactsOutcome>;
+  fetchVideoMetadata(bvid: string): Promise<BiliMetadataFetchOutcome>;
   killChild?(): void;
 }
 
@@ -101,7 +106,16 @@ export function startStageWorker(deps: StageWorkerDeps): void {
         isRecord(message) && typeof message.jobId === 'string'
           ? message.jobId
           : 'unknown';
-      post(failureEvent(jobId, getEvidenceError('SUBTITLE_UNREADABLE')!));
+      const metadataJob =
+        isRecord(message) && message.kind === 'fetch-metadata';
+      post(
+        failureEvent(
+          jobId,
+          metadataJob
+            ? getDownloadError('METADATA_FETCH_FAILED')!
+            : getEvidenceError('SUBTITLE_UNREADABLE')!,
+        ),
+      );
       exit(0);
     });
   });
@@ -137,6 +151,32 @@ export function startStageWorker(deps: StageWorkerDeps): void {
         kind: 'probe-short-link',
         bvid: parsed.bvid,
         episodeNumber: parsed.episodeNumber,
+      };
+      finished = true;
+      post({ jobId, kind: 'done', ok: true, outcome });
+      exit(0);
+      return;
+    }
+
+    if (raw.kind === 'fetch-metadata') {
+      let fetched: BiliMetadataFetchOutcome;
+      try {
+        fetched = await deps.client.fetchVideoMetadata(String(raw.bvid ?? ''));
+      } catch {
+        finished = true;
+        post(failureEvent(jobId, getDownloadError('METADATA_FETCH_FAILED')!));
+        exit(0);
+        return;
+      }
+      if (!fetched.ok) {
+        finished = true;
+        post(failureEvent(jobId, getDownloadError('METADATA_FETCH_FAILED')!));
+        exit(0);
+        return;
+      }
+      const outcome: Bili23JobOutcome = {
+        kind: 'fetch-metadata',
+        metadata: fetched.metadata,
       };
       finished = true;
       post({ jobId, kind: 'done', ok: true, outcome });
@@ -488,6 +528,7 @@ if (utilityParentPort) {
   const material = new BiliMaterialClient({
     resolveConfigPath: () => bili23.resolveConfigPath(),
   });
+  const metadata = new BiliMetadataClient();
   startStageWorker({
     port: utilityParentPort,
     client: {
@@ -497,6 +538,7 @@ if (utilityParentPort) {
       downloadEpisode: (params) => material.downloadEpisode(params),
       snapshotAttemptDir: (dir) => bili23.snapshotAttemptDir(dir),
       verifyArtifacts: (dir, before) => bili23.verifyArtifacts(dir, before),
+      fetchVideoMetadata: (bvid) => metadata.fetchVideoMetadata(bvid),
       killChild: () => {
         bili23.killChild();
         material.killChild();

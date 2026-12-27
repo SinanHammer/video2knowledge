@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import {
-  TASK_ID_PATTERN,
-  isValidTaskId,
-} from '../../src/shared/task-id.js';
+import { TASK_ID_PATTERN, isValidTaskId } from '../../src/shared/task-id.js';
 
 describe('task id contract', () => {
   it('accepts canonical timestamped task ids with and without collision suffix', () => {
     expect(isValidTaskId('20261227T180000-BV1KSKwzJEEV-p1')).toBe(true);
-    expect(isValidTaskId('20261227T180000-BV1KSKwzJEEV-p12-a1b2c3')).toBe(
-      true,
-    );
+    expect(isValidTaskId('20261227T180000-BV1KSKwzJEEV-p12-a1b2c3')).toBe(true);
     expect(TASK_ID_PATTERN.test('20261227T180000-BV1KSKwzJEEV-p2')).toBe(true);
   });
 

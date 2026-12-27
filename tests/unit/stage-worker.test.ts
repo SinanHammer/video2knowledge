@@ -89,6 +89,25 @@ interface FakeClient {
     | { ok: true; files: unknown[] }
     | { ok: false; error: DownloadErrorInfo; files: unknown[] }
   >;
+  fetchVideoMetadata: (bvid: string) => Promise<
+    | {
+        ok: true;
+        metadata: {
+          title: string;
+          tid: number | null;
+          tidV2: number | null;
+          mainCategory: string;
+          subCategory: string | null;
+          tags: string[];
+          uploader: string | null;
+          publishedAt: string | null;
+          durationSeconds: number | null;
+          stats: { views: number; likes: number; danmaku: number } | null;
+          description: string | null;
+        };
+      }
+    | { ok: false; error: DownloadErrorInfo }
+  >;
 }
 
 function errorInfo(code: string, needsUser = false): DownloadErrorInfo {
@@ -118,6 +137,22 @@ function createFakeClient(overrides: Partial<FakeClient> = {}): FakeClient {
     downloadEpisode: async () => ({ ok: true }),
     snapshotAttemptDir: async () => [],
     verifyArtifacts: async () => ({ ok: true, files: [] }),
+    fetchVideoMetadata: async () => ({
+      ok: true,
+      metadata: {
+        title: '测试视频',
+        tid: 230,
+        tidV2: 2096,
+        mainCategory: '人工智能',
+        subCategory: 'AI学习',
+        tags: ['人工智能'],
+        uploader: '测试UP',
+        publishedAt: '2026-12-01T00:00:00.000Z',
+        durationSeconds: 120,
+        stats: { views: 100, likes: 10, danmaku: 5 },
+        description: '这是简介',
+      },
+    }),
     ...overrides,
   };
 }
@@ -445,6 +480,73 @@ describe('stage worker', () => {
   it('ignores malformed messages without a jobId (defensive, design D2)', async () => {
     const { port } = await runJob('not-a-job', createFakeClient());
     expect(port.emitted).toEqual([]);
+  });
+
+  it('runs a fetch-metadata job and posts the normalized metadata outcome', async () => {
+    const { port, exits } = await runJob(
+      { jobId: 'job-meta-1', kind: 'fetch-metadata', bvid: 'BV1KSKwzJEEV' },
+      createFakeClient(),
+    );
+    expect(port.emitted).toEqual([
+      {
+        jobId: 'job-meta-1',
+        kind: 'done',
+        ok: true,
+        outcome: {
+          kind: 'fetch-metadata',
+          metadata: {
+            title: '测试视频',
+            tid: 230,
+            tidV2: 2096,
+            mainCategory: '人工智能',
+            subCategory: 'AI学习',
+            tags: ['人工智能'],
+            uploader: '测试UP',
+            publishedAt: '2026-12-01T00:00:00.000Z',
+            durationSeconds: 120,
+            stats: { views: 100, likes: 10, danmaku: 5 },
+            description: '这是简介',
+          },
+        },
+      },
+    ]);
+    expect(exits).toEqual([0]);
+  });
+
+  it('normalizes fetch-metadata client failures to METADATA_FETCH_FAILED', async () => {
+    const { port, exits } = await runJob(
+      { jobId: 'job-meta-2', kind: 'fetch-metadata', bvid: 'BV1KSKwzJEEV' },
+      createFakeClient({
+        fetchVideoMetadata: async () => ({
+          ok: false,
+          error: errorInfo('NETWORK_ERROR'),
+        }),
+      }),
+    );
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && !event.ok).toBe(true);
+    if (event?.kind === 'done' && !event.ok) {
+      expect(event.error.code).toBe('METADATA_FETCH_FAILED');
+      expect(event.artifacts).toEqual([]);
+    }
+    expect(exits).toEqual([0]);
+  });
+
+  it('normalizes thrown fetch-metadata client exceptions to METADATA_FETCH_FAILED', async () => {
+    const { port, exits } = await runJob(
+      { jobId: 'job-meta-3', kind: 'fetch-metadata', bvid: 'BV1KSKwzJEEV' },
+      createFakeClient({
+        fetchVideoMetadata: async () => {
+          throw new Error('unexpected shape');
+        },
+      }),
+    );
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && !event.ok).toBe(true);
+    if (event?.kind === 'done' && !event.ok) {
+      expect(event.error.code).toBe('METADATA_FETCH_FAILED');
+    }
+    expect(exits).toEqual([0]);
   });
 
   it('passes client failures through with the client error code (spec R2: Parse failure)', async () => {

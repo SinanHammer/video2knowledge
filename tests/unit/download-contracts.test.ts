@@ -5,6 +5,8 @@ import {
   bili23ExitCodeToError,
   classifyArtifactFileName,
   getDownloadError,
+  type Bili23JobOutcome,
+  type Bili23JobRequest,
 } from '../../src/shared/download-contracts.js';
 
 describe('download contracts', () => {
@@ -35,8 +37,38 @@ describe('download contracts', () => {
       expect(info?.message).toMatch(/[\u4e00-\u9fff]/);
       expect(info?.retryAction.length).toBeGreaterThan(0);
     }
-    expect(getDownloadError('DELETE_TASK_FAILED')?.message).toContain('删除任务失败');
-    expect(getDownloadError('INVALID_DISPLAY_NAME')?.message).toContain('任务名称');
+    expect(getDownloadError('DELETE_TASK_FAILED')?.message).toContain(
+      '删除任务失败',
+    );
+    expect(getDownloadError('INVALID_DISPLAY_NAME')?.message).toContain(
+      '任务名称',
+    );
+  });
+
+  it('defines the fetch-metadata job request and outcome shapes', () => {
+    const request: Bili23JobRequest = {
+      jobId: 'meta-1',
+      kind: 'fetch-metadata',
+      bvid: 'BV1KSKwzJEEV',
+    };
+    const outcome: Bili23JobOutcome = {
+      kind: 'fetch-metadata',
+      metadata: {
+        title: '测试视频',
+        tid: 230,
+        tidV2: 2096,
+        mainCategory: '人工智能',
+        subCategory: 'AI学习',
+        tags: ['人工智能'],
+        uploader: '测试UP',
+        publishedAt: null,
+        durationSeconds: 120,
+        stats: { views: 1, likes: 2, danmaku: 3 },
+        description: '简介',
+      },
+    };
+    expect(request.kind).toBe('fetch-metadata');
+    expect(outcome.metadata.title).toBe('测试视频');
   });
 
   it('unknown exit codes map to BILI23_OTHER (spec R5: 70 或未知码)', () => {
