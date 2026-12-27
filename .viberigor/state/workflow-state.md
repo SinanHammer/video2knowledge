@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 24（L1：任务管理界面布局与信息层级优化）已完成，无进行中变更。
+- 活跃执行段：执行段 25（功能：任务管理增删改 + B 站分类元数据与筛选查找）进行中，处于阶段 1 门禁待确认。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 24 L1 直接修改完成；定向与全量测试、lint、typecheck 通过；界面预览已核对。
+- 当前阶段与步骤：阶段 1 澄清结论已获用户认可，已生成 `.viberigor/changes/task-management-metadata/change.yaml` 与 `proposal.md`；等待用户确认阶段 1 门禁。
 
-- 当前需求及其目录：无（L1 任务，不建需求目录）。
+- 当前需求及其目录：`.viberigor/changes/task-management-metadata/`。
 
-- 下一步骤：执行段 24 已关闭；下次任务回到阶段 1。
+- 下一步骤：用户确认阶段 1 门禁后提交提案并进入阶段 2 方案设计（L3 需工程评审）。
 
-- 下一动作：向用户汇报结果，等待用户本地重启应用验收；推送/PR/合并/发布需用户当次明确同意。
+- 下一动作：请用户确认阶段 1 提案；确认后提交并进入阶段 2。
 
-- 本任务起点提交与最近一次提交：本任务起点 `9bcf404`；最近提交 `9bcf404`（执行段 23 归档），本执行段 L1 提交信息 `feat(ui): optimize task panel layout and hierarchy`。
+- 本任务起点提交与最近一次提交：本任务起点 `abc8667`；最近提交 `abc8667`（执行段 24 记录），本执行段尚未提交。
 
-- 阻塞与所需输入：无阻塞；已关闭运行中的应用、执行 `npm run make` 成功并重启新打包版；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：无阻塞；等待用户确认阶段 1 门禁；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-27 16:40:00 +08:00。
+- 最后更新时间：2026-12-27 17:05:00 +08:00。
 
 
 
@@ -1356,3 +1356,33 @@
   - `tests/unit/renderer-task-panel.test.ts`：新增列表选中态随切换移动的用例。
 - 验证：定向 `renderer-task-panel.test.ts` 36 passed；全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 43 files / 476 passed / 3 skipped；`npm run lint`、`npm run typecheck` 退出 0；用 Electron 离屏截图核对 380px 侧栏下表单不截断、7 个阶段一屏可见、失败阶段次要信息为 3 行紧凑布局。
 - 未解决：用户本地重启应用后可目视确认新样式；已执行 `npm run make` 成功并重启 `out/video2knowledge-win32-x64/video2knowledge.exe`；推送/PR/合并/发布未做（需用户当次明确同意）。
+
+## 执行段 25
+
+- 类型：功能（任务管理删除/重命名 + B 站分类元数据与筛选查找）。
+- 需求目录：`.viberigor/changes/task-management-metadata/`。
+- 任务等级：L3（C3/R3，跨存储/IPC/主进程/渲染层，删除任务目录不可恢复，新增外部 B 站接口调用并扩展 `task.json` 持久字段；阶段 2 做工程评审，阶段 4 按检查点分段确认）。
+- 起点：`abc8667`。
+- 用户确认：
+  - 范围：元数据 + 筛选搜索全做，与删除/重命名一起交付。
+  - 删除任务：二次确认后彻底删除 `<taskRootPath>/<taskId>` 整个目录；运行中或锁被占用时拒绝并提示。
+  - 重命名：`task.json` 新增自定义显示名字段，优先于视频标题；不改目录名、`taskId`、`source.title`；清空恢复默认。
+  - 入口：选中任务后在任务列表与「任务阶段」之间显示操作栏；重命名行内输入框，删除先变为确认/取消。
+  - 抓取时机：新建任务 link 成功后抓取；旧任务列表加载后后台限并发补齐，不阻塞列表；详情提供「刷新信息」。
+  - 列表组织：分区折叠分组 + 搜索筛选；无元数据归入「未分类」。
+  - 详情展示：完整信息卡（分区层级、标签、UP 主、发布时间、时长、播放/点赞/弹幕统计、可展开简介）。
+  - 接口调研：`view` 返回 `tid`/`tid_v2` 但 `tname`/`tname_v2` 为空，需内置 `tid_v2` 映射表；标签可用 `tag/archive/tags` 或 `view/detail`；匿名调用不发送 Cookie。
+- 范围外问题：已记录 `I-002`（bili23 3.0.0 单 P `parse` 抛 `AttributeError`，与本次元数据接口无关）。
+- 阶段 1：澄清结论清单已获用户确认；已写 `change.yaml` 与 `proposal.md`，等待用户确认阶段 1 门禁。
+
+### 步骤表
+
+| 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
+|---|---|---|---|---|---|---|
+| S25-1 | 需求与分级 | 范围、验收、等级清楚；用户确认提案 | vr-clarify、vr-spec-propose | 进行中 | 澄清结论已确认；已生成 `change.yaml` 与 `proposal.md`；L3（C3/R3）；等待用户确认阶段 1 门禁 | 确认后提交提案并进入阶段 2 |
+| S25-2 | 方案 | 生成 `design.md`，确认删除/重命名契约、元数据模型与接口、列表分组/筛选与后台补齐方案，并做工程评审 | vr-spec-propose、vr-design-options、vr-interface-design、vr-frontend、vr-critique | 未开始 | | |
+| S25-3 | 规格与任务 | 生成规格变更与 `tasks.md`，任务可验证、无循环依赖 | vr-spec-propose | 未开始 | | |
+| S25-4 | 开发 | 按 `tasks.md` 逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement | 未开始 | | |
+| S25-5 | 回归与审查 | 规格一致性、六类验证、提交信息、独立代码审查和 QA 全部记录并有证据 | vr-spec-verify、vr-code-review、vr-verify-done | 未开始 | | |
+| S25-6 | 交付 | 正式规格同步、PRD/架构/规则回写、变更说明与提交 | vr-spec-sync、vr-git | 未开始 | | |
+| S25-7 | 沉淀与归档 | 写 knowledge.md、归档需求目录、更新 baseline.md 与执行记录并提交 | vr-spec-archive、vr-test-baseline | 未开始 | | |
