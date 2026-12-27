@@ -644,10 +644,79 @@ describe('result validation orchestration flow', () => {
     expect(outcome).toMatchObject({
       ok: false,
       code: 'PACKAGE_VERIFY_FAILED',
+      message: expect.stringContaining('重新生成任务包'),
     });
     expect(
       fsSync.existsSync(path.join(taskDir, 'result', 'user-result.md')),
     ).toBe(false);
+  });
+
+  it('rejects an old-rules package with regenerate guidance and accepts it after regeneration', async () => {
+    const { taskId, taskDir } = await seedReadyTask();
+    const before = (await tasks.getTask(taskId))!;
+    const srtPath = path.join(taskDir, 'source', 'attempt-001', 'zh.human.srt');
+    const srtData = await fs.readFile(srtPath);
+    const parsed = parseSrt(srtData.toString('utf8'), 1, 'human');
+    if (!parsed.ok) throw new Error(parsed.error.code);
+    const chunks = buildEvidence(parsed.value.cues);
+    const oldSha = computeEvidenceFingerprint({
+      rulesVersion: '1.0.0',
+      task: before,
+      selection: {
+        candidate: {
+          relativePath: 'zh.human.srt',
+          fileName: 'zh.human.srt',
+          registered: true,
+          language: before.subtitle.language,
+          subtitleType: 'human',
+          sha256: sha256Of(srtData),
+          sizeBytes: srtData.length,
+        },
+        path: srtPath,
+      },
+      cues: parsed.value.cues,
+      chunks,
+    });
+    before.package.evidenceSha256 = oldSha;
+    await tasks.updateTask(before);
+    const sourcePath = path.join(taskDir, 'package', 'source.json');
+    const source = JSON.parse(await fs.readFile(sourcePath, 'utf8'));
+    source.rulesVersion = '1.0.0';
+    source.evidenceSha256 = oldSha;
+    await fs.writeFile(sourcePath, JSON.stringify(source, null, 2), 'utf8');
+
+    const rejected = await orchestration.validateAndComplete(
+      taskId,
+      '# 旧包结果\n01:30',
+    );
+    expect(rejected).toMatchObject({
+      ok: false,
+      code: 'PACKAGE_VERIFY_FAILED',
+      message: expect.stringContaining('重新生成任务包'),
+    });
+    expect(
+      fsSync.existsSync(path.join(taskDir, 'result', 'user-result.md')),
+    ).toBe(false);
+
+    const regenerated = await orchestration.retryStage(taskId, 'package');
+    expect(regenerated.ok).toBe(true);
+    await orchestration.settle();
+    const after = (await tasks.getTask(taskId))!;
+    expect(after.package.revision).toBe(2);
+    const refreshedSource = JSON.parse(await fs.readFile(sourcePath, 'utf8'));
+    expect(refreshedSource.rulesVersion).toBe('1.1.0');
+    const accepted = await orchestration.validateAndComplete(
+      taskId,
+      buildFinalNote(
+        '# 新包结果\n01:30',
+        after.package.revision,
+        after.package.evidenceSha256!,
+      ),
+    );
+    expect(accepted).toMatchObject({
+      ok: true,
+      validation: { valid: true, packageRevision: 2 },
+    });
   });
 
   it('rolls back the archived note and draft when notes/final.md write fails', async () => {

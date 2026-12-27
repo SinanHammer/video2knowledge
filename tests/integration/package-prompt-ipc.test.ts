@@ -119,12 +119,12 @@ async function writeTaskFixture(root: string): Promise<void> {
   );
   await writeFile(
     path.join(taskDir, 'package', 'evidence', 'CHUNK-001.md'),
-    '# CHUNK-001',
+    '# CHUNK-001\n\n- [T01-000001] 00:00:00 --> 00:00:05 示例字幕一\n',
     'utf8',
   );
   await writeFile(
     path.join(taskDir, 'package', 'evidence', 'CHUNK-002.md'),
-    '# CHUNK-002',
+    '# CHUNK-002\n\n- [T01-000002] 00:00:05 --> 00:00:10 示例字幕二\n',
     'utf8',
   );
 }
@@ -193,7 +193,7 @@ describe('package prompt and clipboard channels', () => {
     return handler({ senderFrame: { origin } }, ...args);
   };
 
-  it('returns the composed prompt for a valid chunk', async () => {
+  it('returns the composed prompt and writes it to the clipboard for a valid chunk', async () => {
     const result = (await call(
       'packagePrompt:get',
       TRUSTED_ORIGIN,
@@ -210,9 +210,20 @@ describe('package prompt and clipboard channels', () => {
     }
     expect(result.prompt).toContain('# 处理规则');
     expect(result.prompt).toContain('## 通用内容总结');
+    expect(result.prompt).toContain('## 专业知识分析');
+    expect(result.prompt).toContain('## 输入与覆盖说明');
     expect(result.prompt).toContain('# 自检清单（输出前逐条检查）');
     expect(result.prompt).toContain('- [ ] 已核对证据');
+    expect(result.prompt).toContain('- 标题：示例');
+    expect(result.prompt).toContain('规则版本 1.1.0');
     expect(result.prompt).toContain('第 1/2 块：CHUNK-001');
+    expect(result.prompt).toContain(
+      '- [T01-000001] 00:00:00 --> 00:00:05 示例字幕一',
+    );
+    await expect(
+      call('clipboard:write', TRUSTED_ORIGIN, result.prompt),
+    ).resolves.toEqual({ ok: true });
+    expect(clipboardWrites).toEqual([result.prompt]);
   });
 
   it('rejects untrusted senders on both channels', async () => {

@@ -42,7 +42,7 @@ describe('evidence contracts', () => {
     ]) {
       expect(instructions).toContain(required);
     }
-    for (const forbidden of [
+    const forbidden = [
       'python',
       '.py',
       'source.json',
@@ -53,8 +53,15 @@ describe('evidence contracts', () => {
       'env_check',
       'multisource',
       '.work/',
-    ]) {
-      expect(instructions.toLowerCase()).not.toContain(forbidden);
+    ];
+    for (const [fileName, content] of Object.entries(PACKAGE_RULES_MIRROR)) {
+      const lower = content.toLowerCase();
+      for (const token of forbidden) {
+        expect(lower, `${fileName} contains ${token}`).not.toContain(token);
+      }
+      expect(content, `${fileName} contains an absolute path`).not.toMatch(
+        /[A-Za-z]:[\\/]|\\\\|\/(?:Users|home|tmp|var|opt|mnt)\//,
+      );
     }
     const template = PACKAGE_RULES_MIRROR['output-template.md']!;
     for (const heading of [

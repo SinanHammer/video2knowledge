@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 23（功能：内置网页提示词接入适配网页的完整 v0.6.2 Skill 内容）阶段 1 待用户确认。
+- 活跃执行段：执行段 23（功能：内置网页提示词接入适配网页的完整 v0.6.2 Skill 内容）阶段 5 已完成，阶段 6 交付进行中。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 23 S23-1 需求与分级，已生成 `change.yaml` 与 `proposal.md`，等待用户确认提案门禁。
+- 当前阶段与步骤：执行段 23 S23-6 交付；审查意见已修复并复跑测试，正式规格待随阶段 6 提交；PRD R6/R8 待回写并提交。
 
 - 当前需求及其目录：`.viberigor/changes/task-package-skill-prompt/`。
 
-- 下一步骤：用户确认后提交阶段 1 产物，进入阶段 2 方案。
+- 下一步骤：完成阶段 6（提交正式规格、PRD 回写与变更说明），进入阶段 7 归档。
 
-- 下一动作：等待用户确认阶段 1 提案。
+- 下一动作：提交阶段 6 并归档需求目录、更新测试基线。
 
-- 本任务起点提交与最近一次提交：执行段 23 起点 `7beb4bf`。
+- 本任务起点提交与最近一次提交：执行段 23 起点 `7beb4bf`；任务起点 `6e678fc`；最近代码提交 `501b1e0`（审查修复待提交）。
 
 - 阻塞与所需输入：无阻塞；打包前需关闭运行中的应用（out 目录被锁）；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-27 14:15:00 +08:00。
+- 最后更新时间：2026-12-27 15:50:25 +08:00。
 
 
 
@@ -1315,7 +1315,7 @@
 - 需求目录：待阶段 1 建立。
 - 任务等级：待阶段 1 确认。
 - 起点：`7beb4bf`。
-- 状态：S23-1 需求与分级进行中；先按 `vr-clarify` 澄清“完整 Skill 内容”的范围与分块/全局整合方式。
+- 状态：阶段 1–5 已完成，阶段 6 交付进行中。
 - 事件历史：
   - `2026-12-27` `S23-1`：用户确认内置网页提示词接入「适配网页的完整版」v0.6.2 Skill 内容（规则/知识编译规范/report-profiles/v0.6 输出模板/自检清单，去掉或改写 Python 脚本步骤）。
   - `2026-12-27` `S23-1`：用户指出问题在现有提示词功能不全面导致效果差；确认不改变整块复制方式，本次聚焦提示词内容补全。
@@ -1325,6 +1325,10 @@
   - `2026-12-27` `S23-2`：已生成 `design.md`（D1–D6），等待阶段 2 门禁确认。
   - `2026-12-27` `S23-2`：用户要求“一口气实现，选择按默认的”，阶段 2 设计按默认确认；提交 `b150d86`；进入阶段 3。
   - `2026-12-27` `S23-3`：已生成 `subtitle-evidence-package` 与 `browser-workspace` 规格变更及 `tasks.md`（3 个任务）。
+  - `2026-12-27` `S23-4`：完成 1.1（提交 `763bd01`）、2.1（提交 `23e40e0`）、3.1（提交 `501b1e0`）；全量 43 files / 473 passed / 3 skipped，lint/typecheck/make 通过。
+  - `2026-12-27` `S23-5`：规格一致性 0 CRITICAL/WARNING/SUGGESTION；回归验证通过；启动独立子 agent 审查 `6e678fc..501b1e0`；正式规格已按规格变更同步（待阶段 6 提交）。
+  - `2026-12-27` `S23-5`：独立代码审查结论 CRITICAL 0 / WARNING 2 / SUGGESTION 3；全部意见核实成立并修复（旧包 `PACKAGE_VERIFY_FAILED` 消息补「重新生成任务包」并补测试、补全提示词夹具与剪贴板断言、新增旧规则版本包校验与重新生成测试、四规则文件禁用词/绝对路径断言、修正任务 3.1 Files）；定向测试 62 passed，`npm test` 43 files / 475 passed / 3 skipped，lint/typecheck/make 通过；审查表与验收证据已更新。`tests/unit/task-lock.test.ts` 存量计时用例并行运行时偶发失败 2 次，单文件与 `--maxWorkers=1` / 默认并发复跑均通过，未改动该文件。
+  - `2026-12-27` `S23-6`：开始规格同步：正式规格已合并规格变更，待回写 PRD 并提交阶段 6。
 
 ### 步骤表
 
@@ -1332,4 +1336,7 @@
 |---|---|---|---|---|---|---|
 | S23-1 | 需求与分级 | 范围、验收、等级清楚；用户确认提案 | vr-clarify、vr-spec-propose | 已完成 | 已生成 `change.yaml` 与 `proposal.md`；L2（C2/R2）；用户回复“ok”；提交 `d75d249` | 进入阶段 2 |
 | S23-2 | 方案 | 生成 `design.md`，确认规则组织、提示词结构、版本兼容与回退 | vr-spec-propose | 已完成 | 已生成 `.viberigor/changes/task-package-skill-prompt/design.md`；D1–D6：规范内嵌 instructions.md、v0.6 模板适配分块、提示词加自检段、版本升 1.1.0 不迁移旧包；用户“一口气实现，选择按默认的”；提交 `b150d86` | 进入阶段 3 |
-| S23-3 | 规格与任务 | 生成规格变更与 `tasks.md`，任务可验证、无循环依赖 | vr-spec-propose | 已完成 | 已生成 `specs/subtitle-evidence-package/spec.md`（MODIFIED 七文件需求）、`specs/browser-workspace/spec.md`（MODIFIED 提示词复制需求）、`tasks.md`（3 个任务，1.1→2.1→3.1） | 提交阶段 3 并进入阶段 4 |
+| S23-3 | 规格与任务 | 生成规格变更与 `tasks.md`，任务可验证、无循环依赖 | vr-spec-propose | 已完成 | 已生成 `specs/subtitle-evidence-package/spec.md`（MODIFIED 七文件需求）、`specs/browser-workspace/spec.md`（MODIFIED 提示词复制需求）、`tasks.md`（3 个任务，1.1→2.1→3.1）；提交 `6e678fc` | 进入阶段 4 |
+| S23-4 | 开发 | 按 `tasks.md` 逐个测试先行、实现、运行 Verify、记录并打勾提交 | vr-implement | 已完成 | 1.1 `763bd01`、2.1 `23e40e0`、3.1 `501b1e0`；全量 473 passed / 3 skipped，lint/typecheck/make 通过 | 进入阶段 5 |
+| S23-5 | 回归与审查 | 规格一致性、六类验证、提交信息、独立代码审查和 QA 全部记录并有证据 | vr-spec-verify、vr-code-review、vr-verify-done | 已完成 | 规格一致性 0 CRITICAL/WARNING/SUGGESTION；独立审查 0 CRITICAL/2 WARNING/3 SUGGESTION 全部修复并补回归测试；`npm test` 43 files / 475 passed / 3 skipped，lint/typecheck/make 通过；QA/验收记录已写 | 提交阶段 5 修复记录并进入阶段 6 |
+| S23-6 | 交付 | 正式规格同步、PRD 回写、变更说明与提交 | vr-spec-sync、vr-git | 进行中 | 正式规格已按规格变更同步；待回写 PRD R6/R8 并提交 | 进入阶段 7 |

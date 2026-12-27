@@ -1306,6 +1306,61 @@ describe('task panel stage feedback', () => {
     ).toBe('重新校验');
   });
 
+  it('shows regenerate guidance when result validation rejects an old package', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        ...['environment', 'link', 'material', 'subtitle', 'package'].map(
+          (name) => ({ name, status: 'succeeded' }),
+        ),
+        { name: 'manual', status: 'needs_user', code: null, message: null },
+        { name: 'result', status: 'needs_user', code: null, message: null },
+      ],
+      result: { status: 'awaiting_result', validation: null },
+      paths: {
+        package: 'package',
+        subtitle: null,
+        result: null,
+        finalNote: null,
+      },
+    };
+    const validateAndComplete = vi.fn(async () => ({
+      ok: false as const,
+      code: 'PACKAGE_VERIFY_FAILED',
+      message:
+        '证据任务包文件缺失、哈希校验不通过或规则版本已过期，请重新生成任务包后再校验结果。',
+    }));
+    const api = panelApi(detail, { validateAndComplete });
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>(
+          '[data-testid="result-validate"]',
+        ),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="result-validate"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="task-error"]')?.textContent,
+      ).toContain('重新生成任务包'),
+    );
+    expect(
+      document.querySelector('[data-testid="task-error"]')?.textContent,
+    ).toContain('PACKAGE_VERIFY_FAILED');
+  });
+
   it('offers language selection and manual .srt guidance when subtitle needs_user', async () => {
     const { renderTaskPanel } =
       await import('../../src/renderer/task-panel.js');

@@ -18,7 +18,7 @@
 ## 3. 回归与交付
 
 - [x] 3.1 修复受规则版本/提示词内容影响的既有测试并测量提示词长度
-  - Files: `tests/unit/task-orchestration.test.ts`, `tests/integration/subtitle-package-flow.test.ts`, `tests/integration/result-validation-flow.test.ts`, `tests/integration/portable-package.test.ts`（按实际失败清单调整）
+  - Files: 无（原列 `tests/unit/task-orchestration.test.ts`、`tests/integration/subtitle-package-flow.test.ts`、`tests/integration/result-validation-flow.test.ts`、`tests/integration/portable-package.test.ts` 在全量测试中未失败，无需改动）
   - Steps: 运行全量测试定位因规则版本 `1.0.0`、旧模板标题或提示词段变化导致的失败，更新夹具/断言为 `1.1.0` 与新模板；用新规则 + 一个样例分块计算实际提示词字符数并记录；运行全量测试、lint、typecheck、make。
   - Verify: `npm test`、`npm run lint`、`npm run typecheck`、`npm run make`
   - Depends on: 1.1, 2.1

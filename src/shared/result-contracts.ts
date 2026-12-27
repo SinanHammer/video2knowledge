@@ -141,7 +141,8 @@ const RESULT_ERROR_TABLE: Record<string, StageErrorInfo> = {
   PACKAGE_VERIFY_FAILED: {
     code: 'PACKAGE_VERIFY_FAILED',
     needsUser: false,
-    message: '证据任务包文件缺失或哈希校验不通过。',
+    message:
+      '证据任务包文件缺失、哈希校验不通过或规则版本已过期，请重新生成任务包后再校验结果。',
     retryAction: '重新生成任务包后再校验结果。',
   },
   STAGE_BUSY: {
