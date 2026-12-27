@@ -169,7 +169,25 @@ function taskLabel(task: TaskSummary): string {
     : task.bvid;
 }
 
-export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
+function packageChunkCount(detail: TaskDetail): number {
+  return (detail.artifacts ?? [])
+    .filter(
+      (entry) => entry.kind === 'package' && entry.lifecycle === 'current',
+    )
+    .filter((entry) => /^package\/evidence\/CHUNK-\d+\.md$/.test(entry.path))
+    .length;
+}
+
+export function renderTaskPanel(
+  container: HTMLElement,
+  api: TaskApi,
+  hooks?: {
+    onActiveTaskChange?: (
+      taskId: string | null,
+      chunkCount: number | null,
+    ) => void;
+  },
+): void {
   const tasks: TaskSummary[] = [];
   let skipped: Array<{ path: string; reason: string }> = [];
   let activeTaskId: string | null = null;
@@ -750,13 +768,8 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
     if (!info || info.revision <= 0) {
       return null;
     }
-    const artifacts = (detail.artifacts ?? []).filter(
-      (entry) => entry.kind === 'package' && entry.lifecycle === 'current',
-    );
     const cueCount = detail.subtitle?.cueCount ?? 0;
-    const chunkCount = artifacts.filter((entry) =>
-      /^package\/evidence\/CHUNK-\d+\.md$/.test(entry.path),
-    ).length;
+    const chunkCount = packageChunkCount(detail);
     const block = document.createElement('div');
     block.dataset.testid = 'package-detail';
     block.className = 'stage-detail';
@@ -791,6 +804,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
           result.task,
           knownResultText ?? result.userResultText,
         );
+        hooks?.onActiveTaskChange?.(taskId, packageChunkCount(result.task));
       })
       .catch((error) => {
         stopPolling();
@@ -804,6 +818,7 @@ export function renderTaskPanel(container: HTMLElement, api: TaskApi): void {
       resultEditor = null;
       resultEditorTaskId = null;
     }
+    hooks?.onActiveTaskChange?.(taskId, null);
     void loadDetail(taskId);
   }
 

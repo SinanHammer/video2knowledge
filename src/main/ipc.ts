@@ -6,6 +6,7 @@ import { RootUnavailableError } from '../pipeline/task-store.js';
 import type { TaskOrchestration } from './task-orchestration.js';
 import type { BrowserWorkspace } from './browser-workspace.js';
 import type { createBili23LoginRunner } from './bili23-login-runner.js';
+import { loadPackagePrompt } from './package-prompt.js';
 import { TASK_STAGE_NAMES, toTaskSummary } from '../shared/task-schema.js';
 import { getDownloadError } from '../shared/download-contracts.js';
 import {
@@ -42,7 +43,10 @@ export interface IpcDependencies {
   biliLoginRunner?: ReturnType<typeof createBili23LoginRunner>;
   chooseDirectory: () => Promise<DirectorySelection>;
   allowedOrigins: string[];
+  clipboard?: { writeText(text: string): void };
 }
+
+const MAX_CLIPBOARD_BYTES = 1_000_000;
 
 const TASK_ID_PATTERN =
   /^\d{8}T\d{6}-BV[0-9A-Za-z]+-p[1-9]\d*(?:-[0-9a-f]{6})?$/;
@@ -398,6 +402,75 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
       resultOperation(event, taskId, markdown, (id, raw) =>
         dependencies.taskOrchestration.validateAndComplete(id, raw),
       ),
+  );
+
+  dependencies.ipcMain.handle(
+    'packagePrompt:get',
+    (event, taskId: unknown, chunkIndex: unknown) =>
+      trusted(
+        event,
+        (id, rawIndex) =>
+          withRootGuard(async () => {
+            if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
+              return {
+                ok: false,
+                code: 'INVALID_TASK_ID',
+                message: '任务 ID 无效。',
+              };
+            }
+            if (
+              typeof rawIndex !== 'number' ||
+              !Number.isInteger(rawIndex) ||
+              rawIndex < 1
+            ) {
+              return {
+                ok: false,
+                code: 'INVALID_CHUNK',
+                message: '分块序号无效。',
+              };
+            }
+            const listed = await dependencies.taskStore.listTasks();
+            if (!listed.tasks.some((task) => task.id === id)) {
+              return { ok: false, code: 'TASK_NOT_FOUND' };
+            }
+            const root = await dependencies.taskStore.getTaskRootPath();
+            return loadPackagePrompt(path.join(root, id, 'package'), rawIndex);
+          }),
+        taskId,
+        chunkIndex,
+      ),
+  );
+
+  dependencies.ipcMain.handle('clipboard:write', (event, text: unknown) =>
+    trusted(
+      event,
+      async (raw) => {
+        if (typeof raw !== 'string') {
+          return {
+            ok: false,
+            code: 'CLIPBOARD_INVALID',
+            message: '剪贴板内容无效。',
+          };
+        }
+        if (Buffer.byteLength(raw, 'utf8') > MAX_CLIPBOARD_BYTES) {
+          return {
+            ok: false,
+            code: 'CLIPBOARD_TOO_LARGE',
+            message: '剪贴板内容超过大小上限。',
+          };
+        }
+        if (!dependencies.clipboard) {
+          return {
+            ok: false,
+            code: 'CLIPBOARD_UNAVAILABLE',
+            message: '剪贴板不可用。',
+          };
+        }
+        dependencies.clipboard.writeText(raw);
+        return { ok: true as const };
+      },
+      text,
+    ),
   );
 
   dependencies.ipcMain.handle('browser:getState', (event) =>

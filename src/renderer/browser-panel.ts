@@ -1,5 +1,7 @@
 import type { BrowserState } from '../shared/browser-schema.js';
 import type { BrowserEntry } from '../shared/settings-schema.js';
+import type { PackagePromptResult } from '../shared/package-prompt-contracts.js';
+import type { TaskPromptCoordinator } from './task-prompt-coordinator.js';
 
 export interface BrowserPanelApi {
   getBrowserState(): Promise<
@@ -40,6 +42,13 @@ export interface BrowserPanelApi {
   }): Promise<{ ok: boolean; code?: string }>;
   setBrowserVisible(visible: boolean): Promise<{ ok: boolean; code?: string }>;
   onBrowserStateChanged(callback: (state: BrowserState) => void): () => void;
+  getPackagePrompt(
+    taskId: string,
+    chunkIndex: number,
+  ): Promise<PackagePromptResult>;
+  copyToClipboard(
+    text: string,
+  ): Promise<{ ok: true } | { ok: false; code: string; message?: string }>;
 }
 
 interface PanelState {
@@ -56,6 +65,7 @@ export function renderBrowserPanel(
   api: BrowserPanelApi,
   initialEntries: BrowserEntry[],
   onBeforeViewOpen?: () => void,
+  promptCoordinator?: TaskPromptCoordinator,
 ): void {
   const state: PanelState = {
     entries: initialEntries,
@@ -125,13 +135,109 @@ export function renderBrowserPanel(
   errorRegion.className = 'browser-error';
   errorRegion.setAttribute('role', 'alert');
 
+  // One-click package prompt section: composes rules + template + chunk and
+  // copies to the system clipboard. Paste/send stays a manual user action, so
+  // this works the same for preset and custom sites. Optional: tests and
+  // callers without a coordinator simply omit the section.
+  const promptSection = document.createElement('div');
+  promptSection.className = 'package-prompt';
+  promptSection.dataset.testid = 'package-prompt';
+  const promptHint = document.createElement('p');
+  promptHint.dataset.testid = 'package-prompt-hint';
+  promptHint.className = 'package-prompt-hint';
+  const promptChunks = document.createElement('div');
+  promptChunks.dataset.testid = 'package-prompt-chunks';
+  promptChunks.className = 'package-prompt-chunks';
+  const promptError = document.createElement('p');
+  promptError.dataset.testid = 'package-prompt-error';
+  promptError.className = 'package-prompt-error';
+  promptError.setAttribute('role', 'alert');
+  const copiedChunks = new Map<string, Set<number>>();
+  promptSection.append(promptHint, promptChunks, promptError);
+
+  function renderPromptSection(): void {
+    const active = promptCoordinator?.get();
+    promptChunks.innerHTML = '';
+    if (!active?.taskId) {
+      promptHint.textContent = '打开任务后可在此一键复制任务包提示词。';
+      return;
+    }
+    if (active.chunkCount < 1) {
+      promptHint.textContent = '正在读取任务包…';
+      return;
+    }
+    promptHint.textContent = '逐块复制后在聊天框粘贴发送；每块一条消息。';
+    const copied = copiedChunks.get(active.taskId) ?? new Set<number>();
+    for (let index = 1; index <= active.chunkCount; index += 1) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.testid = 'package-prompt-chunk';
+      button.dataset.chunkIndex = String(index);
+      button.textContent = copied.has(index)
+        ? `✓ 已复制第 ${index} 块`
+        : `复制第 ${index} 块`;
+      button.addEventListener('click', () => void copyPromptChunk(index));
+      promptChunks.append(button);
+    }
+  }
+
+  function showPromptError(text: string): void {
+    promptError.textContent = text;
+  }
+
+  async function copyPromptChunk(chunkIndex: number): Promise<void> {
+    const active = promptCoordinator?.get();
+    if (!active?.taskId) {
+      return;
+    }
+    let promptResult: PackagePromptResult;
+    try {
+      promptResult = await api.getPackagePrompt(active.taskId, chunkIndex);
+    } catch (error) {
+      showPromptError(`读取任务包提示词失败: ${(error as Error).message}`);
+      return;
+    }
+    if (!promptResult.ok) {
+      showPromptError(
+        `${promptResult.code}: ${promptResult.message ?? '读取任务包提示词失败'}`,
+      );
+      return;
+    }
+    let copyResult: Awaited<ReturnType<typeof api.copyToClipboard>>;
+    try {
+      copyResult = await api.copyToClipboard(promptResult.prompt);
+    } catch (error) {
+      showPromptError(`复制到剪贴板失败: ${(error as Error).message}`);
+      return;
+    }
+    if (!copyResult.ok) {
+      showPromptError(
+        `${copyResult.code}: ${copyResult.message ?? '复制到剪贴板失败'}`,
+      );
+      return;
+    }
+    promptError.textContent = '';
+    const copied = copiedChunks.get(active.taskId) ?? new Set<number>();
+    copied.add(chunkIndex);
+    copiedChunks.set(active.taskId, copied);
+    renderPromptSection();
+  }
+
   const viewHost = document.createElement('div');
   viewHost.id = 'browser-view-host';
   viewHost.dataset.testid = 'browser-view-host';
   viewHost.className = 'browser-view-host';
   viewHost.setAttribute('aria-hidden', 'true');
 
-  section.append(title, toolbar, customRow, statusRow, errorRegion, viewHost);
+  section.append(
+    title,
+    toolbar,
+    customRow,
+    statusRow,
+    promptSection,
+    errorRegion,
+    viewHost,
+  );
   toolbar.append(entryList);
   container.append(section);
 
@@ -419,6 +525,11 @@ export function renderBrowserPanel(
   const unsubscribe = api.onBrowserStateChanged((next) => {
     applyState(next);
   });
+
+  if (promptCoordinator) {
+    promptCoordinator.subscribe(() => renderPromptSection());
+    renderPromptSection();
+  }
 
   renderEntries();
   renderStatus();

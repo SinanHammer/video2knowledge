@@ -4,6 +4,8 @@ import type { BrowserState } from '../../src/shared/browser-schema.js';
 import type { BrowserEntry } from '../../src/shared/settings-schema.js';
 import type { SettingsLoadResult } from '../../src/shared/settings-schema.js';
 import type { BrowserPanelApi } from '../../src/renderer/browser-panel.js';
+import type { TaskPromptCoordinator } from '../../src/renderer/task-prompt-coordinator.js';
+import { createTaskPromptCoordinator } from '../../src/renderer/task-prompt-coordinator.js';
 
 const defaultEntries: BrowserEntry[] = [
   { id: 'deepseek', label: 'DeepSeek', url: 'https://chat.deepseek.com' },
@@ -37,6 +39,8 @@ interface ApiOverrides {
   setBrowserBounds?: BrowserPanelApi['setBrowserBounds'];
   setBrowserVisible?: BrowserPanelApi['setBrowserVisible'];
   onBrowserStateChanged?: BrowserPanelApi['onBrowserStateChanged'];
+  getPackagePrompt?: BrowserPanelApi['getPackagePrompt'];
+  copyToClipboard?: BrowserPanelApi['copyToClipboard'];
 }
 
 function createApi(overrides: ApiOverrides = {}) {
@@ -130,6 +134,15 @@ function createApi(overrides: ApiOverrides = {}) {
         browserListeners.push(callback);
         return vi.fn();
       }),
+    getPackagePrompt:
+      overrides.getPackagePrompt ??
+      vi.fn(async () => ({
+        ok: false as const,
+        code: 'PACKAGE_UNREADABLE',
+        message: '任务包缺失或损坏，请重新生成任务包。',
+      })),
+    copyToClipboard:
+      overrides.copyToClipboard ?? vi.fn(async () => ({ ok: true as const })),
   };
   return { api, browserListeners };
 }
@@ -695,5 +708,172 @@ describe('browser panel', () => {
       api,
     );
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('package prompt section', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="root"></main>';
+    FakeResizeObserver.instances = [];
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function renderWithCoordinator(
+    coordinator: TaskPromptCoordinator,
+    overrides: ApiOverrides = {},
+  ) {
+    const { api } = createApi(overrides);
+    const { renderBrowserPanel } =
+      await import('../../src/renderer/browser-panel.js');
+    renderBrowserPanel(
+      document.getElementById('root') as HTMLElement,
+      api,
+      structuredClone(defaultEntries),
+      undefined,
+      coordinator,
+    );
+    return api;
+  }
+
+  it('shows a placeholder without an active task', async () => {
+    await renderWithCoordinator(createTaskPromptCoordinator());
+    expect(
+      document.querySelector('[data-testid="package-prompt"]'),
+    ).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid="package-prompt-hint"]')
+        ?.textContent,
+    ).toContain('打开任务后');
+    expect(
+      document.querySelectorAll('[data-testid="package-prompt-chunk"]'),
+    ).toHaveLength(0);
+  });
+
+  it('shows a loading hint while the package chunk count is unknown', async () => {
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('20261227T120000-BV1GJ411x7h7-p1', null);
+    await renderWithCoordinator(coordinator);
+    expect(
+      document.querySelector('[data-testid="package-prompt-hint"]')
+        ?.textContent,
+    ).toContain('正在读取任务包');
+  });
+
+  it('renders one copy button per chunk and copies the prompt to the clipboard', async () => {
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('20261227T120000-BV1GJ411x7h7-p1', 2);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) =>
+        chunkIndex === 1
+          ? ({
+              ok: true,
+              prompt: 'PROMPT-1',
+              chunkId: 'CHUNK-001',
+              chunkCount: 2,
+            } as const)
+          : ({
+              ok: false,
+              code: 'CHUNK_OUT_OF_RANGE',
+              message: '分块序号超出范围（1-2）。',
+            } as const),
+    );
+    const copyToClipboard = vi.fn(async () => ({ ok: true as const }));
+    const api = await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      copyToClipboard,
+    });
+
+    const chunks = document.querySelectorAll<HTMLButtonElement>(
+      '[data-testid="package-prompt-chunk"]',
+    );
+    expect(chunks).toHaveLength(2);
+    expect(chunks[0]?.textContent).toBe('复制第 1 块');
+    expect(chunks[1]?.textContent).toBe('复制第 2 块');
+
+    chunks[0]?.click();
+    await vi.waitFor(() => {
+      const first = document.querySelector<HTMLButtonElement>(
+        '[data-testid="package-prompt-chunk"]',
+      );
+      expect(first?.textContent).toBe('✓ 已复制第 1 块');
+    });
+    expect(getPackagePrompt).toHaveBeenCalledWith(
+      '20261227T120000-BV1GJ411x7h7-p1',
+      1,
+    );
+    expect(copyToClipboard).toHaveBeenCalledWith('PROMPT-1');
+    expect(
+      document.querySelector('[data-testid="package-prompt-error"]')
+        ?.textContent,
+    ).toBe('');
+    expect(api.getPackagePrompt).toBeDefined();
+  });
+
+  it('shows the stable error code when reading the package fails', async () => {
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('20261227T120000-BV1GJ411x7h7-p1', 1);
+    await renderWithCoordinator(coordinator);
+    const chunk = document.querySelector<HTMLButtonElement>(
+      '[data-testid="package-prompt-chunk"]',
+    );
+    chunk?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="package-prompt-error"]')
+          ?.textContent,
+      ).toContain('PACKAGE_UNREADABLE'),
+    );
+    expect(
+      document.querySelector('[data-testid="package-prompt-chunk"]')
+        ?.textContent,
+    ).toBe('复制第 1 块');
+  });
+
+  it('shows the error when the clipboard write fails', async () => {
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('20261227T120000-BV1GJ411x7h7-p1', 1);
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt: vi.fn(async () => ({
+        ok: true as const,
+        prompt: 'PROMPT',
+        chunkId: 'CHUNK-001',
+        chunkCount: 1,
+      })),
+      copyToClipboard: vi.fn(async () => ({
+        ok: false as const,
+        code: 'CLIPBOARD_UNAVAILABLE',
+        message: '剪贴板不可用。',
+      })),
+    });
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="package-prompt-chunk"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="package-prompt-error"]')
+          ?.textContent,
+      ).toContain('CLIPBOARD_UNAVAILABLE'),
+    );
+  });
+
+  it('re-renders the chunk buttons when the active task changes', async () => {
+    const coordinator = createTaskPromptCoordinator();
+    await renderWithCoordinator(coordinator);
+    coordinator.set('20261227T120000-BV1GJ411x7h7-p1', 3);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelectorAll('[data-testid="package-prompt-chunk"]'),
+      ).toHaveLength(3),
+    );
+    coordinator.set(null, null);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelectorAll('[data-testid="package-prompt-chunk"]'),
+      ).toHaveLength(0),
+    );
   });
 });

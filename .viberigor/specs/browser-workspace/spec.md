@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义主窗口内独立浏览器面板的左右分栏布局与左侧折叠、远端视图安全边界、预设与自定义 HTTPS 入口（含自定义命名）、按 hostname 隔离的站点档案、单个 hostname 档案清除以及删除已记住自定义站点的行为与错误码。
+定义主窗口内独立浏览器面板的左右分栏布局与左侧折叠、远端视图安全边界、预设与自定义 HTTPS 入口（含自定义命名）、按 hostname 隔离的站点档案、单个 hostname 档案清除、删除已记住自定义站点、任务包提示词一键复制到剪贴板的行为与错误码。
 
 ## Requirements
 
@@ -125,6 +125,31 @@ The preload bridge MUST expose only the browser methods and `browser:state` even
 - **GIVEN** `settings.json` is corrupt or has a future schema version
 - **WHEN** the user opens an entry or clears a profile
 - **THEN** the settings file is not overwritten and the channel returns `SETTINGS_CORRUPT` or `SETTINGS_TOO_NEW`
+
+### Requirement: Package prompts are composed locally and copied to the clipboard
+The application MUST render a "任务包提示词" section in the browser panel whenever the local renderer has an active task with a generated package, regardless of whether the active site is a preset entry or a custom entry. For each evidence chunk it MUST offer a one-click copy that reads the task's `package/` directory (via the trusted `packagePrompt:get` channel) and writes the composed prompt — processing rules, output template, video metadata summary, and that chunk's timestamped subtitle evidence — to the system clipboard (via the trusted `clipboard:write` channel). The application MUST NOT inject text into the remote page, operate its DOM, or send anything automatically; pasting and sending remain manual user actions. Copied marks are session state and reset when the active task changes. The section MUST NOT render for remote pages or expose clipboard access to them.
+
+#### Scenario: Chunk buttons render for the active task
+- **GIVEN** a task with a package of 5 chunks is open
+- **WHEN** the browser panel renders (for any open site or none)
+- **THEN** the section shows one button per chunk and a usage hint
+- **AND** without an open task it shows a placeholder instead of buttons
+
+#### Scenario: One click copies a self-contained prompt
+- **GIVEN** the user clicks the copy control for chunk 2
+- **WHEN** `packagePrompt:get` succeeds and `clipboard:write` is accepted
+- **THEN** the system clipboard contains the rules, the output template, the source summary, and the full markdown of `CHUNK-002` including cue IDs and timestamps
+- **AND** the chunk button shows a copied mark while that task stays open
+
+#### Scenario: Package errors surface stable codes
+- **GIVEN** the package directory is missing or damaged, or the chunk index is out of range
+- **WHEN** the user clicks a chunk copy control
+- **THEN** the section shows the stable error code (`PACKAGE_UNREADABLE`, `CHUNK_OUT_OF_RANGE`, `TASK_NOT_FOUND`) and does not touch the clipboard
+
+#### Scenario: Untrusted senders cannot read prompts or write the clipboard
+- **GIVEN** an IPC event whose `senderFrame.origin` is not an allowed local origin
+- **WHEN** `packagePrompt:get` or `clipboard:write` is invoked
+- **THEN** the main process returns `UNTRUSTED_SENDER` without reading files or writing the clipboard
 
 ### Requirement: Browser view bounds follow the main window
 The main window MUST keep the local view synced to the window content bounds on resize, and MUST apply the browser view bounds and visibility reported by the local renderer after clamping.

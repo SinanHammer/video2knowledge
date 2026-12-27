@@ -153,6 +153,8 @@ describe('local IPC security', () => {
       'browser:removeEntry',
       'browser:setBounds',
       'browser:setVisible',
+      'clipboard:write',
+      'packagePrompt:get',
       'results:saveUserResult',
       'results:validateAndComplete',
       'settings:archiveFutureVersion',
@@ -196,10 +198,12 @@ describe('local IPC security', () => {
       'checkBiliCredentials',
       'chooseTaskRoot',
       'clearBrowserProfile',
+      'copyToClipboard',
       'createTask',
       'deleteVideo',
       'getBiliLoginState',
       'getBrowserState',
+      'getPackagePrompt',
       'getSettings',
       'getTask',
       'listTasks',
@@ -254,6 +258,8 @@ describe('local IPC security', () => {
       'tasks:deleteVideo',
       'results:saveUserResult',
       'results:validateAndComplete',
+      'packagePrompt:get',
+      'clipboard:write',
       'browser:getState',
       'browser:open',
       'browser:openCustom',
@@ -294,10 +300,12 @@ describe('local IPC security', () => {
     await api.chooseTaskRoot();
     await api.repairCorrupt();
     await api.archiveFutureVersion();
+    await api.getPackagePrompt('t1', 1);
+    await api.copyToClipboard('# 提示词');
     for (const [channel] of invoke.mock.calls) {
       expect(allowed.has(channel)).toBe(true);
     }
-    expect(invoke).toHaveBeenCalledTimes(24);
+    expect(invoke).toHaveBeenCalledTimes(26);
   });
 
   it('rejects login channels from a remote sender and reports unavailable without a runner', async () => {

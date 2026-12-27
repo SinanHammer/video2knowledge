@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import {
   app,
   BaseWindow,
+  clipboard,
   dialog,
   ipcMain,
   session,
@@ -203,6 +204,7 @@ void startApplicationShell(async () => {
     taskOrchestration,
     browserWorkspace,
     biliLoginRunner,
+    clipboard,
     chooseDirectory: async () => {
       const result = await dialog.showOpenDialog({
         properties: ['openDirectory', 'createDirectory'],

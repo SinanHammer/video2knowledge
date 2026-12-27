@@ -2,6 +2,7 @@ import { renderBrowserPanel, type BrowserPanelApi } from './browser-panel.js';
 import { renderLoginPanel, type LoginApi } from './login-panel.js';
 import { renderSettingsPanel, type SettingsApi } from './settings-panel.js';
 import { renderTaskPanel, type TaskApi } from './task-panel.js';
+import { createTaskPromptCoordinator } from './task-prompt-coordinator.js';
 
 export type ApplicationApi = SettingsApi &
   TaskApi &
@@ -87,7 +88,11 @@ export async function renderApplication(
   }
 
   setSidebarCollapsed(false);
-  renderTaskPanel(taskContainer, api);
+  const promptCoordinator = createTaskPromptCoordinator();
+  renderTaskPanel(taskContainer, api, {
+    onActiveTaskChange: (taskId, chunkCount) =>
+      promptCoordinator.set(taskId, chunkCount),
+  });
   if (
     typeof api.startBiliLogin === 'function' &&
     typeof api.stopBiliLogin === 'function' &&
@@ -103,5 +108,6 @@ export async function renderApplication(
     api as BrowserPanelApi,
     settings.value.browserEntries,
     () => setSidebarCollapsed(true),
+    promptCoordinator,
   );
 }

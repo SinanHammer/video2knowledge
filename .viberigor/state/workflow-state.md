@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 20（修复：material 阶段因 bili23 3.0.0 `download` 占位实现失败，改为应用内 B 站 API 下载）已完成并已归档；无活跃需求。
+- 活跃执行段：执行段 21（功能：任务包提示词一键复制到剪贴板）已完成并已归档；无活跃需求。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 20 修复已提交并验证（单测/全量/lint/typecheck/make/真实短视频下载）；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
+- 当前阶段与步骤：执行段 21 已提交并验证（相关单测/全量/lint/typecheck/make）；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
 
-- 当前需求及其目录：`.viberigor/changes/bili23-material-downloader/`（已归档到 `.viberigor/changes/archive/2026-12-26-bili23-material-downloader/`），规格同步至 `.viberigor/specs/bili23-download/spec.md`，架构/PRD/规则已更新。
+- 当前需求及其目录：`.viberigor/changes/task-package-prompt-copy/`（已归档到 `.viberigor/changes/archive/2026-12-27-task-package-prompt-copy/`），规格同步至 `.viberigor/specs/browser-workspace/spec.md`，架构/PRD 已更新。
 
-- 下一步骤：用户用新打包版重启后在任务面板重试「下载素材」阶段（目标任务已有 link 成功、material 失败），验证 material/subtitle/package 链路；推送/PR/合并/发布仍需用户当次明确同意。
+- 下一步骤：用户用新打包版重启后，打开任务并在浏览器面板「任务包提示词」区逐块复制粘贴到网页 AI；推送/PR/合并/发布仍需用户当次明确同意。
 
 - 下一动作：等待用户确认或新需求。
 
-- 本任务起点提交与最近一次提交：执行段 20 起点 36e881c；提交待补记。
+- 本任务起点提交与最近一次提交：执行段 21 起点 afeda42；提交待补记。
 
-- 阻塞与所需输入：material 真实下载需要本机 `ffmpeg` 在 PATH（本机 8.0.1 已验证）；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：无阻塞；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-26 00:45:00 +08:00。
+- 最后更新时间：2026-12-27 14:05:00 +08:00。
 
 
 
@@ -1279,3 +1279,18 @@
   - 规格/文档同步：`.viberigor/specs/bili23-download/spec.md`、`.viberigor/artifacts/project/architecture/architecture.md`、`.viberigor/artifacts/project/product/prd.md`、`.viberigor/rules/project.md`；`.viberigor/issues.md` 的 `I-001` 标记已修复（bili23-material-downloader）。
 - 验证：相关单测通过；真实环境临时用例下载 `BV1GJ411x7h7?p=1` 成功（7.5s，video.mp4 75,234,071 字节、ai-zh.srt 1,364 字节、video.nfo 417 字节）；全量 40 files / 447 passed / 3 skipped（首轮 `task-lock.test.ts` 已知 flaky 失败，重跑通过）；`npm run lint`、`npm run typecheck`、`npm run make` 退出 0；打包产物更新到 `out/video2knowledge-win32-x64/video2knowledge.exe`。
 - 遗留：用户用新打包版重启后重试目标任务 material 阶段验证完整链路；待用户确认推送/PR/合并/发布。
+
+## 执行段 21
+
+- 类型：功能（任务包提示词一键复制到剪贴板，站点无关，不碰远端 DOM）。
+- 需求目录：`.viberigor/changes/task-package-prompt-copy/`（实现完归档到 `.viberigor/changes/archive/2026-12-27-task-package-prompt-copy/`）。
+- 任务等级：L2（C2/R2，纯增量）。起点 `afeda42`。
+- 方案确认：用户选择「一键复制提示词」并要求对自定义站点同样生效；粘贴发送仍由用户手动完成。
+- 实现：
+  - 新增 `src/shared/package-prompt-contracts.ts` 与 `src/main/package-prompt.ts`（`loadPackagePrompt` 现读任务包、`composePackagePrompt` 纯函数；错误码 INVALID_TASK_ID/INVALID_CHUNK/TASK_NOT_FOUND/CHUNK_OUT_OF_RANGE/PACKAGE_UNREADABLE）。
+  - `src/main/ipc.ts`：新增受信通道 `packagePrompt:get` 与 `clipboard:write`（`IpcDependencies.clipboard` 注入，1 MB 上限，CLIPBOARD_INVALID/TOO_LARGE/UNAVAILABLE）；`src/main/index.ts` 传入 Electron `clipboard`。
+  - `src/preload/index.ts`：暴露 `getPackagePrompt`、`copyToClipboard`。
+  - 新增 `src/renderer/task-prompt-coordinator.ts`（跨面板共享当前任务+分块数，去重通知）；`task-panel.ts` 增加可选 hooks（openTask/详情加载后通知，`packageChunkCount` 与任务包摘要同口径）；`browser-panel.ts` 在状态行下新增「任务包提示词」区（分块按钮、✓ 会话内标记、区块错误行、无任务占位）；`app.ts` 组装。
+  - 规格同步：`browser-workspace` spec 新增任务包提示词需求；architecture.md IPC 通道清单 +2；PRD R8 更新。
+- 验证：新增/更新单测与集成用例共 87 相关用例通过；全量 43 files / 468 passed / 3 skipped；`npm run lint`、`npm run typecheck` 退出 0；`npm run make` 首轮因运行中的应用锁定 `out` 目录 EPERM，关闭应用后重跑成功。
+- 遗留：用户用新打包版人工验证复制→粘贴→发送链路；待用户确认推送/PR/合并/发布。

@@ -271,6 +271,8 @@
   - 浏览器通道错误码：`UNKNOWN_ENTRY`、`INVALID_URL`、`UNSUPPORTED_SCHEME`、`INVALID_HOSTNAME`、`PROFILE_CLEAR_FAILED`、`SETTINGS_MISSING`、`SETTINGS_CORRUPT`、`SETTINGS_TOO_NEW`、`ROOT_UNAVAILABLE`、`SETTINGS_UNAVAILABLE`、`BROWSER_UNAVAILABLE`、`UNTRUSTED_SENDER`；`browser:open`/`browser:openCustom` 不携带 `taskId`
   - `results:saveUserResult(taskId, markdown) -> TaskState`
   - `results:validateAndComplete(taskId, markdown) -> ValidationResult`
+  - `packagePrompt:get(taskId, chunkIndex) -> { ok: true; prompt; chunkId; chunkCount } | { ok: false; code; message }`（只读任务包，错误码 `INVALID_TASK_ID`、`INVALID_CHUNK`、`TASK_NOT_FOUND`、`CHUNK_OUT_OF_RANGE`、`PACKAGE_UNREADABLE`、`ROOT_UNAVAILABLE`）
+  - `clipboard:write(text) -> { ok: true } | { ok: false; code; message }`（主进程写系统剪贴板，错误码 `CLIPBOARD_INVALID`、`CLIPBOARD_TOO_LARGE`、`CLIPBOARD_UNAVAILABLE`、`UNTRUSTED_SENDER`）
 - 主进程按 Electron 安全文档校验 IPC `senderFrame` 的本地 origin，只接受自身打包页面 origin；事件只发给已注册的本地 renderer。
 - `browser:openCustom` 只接受 HTTPS URL；解析后的 hostname 成为 `persist:v1:<hostname>` partition key；拒绝 `file:`、非 HTTPS 和无法解析的 URL；`browser:open`/`browser:openCustom` 不携带 `taskId`，无任务时也可打开预设或自定义入口。
 - `tasks:create` 按 `dedupeKey` 幂等：已有任务返回 `created: false`，只有不存在时才创建目录和任务；界面可据此显示“继续已有任务”而非重复下载。
