@@ -116,6 +116,16 @@ export interface TaskApi {
     | { ok: true; task: TaskDetail }
     | { ok: false; code: string; message?: string }
   >;
+  renameTask(
+    taskId: string,
+    displayName: string,
+  ): Promise<
+    | { ok: true; task: TaskSummary }
+    | { ok: false; code: string; message?: string }
+  >;
+  deleteTask(
+    taskId: string,
+  ): Promise<{ ok: true } | { ok: false; code: string; message?: string }>;
   saveUserResult(
     taskId: string,
     markdown: string,
@@ -208,6 +218,16 @@ function taskLabel(task: TaskSummary): string {
   const base = nonEmpty(task.displayName) || nonEmpty(task.title);
   if (base) {
     return truncateLabel(base);
+  }
+  return task.episodeNumber
+    ? `${task.bvid} · P${task.episodeNumber}`
+    : task.bvid;
+}
+
+function defaultTaskLabel(task: TaskSummary): string {
+  const title = nonEmpty(task.title);
+  if (title) {
+    return truncateLabel(title);
   }
   return task.episodeNumber
     ? `${task.bvid} · P${task.episodeNumber}`
@@ -347,6 +367,20 @@ export function renderTaskPanel(
   let metadataRefreshingTaskId: string | null = null;
   let expandedDescriptionTaskId: string | null = null;
   let activeSummarySignature = '';
+  let currentDetail: {
+    taskId: string;
+    detail: TaskDetail;
+    userResultText: string | undefined;
+  } | null = null;
+  let actionMode: 'idle' | 'rename' | 'confirm-delete' = 'idle';
+  let actionPending = false;
+  let renameDraft = '';
+  let actionRequestToken = 0;
+  let listRequestToken = 0;
+  let detailRequestToken = 0;
+  let stateEpoch = 0;
+  const deletedTaskIds = new Set<string>();
+  const deleteFailedTaskIds = new Set<string>();
   let closed = false;
   let searchQuery = '';
   let mainCategoryFilter = '';
@@ -361,6 +395,10 @@ export function renderTaskPanel(
   };
   holder.__taskPanelCleanup = () => {
     closed = true;
+    actionMode = 'idle';
+    actionPending = false;
+    renameDraft = '';
+    actionRequestToken += 1;
     if (pollTimer !== null) {
       clearInterval(pollTimer);
       pollTimer = null;
@@ -528,6 +566,9 @@ export function renderTaskPanel(
   const skippedList = document.createElement('ul');
   skippedList.dataset.testid = 'skipped-task-list';
   skippedList.className = 'skipped-list';
+  const actionBar = document.createElement('div');
+  actionBar.className = 'task-actions';
+  actionBar.hidden = true;
   const detailRegion = document.createElement('section');
   detailRegion.dataset.testid = 'task-detail';
   detailRegion.className = 'task-detail';
@@ -545,6 +586,294 @@ export function renderTaskPanel(
       entry.textContent = `${label}: ${item.path}`;
       skippedList.append(entry);
     }
+  }
+
+  function resetActionState(): void {
+    actionMode = 'idle';
+    actionPending = false;
+    renameDraft = '';
+    actionRequestToken += 1;
+  }
+
+  function clearSelectedTask(taskId: string | null): void {
+    activeTaskId = null;
+    activeSummarySignature = '';
+    currentDetail = null;
+    resultEditor = null;
+    resultEditorTaskId = null;
+    detailRegion.innerHTML = '';
+    stopPolling();
+    expandedDescriptionTaskId = null;
+    if (taskId !== null && metadataRefreshingTaskId === taskId) {
+      metadataRefreshingTaskId = null;
+    }
+    hooks?.onActiveTaskChange?.(null, null);
+  }
+
+  function renderActionBar(): void {
+    const taskId = activeTaskId;
+    if (taskId === null || deletedTaskIds.has(taskId)) {
+      actionBar.hidden = true;
+      delete actionBar.dataset.testid;
+      actionBar.innerHTML = '';
+      return;
+    }
+    actionBar.hidden = false;
+    actionBar.dataset.testid = 'task-actions';
+    actionBar.innerHTML = '';
+    const summary = tasks.find((task) => task.id === taskId);
+
+    if (actionMode === 'rename') {
+      const editor = document.createElement('div');
+      editor.className = 'task-rename-editor';
+      const renameInput = document.createElement('input');
+      renameInput.type = 'text';
+      renameInput.dataset.testid = 'task-rename-input';
+      renameInput.value = renameDraft;
+      renameInput.placeholder = summary ? defaultTaskLabel(summary) : '';
+      renameInput.disabled = actionPending;
+      renameInput.addEventListener('input', () => {
+        renameDraft = renameInput.value;
+      });
+      renameInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          submitRename(taskId);
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          cancelAction();
+        }
+      });
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.dataset.testid = 'task-rename-save';
+      save.textContent = '保存';
+      save.disabled = actionPending;
+      save.addEventListener('click', () => submitRename(taskId));
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.dataset.testid = 'task-rename-cancel';
+      cancel.textContent = '取消';
+      cancel.disabled = actionPending;
+      cancel.addEventListener('click', () => cancelAction());
+      editor.append(renameInput, save, cancel);
+      actionBar.append(editor);
+      return;
+    }
+
+    if (actionMode === 'confirm-delete') {
+      const warning = document.createElement('span');
+      warning.dataset.testid = 'task-delete-warning';
+      warning.className = 'task-delete-warning';
+      warning.textContent = '删除后不可恢复，将删除该任务的整个目录。';
+      const confirm = document.createElement('button');
+      confirm.type = 'button';
+      confirm.dataset.testid = 'task-delete-confirm';
+      confirm.className = 'danger';
+      confirm.textContent = '确认删除';
+      confirm.disabled = actionPending;
+      confirm.addEventListener('click', () => confirmDelete(taskId));
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.dataset.testid = 'task-delete-cancel';
+      cancel.textContent = '取消';
+      cancel.disabled = actionPending;
+      cancel.addEventListener('click', () => cancelAction());
+      actionBar.append(warning, confirm, cancel);
+      return;
+    }
+
+    const rename = document.createElement('button');
+    rename.type = 'button';
+    rename.dataset.testid = 'task-rename';
+    rename.textContent = '重命名';
+    rename.addEventListener('click', () => beginRename(taskId));
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.dataset.testid = 'task-delete';
+    remove.className = 'danger';
+    remove.textContent = '删除任务';
+    remove.addEventListener('click', () => beginDeleteConfirm(taskId));
+    actionBar.append(rename, remove);
+  }
+
+  function beginRename(taskId: string): void {
+    if (activeTaskId !== taskId) {
+      return;
+    }
+    errorRegion.textContent = '';
+    actionMode = 'rename';
+    actionPending = false;
+    renameDraft = tasks.find((task) => task.id === taskId)?.displayName ?? '';
+    renderActionBar();
+    actionBar
+      .querySelector<HTMLInputElement>('[data-testid="task-rename-input"]')
+      ?.focus();
+  }
+
+  function beginDeleteConfirm(taskId: string): void {
+    if (activeTaskId !== taskId) {
+      return;
+    }
+    errorRegion.textContent = '';
+    actionMode = 'confirm-delete';
+    actionPending = false;
+    renderActionBar();
+  }
+
+  function cancelAction(): void {
+    resetActionState();
+    renderActionBar();
+  }
+
+  function submitRename(taskId: string): void {
+    if (activeTaskId !== taskId || actionPending) {
+      return;
+    }
+    const inputEl = actionBar.querySelector<HTMLInputElement>(
+      '[data-testid="task-rename-input"]',
+    );
+    renameDraft = inputEl ? inputEl.value : renameDraft;
+    const requestToken = (actionRequestToken += 1);
+    const requestEpoch = stateEpoch;
+    actionPending = true;
+    errorRegion.textContent = '';
+    renderActionBar();
+    void api
+      .renameTask(taskId, renameDraft)
+      .then((result) => {
+        if (closed) {
+          return;
+        }
+        if (
+          requestToken !== actionRequestToken ||
+          activeTaskId !== taskId ||
+          requestEpoch !== stateEpoch ||
+          deletedTaskIds.has(taskId)
+        ) {
+          return;
+        }
+        if (!result.ok) {
+          actionPending = false;
+          errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+          if (result.code === 'ROOT_UNAVAILABLE') {
+            showRootUnavailable(result.message);
+          }
+          renderActionBar();
+          return;
+        }
+        applyRenamedTask(taskId, result.task);
+      })
+      .catch((error) => {
+        if (
+          closed ||
+          requestToken !== actionRequestToken ||
+          activeTaskId !== taskId
+        ) {
+          return;
+        }
+        actionPending = false;
+        errorRegion.textContent = `重命名失败: ${(error as Error).message}`;
+        renderActionBar();
+      });
+  }
+
+  function applyRenamedTask(taskId: string, updated: TaskSummary): void {
+    const index = tasks.findIndex((task) => task.id === taskId);
+    if (index >= 0) {
+      tasks[index] = updated;
+    }
+    if (currentDetail && currentDetail.taskId === taskId) {
+      const nextDetail: TaskDetail = { ...currentDetail.detail };
+      if (updated.displayName) {
+        nextDetail.displayName = updated.displayName;
+      } else {
+        delete nextDetail.displayName;
+      }
+      currentDetail = { ...currentDetail, detail: nextDetail };
+    }
+    stateEpoch += 1;
+    detailRequestToken += 1;
+    resetActionState();
+    activeSummarySignature = summarySignature(
+      tasks.find((task) => task.id === taskId),
+    );
+    renderTasks();
+    if (activeTaskId === taskId && currentDetail?.taskId === taskId) {
+      renderDetail(taskId, currentDetail.detail, currentDetail.userResultText);
+    }
+  }
+
+  function confirmDelete(taskId: string): void {
+    if (activeTaskId !== taskId || actionPending) {
+      return;
+    }
+    const requestToken = (actionRequestToken += 1);
+    const requestEpoch = stateEpoch;
+    actionPending = true;
+    errorRegion.textContent = '';
+    renderActionBar();
+    void api
+      .deleteTask(taskId)
+      .then((result) => {
+        if (closed) {
+          return;
+        }
+        if (
+          requestToken !== actionRequestToken ||
+          activeTaskId !== taskId ||
+          requestEpoch !== stateEpoch ||
+          deletedTaskIds.has(taskId)
+        ) {
+          return;
+        }
+        if (result.ok) {
+          removeTaskAfterDelete(taskId);
+          return;
+        }
+        actionPending = false;
+        errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+        if (result.code === 'ROOT_UNAVAILABLE') {
+          showRootUnavailable(result.message);
+        }
+        if (result.code === 'DELETE_TASK_FAILED') {
+          deleteFailedTaskIds.add(taskId);
+          renderActionBar();
+          void refreshList();
+          return;
+        }
+        renderActionBar();
+      })
+      .catch((error) => {
+        if (
+          closed ||
+          requestToken !== actionRequestToken ||
+          activeTaskId !== taskId
+        ) {
+          return;
+        }
+        actionPending = false;
+        errorRegion.textContent = `删除任务失败: ${(error as Error).message}`;
+        renderActionBar();
+      });
+  }
+
+  function removeTaskAfterDelete(taskId: string): void {
+    deletedTaskIds.add(taskId);
+    deleteFailedTaskIds.delete(taskId);
+    const index = tasks.findIndex((task) => task.id === taskId);
+    if (index >= 0) {
+      tasks.splice(index, 1);
+    }
+    stateEpoch += 1;
+    detailRequestToken += 1;
+    listRequestToken += 1;
+    resetActionState();
+    if (activeTaskId === taskId) {
+      clearSelectedTask(taskId);
+    }
+    renderTasks();
+    syncMetadataPolling();
   }
 
   function stopPolling(): void {
@@ -1283,10 +1612,24 @@ export function renderTaskPanel(
   }
 
   function loadDetail(taskId: string, knownResultText?: string): Promise<void> {
+    if (activeTaskId !== taskId || deletedTaskIds.has(taskId)) {
+      return Promise.resolve();
+    }
+    const requestToken = (detailRequestToken += 1);
+    const requestEpoch = stateEpoch;
+    const requestedTaskId = taskId;
     return api
       .getTask(taskId)
       .then((result) => {
         if (closed) {
+          return;
+        }
+        if (
+          requestToken !== detailRequestToken ||
+          activeTaskId !== requestedTaskId ||
+          requestEpoch !== stateEpoch ||
+          deletedTaskIds.has(requestedTaskId)
+        ) {
           return;
         }
         if (!result.ok) {
@@ -1298,14 +1641,28 @@ export function renderTaskPanel(
           return;
         }
         hideRootUnavailable();
-        renderDetail(
-          taskId,
-          result.task,
-          knownResultText ?? result.userResultText,
+        const userResultText = knownResultText ?? result.userResultText;
+        currentDetail = {
+          taskId: requestedTaskId,
+          detail: result.task,
+          userResultText,
+        };
+        renderDetail(requestedTaskId, result.task, userResultText);
+        hooks?.onActiveTaskChange?.(
+          requestedTaskId,
+          packageChunkCount(result.task),
         );
-        hooks?.onActiveTaskChange?.(taskId, packageChunkCount(result.task));
       })
       .catch((error) => {
+        if (
+          closed ||
+          requestToken !== detailRequestToken ||
+          activeTaskId !== requestedTaskId ||
+          requestEpoch !== stateEpoch ||
+          deletedTaskIds.has(requestedTaskId)
+        ) {
+          return;
+        }
         stopPolling();
         errorRegion.textContent = `打开任务失败: ${(error as Error).message}`;
       });
@@ -1315,6 +1672,7 @@ export function renderTaskPanel(
     if (activeTaskId !== taskId) {
       expandedDescriptionTaskId = null;
     }
+    resetActionState();
     activeTaskId = taskId;
     activeSummarySignature = summarySignature(
       tasks.find((task) => task.id === taskId),
@@ -1324,6 +1682,7 @@ export function renderTaskPanel(
       resultEditorTaskId = null;
     }
     renderTasks();
+    renderActionBar();
     hooks?.onActiveTaskChange?.(taskId, null);
     void loadDetail(taskId);
   }
@@ -1489,11 +1848,22 @@ export function renderTaskPanel(
       list.append(group);
     }
     renderSkipped();
+    if (actionMode === 'idle') {
+      renderActionBar();
+    }
   }
 
   async function refreshList(): Promise<void> {
+    const requestToken = (listRequestToken += 1);
+    const requestEpoch = stateEpoch;
     try {
       const result = await api.listTasks();
+      if (closed) {
+        return;
+      }
+      if (requestToken !== listRequestToken || requestEpoch !== stateEpoch) {
+        return;
+      }
       if (
         !result.ok &&
         'code' in result &&
@@ -1510,13 +1880,42 @@ export function renderTaskPanel(
       hideRootUnavailable();
       const existing = [...tasks];
       const listedIds = new Set(result.tasks.map((task) => task.id));
-      tasks.length = 0;
-      tasks.push(...result.tasks);
+      const nextTasks = result.tasks.filter(
+        (task) => !deletedTaskIds.has(task.id),
+      );
       for (const task of existing) {
-        if (!listedIds.has(task.id)) {
-          tasks.push(task);
+        if (
+          !listedIds.has(task.id) &&
+          !deletedTaskIds.has(task.id) &&
+          !deleteFailedTaskIds.has(task.id)
+        ) {
+          nextTasks.push(task);
         }
       }
+      let reconciled = false;
+      for (const id of [...deleteFailedTaskIds]) {
+        const stillListed = result.tasks.some((task) => task.id === id);
+        deleteFailedTaskIds.delete(id);
+        if (stillListed) {
+          continue;
+        }
+        deletedTaskIds.add(id);
+        const index = nextTasks.findIndex((task) => task.id === id);
+        if (index >= 0) {
+          nextTasks.splice(index, 1);
+        }
+        reconciled = true;
+        if (activeTaskId === id) {
+          clearSelectedTask(id);
+        }
+      }
+      if (reconciled) {
+        stateEpoch += 1;
+        detailRequestToken += 1;
+        resetActionState();
+      }
+      tasks.length = 0;
+      tasks.push(...nextTasks);
       skipped = result.skipped;
       renderTasks();
       if (activeTaskId !== null) {
@@ -1529,6 +1928,13 @@ export function renderTaskPanel(
       }
       syncMetadataPolling();
     } catch (error) {
+      if (
+        closed ||
+        requestToken !== listRequestToken ||
+        requestEpoch !== stateEpoch
+      ) {
+        return;
+      }
       errorRegion.textContent = `加载任务失败: ${(error as Error).message}`;
       if ((error as Error).message.includes('根目录不可用')) {
         stopMetadataPolling();
@@ -1584,6 +1990,7 @@ export function renderTaskPanel(
     controls,
     list,
     skippedList,
+    actionBar,
     detailRegion,
   );
   void refreshList();

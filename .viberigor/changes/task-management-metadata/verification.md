@@ -15,6 +15,7 @@
 | 2.3 | `npx vitest run tests/integration/ipc-security.test.ts tests/integration/local-scaffold-flow.test.ts tests/integration/external-boundary.test.ts`；`npm run lint`；`npm run typecheck` | 3 个文件、31 项通过；lint 与 typecheck 退出 0 | 固定通道/preload 清单加入 3 个通道与 3 个方法；覆盖 origin、非法 id、重命名入参、错误透传、根目录不可用与 `tasks:list` 成功后非阻塞调度 |
 | 3.1 | `npx vitest run tests/unit/renderer-task-panel.test.ts`；`npm run lint`；`npm run typecheck` | 40 项通过；lint 与 typecheck 退出 0 | 新增本地搜索/主分区/联动子分区/五态状态筛选/清空、按主分区折叠分组与 `task-item-meta`、`displayName` 优先标签与 tooltip；既有列表/阶段/结果测试全部回归 |
 | 3.2 | `npx vitest run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts`；`npm run lint`；`npm run typecheck` | 2 个文件、75 项通过；lint 与 typecheck 退出 0 | 新增详情完整名称、元数据信息卡字段/占位/子分区缺失/简介 160 码点截断与切换重置/失败提示保留缓存/刷新按钮禁用与失败回载/独立 `metadataPollTimer` 摘要变化刷新与 120 秒无进展停止及手动恢复；浏览器面板测试补 `refreshTaskMetadata` 默认桩 |
+| 3.3 | `npx vitest run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts`；`npm test -- --maxWorkers=1 --testTimeout=30000`；`npm run lint`；`npm run typecheck` | 定向 2 个文件、84 项通过；全量 47 个文件、558 项通过（3 skipped）；lint 与 typecheck 退出 0 | 新增选中任务操作栏、行内重命名（Enter/Esc/保存/取消/清空恢复默认/失败保留编辑态）、删除二次确认与 `DELETE_TASK_FAILED` 对账、`STAGE_BUSY` 保留确认态、列表请求 token+epoch 与 `deletedTaskIds` 过滤、详情请求 token/`activeTaskId`/epoch/删除态丢弃晚到响应及显式 `onActiveTaskChange(null, null)`；浏览器面板与测试桩补 `renameTask`/`deleteTask` |
 
 ## 规格一致性
 

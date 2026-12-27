@@ -47,7 +47,7 @@
   - Verify: `npx vitest run tests/unit/renderer-task-panel.test.ts` 通过，`npm run typecheck` 通过
   - Depends on: 3.1
 
-- [ ] 3.3 任务操作栏行内重命名、删除二次确认与列表/详情响应竞态保护
+- [x] 3.3 任务操作栏行内重命名、删除二次确认与列表/详情响应竞态保护
   - Files: `src/renderer/task-panel.ts`、`src/renderer/styles.css`、`tests/unit/renderer-task-panel.test.ts`
   - Steps: 先写失败的测试覆盖：选中任务才显示操作栏；「重命名」→ 输入框/保存/取消，Enter 保存、Esc 取消，保存成功立即更新列表项、`task-detail-name`、当前详情摘要与 tooltip，清空恢复默认，非法返回显示错误且不退出/不破坏原状态；「删除任务」→ 不可恢复提示与确认/取消，确认前不调用 `deleteTask`，取消不删除，成功移除本地任务、记录 `deletedTaskIds`、递增 epoch、清空详情并通知 `onActiveTaskChange(null, null)`，`STAGE_BUSY`/`DELETE_TASK_FAILED` 显示错误保留任务，`DELETE_TASK_FAILED` 对账先把 id 加入 `deletedTaskIds` 再移除；列表请求 token + epoch 丢弃重命名/删除前的在飞响应，响应分支与保留旧任务分支均过滤 `deletedTaskIds`；详情请求 token/`activeTaskId`/epoch/删除状态丢弃晚到的 `getTask` 响应（重命名后不回退旧名、删除后不重绘详情、切换任务后丢弃旧任务响应）→ 用延迟 Promise 桩写并发竞态测试并实现操作栏与响应保护 → 回归现有删除视频/结果/阶段交互测试 → 运行测试、typecheck 与全量验证
   - Verify: `npx vitest run tests/unit/renderer-task-panel.test.ts` 通过，`npm test -- --maxWorkers=1 --testTimeout=30000` 全量通过，`npm run lint` 与 `npm run typecheck` 退出码 0

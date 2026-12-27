@@ -27,6 +27,14 @@ function withBrowserApi<T extends Record<string, unknown>>(api: T) {
       code: 'METADATA_FETCH_FAILED',
       message: '视频信息获取失败。',
     })),
+    renameTask: vi.fn(async () => ({
+      ok: false as const,
+      code: 'TASK_NOT_FOUND',
+    })),
+    deleteTask: vi.fn(async () => ({
+      ok: false as const,
+      code: 'TASK_NOT_FOUND',
+    })),
     getBrowserState: vi.fn(async () => ({
       ok: true as const,
       state: { entries: [], active: null, lastError: null },
@@ -654,6 +662,16 @@ function panelApi(
       | { ok: true; task: PanelDetail }
       | { ok: false; code: string; message?: string }
     >;
+    renameTask?: (
+      taskId: string,
+      displayName: string,
+    ) => Promise<
+      | { ok: true; task: PanelTaskSummary }
+      | { ok: false; code: string; message?: string }
+    >;
+    deleteTask?: (
+      taskId: string,
+    ) => Promise<{ ok: true } | { ok: false; code: string; message?: string }>;
     chooseTaskRoot?: () => Promise<{ ok: boolean; code?: string }>;
   } = {},
 ) {
@@ -661,18 +679,23 @@ function panelApi(
     chooseTaskRoot: extra.chooseTaskRoot
       ? vi.fn(extra.chooseTaskRoot)
       : vi.fn(async () => ({ ok: true })),
-    createTask: vi.fn(async () => ({
-      ok: true as const,
-      created: false as const,
-      task: {
-        id: 't1',
-        bvid: 'BV12345678901',
-        episodeNumber: 1,
-        title: '',
-        currentStage: 'environment',
-        createdAt: '2026-12-24T00:00:00.000Z',
-      },
-    })),
+    createTask: vi.fn(
+      async (): Promise<
+        | { ok: true; created: boolean; task: PanelTaskSummary }
+        | { ok: false; code: string; message?: string }
+      > => ({
+        ok: true,
+        created: false,
+        task: {
+          id: 't1',
+          bvid: 'BV12345678901',
+          episodeNumber: 1,
+          title: '',
+          currentStage: 'environment',
+          createdAt: '2026-12-24T00:00:00.000Z',
+        },
+      }),
+    ),
     listTasks: vi.fn(
       async (): Promise<{
         ok?: true;
@@ -726,6 +749,18 @@ function panelApi(
           code: 'METADATA_FETCH_FAILED',
           message: '视频信息获取失败。',
         })),
+    renameTask: extra.renameTask
+      ? vi.fn(extra.renameTask)
+      : vi.fn(async (taskId: string, displayName: string) => ({
+          ok: true as const,
+          task: taskSummary({
+            id: taskId,
+            ...(displayName ? { displayName } : {}),
+          }),
+        })),
+    deleteTask: extra.deleteTask
+      ? vi.fn(extra.deleteTask)
+      : vi.fn(async () => ({ ok: true as const })),
   };
 }
 
@@ -3244,5 +3279,703 @@ describe('task panel detail metadata', () => {
     const listCallsAfterManual = api.listTasks.mock.calls.length;
     await vi.advanceTimersByTimeAsync(1000);
     expect(api.listTasks.mock.calls.length).toBe(listCallsAfterManual + 1);
+  });
+});
+
+type PanelListResult = {
+  tasks: PanelTaskSummary[];
+  skipped: Array<{ path: string; reason: string }>;
+};
+
+function actionDetail(overrides: Partial<PanelDetail> = {}): PanelDetail {
+  return {
+    ...SEVEN_PENDING,
+    metadata: taskMetadata(),
+    source: {
+      bvid: 'BV1pGCHzdErG',
+      episodeNumber: 2,
+      durationSeconds: 120,
+      title: '原始标题',
+      uploader: 'TechUp',
+    },
+    ...overrides,
+  };
+}
+
+function actionSummary(
+  id = 't1',
+  overrides: Partial<PanelTaskSummary> = {},
+): PanelTaskSummary {
+  return taskSummary({
+    id,
+    bvid: 'BV1pGCHzdErG',
+    episodeNumber: 2,
+    title: '原始标题',
+    metadata: taskMetadata(),
+    ...overrides,
+  });
+}
+
+describe('task panel task actions', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="panel"></main>';
+  });
+
+  afterEach(() => {
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+  });
+
+  async function mountActions(
+    api: ReturnType<typeof panelApi>,
+    hooks?: {
+      onActiveTaskChange?: (
+        taskId: string | null,
+        chunkCount: number | null,
+      ) => void;
+    },
+  ) {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api, hooks);
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    return container;
+  }
+
+  function taskButton(container: HTMLElement, index = 0) {
+    return Array.from(
+      container.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="task-item"]',
+      ),
+    )[index]!;
+  }
+
+  function actionField(container: HTMLElement, testid: string) {
+    return container.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
+  }
+
+  it('shows task actions only for a selected task and renames inline, cancels with Escape, and clears to default', async () => {
+    const detail = actionDetail();
+    const baseSummary = actionSummary();
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [baseSummary],
+      skipped: [],
+    });
+    api.renameTask.mockImplementation(
+      async (_taskId: string, displayName: string) => {
+        const normalized = displayName.trim();
+        return normalized
+          ? {
+              ok: true as const,
+              task: { ...baseSummary, displayName: normalized },
+            }
+          : { ok: true as const, task: { ...baseSummary } };
+      },
+    );
+    const container = await mountActions(api);
+    expect(actionField(container, 'task-actions')).toBeNull();
+    expect(actionField(container, 'task-rename')).toBeNull();
+    expect(actionField(container, 'task-delete')).toBeNull();
+
+    taskButton(container).click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-detail-name')).not.toBeNull(),
+    );
+    const actions = actionField(container, 'task-actions');
+    expect(actions).not.toBeNull();
+    expect(actionField(container, 'task-rename')?.textContent).toBe('重命名');
+    expect(actionField(container, 'task-delete')?.textContent).toBe('删除任务');
+
+    actionField(container, 'task-rename')?.click();
+    const input = container.querySelector<HTMLInputElement>(
+      '[data-testid="task-rename-input"]',
+    )!;
+    expect(input.value).toBe('');
+    expect(input.placeholder).toBe('原始标题');
+    expect(actionField(container, 'task-rename-save')?.textContent).toBe(
+      '保存',
+    );
+    expect(actionField(container, 'task-rename-cancel')?.textContent).toBe(
+      '取消',
+    );
+
+    input.value = '新名称';
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(api.renameTask).toHaveBeenCalledWith('t1', '新名称'),
+    );
+    await vi.waitFor(() =>
+      expect(taskButton(container).textContent).toBe('新名称'),
+    );
+    expect(taskButton(container).title).toBe('新名称');
+    expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+      '新名称',
+    );
+    expect(actionField(container, 'task-rename-input')).toBeNull();
+
+    actionField(container, 'task-rename')?.click();
+    const secondInput = container.querySelector<HTMLInputElement>(
+      '[data-testid="task-rename-input"]',
+    )!;
+    expect(secondInput.value).toBe('新名称');
+    secondInput.value = '取消改名';
+    secondInput.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(actionField(container, 'task-rename-input')).toBeNull();
+    expect(api.renameTask).toHaveBeenCalledTimes(1);
+    expect(taskButton(container).textContent).toBe('新名称');
+    expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+      '新名称',
+    );
+
+    actionField(container, 'task-rename')?.click();
+    const clearInput = container.querySelector<HTMLInputElement>(
+      '[data-testid="task-rename-input"]',
+    )!;
+    clearInput.value = '';
+    actionField(container, 'task-rename-save')?.click();
+    await vi.waitFor(() =>
+      expect(api.renameTask).toHaveBeenLastCalledWith('t1', ''),
+    );
+    await vi.waitFor(() =>
+      expect(taskButton(container).textContent).toBe('原始标题'),
+    );
+    expect(taskButton(container).title).toBe('原始标题');
+    expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+      '原始标题',
+    );
+  });
+
+  it('keeps the inline editor and shows INVALID_DISPLAY_NAME when rename fails', async () => {
+    const detail = actionDetail();
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [actionSummary()],
+      skipped: [],
+    });
+    api.renameTask.mockResolvedValue({
+      ok: false,
+      code: 'INVALID_DISPLAY_NAME',
+      message: '显示名称不合法。',
+    });
+    const container = await mountActions(api);
+    taskButton(container).click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-rename')).not.toBeNull(),
+    );
+    actionField(container, 'task-rename')?.click();
+    const input = container.querySelector<HTMLInputElement>(
+      '[data-testid="task-rename-input"]',
+    )!;
+    input.value = '非法名称';
+    actionField(container, 'task-rename-save')?.click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-error')?.textContent).toContain(
+        'INVALID_DISPLAY_NAME: 显示名称不合法。',
+      ),
+    );
+    expect(actionField(container, 'task-rename-input')).not.toBeNull();
+    expect(
+      container.querySelector<HTMLInputElement>(
+        '[data-testid="task-rename-input"]',
+      )?.value,
+    ).toBe('非法名称');
+    expect(actionField(container, 'task-rename-save')).not.toBeNull();
+    expect(taskButton(container).textContent).toBe('原始标题');
+    expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+      '原始标题',
+    );
+  });
+
+  it('cancels delete without IPC, blocks STAGE_BUSY, and keeps confirmation state on failure', async () => {
+    const detail = actionDetail();
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [actionSummary()],
+      skipped: [],
+    });
+    api.deleteTask.mockResolvedValue({
+      ok: false,
+      code: 'STAGE_BUSY',
+      message: '任务正在运行。',
+    });
+    const container = await mountActions(api);
+    taskButton(container).click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-delete')).not.toBeNull(),
+    );
+
+    actionField(container, 'task-delete')?.click();
+    expect(
+      actionField(container, 'task-delete-warning')?.textContent,
+    ).toContain('不可恢复');
+    expect(actionField(container, 'task-delete-confirm')?.textContent).toBe(
+      '确认删除',
+    );
+    expect(actionField(container, 'task-delete-cancel')?.textContent).toBe(
+      '取消',
+    );
+    expect(api.deleteTask).not.toHaveBeenCalled();
+
+    actionField(container, 'task-delete-cancel')?.click();
+    expect(actionField(container, 'task-delete-confirm')).toBeNull();
+    expect(actionField(container, 'task-rename')).not.toBeNull();
+    expect(api.deleteTask).not.toHaveBeenCalled();
+    expect(taskButton(container).textContent).toBe('原始标题');
+    expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+      '原始标题',
+    );
+
+    actionField(container, 'task-delete')?.click();
+    actionField(container, 'task-delete-confirm')?.click();
+    await vi.waitFor(() => expect(api.deleteTask).toHaveBeenCalledWith('t1'));
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-error')?.textContent).toContain(
+        'STAGE_BUSY: 任务正在运行。',
+      ),
+    );
+    expect(taskButton(container).textContent).toBe('原始标题');
+    expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+      '原始标题',
+    );
+    expect(actionField(container, 'task-delete-confirm')).not.toBeNull();
+  });
+
+  it('deletes the confirmed task, clears detail, notifies hooks, and blocks stale list responses from re-adding it', async () => {
+    const detail = actionDetail();
+    const first = actionSummary();
+    const second = actionSummary('t2', {
+      title: '第二个任务',
+      bvid: 'BV1pGCHzdErH',
+      episodeNumber: 1,
+    });
+    const api = panelApi(detail);
+    let resolveStaleList!: (value: PanelListResult) => void;
+    const staleListPromise = new Promise<PanelListResult>((resolve) => {
+      resolveStaleList = resolve;
+    });
+    api.listTasks
+      .mockResolvedValueOnce({ tasks: [first, second], skipped: [] })
+      .mockImplementationOnce(() => staleListPromise);
+    api.createTask.mockResolvedValue({
+      ok: false,
+      code: 'INVALID_BVID',
+      message: 'bad',
+    });
+    const onActiveTaskChange = vi.fn();
+    const container = await mountActions(api, { onActiveTaskChange });
+    expect(taskButton(container, 1).textContent).toBe('第二个任务');
+
+    taskButton(container).click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-detail-name')).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLFormElement>('[data-testid="task-form"]')
+      ?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await vi.waitFor(() => expect(api.listTasks).toHaveBeenCalledTimes(2));
+
+    actionField(container, 'task-delete')?.click();
+    actionField(container, 'task-delete-confirm')?.click();
+    await vi.waitFor(() => expect(api.deleteTask).toHaveBeenCalledWith('t1'));
+    await vi.waitFor(() =>
+      expect(
+        container.querySelectorAll('[data-testid="task-item"]'),
+      ).toHaveLength(1),
+    );
+    expect(taskButton(container).textContent).toBe('第二个任务');
+    expect(actionField(container, 'task-detail-name')).toBeNull();
+    expect(actionField(container, 'task-detail')?.textContent).toBe('');
+    expect(actionField(container, 'task-actions')).toBeNull();
+    expect(onActiveTaskChange).toHaveBeenLastCalledWith(null, null);
+
+    resolveStaleList({ tasks: [first, second], skipped: [] });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>(
+          '[data-testid="task-item"]',
+        ),
+      ).map((button) => button.textContent),
+    ).toEqual(['第二个任务']);
+    expect(actionField(container, 'task-detail-name')).toBeNull();
+
+    api.listTasks.mockResolvedValueOnce({
+      tasks: [first, second],
+      skipped: [],
+    });
+    document
+      .querySelector<HTMLFormElement>('[data-testid="task-form"]')
+      ?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await vi.waitFor(() => expect(api.listTasks).toHaveBeenCalledTimes(3));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>(
+          '[data-testid="task-item"]',
+        ),
+      ).map((button) => button.textContent),
+    ).toEqual(['第二个任务']);
+  });
+
+  it('drops a stale list response returned after a rename', async () => {
+    const detail = actionDetail();
+    const baseSummary = actionSummary();
+    const api = panelApi(detail);
+    let resolveStaleList!: (value: PanelListResult) => void;
+    const staleListPromise = new Promise<PanelListResult>((resolve) => {
+      resolveStaleList = resolve;
+    });
+    api.listTasks
+      .mockResolvedValueOnce({ tasks: [baseSummary], skipped: [] })
+      .mockImplementationOnce(() => staleListPromise);
+    api.createTask.mockResolvedValue({
+      ok: false,
+      code: 'INVALID_BVID',
+      message: 'bad',
+    });
+    api.renameTask.mockResolvedValue({
+      ok: true,
+      task: { ...baseSummary, displayName: '新名称' },
+    });
+    const container = await mountActions(api);
+    taskButton(container).click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-rename')).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLFormElement>('[data-testid="task-form"]')
+      ?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await vi.waitFor(() => expect(api.listTasks).toHaveBeenCalledTimes(2));
+
+    actionField(container, 'task-rename')?.click();
+    const input = container.querySelector<HTMLInputElement>(
+      '[data-testid="task-rename-input"]',
+    )!;
+    input.value = '新名称';
+    actionField(container, 'task-rename-save')?.click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+        '新名称',
+      ),
+    );
+
+    resolveStaleList({ tasks: [baseSummary], skipped: [] });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(taskButton(container).textContent).toBe('新名称');
+    expect(taskButton(container).title).toBe('新名称');
+    expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+      '新名称',
+    );
+  });
+
+  it('reconciles DELETE_TASK_FAILED by removing a task that later lists no longer contain and blocks re-add', async () => {
+    const detail = actionDetail();
+    const baseSummary = actionSummary();
+    const api = panelApi(detail);
+    api.listTasks
+      .mockResolvedValueOnce({ tasks: [baseSummary], skipped: [] })
+      .mockResolvedValueOnce({ tasks: [], skipped: [] });
+    api.deleteTask.mockResolvedValue({
+      ok: false,
+      code: 'DELETE_TASK_FAILED',
+      message: '删除任务目录失败。',
+    });
+    api.createTask.mockResolvedValue({
+      ok: false,
+      code: 'INVALID_BVID',
+      message: 'bad',
+    });
+    const onActiveTaskChange = vi.fn();
+    const container = await mountActions(api, { onActiveTaskChange });
+    taskButton(container).click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-detail-name')).not.toBeNull(),
+    );
+    actionField(container, 'task-delete')?.click();
+    actionField(container, 'task-delete-confirm')?.click();
+    await vi.waitFor(() => expect(api.deleteTask).toHaveBeenCalledWith('t1'));
+    await vi.waitFor(() => expect(api.listTasks).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(
+        container.querySelectorAll('[data-testid="task-item"]'),
+      ).toHaveLength(0),
+    );
+    expect(actionField(container, 'task-error')?.textContent).toContain(
+      'DELETE_TASK_FAILED',
+    );
+    expect(actionField(container, 'task-detail-name')).toBeNull();
+    expect(onActiveTaskChange).toHaveBeenLastCalledWith(null, null);
+
+    api.listTasks.mockResolvedValueOnce({ tasks: [baseSummary], skipped: [] });
+    document
+      .querySelector<HTMLFormElement>('[data-testid="task-form"]')
+      ?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await vi.waitFor(() => expect(api.listTasks).toHaveBeenCalledTimes(3));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(
+      container.querySelectorAll('[data-testid="task-item"]'),
+    ).toHaveLength(0);
+  });
+
+  it('keeps the task and confirmation state when DELETE_TASK_FAILED reconciliation still lists the task', async () => {
+    const detail = actionDetail();
+    const baseSummary = actionSummary();
+    const api = panelApi(detail);
+    api.listTasks
+      .mockResolvedValueOnce({ tasks: [baseSummary], skipped: [] })
+      .mockResolvedValueOnce({ tasks: [baseSummary], skipped: [] });
+    api.deleteTask.mockResolvedValue({
+      ok: false,
+      code: 'DELETE_TASK_FAILED',
+      message: '删除任务目录失败。',
+    });
+    const container = await mountActions(api);
+    taskButton(container).click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-rename')).not.toBeNull(),
+    );
+    actionField(container, 'task-delete')?.click();
+    actionField(container, 'task-delete-confirm')?.click();
+    await vi.waitFor(() => expect(api.listTasks).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-error')?.textContent).toContain(
+        'DELETE_TASK_FAILED',
+      ),
+    );
+    expect(taskButton(container).textContent).toBe('原始标题');
+    expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+      '原始标题',
+    );
+    expect(actionField(container, 'task-delete-confirm')).not.toBeNull();
+  });
+
+  it('resets rename and delete confirmation state when switching selected tasks', async () => {
+    const firstDetail = actionDetail();
+    const secondDetail = actionDetail({
+      source: {
+        bvid: 'BV1pGCHzdErH',
+        episodeNumber: 1,
+        durationSeconds: 60,
+        title: '第二个任务',
+        uploader: 'OtherUp',
+      },
+    });
+    const first = actionSummary();
+    const second = actionSummary('t2', {
+      title: '第二个任务',
+      bvid: 'BV1pGCHzdErH',
+      episodeNumber: 1,
+    });
+    const api = panelApi(firstDetail);
+    api.listTasks.mockResolvedValue({
+      tasks: [first, second],
+      skipped: [],
+    });
+    api.getTask.mockImplementation(async (taskId: string) => ({
+      ok: true as const,
+      task: taskId === 't2' ? secondDetail : firstDetail,
+    }));
+    const container = await mountActions(api);
+    taskButton(container, 0).click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+        '原始标题',
+      ),
+    );
+    actionField(container, 'task-rename')?.click();
+    expect(actionField(container, 'task-rename-input')).not.toBeNull();
+    taskButton(container, 1).click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+        '第二个任务',
+      ),
+    );
+    expect(actionField(container, 'task-rename-input')).toBeNull();
+    expect(actionField(container, 'task-rename')).not.toBeNull();
+
+    actionField(container, 'task-delete')?.click();
+    expect(actionField(container, 'task-delete-confirm')).not.toBeNull();
+    taskButton(container, 0).click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+        '原始标题',
+      ),
+    );
+    expect(actionField(container, 'task-delete-confirm')).toBeNull();
+    expect(actionField(container, 'task-delete')).not.toBeNull();
+  });
+
+  it('drops late detail responses after rename, task switch, and deletion', async () => {
+    const firstDetail = actionDetail();
+    const secondDetail = actionDetail({
+      source: {
+        bvid: 'BV1pGCHzdErH',
+        episodeNumber: 1,
+        durationSeconds: 60,
+        title: '第二个任务',
+        uploader: 'OtherUp',
+      },
+    });
+    const first = actionSummary();
+    const second = actionSummary('t2', {
+      title: '第二个任务',
+      bvid: 'BV1pGCHzdErH',
+      episodeNumber: 1,
+    });
+    const api = panelApi(firstDetail);
+    api.listTasks.mockResolvedValue({
+      tasks: [first, second],
+      skipped: [],
+    });
+
+    let resolveOldDetail!: (value: { ok: true; task: PanelDetail }) => void;
+    const oldDetailPromise = new Promise<{ ok: true; task: PanelDetail }>(
+      (resolve) => {
+        resolveOldDetail = resolve;
+      },
+    );
+    api.getTask
+      .mockResolvedValueOnce({ ok: true, task: firstDetail })
+      .mockImplementationOnce(() => oldDetailPromise);
+    api.renameTask.mockResolvedValue({
+      ok: true,
+      task: { ...first, displayName: '新名称' },
+    });
+    const container = await mountActions(api);
+    taskButton(container, 0).click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+        '原始标题',
+      ),
+    );
+    taskButton(container, 0).click();
+    await vi.waitFor(() => expect(api.getTask).toHaveBeenCalledTimes(2));
+    actionField(container, 'task-rename')?.click();
+    const updateInput = container.querySelector<HTMLInputElement>(
+      '[data-testid="task-rename-input"]',
+    )!;
+    updateInput.value = '新名称';
+    actionField(container, 'task-rename-save')?.click();
+    await vi.waitFor(() =>
+      expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+        '新名称',
+      ),
+    );
+    resolveOldDetail({ ok: true, task: firstDetail });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(actionField(container, 'task-detail-name')?.textContent).toBe(
+      '新名称',
+    );
+    expect(taskButton(container, 0).textContent).toBe('新名称');
+
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    document.body.innerHTML = '<main id="panel"></main>';
+    let resolveFirstSwitchDetail!: (value: {
+      ok: true;
+      task: PanelDetail;
+    }) => void;
+    const firstSwitchPromise = new Promise<{
+      ok: true;
+      task: PanelDetail;
+    }>((resolve) => {
+      resolveFirstSwitchDetail = resolve;
+    });
+    const switchApi = panelApi(firstDetail);
+    switchApi.listTasks.mockResolvedValue({
+      tasks: [first, second],
+      skipped: [],
+    });
+    switchApi.getTask
+      .mockResolvedValueOnce({ ok: true, task: firstDetail })
+      .mockImplementationOnce(() => firstSwitchPromise)
+      .mockResolvedValueOnce({ ok: true, task: secondDetail });
+    const switchContainer = await mountActions(switchApi);
+    taskButton(switchContainer, 0).click();
+    await vi.waitFor(() =>
+      expect(
+        actionField(switchContainer, 'task-detail-name')?.textContent,
+      ).toBe('原始标题'),
+    );
+    taskButton(switchContainer, 0).click();
+    await vi.waitFor(() => expect(switchApi.getTask).toHaveBeenCalledTimes(2));
+    taskButton(switchContainer, 1).click();
+    await vi.waitFor(() =>
+      expect(
+        actionField(switchContainer, 'task-detail-name')?.textContent,
+      ).toBe('第二个任务'),
+    );
+    resolveFirstSwitchDetail({ ok: true, task: firstDetail });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(actionField(switchContainer, 'task-detail-name')?.textContent).toBe(
+      '第二个任务',
+    );
+
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    document.body.innerHTML = '<main id="panel"></main>';
+    let resolveDeletedDetail!: (value: { ok: true; task: PanelDetail }) => void;
+    const deletedDetailPromise = new Promise<{
+      ok: true;
+      task: PanelDetail;
+    }>((resolve) => {
+      resolveDeletedDetail = resolve;
+    });
+    const deleteApi = panelApi(firstDetail);
+    deleteApi.listTasks.mockResolvedValue({
+      tasks: [first],
+      skipped: [],
+    });
+    deleteApi.getTask
+      .mockResolvedValueOnce({ ok: true, task: firstDetail })
+      .mockImplementationOnce(() => deletedDetailPromise);
+    const deleteContainer = await mountActions(deleteApi);
+    taskButton(deleteContainer, 0).click();
+    await vi.waitFor(() =>
+      expect(
+        actionField(deleteContainer, 'task-detail-name')?.textContent,
+      ).toBe('原始标题'),
+    );
+    taskButton(deleteContainer, 0).click();
+    await vi.waitFor(() => expect(deleteApi.getTask).toHaveBeenCalledTimes(2));
+    actionField(deleteContainer, 'task-delete')?.click();
+    actionField(deleteContainer, 'task-delete-confirm')?.click();
+    await vi.waitFor(() =>
+      expect(actionField(deleteContainer, 'task-detail-name')).toBeNull(),
+    );
+    resolveDeletedDetail({ ok: true, task: firstDetail });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(actionField(deleteContainer, 'task-detail-name')).toBeNull();
+    expect(actionField(deleteContainer, 'task-detail')?.textContent).toBe('');
   });
 });
