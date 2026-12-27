@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 25（功能：任务管理增删改 + B 站分类元数据与筛选查找）进行中，处于阶段 3 规格与任务。
+- 活跃执行段：执行段 25（功能：任务管理增删改 + B 站分类元数据与筛选查找）进行中，阶段 5 回归与审查已完成，进入阶段 6 交付。
 
 - 分支：main。
 
-- 当前阶段与步骤：阶段 1 门禁已通过并提交 `ad6641f`；阶段 2 方案门禁已通过并提交 `880bda7`；阶段 3 产物已生成；用户已授权“一口气完成，自动确认，默认选推荐的方案”，阶段 3 门禁按确认处理并进入阶段 4。
+- 当前阶段与步骤：阶段 1 门禁已通过并提交 `ad6641f`；阶段 2 方案门禁已通过并提交 `880bda7`；阶段 3 产物已提交 `86d51c1`；阶段 4 全部 10 个任务完成并提交（`46a1f56`…`99debe5`），检查点按用户授权自动确认；阶段 5 规格一致性、六类回归、提交信息检查、独立代码审查、审查意见处理与 QA 证据已写入 `verification.md`，当前进入阶段 6。
 
 - 当前需求及其目录：`.viberigor/changes/task-management-metadata/`。
 
-- 下一步骤：提交阶段 3 产物，按 `tasks.md` 执行阶段 4 检查点 1–3（自动确认）及文档/端到端任务，随后进入阶段 5–7。
+- 下一步骤：阶段 6 交付（同步正式规格、核对 PRD/架构/规则、填变更说明并提交），随后阶段 7 沉淀与归档；推送/PR/合并/发布前需用户当次明确同意。
 
-- 下一动作：提交阶段 3 产物并开始任务 1.1。
+- 下一动作：提交阶段 5 记录后加载 `vr-spec-sync` 同步正式规格。
 
-- 本任务起点提交与最近一次提交：本任务起点 `abc8667`；最近提交 `880bda7`（阶段 2 设计）。
+- 本任务起点提交与最近一次提交：需求任务起点 `86d51c1`（此前 `abc8667` 为阶段 1 起点）；最近提交 `6ca17d3`（审查意见渲染层修复）。
 
 - 阻塞与所需输入：无阻塞；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-27 18:35:00 +08:00。
+- 最后更新时间：2026-12-27 23:20:00 +08:00。
 
 
 
@@ -1377,7 +1377,9 @@
 - 阶段 2：六项高风险取舍经用户确认（stage-worker 落点、顶层 `displayName`/`metadata` 契约、3 个 IPC 与错误码、后台补齐并发 1 且失败不自动重试、仅删除受阶段/锁占用限制、五态状态筛选口径）；已写 `design.md`（D1–D9、契约清单、兼容性、回归范围、回滚、3 个检查点、风险）。
 - 工程评审（独立子 agent，只读）：首轮 3 项必须解决（1-1 重命名后详情名称落点缺失；1-2 后台元数据写回后已打开信息卡不刷新；1-3 在飞列表响应把已删任务加回）与建议项 1-4/1-5/2-1/3-1/3-2/3-3/4-1/5-1/5-2/6-1 全部修订；复查发现新必须问题 N-1（在飞 `getTask` 详情响应未受 token/epoch 保护，会回退重命名名称或重渲染已删任务详情）及建议项 N-2~N-5，已全部修订（详情请求 token/epoch/`activeTaskId` 保护、刷新失败后回读失败状态、删除失败对账先记 `deletedTaskIds`、空目录删除返回语义、写盘失败 `metadataAttemptedIds` 与 120 秒轮询停止）；最终复查“无必须解决问题、可放行阶段 2 门禁”。
 - 阶段 2 门禁：用户回复“确认”通过；阶段 2 已提交 `880bda7`，提交信息检查 `ad6641f..HEAD` 通过。
-- 阶段 3：已生成 `.viberigor/changes/task-management-metadata/specs/bilibili-video-metadata/spec.md`（新增 4 条需求）、`.viberigor/changes/task-management-metadata/specs/local-task-workspace/spec.md`（MODIFIED 标题显示需求 1 条、ADDED 删除/重命名/元数据补齐/列表搜索筛选分组/详情信息卡需求 5 条）与 `tasks.md`（5 组 10 个任务：1.1–1.2、2.1–2.3、3.1–3.3、4.1、5.1）；每个任务均有 Files/Steps/Verify，依赖顺序 1.1→1.2→2.1→2.2→2.3→3.1→3.2→3.3→4.1→5.1 无循环。用户授权“一口气完成，自动确认，默认选推荐的方案”，阶段 3 门禁按确认处理。
+- 阶段 3：已生成 `.viberigor/changes/task-management-metadata/specs/bilibili-video-metadata/spec.md`（新增 4 条需求）、`.viberigor/changes/task-management-metadata/specs/local-task-workspace/spec.md`（MODIFIED 标题显示需求 1 条、ADDED 删除/重命名/元数据补齐/列表搜索筛选分组/详情信息卡需求 5 条）与 `tasks.md`（5 组 10 个任务：1.1–1.2、2.1–2.3、3.1–3.3、4.1、5.1）；每个任务均有 Files/Steps/Verify，依赖顺序 1.1→1.2→2.1→2.2→2.3→3.1→3.2→3.3→4.1→5.1 无循环。用户授权“一口气完成，自动确认，默认选推荐的方案”，阶段 3 门禁按确认处理并提交 `86d51c1`。
+- 阶段 4：任务 1.1 `46a1f56`、1.2 `b259c28`、2.1 `27ee0f0`、2.2 `98e9e9e`、2.3 `e4faf4c`、3.1 `5d6fb52`、3.2 `f59cecd`、3.3 `11475bd`、4.1 `6f7acec`、5.1 `99debe5` 全部完成，逐任务先写失败测试、跑 Verify、记 `verification.md` 并打勾；3 个检查点按用户授权自动确认；文档回写 `architecture.md`、`rules/project.md`、`prd.md` 已完成且正式规格未改。
+- 阶段 5：规格一致性核对（任务 10/10、需求 10/10、场景 30/30、设计决定 9/9、规格外行为 0，无 CRITICAL/WARNING/SUGGESTION）；回归中修复新增测试两处稳定性问题 `92815e1`、`648d9ec`；全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 最终 48 文件、564 通过、3 跳过、0 失败，`npm run lint`/`typecheck`/`make` 退出 0，`tools/check-commit-msg.sh --range 86d51c1..HEAD` 退出 0；独立只读子 agent 审查 4 条 WARNING（#1 存量 `TaskStore.getTask`/`listTasks` 路径与记录 id 校验缺口记为 `I-003` 范围外；#2–#4 渲染层切换任务后的刷新/删除/重命名晚到响应已修复并提交 `6ca17d3`，新增 3 项回归测试先失败后通过）；QA 以端到端与 DOM 测试降级替代真实浏览器，`verification.md` 各节已填。
 
 ### 步骤表
 
@@ -1386,7 +1388,7 @@
 | S25-1 | 需求与分级 | 范围、验收、等级清楚；用户确认提案 | vr-clarify、vr-spec-propose | 已完成 | 澄清结论已确认；已生成 `change.yaml` 与 `proposal.md`；L3（C3/R3）；用户确认后提交 `ad6641f`，提交信息检查通过 | 进入阶段 2 |
 | S25-2 | 方案 | 生成 `design.md`，确认删除/重命名契约、元数据模型与接口、列表分组/筛选与后台补齐方案，并做工程评审 | vr-spec-propose、vr-design-options、vr-interface-design、vr-frontend、vr-critique | 已完成 | 六项取舍经用户确认；`design.md` 已生成；独立工程评审首轮 3 必须问题 + 全部建议项修订，复查 N-1 必须问题 + N-2~N-5 建议项修订，最终结论“无必须解决问题、可放行”；用户回复“确认”通过门禁；提交 `880bda7`，提交信息检查通过 | 进入阶段 3 |
 | S25-3 | 规格与任务 | 生成规格变更与 `tasks.md`，任务可验证、无循环依赖 | vr-spec-propose | 已完成 | 已生成 `specs/bilibili-video-metadata/spec.md`、`specs/local-task-workspace/spec.md` 与 `tasks.md`（10 个任务，均有 Files/Steps/Verify，依赖无循环）；用户授权一口气完成并自动确认，阶段 3 门禁通过，阶段 3 提交见阶段 4 记录 | 进入阶段 4 |
-| S25-4 | 开发 | 按 `tasks.md` 逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement | 进行中 | 按用户授权自动确认检查点，从任务 1.1 开始 | 执行任务 1.1 |
-| S25-5 | 回归与审查 | 规格一致性、六类验证、提交信息、独立代码审查和 QA 全部记录并有证据 | vr-spec-verify、vr-code-review、vr-verify-done | 未开始 | | |
+| S25-4 | 开发 | 按 `tasks.md` 逐个测试先行、实现、运行 Verify、记录并打勾提交；L3 检查点分段确认 | vr-implement | 已完成 | 10/10 任务完成并提交（`46a1f56`…`99debe5`）；3 个检查点按授权自动确认；`tasks.md` 全勾选；`verification.md` 任务验证已记 | 进入阶段 5 |
+| S25-5 | 回归与审查 | 规格一致性、六类验证、提交信息、独立代码审查和 QA 全部记录并有证据 | vr-spec-verify、vr-code-review、vr-verify-done | 已完成 | 规格一致性/回归/审查/QA/验收条件/未覆盖范围已记录；审查 4 WARNING 处理完毕（3 修复 `6ca17d3`，1 范围外 `I-003`）；全量 48 文件 564 通过 3 跳过；提交信息检查退出 0 | 进入阶段 6 |
 | S25-6 | 交付 | 正式规格同步、PRD/架构/规则回写、变更说明与提交 | vr-spec-sync、vr-git | 未开始 | | |
 | S25-7 | 沉淀与归档 | 写 knowledge.md、归档需求目录、更新 baseline.md 与执行记录并提交 | vr-spec-archive、vr-test-baseline | 未开始 | | |
