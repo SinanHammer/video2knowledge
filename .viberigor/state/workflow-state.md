@@ -1321,9 +1321,12 @@
   - `2026-12-27` `S23-1`：用户指出问题在现有提示词功能不全面导致效果差；确认不改变整块复制方式，本次聚焦提示词内容补全。
   - `2026-12-27` `S23-1`：用户确认阅读目标采用默认自动路由（默认系统学习，网页 AI 自动识别内容类型），不加界面模式选择。
   - `2026-12-27` `S23-1`：澄清结论清单经用户回复“ok”认可；已生成 `change.yaml` 与 `proposal.md`，等待阶段 1 门禁确认。
+  - `2026-12-27` `S23-1`：用户回复“ok”确认阶段 1 提案；阶段 1 提交 `d75d249`；进入阶段 2。
+  - `2026-12-27` `S23-2`：已生成 `design.md`（D1–D6），等待阶段 2 门禁确认。
 
 ### 步骤表
 
 | 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
 |---|---|---|---|---|---|---|
-| S23-1 | 需求与分级 | 范围、验收、等级清楚；用户确认提案 | vr-clarify、vr-spec-propose | 待确认 | 已生成 `.viberigor/changes/task-package-skill-prompt/change.yaml` 与 `proposal.md`；L2（C2/R2）；修改 `subtitle-evidence-package`、`browser-workspace` 两项能力 | 用户确认后提交阶段 1 并进入阶段 2 |
+| S23-1 | 需求与分级 | 范围、验收、等级清楚；用户确认提案 | vr-clarify、vr-spec-propose | 已完成 | 已生成 `change.yaml` 与 `proposal.md`；L2（C2/R2）；用户回复“ok”；提交 `d75d249` | 进入阶段 2 |
+| S23-2 | 方案 | 生成 `design.md`，确认规则组织、提示词结构、版本兼容与回退 | vr-spec-propose | 待确认 | 已生成 `.viberigor/changes/task-package-skill-prompt/design.md`；D1–D6：规范内嵌 instructions.md、v0.6 模板适配分块、提示词加自检段、版本升 1.1.0 不迁移旧包 | 用户确认后提交阶段 2 并进入阶段 3 |
