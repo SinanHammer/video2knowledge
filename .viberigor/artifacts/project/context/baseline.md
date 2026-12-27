@@ -1,6 +1,6 @@
 # 测试基线
 
-记录日期：2026-12-27　基于提交：7005ea3　环境：Windows（win32 x64）、Node.js 22.23.3、npm 10.9.9、Git 2.46.2.windows.1；Electron 45.8.2、@electron-forge/cli 8.1.2、TypeScript 6.0.3、Vite 8.4.5、Vitest 5.1.2
+记录日期：2026-12-27　基于提交：81b415c　环境：Windows（win32 x64）、Node.js 22.23.3、npm 10.9.9、Git 2.46.2.windows.1；Electron 45.8.2、@electron-forge/cli 8.1.2、TypeScript 6.0.3、Vite 8.4.5、Vitest 5.1.2
 
 ## 检查结果
 
@@ -8,21 +8,21 @@
 
 | 类别 | 命令 | 结果 | 备注 |
 |---|---|---|---|
-| 构建 | `npm run make` | 通过：退出 0（离线，使用本机 Electron 缓存 `%LOCALAPPDATA%/electron/Cache/<hash>/electron-v45.8.2-win32-x64.zip`，输出 `[forge] using cached Electron zip: ...`） | `portable-package` 通过 `scripts/forge.mjs` 自动探测并设置 `VIDEO2KNOWLEDGE_ELECTRON_ZIP_DIR`；产物 `out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.0.zip` 78 条目、`resources/app.asar` 15 条目；需串行执行。2026-12-27 复跑（`task-package-skill-prompt` 阶段 5，审查修复后）通过 |
-| 类型检查 | `npm run typecheck` | 通过：退出 0 | `tsc --noEmit -p tsconfig.json` |
-| Lint | `npm run lint` | 通过：退出 0 | `eslint .` |
-| 单元测试 | `npm test` | 通过：43 个文件全部通过，475 项通过、0 失败、3 跳过，退出 0 | 2026-12-27 复跑（`task-package-skill-prompt` 阶段 5/7，审查修复后，基于 `7005ea3` 之前的代码提交 `6038f65`）；较上次基线 353 项新增 122 项，含 `task-package-skill-prompt` 的规则版本/模板/清单断言、提示词自检清单与剪贴板断言、旧规则包校验与重新生成、错误文案展示 |
-| 集成测试 | `npm test` | 通过：含于全量 475/475，退出 0 | 集成文件：settings-store、task-store、ipc-security、external-boundary、local-scaffold-flow、task-orchestration、subtitle-package-flow、result-validation-flow、task-recovery-flow、package-prompt-ipc、portable-package（默认跳过，`VIDEO2KNOWLEDGE_PACKAGING=1` 时 3 passed/1 skipped，约 100s） |
-| 端到端测试 | 后台 `npm start` + 进程观察；jsdom 端到端替代；离线 `npm run make` + 解压 `video2knowledge.exe` 冒烟 | 通过：Electron 主窗口正常启动并退出；zip 解压后 `video2knowledge.exe` 250,922,496 字节启动 4 秒存活后 `taskkill`；exe 版本资源 `ProductName`/`FileDescription` 为 `video2knowledge · 视频知识速览` | 无真实浏览器/自动化 GUI 工具；**未做真实浏览器验证**。真实界面、登录态保留/清除后失效、窗口 resize 贴合、U2/U3、CP3 下载验收清单 7 项、`subtitle-evidence-package` 人工验收清单 8 项、`result-validation` 真实网页人工粘贴清单 6 项、`task-recovery` 真机人工验收清单 5 项、`portable-package` 干净 Windows 人工验收清单 8 项、`task-package-skill-prompt` 真实浏览器粘贴新提示词与旧任务重新生成验收由用户人工验收 |
+| 构建 | `npm run make` | 通过：退出 0（离线，使用本机 Electron 缓存 `%LOCALAPPDATA%/electron/Cache/<hash>/electron-v45.8.2-win32-x64.zip`，输出 `[forge] using cached Electron zip: ...`） | `portable-package` 通过 `scripts/forge.mjs` 自动探测并设置 `VIDEO2KNOWLEDGE_ELECTRON_ZIP_DIR`；产物 `out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.0.zip`；需串行执行。2026-12-27 阶段 7 复跑（`task-management-metadata`，基于 `81b415c`）通过，vite 构建 main/preload/renderer 与 zip 打包均成功 |
+| 类型检查 | `npm run typecheck` | 通过：退出 0 | `tsc --noEmit -p tsconfig.json`（2026-12-27 阶段 7 于 `81b415c` 复跑） |
+| Lint | `npm run lint` | 通过：退出 0 | `eslint .`（2026-12-27 阶段 7 于 `81b415c` 复跑） |
+| 单元测试 | `npm test -- --maxWorkers=1 --testTimeout=30000` | 通过：48 个文件全部通过，564 项通过、0 失败、3 跳过，退出 0 | 2026-12-27 复跑（`task-management-metadata` 阶段 7，基于 `81b415c`，含审查修复 `6ca17d3`）；较上次基线 475 项新增 89 项，含删除/重命名/元数据客户端与 `tid_v2` 映射/旧 `task.json` 兼容/列表搜索筛选分组/详情信息卡与操作栏交互/跨层任务管理流程及 3 项审查回归；阶段 5 期间单 worker 全量偶发 `task-lock` R2 历史 flaky（见已知失败），单文件与最终全量通过 |
+| 集成测试 | `npm test -- --maxWorkers=1 --testTimeout=30000` | 通过：含于全量 564/564，退出 0 | 集成文件：settings-store、task-store、ipc-security、external-boundary、local-scaffold-flow、task-orchestration、subtitle-package-flow、result-validation-flow、task-recovery-flow、package-prompt-ipc、portable-package（默认跳过，`VIDEO2KNOWLEDGE_PACKAGING=1` 时 3 passed/1 skipped，约 100s）、task-management-flow |
+| 端到端测试 | `npm test` 中的 `task-management-flow` / `renderer-task-panel` DOM 测试；后台 `npm start` + 进程观察；离线 `npm run make` | 通过：`task-management-flow` 3 项（真实 `TaskStore`/`TaskOrchestration`/IPC 跨层：link 后抓取、列表非阻塞补齐、筛选字段、重命名持久化、`STAGE_BUSY` 删除拒绝与完成后目录删除、手动刷新失败保留缓存）；`renderer-task-panel` 62 项 DOM 断言；历史 `npm start` 主窗口启动退出与 zip 解压冒烟记录保留 | 无真实浏览器/自动化 GUI 工具；**未做真实浏览器验证**。`task-management-metadata` 未做真实桌面窗口手工走查、未对真实 B 站接口联网验证（测试用桩/假响应），见 `.viberigor/changes/archive/2026-12-27-task-management-metadata/verification.md`；此前各变更人工验收清单仍待用户本地执行 |
 
 追加检查（按项目风险）：
 
 | 类别 | 命令 | 结果 | 备注 |
 |---|---|---|---|
-| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 6e678fc..7005ea3` | 通过（exit 0） | `task-package-skill-prompt` 复核本任务提交 `763bd01`、`23e40e0`、`501b1e0`、`6038f65`、`7005ea3`；阶段 7 提交由本地 hook 检查；历史 `Initial commit` 已知不符合新格式 |
-| 受管工程文件 | `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 未全通过（exit 1）：10 个受管项 `ok`，2 个 `CHANGED` | 2026-12-27 复跑（阶段 7）：`.viberigor/rules/project.md`、`.viberigor/artifacts/project/architecture/architecture.md` 与 manifest 不一致，属既有差异，不在本任务改动范围，未修改 |
-| 安全边界 | `tests/integration/ipc-security.test.ts`、`tests/unit/browser-policy.test.ts`、`tests/unit/browser-workspace.test.ts`、`tests/unit/window-security.test.ts`、`tests/integration/external-boundary.test.ts`、`tests/unit/task-lock.test.ts`、`tests/integration/task-recovery-flow.test.ts`、`tests/unit/app-resources.test.ts`、`tests/integration/package-prompt-ipc.test.ts`、`tests/integration/portable-package.test.ts` | 通过：含于全量 475/475 | 浏览器 IPC 仅窄通道 + settings/tasks 通道、拒绝远端 sender、非 HTTPS 导航拒绝脱敏、`window.open` 恒拒、权限与证书拒绝、无 Cookie API 读取；外部 CLI 仅判 `cookie.json` 存在性、诊断过滤凭据与本机路径；任务锁 `wx` 原子创建、`ownerPid` 存活校验、`corrupt` 二次读取、按完整快照释放；`tasks:cancelStage`/`tasks:deleteVideo` origin/taskId 守卫、`INVALID_TASK_ID` 带文案；恢复路径无进程/网络/Cookie/`eval` 守卫；`app-resources.ts` 仅导入 `node:fs/promises`/`node:path`/`../shared/evidence-contracts.js`，启动校验仅输出文件名；打包 zip 不含 `settings.json`/`cookie.json`/`.viberigor`/`node_modules`/`*.log`；`package-prompt-ipc` 未授权 sender 拒绝、剪贴板大小校验通过 |
-| 性能 | `npm test -- result-processor`（含 1 MiB/5000 cue 计时）；提示词体积测量 | 结果校验 1.8ms（上次基线，验收线 <1s）；`task-package-skill-prompt` 提示词固定规范约 6k 字符，40 分钟 5000 cue 样例首块约 76k 字符，低于 1 MB 剪贴板上限 | 基准机 Intel Core i5-8365U（4 核 8 线程）/15.79 GB RAM / D 盘可用 59.58 GB |
+| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 86d51c1..81b415c` | 通过（exit 0） | `task-management-metadata` 复核 15 条提交（起点 `86d51c1` 至阶段 6 `81b415c`）；阶段 7 提交由本地 hook 检查；历史 `Initial commit` 已知不符合新格式 |
+| 受管工程文件 | `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 通过：13 个受管项全部 `ok`（`All managed files match the manifest.`） | 2026-12-27 阶段 7 复跑：`task-management-metadata` 任务 4.1（`6f7acec`）按规则更新 `.viberigor/rules/project.md` 与 `.viberigor/artifacts/project/architecture/architecture.md` 后，阶段 7 用 `manifest.mjs record` 重记两项哈希并验证通过（此前为既有 CHANGED） |
+| 安全边界 | `tests/integration/ipc-security.test.ts`、`tests/unit/browser-policy.test.ts`、`tests/unit/browser-workspace.test.ts`、`tests/unit/window-security.test.ts`、`tests/integration/external-boundary.test.ts`、`tests/unit/bili-metadata-client.test.ts`、`tests/unit/bilibili-zones.test.ts`、`tests/unit/task-id.test.ts`、`tests/unit/task-lock.test.ts`、`tests/integration/task-recovery-flow.test.ts`、`tests/unit/app-resources.test.ts`、`tests/integration/package-prompt-ipc.test.ts`、`tests/integration/portable-package.test.ts`、`tests/integration/task-management-flow.test.ts` | 通过：含于全量 564/564 | 浏览器 IPC 仅窄通道 + settings/tasks 通道、拒绝远端 sender、非 HTTPS 导航拒绝脱敏、`window.open` 恒拒、权限与证书拒绝；新增 `tasks:delete`/`tasks:rename`/`tasks:refreshMetadata` 固定通道与 `isValidTaskId` origin/taskId 守卫，preload 不暴露通用 `invoke`，`ipc-security` 精确通道清单通过；B 站元数据匿名只读调用 `x/web-interface/view` 与 `x/tag/archive/tags`，源码与请求头断言无 `Cookie`；外部 CLI 仅判 `cookie.json` 存在性、诊断过滤凭据与本机路径；任务锁 `wx` 原子创建、`ownerPid` 存活校验、`corrupt` 二次读取、按完整快照释放；`tasks:cancelStage`/`tasks:deleteVideo` origin/taskId 守卫、`INVALID_TASK_ID` 带文案；恢复路径无进程/网络/Cookie/`eval` 守卫；`app-resources.ts` 仅导入 `node:fs/promises`/`node:path`/`../shared/evidence-contracts.js`，启动校验仅输出文件名；打包 zip 不含 `settings.json`/`cookie.json`/`.viberigor`/`node_modules`/`*.log`；`package-prompt-ipc` 未授权 sender 拒绝、剪贴板大小校验通过 |
+| 性能 | `npm test -- result-processor`（含 1 MiB/5000 cue 计时）；提示词体积测量；`task-management-metadata` 搜索/筛选/元数据队列断言 | 结果校验 1.8ms（上次基线，验收线 <1s）；`task-package-skill-prompt` 提示词固定规范约 6k 字符，40 分钟 5000 cue 样例首块约 76k 字符，低于 1 MB 剪贴板上限；`task-management-metadata` 无独立性能验收线：搜索/筛选为本地过滤（测试断言不发 IPC/网络），后台元数据并发 1 FIFO，独立轮询 120 秒无进展自动停止 | 基准机 Intel Core i5-8365U（4 核 8 线程）/15.79 GB RAM / D 盘可用 59.58 GB；2026-12-27 阶段 7 单 worker 全量约 101.5s（Windows 波动，与 61–80s 同量级） |
 
 ## 已知失败
 
@@ -32,7 +32,7 @@
 |---|---|---|---|
 | 无 | — | `npm run make` 离线失败已经由 `portable-package` 的本地 Electron 缓存路径解决（`scripts/forge.mjs`），不再属于已知失败 | 联网环境仍可走默认 Forge 下载；无缓存且离线时才会失败 |
 | 并行写 `out/` 的打包/门控测试（环境噪音） | `EBUSY: resource busy or locked, unlink '...resources.pak'` 或 `CreateFromDirectory` 找不到文件 | 同一 `out/video2knowledge-win32-x64` 被两个进程同时改写 | 打包与 `VIDEO2KNOWLEDGE_PACKAGING=1` 门控测试串行执行，勿并行 vitest |
-| `tests/unit/task-lock.test.ts` · `task lock` · `re-reads a corrupt lock once so a lock completed by a concurrent writer is not deleted (R2)` | `AssertionError: expected 'corrupt' to be 'occupied'`（并行全量运行时偶发） | 存量计时敏感用例：用例与 `src/main/task-lock.ts` 写锁之间只隔 2ms 延时，高并发下写入晚于 10ms 重读窗口；本任务未改动该文件。观察到 3 次失败 / 5 次并行全量运行，单文件与 `--maxWorkers=1` 全量均通过 | 后续任务可改为可控门闩或串行运行；本任务不修 |
+| `tests/unit/task-lock.test.ts` · `task lock` · `re-reads a corrupt lock once so a lock completed by a concurrent writer is not deleted (R2)` | `AssertionError: expected 'corrupt' to be 'occupied'`（并行全量运行时偶发；2026-12-27 `task-management-metadata` 阶段 5 两次 `--maxWorkers=1` 全量偶发同样失败） | 存量计时敏感用例：用例与 `src/main/task-lock.ts` 写锁之间只隔 2ms 延时，高并发下写入晚于 10ms 重读窗口；本任务未改动该测试与实现。累计观察到并行 3 次失败 / 5 次、单 worker 2 次偶发；单文件 14 项与后续全量复跑均通过（`6ca17d3`、`81b415c` 均全量通过） | 后续任务可改为可控门闩；本任务不修 |
 
 ## 覆盖缺口
 
@@ -45,3 +45,4 @@
 - 40 分钟/5000 句段字幕解析+任务包生成+校验实测 238ms（≤120 秒）；真实 `bili23` 字幕样本（人工/AI/无字幕）、浏览器人工上传/粘贴与证据版本回退 GUI 路径待用户按各变更人工验收清单执行。
 - 任务根目录失联、任务锁占用、取消超时与启动归一化仅由注入 mock/临时目录集成测试覆盖，未在真实多进程 GUI 环境压力验证。
 - `task-package-skill-prompt` 的真实浏览器粘贴新提示词生成效果、旧任务包（规则 `1.0.0`）点击「重新生成任务包」后的真实 GUI 流程未做人工验收，见 `.viberigor/changes/archive/2026-12-27-task-package-skill-prompt/verification.md`。
+- `task-management-metadata` 未对真实 B 站公开接口做联网端到端验证（自动化测试使用桩/假响应，`tid_v2` 映射为内置 236 条快照），未做真实桌面窗口手工 QA、视觉与独立无障碍扫描；搜索/筛选/分组/信息卡/操作栏由 DOM 测试与跨层集成测试覆盖，见 `.viberigor/changes/archive/2026-12-27-task-management-metadata/verification.md`。
