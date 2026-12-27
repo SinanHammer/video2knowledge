@@ -546,33 +546,49 @@ ul {
   flex: 1;
   min-height: 0;
   min-width: 0;
-  padding: calc(var(--spacing-unit) * 2) calc(var(--spacing-unit) * 3);
+  padding: 10px 14px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
 }
 
-.browser-panel h2 {
-  margin-bottom: var(--spacing-unit);
+.browser-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 6px;
+}
+
+.browser-header h2 {
+  margin: 0;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.browser-header button,
+.browser-status-row button,
+.package-prompt-row button {
+  padding: 4px 10px;
+  font-size: 13px;
 }
 
 .browser-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-unit);
-  margin-bottom: var(--spacing-unit);
+  gap: 6px;
 }
 
 .browser-entry-list {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-unit);
+  gap: 6px;
 }
 
 .browser-entry {
-  min-width: 96px;
+  min-width: 72px;
 }
 
 .browser-entry-item {
@@ -583,7 +599,7 @@ ul {
 .browser-entry-remove {
   padding: 0;
   width: 24px;
-  margin-left: calc(var(--spacing-unit) / -2);
+  margin-left: -4px;
   color: var(--color-text-secondary);
   background: transparent;
   border-color: transparent;
@@ -600,24 +616,28 @@ ul {
 
 .browser-custom-form {
   display: flex;
+  flex: 1 1 420px;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-unit);
-  margin-bottom: var(--spacing-unit);
+  gap: 6px;
+  min-width: 0;
 }
 
 .browser-custom-form input:not([type='checkbox']) {
-  flex: 1 1 260px;
+  padding: 4px 8px;
+  flex: 1 1 180px;
+  min-width: 0;
 }
 
 .browser-custom-form input[data-testid='browser-custom-label'] {
-  flex: 0 1 160px;
+  flex: 0 1 110px;
 }
 
 .browser-remember {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--spacing-unit) * 0.5);
+  gap: 4px;
+  font-size: 12px;
   color: var(--color-text-secondary);
   white-space: nowrap;
   cursor: pointer;
@@ -634,14 +654,15 @@ ul {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-unit);
-  margin-bottom: var(--spacing-unit);
+  gap: 6px;
+  margin-bottom: 6px;
 }
 
 .browser-status-row .browser-active-site {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+  font-size: 13px;
   color: var(--color-text-secondary);
 }
 
@@ -658,10 +679,103 @@ ul {
 }
 
 .browser-error {
-  min-height: 1.6em;
-  margin: 0 0 var(--spacing-unit);
+  margin: 0 0 6px;
   color: var(--color-danger);
   word-break: break-word;
+}
+
+.browser-error:empty {
+  display: none;
+}
+
+.package-prompt {
+  margin-bottom: 6px;
+}
+
+.package-prompt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.package-prompt-hint {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.package-prompt-chunks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.package-prompt-chunks button {
+  min-width: 26px;
+  padding: 1px 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.package-prompt-chunks button[data-copied='true'] {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+  background: #f0f5ff;
+}
+
+.package-prompt-reset {
+  padding: 1px 6px;
+  font-size: 12px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.package-prompt-error {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--color-danger);
+  word-break: break-word;
+}
+
+.package-prompt-error:empty {
+  display: none;
+}
+
+.package-prompt button[hidden] {
+  display: none;
+}
+
+#root[data-browser-fullscreen='true'] {
+  padding: 0;
+}
+
+.workspace[data-browser-fullscreen='true'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+}
+
+.workspace[data-browser-fullscreen='true'] .login-panel-container,
+.workspace[data-browser-fullscreen='true'] .workspace-sidebar {
+  display: none;
+}
+
+.workspace[data-browser-fullscreen='true'] .browser-panel-container {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.browser-panel[data-fullscreen='true'] {
+  padding: 6px 8px;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.browser-panel[data-fullscreen='true'] .browser-header {
+  display: none;
 }
 
 .browser-view-host {

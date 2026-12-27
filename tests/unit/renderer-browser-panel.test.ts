@@ -763,64 +763,121 @@ describe('package prompt section', () => {
     ).toContain('正在读取任务包');
   });
 
-  it('renders one copy button per chunk and copies the prompt to the clipboard', async () => {
+  it('renders compact chunk chips and copies the next chunk in order', async () => {
     const coordinator = createTaskPromptCoordinator();
     coordinator.set('20261227T120000-BV1GJ411x7h7-p1', 2);
     const getPackagePrompt = vi.fn(
       async (_taskId: string, chunkIndex: number) =>
-        chunkIndex === 1
-          ? ({
-              ok: true,
-              prompt: 'PROMPT-1',
-              chunkId: 'CHUNK-001',
-              chunkCount: 2,
-            } as const)
-          : ({
-              ok: false,
-              code: 'CHUNK_OUT_OF_RANGE',
-              message: '分块序号超出范围（1-2）。',
-            } as const),
+        ({
+          ok: true,
+          prompt: `PROMPT-${chunkIndex}`,
+          chunkId: `CHUNK-00${chunkIndex}`,
+          chunkCount: 2,
+        }) as const,
     );
     const copyToClipboard = vi.fn(async () => ({ ok: true as const }));
-    const api = await renderWithCoordinator(coordinator, {
+    await renderWithCoordinator(coordinator, {
       getPackagePrompt,
       copyToClipboard,
     });
 
-    const chunks = document.querySelectorAll<HTMLButtonElement>(
-      '[data-testid="package-prompt-chunk"]',
-    );
-    expect(chunks).toHaveLength(2);
-    expect(chunks[0]?.textContent).toBe('复制第 1 块');
-    expect(chunks[1]?.textContent).toBe('复制第 2 块');
-
-    chunks[0]?.click();
-    await vi.waitFor(() => {
-      const first = document.querySelector<HTMLButtonElement>(
+    const chips = () => [
+      ...document.querySelectorAll<HTMLButtonElement>(
         '[data-testid="package-prompt-chunk"]',
+      ),
+    ];
+    const next = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="package-prompt-next"]',
       );
-      expect(first?.textContent).toBe('✓ 已复制第 1 块');
-    });
+    const hint = () =>
+      document.querySelector('[data-testid="package-prompt-hint"]')
+        ?.textContent ?? '';
+
+    expect(chips().map((chip) => chip.textContent)).toEqual(['1', '2']);
+    expect(chips().map((chip) => chip.dataset.copied)).toEqual([
+      'false',
+      'false',
+    ]);
+    expect(next()?.hidden).toBe(false);
+    expect(next()?.textContent).toBe('复制第 1 块');
+    expect(hint()).toContain('已复制 0/2');
+
+    next()?.click();
+    await vi.waitFor(() => expect(hint()).toContain('已复制 1/2'));
     expect(getPackagePrompt).toHaveBeenCalledWith(
       '20261227T120000-BV1GJ411x7h7-p1',
       1,
     );
     expect(copyToClipboard).toHaveBeenCalledWith('PROMPT-1');
+    expect(chips()[0]?.dataset.copied).toBe('true');
+    expect(chips()[0]?.textContent).toBe('✓1');
+    expect(next()?.textContent).toBe('复制第 2 块');
+
+    next()?.click();
+    await vi.waitFor(() => expect(hint()).toContain('全部 2 块已复制 ✓'));
+    expect(copyToClipboard).toHaveBeenLastCalledWith('PROMPT-2');
+    expect(chips().every((chip) => chip.dataset.copied === 'true')).toBe(true);
+    expect(next()?.hidden).toBe(true);
+    const reset = document.querySelector<HTMLButtonElement>(
+      '[data-testid="package-prompt-reset"]',
+    );
+    expect(reset?.hidden).toBe(false);
+
+    reset?.click();
+    await vi.waitFor(() => expect(hint()).toContain('已复制 0/2'));
+    expect(chips().every((chip) => chip.dataset.copied === 'false')).toBe(true);
+    expect(next()?.hidden).toBe(false);
+    expect(next()?.textContent).toBe('复制第 1 块');
+  });
+
+  it('copies a specific chunk when its chip is clicked', async () => {
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('20261227T120000-BV1GJ411x7h7-p1', 3);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 3,
+      }),
+    );
+    const copyToClipboard = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      copyToClipboard,
+    });
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="package-prompt-chunk"][data-chunk-index="3"]',
+      )
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>(
+          '[data-testid="package-prompt-chunk"][data-chunk-index="3"]',
+        )?.dataset.copied,
+      ).toBe('true'),
+    );
+    expect(getPackagePrompt).toHaveBeenCalledWith(
+      '20261227T120000-BV1GJ411x7h7-p1',
+      3,
+    );
+    expect(copyToClipboard).toHaveBeenCalledWith('PROMPT-3');
     expect(
-      document.querySelector('[data-testid="package-prompt-error"]')
-        ?.textContent,
-    ).toBe('');
-    expect(api.getPackagePrompt).toBeDefined();
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="package-prompt-next"]',
+      )?.textContent,
+    ).toBe('复制第 1 块');
   });
 
   it('shows the stable error code when reading the package fails', async () => {
     const coordinator = createTaskPromptCoordinator();
     coordinator.set('20261227T120000-BV1GJ411x7h7-p1', 1);
     await renderWithCoordinator(coordinator);
-    const chunk = document.querySelector<HTMLButtonElement>(
-      '[data-testid="package-prompt-chunk"]',
-    );
-    chunk?.click();
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="package-prompt-next"]')
+      ?.click();
     await vi.waitFor(() =>
       expect(
         document.querySelector('[data-testid="package-prompt-error"]')
@@ -828,8 +885,14 @@ describe('package prompt section', () => {
       ).toContain('PACKAGE_UNREADABLE'),
     );
     expect(
-      document.querySelector('[data-testid="package-prompt-chunk"]')
-        ?.textContent,
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="package-prompt-chunk"]',
+      )?.dataset.copied,
+    ).toBe('false');
+    expect(
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="package-prompt-next"]',
+      )?.textContent,
     ).toBe('复制第 1 块');
   });
 
@@ -875,5 +938,82 @@ describe('package prompt section', () => {
         document.querySelectorAll('[data-testid="package-prompt-chunk"]'),
       ).toHaveLength(0),
     );
+  });
+});
+
+describe('browser fullscreen', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="root"></main>';
+    FakeResizeObserver.instances = [];
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('disables the fullscreen toggle without an active browser', async () => {
+    const { api } = createApi();
+    await render(api);
+    const button = document.querySelector<HTMLButtonElement>(
+      '[data-testid="browser-fullscreen-toggle"]',
+    );
+    expect(button).not.toBeNull();
+    expect(button?.disabled).toBe(true);
+    expect(button?.textContent).toBe('全屏');
+  });
+
+  it('toggles fullscreen and resets when the browser closes', async () => {
+    const clearBrowserProfile = vi.fn(async () => ({
+      ok: true as const,
+      hostname: 'chat.deepseek.com',
+    }));
+    const { api } = createApi({
+      openBrowser: vi.fn(async () => ({
+        ok: true as const,
+        state: {
+          entries: structuredClone(defaultEntries),
+          active: activeState(),
+          lastError: null,
+        },
+      })),
+      clearBrowserProfile,
+    });
+    await render(api);
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="browser-entry"]')
+      ?.click();
+    const button = document.querySelector<HTMLButtonElement>(
+      '[data-testid="browser-fullscreen-toggle"]',
+    );
+    await vi.waitFor(() => expect(button?.disabled).toBe(false));
+
+    button?.click();
+    const workspace = document.querySelector<HTMLElement>(
+      '[data-testid="workspace"]',
+    );
+    const root = document.getElementById('root');
+    expect(workspace?.dataset.browserFullscreen).toBe('true');
+    expect(root?.dataset.browserFullscreen).toBe('true');
+    expect(button?.textContent).toBe('退出全屏');
+    expect(
+      document
+        .querySelector('[data-testid="browser-panel"]')
+        ?.getAttribute('data-fullscreen'),
+    ).toBe('true');
+
+    button?.click();
+    expect(workspace?.dataset.browserFullscreen).toBe('false');
+    expect(button?.textContent).toBe('全屏');
+
+    button?.click();
+    expect(workspace?.dataset.browserFullscreen).toBe('true');
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="browser-clear-profile"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(workspace?.dataset.browserFullscreen).toBe('false'),
+    );
+    expect(root?.dataset.browserFullscreen).toBe('false');
   });
 });

@@ -57,6 +57,7 @@ interface PanelState {
   lastError: BrowserState['lastError'];
   visible: boolean;
   collapsed: boolean;
+  fullscreen: boolean;
   errorText: string;
 }
 
@@ -73,6 +74,7 @@ export function renderBrowserPanel(
     lastError: null,
     visible: false,
     collapsed: false,
+    fullscreen: false,
     errorText: '',
   };
   container.innerHTML = '';
@@ -114,6 +116,10 @@ export function renderBrowserPanel(
   openCustom.textContent = '打开';
   customRow.append(labelInput, urlInput, rememberLabel, openCustom);
 
+  const header = document.createElement('div');
+  header.className = 'browser-header';
+  header.append(title, toolbar, customRow);
+
   const statusRow = document.createElement('div');
   statusRow.className = 'browser-status-row';
   const activeSite = document.createElement('span');
@@ -124,11 +130,15 @@ export function renderBrowserPanel(
   clearProfile.type = 'button';
   clearProfile.dataset.testid = 'browser-clear-profile';
   clearProfile.textContent = '清除此站点档案';
+  const fullscreenButton = document.createElement('button');
+  fullscreenButton.type = 'button';
+  fullscreenButton.dataset.testid = 'browser-fullscreen-toggle';
+  fullscreenButton.textContent = '全屏';
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.dataset.testid = 'browser-toggle';
   toggle.textContent = '隐藏浏览器';
-  statusRow.append(activeSite, clearProfile, toggle);
+  statusRow.append(activeSite, clearProfile, fullscreenButton, toggle);
 
   const errorRegion = document.createElement('p');
   errorRegion.dataset.testid = 'browser-error';
@@ -142,44 +152,92 @@ export function renderBrowserPanel(
   const promptSection = document.createElement('div');
   promptSection.className = 'package-prompt';
   promptSection.dataset.testid = 'package-prompt';
-  const promptHint = document.createElement('p');
+  const promptRow = document.createElement('div');
+  promptRow.className = 'package-prompt-row';
+  const promptHint = document.createElement('span');
   promptHint.dataset.testid = 'package-prompt-hint';
   promptHint.className = 'package-prompt-hint';
-  const promptChunks = document.createElement('div');
+  const promptChunks = document.createElement('span');
   promptChunks.dataset.testid = 'package-prompt-chunks';
   promptChunks.className = 'package-prompt-chunks';
+  const promptNext = document.createElement('button');
+  promptNext.type = 'button';
+  promptNext.className = 'primary package-prompt-next';
+  promptNext.dataset.testid = 'package-prompt-next';
+  promptNext.hidden = true;
+  const promptReset = document.createElement('button');
+  promptReset.type = 'button';
+  promptReset.className = 'package-prompt-reset';
+  promptReset.dataset.testid = 'package-prompt-reset';
+  promptReset.textContent = '重来';
+  promptReset.hidden = true;
   const promptError = document.createElement('p');
   promptError.dataset.testid = 'package-prompt-error';
   promptError.className = 'package-prompt-error';
   promptError.setAttribute('role', 'alert');
+  promptRow.append(promptHint, promptChunks, promptNext, promptReset);
+  promptSection.append(promptRow, promptError);
   const copiedChunks = new Map<string, Set<number>>();
-  promptSection.append(promptHint, promptChunks, promptError);
+  let nextPromptIndex: number | null = null;
 
   function renderPromptSection(): void {
     const active = promptCoordinator?.get();
     promptChunks.innerHTML = '';
+    promptNext.hidden = true;
+    promptReset.hidden = true;
+    nextPromptIndex = null;
     if (!active?.taskId) {
-      promptHint.textContent = '打开任务后可在此一键复制任务包提示词。';
+      promptHint.textContent = '任务包提示词：打开任务后可一键复制。';
       return;
     }
     if (active.chunkCount < 1) {
-      promptHint.textContent = '正在读取任务包…';
+      promptHint.textContent = '任务包提示词：正在读取任务包…';
       return;
     }
-    promptHint.textContent = '逐块复制后在聊天框粘贴发送；每块一条消息。';
     const copied = copiedChunks.get(active.taskId) ?? new Set<number>();
+    let copiedCount = 0;
     for (let index = 1; index <= active.chunkCount; index += 1) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.testid = 'package-prompt-chunk';
-      button.dataset.chunkIndex = String(index);
-      button.textContent = copied.has(index)
-        ? `✓ 已复制第 ${index} 块`
-        : `复制第 ${index} 块`;
-      button.addEventListener('click', () => void copyPromptChunk(index));
-      promptChunks.append(button);
+      const isCopied = copied.has(index);
+      if (isCopied) {
+        copiedCount += 1;
+      } else if (nextPromptIndex === null) {
+        nextPromptIndex = index;
+      }
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.dataset.testid = 'package-prompt-chunk';
+      chip.dataset.chunkIndex = String(index);
+      chip.dataset.copied = isCopied ? 'true' : 'false';
+      chip.setAttribute('aria-label', `复制第 ${index} 块`);
+      chip.textContent = isCopied ? `✓${index}` : String(index);
+      chip.addEventListener('click', () => void copyPromptChunk(index));
+      promptChunks.append(chip);
     }
+    if (nextPromptIndex === null) {
+      promptHint.textContent = `任务包提示词：全部 ${active.chunkCount} 块已复制 ✓`;
+      promptReset.hidden = false;
+      return;
+    }
+    promptHint.textContent = `任务包提示词：已复制 ${copiedCount}/${active.chunkCount}`;
+    promptNext.hidden = false;
+    promptNext.textContent = `复制第 ${nextPromptIndex} 块`;
   }
+
+  promptNext.addEventListener('click', () => {
+    if (nextPromptIndex !== null) {
+      void copyPromptChunk(nextPromptIndex);
+    }
+  });
+
+  promptReset.addEventListener('click', () => {
+    const active = promptCoordinator?.get();
+    if (!active?.taskId) {
+      return;
+    }
+    copiedChunks.delete(active.taskId);
+    promptError.textContent = '';
+    renderPromptSection();
+  });
 
   function showPromptError(text: string): void {
     promptError.textContent = text;
@@ -229,15 +287,7 @@ export function renderBrowserPanel(
   viewHost.className = 'browser-view-host';
   viewHost.setAttribute('aria-hidden', 'true');
 
-  section.append(
-    title,
-    toolbar,
-    customRow,
-    statusRow,
-    promptSection,
-    errorRegion,
-    viewHost,
-  );
+  section.append(header, statusRow, promptSection, errorRegion, viewHost);
   toolbar.append(entryList);
   container.append(section);
 
@@ -374,12 +424,28 @@ export function renderBrowserPanel(
     }
   }
 
+  function applyFullscreen(): void {
+    const workspace = container.closest<HTMLElement>('.workspace');
+    if (workspace) {
+      workspace.dataset.browserFullscreen = state.fullscreen ? 'true' : 'false';
+    }
+    const rootElement = document.getElementById('root');
+    if (rootElement) {
+      rootElement.dataset.browserFullscreen = state.fullscreen
+        ? 'true'
+        : 'false';
+    }
+    section.dataset.fullscreen = state.fullscreen ? 'true' : 'false';
+  }
+
   function renderStatus(): void {
     const active = state.active;
     activeSite.textContent = active
       ? `当前站点：${active.hostname}${active.loading ? '（加载中）' : ''}`
       : '当前站点：无';
     clearProfile.disabled = !active;
+    fullscreenButton.disabled = !active;
+    fullscreenButton.textContent = state.fullscreen ? '退出全屏' : '全屏';
     toggle.disabled = !active;
     toggle.textContent = state.collapsed ? '显示浏览器' : '隐藏浏览器';
     viewHost.setAttribute('aria-hidden', 'true');
@@ -433,6 +499,8 @@ export function renderBrowserPanel(
     }
     state.visible = false;
     state.collapsed = false;
+    state.fullscreen = false;
+    applyFullscreen();
     renderStatus();
     void api.setBrowserVisible(false);
   }
@@ -501,12 +569,26 @@ export function renderBrowserPanel(
         state.active = null;
         state.visible = false;
         state.collapsed = false;
+        state.fullscreen = false;
+        applyFullscreen();
         renderStatus();
         void api.setBrowserVisible(false);
       })
       .catch((error) => {
         showError(`清除站点档案失败: ${(error as Error).message}`);
       });
+  });
+
+  fullscreenButton.addEventListener('click', () => {
+    if (!state.active) {
+      return;
+    }
+    state.fullscreen = !state.fullscreen;
+    applyFullscreen();
+    renderStatus();
+    if (state.active && state.visible) {
+      reportBounds();
+    }
   });
 
   toggle.addEventListener('click', () => {
@@ -531,6 +613,7 @@ export function renderBrowserPanel(
     renderPromptSection();
   }
 
+  applyFullscreen();
   renderEntries();
   renderStatus();
 
@@ -552,5 +635,13 @@ export function renderBrowserPanel(
     unsubscribe();
     resizeObserver.disconnect();
     window.removeEventListener('resize', onWindowResize);
+    const workspace = container.closest<HTMLElement>('.workspace');
+    if (workspace) {
+      workspace.dataset.browserFullscreen = 'false';
+    }
+    const rootElement = document.getElementById('root');
+    if (rootElement) {
+      rootElement.dataset.browserFullscreen = 'false';
+    }
   };
 }

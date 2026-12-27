@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 21（功能：任务包提示词一键复制到剪贴板）已完成并已归档；无活跃需求。
+- 活跃执行段：执行段 22（改进：浏览器面板头部压缩 + 提示词栏紧凑化 + 全屏模式）已完成并已归档；无活跃需求。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 21 已提交并验证（相关单测/全量/lint/typecheck/make）；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
+- 当前阶段与步骤：执行段 22 已提交并验证（相关单测/全量/lint/typecheck/make）；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
 
-- 当前需求及其目录：`.viberigor/changes/task-package-prompt-copy/`（已归档到 `.viberigor/changes/archive/2026-12-27-task-package-prompt-copy/`），规格同步至 `.viberigor/specs/browser-workspace/spec.md`，架构/PRD 已更新。
+- 当前需求及其目录：`.viberigor/changes/browser-panel-compact-fullscreen/`（已归档到 `.viberigor/changes/archive/2026-12-27-browser-panel-compact-fullscreen/`），规格同步至 `.viberigor/specs/browser-workspace/spec.md`。
 
-- 下一步骤：用户用新打包版重启后，打开任务并在浏览器面板「任务包提示词」区逐块复制粘贴到网页 AI；推送/PR/合并/发布仍需用户当次明确同意。
+- 下一步骤：用户用新打包版重启后打开任务与站点验证布局、提示词栏推进、全屏切换；推送/PR/合并/发布仍需用户当次明确同意。
 
 - 下一动作：等待用户确认或新需求。
 
-- 本任务起点提交与最近一次提交：执行段 21 起点 afeda42；提交待补记。
+- 本任务起点提交与最近一次提交：执行段 22 起点 1be56df；提交待补记。
 
-- 阻塞与所需输入：无阻塞；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：无阻塞；打包前需关闭运行中的应用（out 目录被锁）；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-27 14:05:00 +08:00。
+- 最后更新时间：2026-12-27 14:15:00 +08:00。
 
 
 
@@ -1294,3 +1294,17 @@
   - 规格同步：`browser-workspace` spec 新增任务包提示词需求；architecture.md IPC 通道清单 +2；PRD R8 更新。
 - 验证：新增/更新单测与集成用例共 87 相关用例通过；全量 43 files / 468 passed / 3 skipped；`npm run lint`、`npm run typecheck` 退出 0；`npm run make` 首轮因运行中的应用锁定 `out` 目录 EPERM，关闭应用后重跑成功。
 - 遗留：用户用新打包版人工验证复制→粘贴→发送链路；待用户确认推送/PR/合并/发布。
+
+## 执行段 22
+
+- 类型：界面改进（浏览器面板头部压缩 + 提示词栏单行化 + 全屏模式）。
+- 需求目录：`.viberigor/changes/browser-panel-compact-fullscreen/`（实现完归档到 `.viberigor/changes/archive/2026-12-27-browser-panel-compact-fullscreen/`）。
+- 任务等级：L2。起点 `1be56df`。
+- 用户反馈与选择：浏览器面板上方 6 行占空间；选择「压缩浏览器头部」「提示词区改紧凑栏（复制下一块推进+完成态折叠+重来）」「网页更大/可全屏」。
+- 实现：
+  - `src/renderer/browser-panel.ts`：`.browser-header` 合并标题/入口/自定义表单；状态行加 `browser-fullscreen-toggle`；提示词栏改为进度 + `package-prompt-chunk` 小状态块（data-copied）+ `package-prompt-next`（下一个未复制块）+ `package-prompt-reset`（全部复制后显示）；`applyFullscreen()` 写 workspace/root/panel 三处标记，切换时 `reportBounds()`；关闭站点/清除档案/卸载时复位。
+  - `src/renderer/styles.css`：紧凑头部与内边距、提示词栏单行样式、`browser-error:empty` 不占行、全屏布局规则（单列全高，隐藏登录条/侧栏/头部工具栏，保留状态行与提示词栏）。
+  - 规格同步：`browser-workspace` spec 更新提示词栏场景并新增紧凑头部/全屏需求。
+  - 测试：`tests/unit/renderer-browser-panel.test.ts` 重写提示词栏用例并新增全屏/推进/重来/单块点击用例。
+- 验证：两个 renderer 测试文件 59 passed；全量第三轮 43 files / 471 passed / 3 skipped（前两轮 task-lock 已知 flaky）；lint、typecheck 退出 0；`npm run make` 关闭应用后成功，已重启新打包版。
+- 遗留：用户人工验证布局/提示词推进/全屏；待用户确认推送/PR/合并/发布。

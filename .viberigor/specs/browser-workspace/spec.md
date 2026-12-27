@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义主窗口内独立浏览器面板的左右分栏布局与左侧折叠、远端视图安全边界、预设与自定义 HTTPS 入口（含自定义命名）、按 hostname 隔离的站点档案、单个 hostname 档案清除、删除已记住自定义站点、任务包提示词一键复制到剪贴板的行为与错误码。
+定义主窗口内独立浏览器面板的左右分栏布局与左侧折叠、远端视图安全边界、预设与自定义 HTTPS 入口（含自定义命名）、按 hostname 隔离的站点档案、单个 hostname 档案清除、删除已记住自定义站点、紧凑头部与全屏模式、任务包提示词一键复制到剪贴板的行为与错误码。
 
 ## Requirements
 
@@ -127,29 +127,59 @@ The preload bridge MUST expose only the browser methods and `browser:state` even
 - **THEN** the settings file is not overwritten and the channel returns `SETTINGS_CORRUPT` or `SETTINGS_TOO_NEW`
 
 ### Requirement: Package prompts are composed locally and copied to the clipboard
-The application MUST render a "任务包提示词" section in the browser panel whenever the local renderer has an active task with a generated package, regardless of whether the active site is a preset entry or a custom entry. For each evidence chunk it MUST offer a one-click copy that reads the task's `package/` directory (via the trusted `packagePrompt:get` channel) and writes the composed prompt — processing rules, output template, video metadata summary, and that chunk's timestamped subtitle evidence — to the system clipboard (via the trusted `clipboard:write` channel). The application MUST NOT inject text into the remote page, operate its DOM, or send anything automatically; pasting and sending remain manual user actions. Copied marks are session state and reset when the active task changes. The section MUST NOT render for remote pages or expose clipboard access to them.
+The application MUST render a compact one-row "任务包提示词" bar in the browser panel whenever the local renderer has an active task with a generated package, regardless of whether the active site is a preset entry or a custom entry. The bar MUST show copy progress, one small per-chunk status chip for each evidence chunk (clickable to copy that chunk), and a primary "复制第 N 块" button that always targets the next uncopied chunk in order (1→N). Clicking a chunk chip or the primary button reads the task's `package/` directory (via the trusted `packagePrompt:get` channel) and writes the composed prompt — processing rules, output template, video metadata summary, and that chunk's timestamped subtitle evidence — to the system clipboard (via the trusted `clipboard:write` channel). When all chunks are copied the bar MUST show a completed state, hide the primary button, and offer a "重来" control that clears the session's copied marks. The application MUST NOT inject text into the remote page, operate its DOM, or send anything automatically; pasting and sending remain manual user actions. Copied marks are session state and reset when the active task changes. The section MUST NOT render for remote pages or expose clipboard access to them.
 
-#### Scenario: Chunk buttons render for the active task
+#### Scenario: Compact bar renders for the active task
 - **GIVEN** a task with a package of 5 chunks is open
 - **WHEN** the browser panel renders (for any open site or none)
-- **THEN** the section shows one button per chunk and a usage hint
-- **AND** without an open task it shows a placeholder instead of buttons
+- **THEN** the bar shows progress `已复制 0/5`, five small chunk chips, and a primary button `复制第 1 块`
+- **AND** without an open task it shows a placeholder instead of chips or buttons
 
-#### Scenario: One click copies a self-contained prompt
-- **GIVEN** the user clicks the copy control for chunk 2
-- **WHEN** `packagePrompt:get` succeeds and `clipboard:write` is accepted
-- **THEN** the system clipboard contains the rules, the output template, the source summary, and the full markdown of `CHUNK-002` including cue IDs and timestamps
-- **AND** the chunk button shows a copied mark while that task stays open
+#### Scenario: Copy button advances chunk by chunk
+- **GIVEN** the user clicks `复制第 1 块` and the copy succeeds
+- **WHEN** the clipboard write is accepted
+- **THEN** the system clipboard contains the rules, the output template, the source summary, and the full markdown of `CHUNK-001` including cue IDs and timestamps
+- **AND** chip 1 shows a copied mark, the progress shows `已复制 1/5`, and the primary button becomes `复制第 2 块`
+
+#### Scenario: All chunks copied offers reset
+- **GIVEN** every chunk has been copied in this session
+- **WHEN** the bar re-renders
+- **THEN** it shows `全部 5 块已复制 ✓`, hides the primary button, and shows a `重来` control that clears the copied marks back to `已复制 0/5`
+
+#### Scenario: Individual chunk chip copies that chunk
+- **GIVEN** the user clicks chunk chip 3
+- **WHEN** the copy succeeds
+- **THEN** the clipboard contains the prompt for `CHUNK-003` and the primary button still targets the earliest uncopied chunk
 
 #### Scenario: Package errors surface stable codes
 - **GIVEN** the package directory is missing or damaged, or the chunk index is out of range
-- **WHEN** the user clicks a chunk copy control
-- **THEN** the section shows the stable error code (`PACKAGE_UNREADABLE`, `CHUNK_OUT_OF_RANGE`, `TASK_NOT_FOUND`) and does not touch the clipboard
+- **WHEN** the user triggers a chunk copy
+- **THEN** the bar shows the stable error code (`PACKAGE_UNREADABLE`, `CHUNK_OUT_OF_RANGE`, `TASK_NOT_FOUND`) and does not touch the clipboard
 
 #### Scenario: Untrusted senders cannot read prompts or write the clipboard
 - **GIVEN** an IPC event whose `senderFrame.origin` is not an allowed local origin
 - **WHEN** `packagePrompt:get` or `clipboard:write` is invoked
 - **THEN** the main process returns `UNTRUSTED_SENDER` without reading files or writing the clipboard
+
+### Requirement: Browser chrome is compact and supports fullscreen
+The browser panel header MUST merge the title, preset/custom entries, and custom URL form into one wrapping toolbar row, with the site status and actions on a second row, to leave more height for the remote page. The status row MUST offer a `全屏`/`退出全屏` toggle that is disabled without an active browser; in fullscreen the workspace MUST hide the login bar, task sidebar, and header toolbar while keeping the compact status row and package prompt bar visible, and the remote view bounds MUST follow the enlarged host area. Fullscreen MUST reset when the active browser closes or the panel is unmounted.
+
+#### Scenario: Fullscreen expands the remote view area
+- **GIVEN** an active browser session
+- **WHEN** the user clicks `全屏`
+- **THEN** the workspace switches to single-column full-height layout, the login bar and sidebar are hidden, and the browser header row is hidden
+- **AND** the toggle reads `退出全屏`, the status row and prompt bar remain visible, and browser bounds are reported again for the larger host
+- **AND** clicking `退出全屏` restores the split layout
+
+#### Scenario: Fullscreen is unavailable without an active browser
+- **GIVEN** no browser site is open
+- **WHEN** the panel renders
+- **THEN** the `全屏` control is disabled
+
+#### Scenario: Closing the browser leaves fullscreen
+- **GIVEN** fullscreen is active
+- **WHEN** the active browser is closed (for example the site profile is cleared)
+- **THEN** fullscreen resets and the normal workspace layout is restored
 
 ### Requirement: Browser view bounds follow the main window
 The main window MUST keep the local view synced to the window content bounds on resize, and MUST apply the browser view bounds and visibility reported by the local renderer after clamping.
