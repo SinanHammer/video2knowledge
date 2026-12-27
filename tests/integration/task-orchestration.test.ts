@@ -1,13 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
 import { TaskStore } from '../../src/pipeline/task-store.js';
 import { TaskOrchestration } from '../../src/main/task-orchestration.js';
 import type {
   Bili23JobRequest,
   Bili23WorkerEvent,
+  BiliMetadataPayload,
   DownloadArtifactManifestEntry,
   DownloadErrorInfo,
 } from '../../src/shared/download-contracts.js';
@@ -29,11 +30,63 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await fs.rm(directory, { recursive: true, force: true });
 });
 
 function tick(ms = 2): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitFor(
+  predicate: () => boolean | Promise<boolean>,
+  timeoutMs = 2000,
+): Promise<void> {
+  const start = Date.now();
+  while (!(await predicate())) {
+    if (Date.now() - start > timeoutMs) {
+      throw new Error('waitFor timed out');
+    }
+    await tick();
+  }
+}
+
+async function createStoredTask(input = 'BV12345678901'): Promise<TaskRecord> {
+  const result = await tasks.createTask(input);
+  if (!result.ok) {
+    throw new Error(`failed to create task: ${result.code}`);
+  }
+  return result.task;
+}
+
+function metadataPayload(
+  overrides: Partial<BiliMetadataPayload> = {},
+): BiliMetadataPayload {
+  return {
+    title: '元数据标题',
+    tid: 230,
+    tidV2: 2096,
+    mainCategory: '人工智能',
+    subCategory: 'AI学习',
+    tags: ['科技猎手', '人工智能'],
+    uploader: '测试UP',
+    publishedAt: '2026-12-01T00:00:00.000Z',
+    durationSeconds: 120,
+    stats: { views: 100, likes: 10, danmaku: 5 },
+    description: '这是简介',
+    ...overrides,
+  };
+}
+
+function metadataDone(
+  overrides: Partial<BiliMetadataPayload> = {},
+): Bili23WorkerEvent {
+  return {
+    jobId: 'job',
+    kind: 'done',
+    ok: true,
+    outcome: { kind: 'fetch-metadata', metadata: metadataPayload(overrides) },
+  };
 }
 
 function failure(
@@ -229,6 +282,7 @@ describe('task orchestration', () => {
     }
     expect(
       requests
+        .filter((request) => request.kind !== 'fetch-metadata')
         .map((request) =>
           request.kind === 'run-stage' ? request.stage : request.kind,
         )
@@ -798,6 +852,7 @@ describe('task orchestration', () => {
       expect(
         requests
           .slice(1)
+          .filter((request) => request.kind !== 'fetch-metadata')
           .map((request) =>
             request.kind === 'run-stage' ? request.stage : request.kind,
           )
@@ -942,6 +997,778 @@ describe('task orchestration', () => {
       expect(
         requests.some((request) => request.kind === 'probe-short-link'),
       ).toBe(false);
+    });
+  });
+
+  describe('task deletion', () => {
+    it('rejects invalid ids and missing tasks', async () => {
+      const orchestration = createOrchestration(async () =>
+        failure('WORKER_CRASHED'),
+      );
+      await expect(orchestration.deleteTask('../task')).resolves.toMatchObject({
+        ok: false,
+        code: 'INVALID_TASK_ID',
+      });
+      await expect(
+        orchestration.deleteTask('20261227T180000-BV1KSKwzJEEV-p1'),
+      ).resolves.toMatchObject({ ok: false, code: 'TASK_NOT_FOUND' });
+    });
+
+    it('deletes the whole task directory and removes the task from the list', async () => {
+      const task = await createStoredTask();
+      const dir = path.join(taskRoot, task.id);
+      await fs.mkdir(path.join(dir, 'source', 'attempt-001'), {
+        recursive: true,
+      });
+      await fs.writeFile(
+        path.join(dir, 'source', 'attempt-001', 'video.mp4'),
+        'video',
+      );
+      await fs.writeFile(path.join(dir, 'notes.md'), 'notes');
+      const orchestration = createOrchestration(async () =>
+        failure('WORKER_CRASHED'),
+      );
+
+      await expect(orchestration.deleteTask(task.id)).resolves.toEqual({
+        ok: true,
+      });
+
+      await expect(fs.stat(dir)).rejects.toMatchObject({ code: 'ENOENT' });
+      expect((await tasks.listTasks()).tasks).toEqual([]);
+    });
+
+    it('returns TASK_NOT_FOUND when the directory record id does not match', async () => {
+      const base = await createStoredTask();
+      const mismatchId = '20261227T180000-BV1KSKwzJEEV-p9';
+      const dir = path.join(taskRoot, mismatchId);
+      await fs.mkdir(dir);
+      const mismatched = { ...structuredClone(base), id: base.id };
+      const taskFile = path.join(dir, 'task.json');
+      await fs.writeFile(taskFile, JSON.stringify(mismatched), 'utf8');
+      const orchestration = createOrchestration(async () =>
+        failure('WORKER_CRASHED'),
+      );
+
+      await expect(orchestration.deleteTask(mismatchId)).resolves.toMatchObject(
+        { ok: false, code: 'TASK_NOT_FOUND' },
+      );
+
+      expect(JSON.parse(await fs.readFile(taskFile, 'utf8')).id).toBe(base.id);
+    });
+
+    it('returns STAGE_BUSY when an occupied task lock exists', async () => {
+      const task = await createStoredTask();
+      const dir = path.join(taskRoot, task.id);
+      const foreignPid = process.platform === 'win32' ? 4 : 1;
+      await fs.writeFile(
+        path.join(dir, 'task.lock'),
+        JSON.stringify({
+          schemaVersion: 1,
+          taskId: task.id,
+          ownerPid: foreignPid,
+          stage: 'material',
+          attemptId: 'attempt-001',
+          startedAt: new Date().toISOString(),
+        }),
+        'utf8',
+      );
+      const orchestration = createOrchestration(async () =>
+        failure('WORKER_CRASHED'),
+      );
+
+      await expect(orchestration.deleteTask(task.id)).resolves.toMatchObject({
+        ok: false,
+        code: 'STAGE_BUSY',
+      });
+
+      expect(await tasks.getTask(task.id)).toBeDefined();
+      expect(await fs.readdir(dir)).toContain('task.json');
+    });
+
+    it('returns STAGE_BUSY while a stage chain is running and keeps the directory', async () => {
+      let release: ((event: Bili23WorkerEvent) => void) | undefined;
+      const held = new Promise<Bili23WorkerEvent>((resolve) => {
+        release = resolve;
+      });
+      let arrived: (() => void) | undefined;
+      const started = new Promise<void>((resolve) => {
+        arrived = resolve;
+      });
+      const orchestration = createOrchestration((request) => {
+        if (request.kind === 'run-stage') {
+          arrived?.();
+        }
+        return held;
+      });
+
+      const created = await orchestration.createLocalTask('BV12345678901');
+      if (!created.ok) {
+        return;
+      }
+      await started;
+
+      await expect(
+        orchestration.deleteTask(created.task.id),
+      ).resolves.toMatchObject({ ok: false, code: 'STAGE_BUSY' });
+      expect(await fs.readdir(path.join(taskRoot, created.task.id))).toContain(
+        'task.json',
+      );
+
+      release?.(failure('NETWORK_ERROR'));
+      await orchestration.settle();
+    });
+  });
+
+  describe('task renaming', () => {
+    it('normalizes whitespace and does not change the id, directory or source title', async () => {
+      const task = await createStoredTask();
+      const seeded = structuredClone(task);
+      seeded.source.title = '原始标题';
+      await tasks.updateTask(seeded);
+      const orchestration = createOrchestration(async () =>
+        failure('WORKER_CRASHED'),
+      );
+
+      const result = await orchestration.renameTask(
+        task.id,
+        '  新   名称\t\nA  ',
+      );
+
+      expect(result).toMatchObject({
+        ok: true,
+        task: { displayName: '新 名称 A', id: task.id },
+      });
+      const stored = await tasks.getTask(task.id);
+      expect(stored?.displayName).toBe('新 名称 A');
+      expect(stored?.source.title).toBe('原始标题');
+      expect(stored?.id).toBe(task.id);
+      expect(await fs.readdir(taskRoot)).toContain(task.id);
+    });
+
+    it('accepts 200 Unicode code points and rejects overlong, non-string and missing requests', async () => {
+      const task = await createStoredTask();
+      const orchestration = createOrchestration(async () =>
+        failure('WORKER_CRASHED'),
+      );
+      const okName = '😀'.repeat(200);
+
+      const accepted = await orchestration.renameTask(task.id, okName);
+      expect(accepted.ok).toBe(true);
+      expect((await tasks.getTask(task.id))?.displayName).toBe(okName);
+
+      for (const invalid of ['😀'.repeat(201), null, 123, undefined]) {
+        await expect(
+          orchestration.renameTask(task.id, invalid),
+        ).resolves.toMatchObject({ ok: false, code: 'INVALID_DISPLAY_NAME' });
+      }
+      expect((await tasks.getTask(task.id))?.displayName).toBe(okName);
+
+      await expect(
+        orchestration.renameTask('20261227T180000-BV1KSKwzJEEV-p1', '有效'),
+      ).resolves.toMatchObject({ ok: false, code: 'TASK_NOT_FOUND' });
+      await expect(
+        orchestration.renameTask('../task', '有效'),
+      ).resolves.toMatchObject({ ok: false, code: 'INVALID_TASK_ID' });
+    });
+
+    it('removes displayName when saved empty or whitespace-only', async () => {
+      const task = await createStoredTask();
+      const orchestration = createOrchestration(async () =>
+        failure('WORKER_CRASHED'),
+      );
+      await orchestration.renameTask(task.id, '自定义名称');
+
+      const cleared = await orchestration.renameTask(task.id, '   \t\n');
+      expect(cleared.ok).toBe(true);
+      const stored = await tasks.getTask(task.id);
+      expect(stored?.displayName).toBeUndefined();
+      expect(stored && 'displayName' in stored).toBe(false);
+      const raw = JSON.parse(
+        await fs.readFile(path.join(taskRoot, task.id, 'task.json'), 'utf8'),
+      ) as Record<string, unknown>;
+      expect('displayName' in raw).toBe(false);
+    });
+
+    it('keeps a rename made during a running stage when the stage outcome writes back', async () => {
+      const base = await createStoredTask();
+      const seeded = structuredClone(base);
+      stageOf(seeded, 'environment').status = 'succeeded';
+      stageOf(seeded, 'link').status = 'succeeded';
+      stageOf(seeded, 'material').status = 'pending';
+      await tasks.updateTask(seeded);
+      let release: ((event: Bili23WorkerEvent) => void) | undefined;
+      const held = new Promise<Bili23WorkerEvent>((resolve) => {
+        release = resolve;
+      });
+      let arrived: (() => void) | undefined;
+      const started = new Promise<void>((resolve) => {
+        arrived = resolve;
+      });
+      const orchestration = createOrchestration(async (request) => {
+        if (request.kind === 'run-stage' && request.stage === 'material') {
+          arrived?.();
+          return held;
+        }
+        return eventFor(request);
+      });
+
+      const retried = await orchestration.retryStage(seeded.id, 'material');
+      expect(retried.ok).toBe(true);
+      await started;
+      await expect(
+        orchestration.renameTask(seeded.id, '运行中名称'),
+      ).resolves.toMatchObject({
+        ok: true,
+        task: { displayName: '运行中名称' },
+      });
+      expect((await tasks.getTask(seeded.id))?.displayName).toBe('运行中名称');
+
+      release?.(materialDone());
+      await orchestration.settle();
+      const stored = await tasks.getTask(seeded.id);
+      expect(stored?.displayName).toBe('运行中名称');
+      expect(stageOf(stored!, 'material').status).toBe('succeeded');
+    });
+
+    it('keeps a cleared displayName cleared when the stage outcome writes back', async () => {
+      const base = await createStoredTask();
+      const seeded = structuredClone(base);
+      seeded.displayName = '旧名称';
+      stageOf(seeded, 'environment').status = 'succeeded';
+      stageOf(seeded, 'link').status = 'succeeded';
+      stageOf(seeded, 'material').status = 'pending';
+      await tasks.updateTask(seeded);
+      let release: ((event: Bili23WorkerEvent) => void) | undefined;
+      const held = new Promise<Bili23WorkerEvent>((resolve) => {
+        release = resolve;
+      });
+      let arrived: (() => void) | undefined;
+      const started = new Promise<void>((resolve) => {
+        arrived = resolve;
+      });
+      const orchestration = createOrchestration(async (request) => {
+        if (request.kind === 'run-stage' && request.stage === 'material') {
+          arrived?.();
+          return held;
+        }
+        return eventFor(request);
+      });
+
+      const retried = await orchestration.retryStage(seeded.id, 'material');
+      expect(retried.ok).toBe(true);
+      await started;
+      await expect(
+        orchestration.renameTask(seeded.id, '   '),
+      ).resolves.toMatchObject({ ok: true });
+      expect((await tasks.getTask(seeded.id))?.displayName).toBeUndefined();
+
+      release?.(materialDone());
+      await orchestration.settle();
+      const stored = await tasks.getTask(seeded.id);
+      expect(stored?.displayName).toBeUndefined();
+      expect(stageOf(stored!, 'material').status).toBe('succeeded');
+    });
+  });
+
+  describe('metadata refresh and backfill', () => {
+    it('persists normalized metadata on manual refresh and fills an empty title', async () => {
+      const task = await createStoredTask();
+      const requests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        if (request.kind === 'fetch-metadata') {
+          return metadataDone();
+        }
+        return failure('WORKER_CRASHED');
+      });
+
+      const result = await orchestration.refreshMetadata(task.id);
+
+      expect(result.ok).toBe(true);
+      expect(requests).toEqual([
+        expect.objectContaining({
+          kind: 'fetch-metadata',
+          bvid: task.source.bvid,
+        }),
+      ]);
+      const stored = await tasks.getTask(task.id);
+      expect(stored?.metadata).toMatchObject({
+        status: 'ok',
+        errorCode: null,
+        tid: 230,
+        tidV2: 2096,
+        mainCategory: '人工智能',
+        subCategory: 'AI学习',
+        tags: ['科技猎手', '人工智能'],
+        uploader: '测试UP',
+        publishedAt: '2026-12-01T00:00:00.000Z',
+        durationSeconds: 120,
+        stats: { views: 100, likes: 10, danmaku: 5 },
+        description: '这是简介',
+      });
+      expect(stored?.metadata?.fetchedAt).toBe(stored?.metadata?.lastAttemptAt);
+      expect(stored?.source.title).toBe('元数据标题');
+      expect(stored?.stages).toEqual(task.stages);
+      if (result.ok) {
+        expect(result.task.metadata?.status).toBe('ok');
+      }
+    });
+
+    it('does not overwrite an existing source title on metadata success', async () => {
+      const task = await createStoredTask();
+      const seeded = structuredClone(task);
+      seeded.source.title = '已有标题';
+      await tasks.updateTask(seeded);
+      const orchestration = createOrchestration(async (request) =>
+        request.kind === 'fetch-metadata'
+          ? metadataDone({ title: '接口标题' })
+          : failure('WORKER_CRASHED'),
+      );
+
+      await orchestration.refreshMetadata(task.id);
+
+      expect((await tasks.getTask(task.id))?.source.title).toBe('已有标题');
+    });
+
+    it('persists a failed status on first failure without changing stages', async () => {
+      const task = await createStoredTask();
+      const orchestration = createOrchestration(async (request) =>
+        request.kind === 'fetch-metadata'
+          ? failure('NETWORK_ERROR')
+          : failure('WORKER_CRASHED'),
+      );
+
+      await expect(
+        orchestration.refreshMetadata(task.id),
+      ).resolves.toMatchObject({ ok: false, code: 'METADATA_FETCH_FAILED' });
+
+      const stored = await tasks.getTask(task.id);
+      expect(stored?.metadata).toMatchObject({
+        status: 'failed',
+        fetchedAt: null,
+        errorCode: 'METADATA_FETCH_FAILED',
+        tid: null,
+        tidV2: null,
+        mainCategory: '未分类',
+        subCategory: null,
+        tags: [],
+        uploader: null,
+        publishedAt: null,
+        durationSeconds: null,
+        stats: null,
+        description: null,
+      });
+      expect(stored?.metadata?.lastAttemptAt).toBeTruthy();
+      expect(stored?.stages).toEqual(task.stages);
+    });
+
+    it('preserves cached fields and fetchedAt when a manual refresh fails', async () => {
+      const task = await createStoredTask();
+      let calls = 0;
+      const orchestration = createOrchestration(async (request) => {
+        if (request.kind !== 'fetch-metadata') {
+          return failure('WORKER_CRASHED');
+        }
+        calls += 1;
+        return calls === 1 ? metadataDone() : failure('WORKER_TIMEOUT');
+      });
+
+      await expect(
+        orchestration.refreshMetadata(task.id),
+      ).resolves.toMatchObject({ ok: true });
+      const first = (await tasks.getTask(task.id))?.metadata;
+      expect(first?.status).toBe('ok');
+      await tick(5);
+
+      await expect(
+        orchestration.refreshMetadata(task.id),
+      ).resolves.toMatchObject({ ok: false, code: 'METADATA_FETCH_FAILED' });
+
+      const stored = await tasks.getTask(task.id);
+      expect(stored?.metadata?.status).toBe('failed');
+      expect(stored?.metadata?.errorCode).toBe('METADATA_FETCH_FAILED');
+      expect(stored?.metadata?.lastAttemptAt).not.toBe(first?.lastAttemptAt);
+      expect(stored?.metadata?.fetchedAt).toBe(first?.fetchedAt);
+      expect(stored?.metadata).toMatchObject({
+        mainCategory: '人工智能',
+        subCategory: 'AI学习',
+        tags: ['科技猎手', '人工智能'],
+        uploader: '测试UP',
+        stats: { views: 100, likes: 10, danmaku: 5 },
+        description: '这是简介',
+      });
+      expect(stored?.stages).toEqual(task.stages);
+    });
+
+    it.each([
+      ['worker timeout', () => failure('WORKER_TIMEOUT')],
+      ['worker crashed', () => failure('WORKER_CRASHED')],
+      ['unexpected outcome', () => probeDone()],
+      [
+        'thrown runner',
+        () => {
+          throw new Error('runner exploded');
+        },
+      ],
+    ])(
+      'normalizes %s to METADATA_FETCH_FAILED',
+      async (_label, metadataEvent) => {
+        const task = await createStoredTask();
+        const orchestration = createOrchestration(async (request) => {
+          if (request.kind === 'fetch-metadata') {
+            return metadataEvent();
+          }
+          return failure('WORKER_CRASHED');
+        });
+
+        await expect(
+          orchestration.refreshMetadata(task.id),
+        ).resolves.toMatchObject({
+          ok: false,
+          code: 'METADATA_FETCH_FAILED',
+        });
+        const stored = await tasks.getTask(task.id);
+        expect(stored?.metadata?.status).toBe('failed');
+        expect(stored?.metadata?.errorCode).toBe('METADATA_FETCH_FAILED');
+      },
+    );
+
+    it('always starts a fresh fetch on manual refresh even after success', async () => {
+      const task = await createStoredTask();
+      let calls = 0;
+      const orchestration = createOrchestration(async (request) => {
+        if (request.kind !== 'fetch-metadata') {
+          return failure('WORKER_CRASHED');
+        }
+        calls += 1;
+        return metadataDone({ uploader: `UP-${calls}` });
+      });
+
+      await orchestration.refreshMetadata(task.id);
+      await orchestration.refreshMetadata(task.id);
+
+      expect(calls).toBe(2);
+      expect((await tasks.getTask(task.id))?.metadata?.uploader).toBe('UP-2');
+      await expect(
+        orchestration.refreshMetadata('20261227T180000-BV1KSKwzJEEV-p1'),
+      ).resolves.toMatchObject({ ok: false, code: 'TASK_NOT_FOUND' });
+    });
+
+    it('returns TASK_NOT_FOUND and does not recreate a task deleted during a manual fetch', async () => {
+      const task = await createStoredTask();
+      let release: ((event: Bili23WorkerEvent) => void) | undefined;
+      const held = new Promise<Bili23WorkerEvent>((resolve) => {
+        release = resolve;
+      });
+      let arrived: (() => void) | undefined;
+      const started = new Promise<void>((resolve) => {
+        arrived = resolve;
+      });
+      const orchestration = createOrchestration(async (request) => {
+        if (request.kind === 'fetch-metadata') {
+          arrived?.();
+          return held;
+        }
+        return failure('WORKER_CRASHED');
+      });
+
+      const refreshing = orchestration.refreshMetadata(task.id);
+      await started;
+      await expect(orchestration.deleteTask(task.id)).resolves.toEqual({
+        ok: true,
+      });
+      release?.(metadataDone());
+
+      await expect(refreshing).resolves.toMatchObject({
+        ok: false,
+        code: 'TASK_NOT_FOUND',
+      });
+      await expect(fs.stat(path.join(taskRoot, task.id))).rejects.toMatchObject(
+        { code: 'ENOENT' },
+      );
+      expect((await tasks.listTasks()).tasks).toEqual([]);
+    });
+
+    it('schedules only tasks without metadata and no active chain, one at a time in order', async () => {
+      const a = await createStoredTask('BV12345678901');
+      const b = await createStoredTask('BV12345678902');
+      const c = await createStoredTask('BV12345678903');
+      await tasks.patchTask(c.id, (current) => {
+        current.metadata = {
+          status: 'failed',
+          fetchedAt: null,
+          lastAttemptAt: '2026-12-27T10:00:00.000Z',
+          errorCode: 'METADATA_FETCH_FAILED',
+          tid: null,
+          tidV2: null,
+          mainCategory: '未分类',
+          subCategory: null,
+          tags: [],
+          uploader: null,
+          publishedAt: null,
+          durationSeconds: null,
+          stats: null,
+          description: null,
+        };
+        return current;
+      });
+      const pending: Array<{
+        request: Bili23JobRequest;
+        resolve: (event: Bili23WorkerEvent) => void;
+      }> = [];
+      const orchestration = createOrchestration(
+        (request) =>
+          new Promise<Bili23WorkerEvent>((resolve) => {
+            pending.push({ request, resolve });
+          }),
+      );
+      const listed = await tasks.listTasks();
+      const byId = new Map(
+        listed.tasks.map((summary) => [summary.id, summary]),
+      );
+      const summaries = [a, b, c].map((task) => byId.get(task.id)!);
+
+      expect(orchestration.scheduleMetadataBackfill(summaries)).toBeUndefined();
+      await waitFor(() => pending.length === 1);
+      expect(pending[0]?.request).toMatchObject({
+        kind: 'fetch-metadata',
+        bvid: 'BV12345678901',
+      });
+      await tick(5);
+      expect(pending).toHaveLength(1);
+
+      pending[0]!.resolve(metadataDone({ uploader: 'UP-A' }));
+      await waitFor(() => pending.length === 2);
+      expect(pending[1]?.request).toMatchObject({
+        kind: 'fetch-metadata',
+        bvid: 'BV12345678902',
+      });
+      expect(
+        pending.some(
+          (entry) =>
+            entry.request.kind === 'fetch-metadata' &&
+            entry.request.bvid === 'BV12345678903',
+        ),
+      ).toBe(false);
+
+      pending[1]!.resolve(failure('NETWORK_ERROR'));
+      await orchestration.settle();
+      expect((await tasks.getTask(a.id))?.metadata?.status).toBe('ok');
+      expect((await tasks.getTask(b.id))?.metadata?.status).toBe('failed');
+      expect(pending).toHaveLength(2);
+
+      orchestration.scheduleMetadataBackfill((await tasks.listTasks()).tasks);
+      await orchestration.settle();
+      expect(pending).toHaveLength(2);
+    });
+
+    it('does not enqueue metadata for a task whose stage chain is still active', async () => {
+      let release: ((event: Bili23WorkerEvent) => void) | undefined;
+      const held = new Promise<Bili23WorkerEvent>((resolve) => {
+        release = resolve;
+      });
+      let arrived: (() => void) | undefined;
+      const started = new Promise<void>((resolve) => {
+        arrived = resolve;
+      });
+      const metadataRequests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration((request) => {
+        if (request.kind === 'fetch-metadata') {
+          metadataRequests.push(request);
+          return Promise.resolve(metadataDone());
+        }
+        if (request.kind === 'run-stage' && request.stage === 'environment') {
+          arrived?.();
+          return held;
+        }
+        return Promise.resolve(eventFor(request));
+      });
+
+      const created = await orchestration.createLocalTask('BV12345678901');
+      if (!created.ok) {
+        return;
+      }
+      await started;
+      const listed = await tasks.listTasks();
+      orchestration.scheduleMetadataBackfill(listed.tasks);
+      await tick(5);
+      expect(metadataRequests).toEqual([]);
+
+      release?.(environmentDone());
+      await orchestration.settle();
+      expect(metadataRequests).toHaveLength(1);
+      expect((await tasks.getTask(created.task.id))?.metadata?.status).toBe(
+        'ok',
+      );
+    });
+
+    it('queues metadata after link succeeds without blocking the material stage', async () => {
+      const stageRequests: string[] = [];
+      const metadataRequests: Bili23JobRequest[] = [];
+      let release: ((event: Bili23WorkerEvent) => void) | undefined;
+      const held = new Promise<Bili23WorkerEvent>((resolve) => {
+        release = resolve;
+      });
+      let arrived: (() => void) | undefined;
+      const metadataStarted = new Promise<void>((resolve) => {
+        arrived = resolve;
+      });
+      const orchestration = createOrchestration((request) => {
+        if (request.kind === 'fetch-metadata') {
+          metadataRequests.push(request);
+          arrived?.();
+          return held;
+        }
+        if (request.kind === 'run-stage') {
+          stageRequests.push(request.stage);
+        }
+        return Promise.resolve(eventFor(request));
+      });
+
+      const created = await orchestration.createLocalTask('BV12345678901');
+      if (!created.ok) {
+        return;
+      }
+      await metadataStarted;
+      await waitFor(async () => {
+        const stored = await tasks.getTask(created.task.id);
+        return stored
+          ? stageOf(stored, 'material').status === 'succeeded'
+          : false;
+      });
+      expect(
+        stageRequests.filter(
+          (stage) => stage !== 'subtitle' && stage !== 'package',
+        ),
+      ).toEqual(['environment', 'link', 'material']);
+      expect(metadataRequests).toHaveLength(1);
+
+      release?.(metadataDone());
+      await orchestration.settle();
+      expect((await tasks.getTask(created.task.id))?.metadata?.status).toBe(
+        'ok',
+      );
+    });
+
+    it('manual refresh replaces a pending background item and inserts at the queue front', async () => {
+      const a = await createStoredTask('BV12345678901');
+      const b = await createStoredTask('BV12345678902');
+      const c = await createStoredTask('BV12345678903');
+      const pending: Array<{
+        request: Bili23JobRequest;
+        resolve: (event: Bili23WorkerEvent) => void;
+      }> = [];
+      const orchestration = createOrchestration(
+        (request) =>
+          new Promise<Bili23WorkerEvent>((resolve) => {
+            pending.push({ request, resolve });
+          }),
+      );
+      const listed = await tasks.listTasks();
+      const byId = new Map(
+        listed.tasks.map((summary) => [summary.id, summary]),
+      );
+      orchestration.scheduleMetadataBackfill(
+        [a, b, c].map((task) => byId.get(task.id)!),
+      );
+      await waitFor(() => pending.length === 1);
+
+      const manual = orchestration.refreshMetadata(c.id);
+      await tick(10);
+      pending[0]!.resolve(metadataDone({ uploader: 'A-bg' }));
+      await waitFor(() => pending.length === 2);
+      expect(pending[1]?.request).toMatchObject({
+        kind: 'fetch-metadata',
+        bvid: c.source.bvid,
+      });
+      pending[1]!.resolve(metadataDone({ uploader: 'C-manual' }));
+      await waitFor(() => pending.length === 3);
+      expect(pending[2]?.request).toMatchObject({
+        kind: 'fetch-metadata',
+        bvid: b.source.bvid,
+      });
+      pending[2]!.resolve(metadataDone({ uploader: 'B-bg' }));
+
+      await expect(manual).resolves.toMatchObject({ ok: true });
+      await orchestration.settle();
+      expect(pending.map((entry) => entry.request)).toEqual([
+        expect.objectContaining({
+          kind: 'fetch-metadata',
+          bvid: a.source.bvid,
+        }),
+        expect.objectContaining({
+          kind: 'fetch-metadata',
+          bvid: c.source.bvid,
+        }),
+        expect.objectContaining({
+          kind: 'fetch-metadata',
+          bvid: b.source.bvid,
+        }),
+      ]);
+      expect((await tasks.getTask(c.id))?.metadata?.uploader).toBe('C-manual');
+      expect((await tasks.getTask(b.id))?.metadata?.uploader).toBe('B-bg');
+    });
+
+    it('waits for an in-flight fetch for the same task before running manual refresh', async () => {
+      const task = await createStoredTask();
+      const pending: Array<{
+        request: Bili23JobRequest;
+        resolve: (event: Bili23WorkerEvent) => void;
+      }> = [];
+      const orchestration = createOrchestration(
+        (request) =>
+          new Promise<Bili23WorkerEvent>((resolve) => {
+            pending.push({ request, resolve });
+          }),
+      );
+      orchestration.scheduleMetadataBackfill((await tasks.listTasks()).tasks);
+      await waitFor(() => pending.length === 1);
+
+      let manualSettled = false;
+      const manual = orchestration.refreshMetadata(task.id);
+      void manual.then(() => {
+        manualSettled = true;
+      });
+      await tick(10);
+      expect(pending).toHaveLength(1);
+      expect(manualSettled).toBe(false);
+
+      pending[0]!.resolve(metadataDone({ uploader: 'BG' }));
+      await waitFor(() => pending.length === 2);
+      expect(manualSettled).toBe(false);
+      expect(pending[1]?.request).toMatchObject({
+        kind: 'fetch-metadata',
+        bvid: task.source.bvid,
+      });
+      pending[1]!.resolve(metadataDone({ uploader: 'MANUAL' }));
+
+      await expect(manual).resolves.toMatchObject({ ok: true });
+      expect((await tasks.getTask(task.id))?.metadata?.uploader).toBe('MANUAL');
+    });
+
+    it('records write failures as attempted so the same session does not refetch automatically', async () => {
+      const task = await createStoredTask();
+      const metadataRequests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration(async (request) => {
+        if (request.kind === 'fetch-metadata') {
+          metadataRequests.push(request);
+          return metadataDone();
+        }
+        return failure('WORKER_CRASHED');
+      });
+      const patchSpy = vi
+        .spyOn(tasks, 'patchTask')
+        .mockRejectedValueOnce(new Error('disk write failed'));
+
+      orchestration.scheduleMetadataBackfill((await tasks.listTasks()).tasks);
+      await orchestration.settle();
+      expect(patchSpy).toHaveBeenCalledTimes(1);
+      expect(metadataRequests).toHaveLength(1);
+      expect((await tasks.getTask(task.id))?.metadata).toBeUndefined();
+
+      orchestration.scheduleMetadataBackfill((await tasks.listTasks()).tasks);
+      await orchestration.settle();
+      expect(metadataRequests).toHaveLength(1);
     });
   });
 });

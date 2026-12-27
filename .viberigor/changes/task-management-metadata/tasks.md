@@ -21,7 +21,7 @@
   - Verify: `npx vitest run tests/integration/task-store.test.ts` 通过，`npm run typecheck` 通过
   - Depends on: 1.1
 
-- [ ] 2.2 TaskOrchestration 删除/重命名/手动刷新/后台补齐与 link 成功入队
+- [x] 2.2 TaskOrchestration 删除/重命名/手动刷新/后台补齐与 link 成功入队
   - Files: `src/main/task-orchestration.ts`、`tests/integration/task-orchestration.test.ts`
   - Steps: 先写失败的测试覆盖：`deleteTask` 在阶段运行中/锁占用/孤儿锁规范化后仍占用时返回 `STAGE_BUSY` 且不删目录，缺失/目录与记录 id 不一致返回 `TASK_NOT_FOUND`，成功后目录不存在且不写回阶段结果；`renameTask` 空白规范化、200 码点上限、空串清除、非字符串/超长 `INVALID_DISPLAY_NAME`、不改目录/id/`source.title`，阶段运行中重命名与清空后阶段结果写回不覆盖；`refreshMetadata` 总是新抓取、替代未开始后台项并插队首、同任务在飞时等待结束后再抓、成功返回 `TaskRecord`、失败写 `status='failed'` 保留缓存并返回 `METADATA_FETCH_FAILED`、runner 超时/崩溃/非预期 outcome 归一化、任务被删返回 `TASK_NOT_FOUND` 且不重建目录；`scheduleMetadataBackfill` 只处理无 `metadata` 且无活跃链条任务、并发 1 按顺序、已失败/已成功/本会话尝试过的 id 不再自动入队、写盘失败记入 `metadataAttemptedIds`、调用即返回不等待作业；`link` 成功后入队且不阻塞阶段链；不改变阶段状态与现有流程 → 实现编排方法与队列 → 运行测试与 typecheck
   - Verify: `npx vitest run tests/integration/task-orchestration.test.ts` 通过，`npm run typecheck` 通过

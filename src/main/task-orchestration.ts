@@ -36,16 +36,19 @@ import type {
   TaskRecord,
   TaskStage,
   TaskStageName,
+  TaskVideoMetadata,
 } from '../shared/task-schema.js';
 import type {
   EvidenceChunk,
   SubtitleCue,
   SubtitleSelection,
 } from '../shared/evidence-contracts.js';
+import { isValidTaskId } from '../shared/task-id.js';
 import {
   getDownloadError,
   type Bili23JobRequest,
   type Bili23WorkerEvent,
+  type BiliMetadataPayload,
   type DownloadArtifactManifestEntry,
   type PipelineStageName,
 } from '../shared/download-contracts.js';
@@ -72,6 +75,15 @@ export interface TaskOrchestrationDeps {
 
 export type OrchestrationResult =
   { ok: true; task: TaskRecord } | { ok: false; code: string; message: string };
+
+export type TaskDeleteResult =
+  { ok: true } | { ok: false; code: string; message: string };
+
+interface MetadataQueueItem {
+  taskId: string;
+  kind: 'background' | 'manual';
+  resolve?: (result: OrchestrationResult) => void;
+}
 
 export type ResultOperationResult =
   | ({ ok: true; task: TaskRecord; userResultText: string } & (
@@ -122,6 +134,131 @@ function errorResult(code: string): OrchestrationResult {
 function resultError(code: string): ResultErrorResult {
   const info = getResultError(code) ?? getDownloadError(code);
   return { ok: false, code, message: info?.message ?? '未知错误。' };
+}
+
+function invalidTaskIdResult(): {
+  ok: false;
+  code: string;
+  message: string;
+} {
+  return { ok: false, code: 'INVALID_TASK_ID', message: '任务 ID 无效。' };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isRootUnavailableError(error: unknown): boolean {
+  return (error as { code?: string } | null)?.code === 'ROOT_UNAVAILABLE';
+}
+
+function normalizeDisplayName(
+  value: unknown,
+): { ok: true; value: string } | { ok: false } {
+  if (typeof value !== 'string') {
+    return { ok: false };
+  }
+  const normalized = value.trim().replace(/\s+/gu, ' ');
+  if ([...normalized].length > 200) {
+    return { ok: false };
+  }
+  return { ok: true, value: normalized };
+}
+
+function isMetadataPayload(value: unknown): value is BiliMetadataPayload {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (
+    typeof value.title !== 'string' ||
+    typeof value.mainCategory !== 'string'
+  ) {
+    return false;
+  }
+  if (
+    !(value.subCategory === null || typeof value.subCategory === 'string') ||
+    !Array.isArray(value.tags) ||
+    !value.tags.every((tag) => typeof tag === 'string') ||
+    !(value.uploader === null || typeof value.uploader === 'string') ||
+    !(value.publishedAt === null || typeof value.publishedAt === 'string') ||
+    !(value.description === null || typeof value.description === 'string')
+  ) {
+    return false;
+  }
+  for (const numeric of [
+    value.tid,
+    value.tidV2,
+    value.durationSeconds,
+  ] as unknown[]) {
+    if (numeric !== null && typeof numeric !== 'number') {
+      return false;
+    }
+  }
+  if (value.stats !== null) {
+    if (
+      !isRecord(value.stats) ||
+      typeof value.stats.views !== 'number' ||
+      typeof value.stats.likes !== 'number' ||
+      typeof value.stats.danmaku !== 'number'
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function buildSuccessMetadata(
+  payload: BiliMetadataPayload,
+  now: string,
+): TaskVideoMetadata {
+  return {
+    status: 'ok',
+    fetchedAt: now,
+    lastAttemptAt: now,
+    errorCode: null,
+    tid: payload.tid,
+    tidV2: payload.tidV2,
+    mainCategory: payload.mainCategory,
+    subCategory: payload.subCategory,
+    tags: [...payload.tags],
+    uploader: payload.uploader,
+    publishedAt: payload.publishedAt,
+    durationSeconds: payload.durationSeconds,
+    stats: payload.stats ? { ...payload.stats } : null,
+    description: payload.description,
+  };
+}
+
+function buildFailedMetadata(
+  previous: TaskVideoMetadata | undefined,
+  now: string,
+): TaskVideoMetadata {
+  if (previous) {
+    return {
+      ...previous,
+      tags: [...previous.tags],
+      stats: previous.stats ? { ...previous.stats } : null,
+      status: 'failed',
+      lastAttemptAt: now,
+      errorCode: 'METADATA_FETCH_FAILED',
+    };
+  }
+  return {
+    status: 'failed',
+    fetchedAt: null,
+    lastAttemptAt: now,
+    errorCode: 'METADATA_FETCH_FAILED',
+    tid: null,
+    tidV2: null,
+    mainCategory: '未分类',
+    subCategory: null,
+    tags: [],
+    uploader: null,
+    publishedAt: null,
+    durationSeconds: null,
+    stats: null,
+    description: null,
+  };
 }
 
 function clearStageError(stage: TaskStage): void {
@@ -236,6 +373,12 @@ export class TaskOrchestration {
     }
   >();
   private readonly applyOutcomeChains = new Map<string, Promise<void>>();
+  private chainTaskId: string | null = null;
+  private readonly metadataQueue: MetadataQueueItem[] = [];
+  private metadataRunning = false;
+  private metadataDrainPromise: Promise<void> | null = null;
+  private readonly metadataInFlight = new Set<string>();
+  private readonly metadataAttemptedIds = new Set<string>();
 
   constructor(deps: TaskOrchestrationDeps) {
     this.deps = deps;
@@ -558,6 +701,320 @@ export class TaskOrchestration {
     }
   }
 
+  async deleteTask(taskId: string): Promise<TaskDeleteResult> {
+    if (!isValidTaskId(taskId)) {
+      return invalidTaskIdResult();
+    }
+    if (!this.acquireLane()) {
+      return errorResult('STAGE_BUSY');
+    }
+    try {
+      const resolved = await this.taskOrRootUnavailable(taskId);
+      if (resolved.kind === 'root-unavailable') {
+        return errorResult('ROOT_UNAVAILABLE');
+      }
+      if (resolved.kind === 'not-found' || resolved.task.id !== taskId) {
+        return errorResult('TASK_NOT_FOUND');
+      }
+      const normalized = await this.normalizeOrphanLock(resolved.task);
+      if (normalized.occupied || this.activeRuns.has(taskId)) {
+        return errorResult('STAGE_BUSY');
+      }
+      let fresh: TaskRecord | undefined;
+      try {
+        fresh = await this.deps.taskStore.getTask(taskId);
+      } catch {
+        fresh = undefined;
+      }
+      if (!fresh || fresh.id !== taskId) {
+        if (await this.isRootUnavailable()) {
+          return errorResult('ROOT_UNAVAILABLE');
+        }
+        return errorResult('TASK_NOT_FOUND');
+      }
+      if (fresh.stages.some((stage) => stage.status === 'running')) {
+        return errorResult('STAGE_BUSY');
+      }
+      let deleted;
+      try {
+        deleted = await this.deps.taskStore.deleteTaskDirectory(taskId);
+      } catch (error) {
+        if (isRootUnavailableError(error)) {
+          return errorResult('ROOT_UNAVAILABLE');
+        }
+        throw error;
+      }
+      if (!deleted.ok) {
+        if (deleted.code === 'INVALID_TASK_ID') {
+          return invalidTaskIdResult();
+        }
+        if (deleted.code === 'TASK_NOT_FOUND') {
+          return errorResult('TASK_NOT_FOUND');
+        }
+        return errorResult('DELETE_TASK_FAILED');
+      }
+      return { ok: true };
+    } finally {
+      this.releaseLane();
+    }
+  }
+
+  async renameTask(
+    taskId: string,
+    displayName: unknown,
+  ): Promise<OrchestrationResult> {
+    if (!isValidTaskId(taskId)) {
+      return invalidTaskIdResult();
+    }
+    const normalized = normalizeDisplayName(displayName);
+    if (!normalized.ok) {
+      return errorResult('INVALID_DISPLAY_NAME');
+    }
+    const resolved = await this.taskOrRootUnavailable(taskId);
+    if (resolved.kind === 'root-unavailable') {
+      return errorResult('ROOT_UNAVAILABLE');
+    }
+    if (resolved.kind === 'not-found' || resolved.task.id !== taskId) {
+      return errorResult('TASK_NOT_FOUND');
+    }
+    try {
+      const updated = await this.deps.taskStore.patchTask(taskId, (task) => {
+        if (normalized.value.length === 0) {
+          delete task.displayName;
+        } else {
+          task.displayName = normalized.value;
+        }
+        task.updatedAt = nowIso();
+        return task;
+      });
+      if (!updated || updated.id !== taskId) {
+        return errorResult('TASK_NOT_FOUND');
+      }
+      return { ok: true, task: structuredClone(updated) };
+    } catch (error) {
+      if (isRootUnavailableError(error)) {
+        return errorResult('ROOT_UNAVAILABLE');
+      }
+      throw error;
+    }
+  }
+
+  async refreshMetadata(taskId: string): Promise<OrchestrationResult> {
+    if (!isValidTaskId(taskId)) {
+      return invalidTaskIdResult();
+    }
+    const resolved = await this.taskOrRootUnavailable(taskId);
+    if (resolved.kind === 'root-unavailable') {
+      return errorResult('ROOT_UNAVAILABLE');
+    }
+    if (resolved.kind === 'not-found' || resolved.task.id !== taskId) {
+      return errorResult('TASK_NOT_FOUND');
+    }
+    this.removePendingBackgroundMetadata(taskId);
+    return new Promise<OrchestrationResult>((resolve) => {
+      this.metadataQueue.unshift({ taskId, kind: 'manual', resolve });
+      this.startMetadataDrain();
+    });
+  }
+
+  scheduleMetadataBackfill(
+    summaries: ReadonlyArray<{ id: string; metadata?: unknown }>,
+  ): void {
+    for (const summary of summaries) {
+      if (summary.metadata !== undefined) {
+        continue;
+      }
+      if (!isValidTaskId(summary.id)) {
+        continue;
+      }
+      if (this.isTaskChainActive(summary.id)) {
+        continue;
+      }
+      this.enqueueBackgroundMetadata(summary.id);
+    }
+  }
+
+  private isTaskChainActive(taskId: string): boolean {
+    return (
+      this.activeRuns.has(taskId) ||
+      this.chainTaskId === taskId ||
+      this.pendingChains.some((pending) => pending.taskId === taskId)
+    );
+  }
+
+  private removePendingBackgroundMetadata(taskId: string): void {
+    for (let index = this.metadataQueue.length - 1; index >= 0; index -= 1) {
+      const item = this.metadataQueue[index]!;
+      if (item.taskId === taskId && item.kind === 'background') {
+        this.metadataQueue.splice(index, 1);
+      }
+    }
+  }
+
+  private enqueueBackgroundMetadata(taskId: string): void {
+    if (this.metadataAttemptedIds.has(taskId)) {
+      return;
+    }
+    if (this.metadataInFlight.has(taskId)) {
+      return;
+    }
+    if (this.metadataQueue.some((item) => item.taskId === taskId)) {
+      return;
+    }
+    this.metadataQueue.push({ taskId, kind: 'background' });
+    this.startMetadataDrain();
+  }
+
+  private startMetadataDrain(): void {
+    if (this.metadataRunning) {
+      return;
+    }
+    this.metadataRunning = true;
+    const run = this.drainMetadataQueue()
+      .catch(() => undefined)
+      .finally(() => {
+        this.metadataRunning = false;
+        if (this.metadataQueue.length > 0) {
+          this.startMetadataDrain();
+        } else {
+          this.metadataDrainPromise = null;
+        }
+      });
+    this.metadataDrainPromise = run;
+  }
+
+  private async drainMetadataQueue(): Promise<void> {
+    while (this.metadataQueue.length > 0) {
+      const item = this.metadataQueue.shift()!;
+      this.metadataInFlight.add(item.taskId);
+      let result: OrchestrationResult;
+      try {
+        result = await this.executeMetadataItem(item);
+      } catch (error) {
+        result = isRootUnavailableError(error)
+          ? errorResult('ROOT_UNAVAILABLE')
+          : errorResult('METADATA_FETCH_FAILED');
+      } finally {
+        this.metadataInFlight.delete(item.taskId);
+      }
+      item.resolve?.(result);
+    }
+  }
+
+  private async readMetadataTarget(
+    taskId: string,
+  ): Promise<
+    | { kind: 'found'; task: TaskRecord }
+    | { kind: 'not-found' }
+    | { kind: 'root-unavailable' }
+  > {
+    let task: TaskRecord | undefined;
+    try {
+      task = await this.deps.taskStore.getTask(taskId);
+    } catch {
+      task = undefined;
+    }
+    if (task && task.id === taskId) {
+      return { kind: 'found', task };
+    }
+    if (await this.isRootUnavailable()) {
+      return { kind: 'root-unavailable' };
+    }
+    return { kind: 'not-found' };
+  }
+
+  private async fetchMetadataPayload(
+    task: TaskRecord,
+  ): Promise<BiliMetadataPayload | null> {
+    const job: Bili23JobRequest = {
+      jobId: `metadata:${task.id}:${randomUUID().slice(0, 8)}`,
+      kind: 'fetch-metadata',
+      bvid: task.source.bvid,
+    };
+    let event: unknown;
+    try {
+      event = await this.deps.runJob(job);
+    } catch {
+      return null;
+    }
+    if (
+      !isRecord(event) ||
+      event.kind !== 'done' ||
+      event.ok !== true ||
+      !isRecord(event.outcome) ||
+      event.outcome.kind !== 'fetch-metadata'
+    ) {
+      return null;
+    }
+    const metadata = event.outcome.metadata;
+    return isMetadataPayload(metadata) ? metadata : null;
+  }
+
+  private async executeMetadataItem(
+    item: MetadataQueueItem,
+  ): Promise<OrchestrationResult> {
+    const current = await this.readMetadataTarget(item.taskId);
+    if (current.kind === 'root-unavailable') {
+      return errorResult('ROOT_UNAVAILABLE');
+    }
+    if (current.kind === 'not-found') {
+      return errorResult('TASK_NOT_FOUND');
+    }
+    const task = current.task;
+    if (item.kind === 'background' && task.metadata !== undefined) {
+      return { ok: true, task: structuredClone(task) };
+    }
+    this.metadataAttemptedIds.add(item.taskId);
+    const payload = await this.fetchMetadataPayload(task);
+    const now = nowIso();
+    if (payload) {
+      try {
+        const updated = await this.deps.taskStore.patchTask(
+          item.taskId,
+          (currentTask) => {
+            currentTask.metadata = buildSuccessMetadata(payload, now);
+            if (
+              currentTask.source.title.trim().length === 0 &&
+              payload.title.trim().length > 0
+            ) {
+              currentTask.source.title = payload.title;
+            }
+            currentTask.updatedAt = now;
+            return currentTask;
+          },
+        );
+        if (!updated || updated.id !== item.taskId) {
+          return errorResult('TASK_NOT_FOUND');
+        }
+        return { ok: true, task: structuredClone(updated) };
+      } catch (error) {
+        if (isRootUnavailableError(error)) {
+          return errorResult('ROOT_UNAVAILABLE');
+        }
+        return errorResult('METADATA_FETCH_FAILED');
+      }
+    }
+    try {
+      const updated = await this.deps.taskStore.patchTask(
+        item.taskId,
+        (currentTask) => {
+          currentTask.metadata = buildFailedMetadata(currentTask.metadata, now);
+          currentTask.updatedAt = now;
+          return currentTask;
+        },
+      );
+      if (!updated || updated.id !== item.taskId) {
+        return errorResult('TASK_NOT_FOUND');
+      }
+      return errorResult('METADATA_FETCH_FAILED');
+    } catch (error) {
+      if (isRootUnavailableError(error)) {
+        return errorResult('ROOT_UNAVAILABLE');
+      }
+      return errorResult('METADATA_FETCH_FAILED');
+    }
+  }
+
   async initialize(): Promise<void> {
     let listed;
     try {
@@ -726,6 +1183,7 @@ export class TaskOrchestration {
       this.pendingChains.push({ taskId, index, preStarted });
       return;
     }
+    this.chainTaskId = taskId;
     const run = this.runFrom(taskId, index, preStarted).catch(() => {
       // Keep the lane alive even if an unexpected orchestration error occurs.
     });
@@ -733,6 +1191,7 @@ export class TaskOrchestration {
     void run.finally(() => {
       if (this.chain === run) {
         this.chain = null;
+        this.chainTaskId = null;
       }
       const pending = this.pendingChains.shift();
       if (pending) {
@@ -928,12 +1387,20 @@ export class TaskOrchestration {
     for (let i = 0; i < 20; i += 1) {
       const current = this.chain;
       if (!current) {
-        return;
+        break;
       }
       await current;
       if (this.chain === current && this.pendingChains.length === 0) {
-        return;
+        break;
       }
+    }
+    while (this.metadataRunning || this.metadataQueue.length > 0) {
+      const current = this.metadataDrainPromise;
+      if (!current) {
+        this.startMetadataDrain();
+        continue;
+      }
+      await current;
     }
   }
 
@@ -1823,6 +2290,9 @@ export class TaskOrchestration {
       }
       task.updatedAt = nowIso();
       await this.deps.taskStore.updateTask(task);
+      if (stageName === 'link') {
+        this.enqueueBackgroundMetadata(taskId);
+      }
       return false;
     }
 
