@@ -26,7 +26,7 @@
 
 - 本任务起点提交与最近一次提交：本任务起点 `9bcf404`；最近提交 `9bcf404`（执行段 23 归档），本执行段 L1 提交信息 `feat(ui): optimize task panel layout and hierarchy`。
 
-- 阻塞与所需输入：无阻塞；未运行 `npm run make`（运行中的打包应用占用 `out` 目录，且本次仅改 renderer 样式与列表选中态）；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：无阻塞；已关闭运行中的应用、执行 `npm run make` 成功并重启新打包版；推送/PR/合并/发布需用户当次明确同意。
 
 - 最后更新时间：2026-12-27 16:40:00 +08:00。
 
@@ -1355,4 +1355,4 @@
   - `src/renderer/styles.css`：任务面板内边距 24px→16px；创建按钮内边距收紧；空错误区不占行；任务列表与阶段卡片间距/内边距收紧；选中任务高亮；任务详情与标题间距收紧；阶段次要信息行改为「尝试次数 + 错误码徽标 + 重试按钮」同一行，说明与操作指引紧凑排列，保留全部 `data-testid` 与文本。
   - `tests/unit/renderer-task-panel.test.ts`：新增列表选中态随切换移动的用例。
 - 验证：定向 `renderer-task-panel.test.ts` 36 passed；全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 43 files / 476 passed / 3 skipped；`npm run lint`、`npm run typecheck` 退出 0；用 Electron 离屏截图核对 380px 侧栏下表单不截断、7 个阶段一屏可见、失败阶段次要信息为 3 行紧凑布局。
-- 未解决：未运行 `npm run make`（运行中的应用占用 `out` 目录，且本次未改主进程/打包内容）；用户本地重启应用后可目视确认新样式；推送/PR/合并/发布未做（需用户当次明确同意）。
+- 未解决：用户本地重启应用后可目视确认新样式；已执行 `npm run make` 成功并重启 `out/video2knowledge-win32-x64/video2knowledge.exe`；推送/PR/合并/发布未做（需用户当次明确同意）。
