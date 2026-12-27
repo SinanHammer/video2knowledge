@@ -12,19 +12,19 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 22（改进：浏览器面板头部压缩 + 提示词栏紧凑化 + 全屏模式）已完成并已归档；无活跃需求。
+- 活跃执行段：执行段 23（功能：内置网页提示词接入适配网页的完整 v0.6.2 Skill 内容）阶段 1 待用户确认。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 22 已提交并验证（相关单测/全量/lint/typecheck/make）；尚未推送/开 PR/合并/发布（需用户当次明确同意）。
+- 当前阶段与步骤：执行段 23 S23-1 需求与分级，已生成 `change.yaml` 与 `proposal.md`，等待用户确认提案门禁。
 
-- 当前需求及其目录：`.viberigor/changes/browser-panel-compact-fullscreen/`（已归档到 `.viberigor/changes/archive/2026-12-27-browser-panel-compact-fullscreen/`），规格同步至 `.viberigor/specs/browser-workspace/spec.md`。
+- 当前需求及其目录：`.viberigor/changes/task-package-skill-prompt/`。
 
-- 下一步骤：用户用新打包版重启后打开任务与站点验证布局、提示词栏推进、全屏切换；推送/PR/合并/发布仍需用户当次明确同意。
+- 下一步骤：用户确认后提交阶段 1 产物，进入阶段 2 方案。
 
-- 下一动作：等待用户确认或新需求。
+- 下一动作：等待用户确认阶段 1 提案。
 
-- 本任务起点提交与最近一次提交：执行段 22 起点 1be56df；提交待补记。
+- 本任务起点提交与最近一次提交：执行段 23 起点 `7beb4bf`。
 
 - 阻塞与所需输入：无阻塞；打包前需关闭运行中的应用（out 目录被锁）；推送/PR/合并/发布需用户当次明确同意。
 
@@ -1308,3 +1308,22 @@
   - 测试：`tests/unit/renderer-browser-panel.test.ts` 重写提示词栏用例并新增全屏/推进/重来/单块点击用例。
 - 验证：两个 renderer 测试文件 59 passed；全量第三轮 43 files / 471 passed / 3 skipped（前两轮 task-lock 已知 flaky）；lint、typecheck 退出 0；`npm run make` 关闭应用后成功，已重启新打包版。
 - 遗留：用户人工验证布局/提示词推进/全屏；待用户确认推送/PR/合并/发布。
+
+## 执行段 23
+
+- 类型：功能（内置网页提示词包接入完整 v0.6.2 Skill 内容）。
+- 需求目录：待阶段 1 建立。
+- 任务等级：待阶段 1 确认。
+- 起点：`7beb4bf`。
+- 状态：S23-1 需求与分级进行中；先按 `vr-clarify` 澄清“完整 Skill 内容”的范围与分块/全局整合方式。
+- 事件历史：
+  - `2026-12-27` `S23-1`：用户确认内置网页提示词接入「适配网页的完整版」v0.6.2 Skill 内容（规则/知识编译规范/report-profiles/v0.6 输出模板/自检清单，去掉或改写 Python 脚本步骤）。
+  - `2026-12-27` `S23-1`：用户指出问题在现有提示词功能不全面导致效果差；确认不改变整块复制方式，本次聚焦提示词内容补全。
+  - `2026-12-27` `S23-1`：用户确认阅读目标采用默认自动路由（默认系统学习，网页 AI 自动识别内容类型），不加界面模式选择。
+  - `2026-12-27` `S23-1`：澄清结论清单经用户回复“ok”认可；已生成 `change.yaml` 与 `proposal.md`，等待阶段 1 门禁确认。
+
+### 步骤表
+
+| 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
+|---|---|---|---|---|---|---|
+| S23-1 | 需求与分级 | 范围、验收、等级清楚；用户确认提案 | vr-clarify、vr-spec-propose | 待确认 | 已生成 `.viberigor/changes/task-package-skill-prompt/change.yaml` 与 `proposal.md`；L2（C2/R2）；修改 `subtitle-evidence-package`、`browser-workspace` 两项能力 | 用户确认后提交阶段 1 并进入阶段 2 |
