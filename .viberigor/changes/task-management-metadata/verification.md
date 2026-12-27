@@ -119,12 +119,21 @@
 
 变更说明：
 
+变更说明：
+
+- **改了什么**：选中任务后新增操作栏「重命名」与「删除任务」。重命名在行内编辑（Enter 保存、Esc 取消），自定义名称优先显示，清空恢复默认，不改任务目录、`taskId` 与 `source.title`；删除任务须经不可恢复提示并二次确认，确认后彻底删除 `<任务根目录>/<taskId>` 目录，阶段运行中或任务锁占用时拒绝并提示。
+- **元数据**：新建任务在 `link` 阶段成功后、历史任务在列表加载后，应用匿名调用 B 站公开接口抓取分区层级、标签、UP 主、发布时间、时长、播放/点赞/弹幕与简介并缓存到 `task.json`；抓取不阻塞列表与阶段流程，失败不影响七阶段状态，手动「刷新信息」可重试。
+- **列表与详情**：任务列表支持本地搜索（标题/自定义名/BV/UP 主/标签/分区名，不区分大小写）、主分区/子分区/五态状态筛选组合与清空，以及按主分区折叠分组（`未分类` 最后、默认展开）；任务详情顶部显示完整名称与视频信息卡，简介过长可展开/收起。
+- **升级注意**：旧 `task.json`（`schemaVersion: 1`、无 `displayName`/`metadata`）无需迁移即可读取，加载后由后台补齐元数据；未知顶层字段继续透传。删除任务不可恢复，操作前请确认。元数据抓取仅匿名只读访问 `api.bilibili.com` 的 `x/web-interface/view` 与 `x/tag/archive/tags`，不读取、不发送 Cookie。
+
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
-| 正式规格已同步 | | |
-| PR | | |
-| 合并 | | |
-| 发布 | | |
-| 发布后验证 | | |
+| 正式规格已同步 | 已同步 | 新建 `.viberigor/specs/bilibili-video-metadata/spec.md`（4 条新增需求）；合并 `.viberigor/specs/local-task-workspace/spec.md`（1 条修改：Task list displays the parsed video title；5 条新增：Task deletion requires explicit confirmation、Task renaming changes only the custom display name、Task metadata backfill runs without blocking the list、Task list supports local search, filters, and category grouping、Task detail shows task name and metadata card）；无删除/改名。同步自检通过，两份正式规格均无变更小节标题、无同名需求重复，修改需求保留全部既有场景。PRD `prd.md`（R13–R15、MVP 范围、界面/状态、约束）、`architecture.md` 与 `rules/project.md` 已在任务 4.1 提交 `6f7acec` 回写并与正式规格一致。 |
+| PR | 未做 | 未获用户当次明确同意推送或开 PR；改动以本地 `main` 提交保存，未创建 PR，无链接。 |
+| 合并 | 未做 | 沿用现有 `main` 分支本地提交，无 PR 合并步骤；用户未要求推送或合并。 |
+| 发布 | 未做 | 未获用户当次明确同意发布；`npm run make` 仅作构建验证，产物未发布。 |
+| 发布后验证 | 未做 | 未发布。 |
 
-本任务记下的范围外问题：
+同步前修正：规格同步检查发现 `.viberigor/changes/task-management-metadata/specs/local-task-workspace/spec.md` 中 5 条新增需求误放在 `## MODIFIED Requirements` 标题下（阶段 3 写作笔误，提案 Capabilities 明确列为新增需求），已在不改动任何需求文字的前提下补上 `## ADDED Requirements` 标题并据此合并；未改变确认过的规格内容。
+
+本任务记下的范围外问题：`I-002`（本地 `bili23 3.0.0` 单 P `parse` 报错）与 `I-003`（`TaskStore.getTask`/`listTasks` 路径与记录 id 校验缺口）均保留在 `.viberigor/issues.md`，状态为“待提交”。因推送/PR 未获用户当次明确同意，本次未执行问题跟踪系统提交步骤，去向为留待用户后续决定“提交/暂缓/放弃”。

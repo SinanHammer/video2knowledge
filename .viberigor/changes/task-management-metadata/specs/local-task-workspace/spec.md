@@ -20,6 +20,8 @@ The application SHALL display each task using its non-empty `displayName` first,
 - **WHEN** the task list is rendered
 - **THEN** the visible label is truncated with an ellipsis on one line, and the native tooltip contains the complete effective name
 
+## ADDED Requirements
+
 ### Requirement: Task deletion requires explicit confirmation
 The application SHALL remove an entire task directory `<taskRootPath>/<taskId>` only after the user explicitly confirms deletion, and MUST reject deletion with `STAGE_BUSY` without removing files when a stage is running or the task lock is occupied. Cancelling the confirmation and path/lock validation failures MUST leave the task directory unchanged. Successful deletion MUST remove the task from the list immediately and MUST NOT let later list responses add it back.
 
