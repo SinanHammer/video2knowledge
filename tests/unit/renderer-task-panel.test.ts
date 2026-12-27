@@ -22,6 +22,11 @@ function withBrowserApi<T extends Record<string, unknown>>(api: T) {
       ok: false as const,
       code: 'MATERIAL_NOT_READY',
     })),
+    refreshTaskMetadata: vi.fn(async () => ({
+      ok: false as const,
+      code: 'METADATA_FETCH_FAILED',
+      message: '视频信息获取失败。',
+    })),
     getBrowserState: vi.fn(async () => ({
       ok: true as const,
       state: { entries: [], active: null, lastError: null },
@@ -643,6 +648,12 @@ function panelApi(
       | { ok: true; task: PanelDetail }
       | { ok: false; code: string; message?: string }
     >;
+    refreshTaskMetadata?: (
+      taskId: string,
+    ) => Promise<
+      | { ok: true; task: PanelDetail }
+      | { ok: false; code: string; message?: string }
+    >;
     chooseTaskRoot?: () => Promise<{ ok: boolean; code?: string }>;
   } = {},
 ) {
@@ -681,7 +692,10 @@ function panelApi(
         skipped: [],
       }),
     ),
-    getTask: vi.fn(async () => ({ ok: true as const, task: detail })),
+    getTask: vi.fn(async (_taskId: string) => ({
+      ok: true as const,
+      task: detail,
+    })),
     saveUserResult: extra.saveUserResult
       ? vi.fn(extra.saveUserResult)
       : vi.fn(async () => ({
@@ -705,6 +719,13 @@ function panelApi(
     deleteVideo: extra.deleteVideo
       ? vi.fn(extra.deleteVideo)
       : vi.fn(async () => ({ ok: false as const, code: 'MATERIAL_NOT_READY' })),
+    refreshTaskMetadata: extra.refreshTaskMetadata
+      ? vi.fn(extra.refreshTaskMetadata)
+      : vi.fn(async () => ({
+          ok: false as const,
+          code: 'METADATA_FETCH_FAILED',
+          message: '视频信息获取失败。',
+        })),
   };
 }
 
@@ -2625,5 +2646,603 @@ describe('task panel list organization', () => {
       'true',
     );
     expect(taskButtons(rebuilt)).toHaveLength(4);
+  });
+});
+
+describe('task panel detail metadata', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="panel"></main>';
+  });
+
+  afterEach(() => {
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+  });
+
+  async function openTask(
+    detail: PanelDetail,
+    api: ReturnType<typeof panelApi>,
+    taskId = 't1',
+  ) {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    const buttons = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="task-item"]',
+      ),
+    );
+    const button =
+      buttons.find((entry) => entry.dataset.taskId === taskId) ?? buttons[0];
+    button?.click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-detail-name"]'),
+      ).not.toBeNull(),
+    );
+    return container;
+  }
+
+  function cardField(container: HTMLElement, testid: string): string | null {
+    return (
+      container.querySelector(`[data-testid="${testid}"]`)?.textContent ?? null
+    );
+  }
+
+  it('shows the full detail name and metadata card fields as text before the stages', async () => {
+    const longName = '完整任务名称'.repeat(12);
+    const detail: PanelDetail = {
+      ...SEVEN_PENDING,
+      displayName: longName,
+      metadata: taskMetadata({
+        description: '<img src=x onerror=alert(1)> 简介文本',
+      }),
+      source: {
+        bvid: 'BV1pGCHzdErG',
+        episodeNumber: 2,
+        durationSeconds: 120,
+        title: '原始标题',
+        uploader: 'TechUp',
+      },
+    };
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: 'BV1pGCHzdErG',
+          displayName: longName,
+          title: '原始标题',
+          metadata: taskMetadata(),
+        }),
+      ],
+      skipped: [],
+    });
+    const container = await openTask(detail, api);
+    const detailName = container.querySelector(
+      '[data-testid="task-detail-name"]',
+    );
+    expect(detailName?.tagName).toBe('H2');
+    expect(detailName?.textContent).toBe(longName);
+
+    const card = container.querySelector(
+      'section[data-testid="task-metadata-card"]',
+    );
+    expect(card).not.toBeNull();
+    const stageList = container.querySelector('.stage-list');
+    expect(
+      card!.compareDocumentPosition(stageList!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    expect(cardField(container, 'metadata-main-category')).toBe('科技');
+    expect(cardField(container, 'metadata-sub-category')).toBe('AI学习');
+    expect(cardField(container, 'metadata-tags')).toBe(
+      '人工智能 / 科技猎手 / 小白 / 额外标签',
+    );
+    expect(cardField(container, 'metadata-uploader')).toBe('TechUp');
+    expect(cardField(container, 'metadata-published-at')).toBe(
+      '2026-12-20T00:00:00.000Z',
+    );
+    expect(cardField(container, 'metadata-duration')).toBe('02:00');
+    expect(cardField(container, 'metadata-stats-views')).toBe('10');
+    expect(cardField(container, 'metadata-stats-likes')).toBe('2');
+    expect(cardField(container, 'metadata-stats-danmaku')).toBe('1');
+    expect(cardField(container, 'metadata-description')).toBe(
+      '<img src=x onerror=alert(1)> 简介文本',
+    );
+    expect(card!.querySelector('img')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="metadata-description-toggle"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="stage-item-material"]'),
+    ).not.toBeNull();
+  });
+
+  it('falls back to the source title and then the default label for the detail name', async () => {
+    const longTitle = '源标题'.repeat(20);
+    const titled: PanelDetail = {
+      ...SEVEN_PENDING,
+      source: {
+        bvid: 'BV1pGCHzdErG',
+        episodeNumber: 2,
+        durationSeconds: null,
+        title: longTitle,
+      },
+    };
+    const firstApi = panelApi(titled);
+    const first = await openTask(titled, firstApi);
+    expect(
+      first.querySelector('[data-testid="task-detail-name"]')?.textContent,
+    ).toBe(longTitle);
+
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    document.body.innerHTML = '<main id="panel"></main>';
+    const fallback: PanelDetail = {
+      ...SEVEN_PENDING,
+      source: {
+        bvid: 'BV1pGCHzdErG',
+        episodeNumber: 2,
+        durationSeconds: null,
+        title: '',
+      },
+    };
+    const secondApi = panelApi(fallback);
+    const second = await openTask(fallback, secondApi);
+    expect(
+      second.querySelector('[data-testid="task-detail-name"]')?.textContent,
+    ).toBe('BV1pGCHzdErG · P2');
+  });
+
+  it('uses placeholders and omits the subcategory row when fields are missing', async () => {
+    const detail: PanelDetail = {
+      ...SEVEN_PENDING,
+      metadata: taskMetadata({
+        mainCategory: '',
+        subCategory: null,
+        tags: ['  ', ''],
+        uploader: null,
+        publishedAt: null,
+        durationSeconds: null,
+        stats: null,
+        description: '   ',
+      }),
+      source: {
+        bvid: 'BV1pGCHzdErG',
+        episodeNumber: 2,
+        durationSeconds: null,
+        title: '',
+      },
+    };
+    const api = panelApi(detail);
+    const container = await openTask(detail, api);
+    expect(cardField(container, 'metadata-main-category')).toBe('未分类');
+    expect(
+      container.querySelector('[data-testid="metadata-sub-category"]'),
+    ).toBeNull();
+    expect(cardField(container, 'metadata-tags')).toBe('无标签');
+    expect(cardField(container, 'metadata-uploader')).toBe('—');
+    expect(cardField(container, 'metadata-published-at')).toBe('—');
+    expect(cardField(container, 'metadata-duration')).toBe('—');
+    expect(cardField(container, 'metadata-stats-views')).toBe('—');
+    expect(cardField(container, 'metadata-stats-likes')).toBe('—');
+    expect(cardField(container, 'metadata-stats-danmaku')).toBe('—');
+    expect(cardField(container, 'metadata-description')).toBe('无简介');
+  });
+
+  it('truncates long descriptions by code points and resets expansion when switching tasks', async () => {
+    const longDescription = '😀'.repeat(170);
+    const firstDetail: PanelDetail = {
+      ...SEVEN_PENDING,
+      metadata: taskMetadata({ description: longDescription }),
+    };
+    const secondDetail: PanelDetail = {
+      ...SEVEN_PENDING,
+      metadata: taskMetadata({ description: '第二个任务的简介' }),
+    };
+    const api = panelApi(firstDetail);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({ id: 't1', title: 'Task 1' }),
+        taskSummary({ id: 't2', title: 'Task 2' }),
+      ],
+      skipped: [],
+    });
+    api.getTask.mockImplementation(async (taskId: string) => ({
+      ok: true as const,
+      task: taskId === 't2' ? secondDetail : firstDetail,
+    }));
+    const container = await openTask(firstDetail, api);
+    const expectedPreview = `${[...longDescription].slice(0, 160).join('')}…`;
+    expect(cardField(container, 'metadata-description')).toBe(expectedPreview);
+    const toggle = container.querySelector<HTMLButtonElement>(
+      '[data-testid="metadata-description-toggle"]',
+    );
+    expect(toggle?.textContent).toBe('展开');
+    toggle!.click();
+    expect(cardField(container, 'metadata-description')).toBe(longDescription);
+    expect(
+      container.querySelector('[data-testid="metadata-description-toggle"]')
+        ?.textContent,
+    ).toBe('收起');
+    container
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="metadata-description-toggle"]',
+      )
+      ?.click();
+    expect(cardField(container, 'metadata-description')).toBe(expectedPreview);
+    expect(
+      container.querySelector('[data-testid="metadata-description-toggle"]')
+        ?.textContent,
+    ).toBe('展开');
+
+    container
+      .querySelectorAll<HTMLButtonElement>('[data-testid="task-item"]')[1]
+      ?.click();
+    await vi.waitFor(() =>
+      expect(cardField(container, 'metadata-description')).toBe(
+        '第二个任务的简介',
+      ),
+    );
+    container
+      .querySelectorAll<HTMLButtonElement>('[data-testid="task-item"]')[0]
+      ?.click();
+    await vi.waitFor(() =>
+      expect(cardField(container, 'metadata-description')).toBe(
+        expectedPreview,
+      ),
+    );
+    expect(
+      container.querySelector('[data-testid="metadata-description-toggle"]')
+        ?.textContent,
+    ).toBe('展开');
+  });
+
+  it('shows empty metadata and a failed hint while keeping cached fields', async () => {
+    const emptyDetail: PanelDetail = { ...SEVEN_PENDING };
+    const emptyApi = panelApi(emptyDetail);
+    const first = await openTask(emptyDetail, emptyApi);
+    expect(
+      first.querySelector('[data-testid="task-metadata-card"]')?.textContent,
+    ).toContain('暂无视频信息');
+    expect(
+      first.querySelector<HTMLButtonElement>('[data-testid="metadata-refresh"]')
+        ?.textContent,
+    ).toBe('刷新信息');
+    expect(
+      first
+        .querySelector('[data-testid="metadata-refresh"]')
+        ?.hasAttribute('disabled'),
+    ).toBe(false);
+    expect(first.querySelector('[data-testid="metadata-status"]')).toBeNull();
+    expect(
+      first.querySelector('[data-testid="stage-item-material"]'),
+    ).not.toBeNull();
+
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    document.body.innerHTML = '<main id="panel"></main>';
+    const failedMeta = taskMetadata({
+      status: 'failed',
+      errorCode: 'METADATA_FETCH_FAILED',
+      lastAttemptAt: '2026-12-25T00:00:00.000Z',
+    });
+    const failedDetail: PanelDetail = {
+      ...SEVEN_PENDING,
+      metadata: failedMeta,
+    };
+    const failedApi = panelApi(failedDetail);
+    failedApi.listTasks.mockResolvedValue({
+      tasks: [taskSummary({ id: 't1', metadata: failedMeta })],
+      skipped: [],
+    });
+    const second = await openTask(failedDetail, failedApi);
+    expect(cardField(second, 'metadata-status')).toBe(
+      '信息获取失败，可点击「刷新信息」重试',
+    );
+    expect(cardField(second, 'metadata-uploader')).toBe('TechUp');
+    expect(cardField(second, 'metadata-main-category')).toBe('科技');
+  });
+
+  it('disables the refresh button while refreshing and reloads detail and list on success', async () => {
+    const emptyDetail: PanelDetail = { ...SEVEN_PENDING };
+    let currentDetail = emptyDetail;
+    const refreshedDetail: PanelDetail = {
+      ...SEVEN_PENDING,
+      metadata: taskMetadata({ uploader: 'NewUp' }),
+    };
+    let resolveRefresh!: (value: { ok: true; task: PanelDetail }) => void;
+    const refreshPromise = new Promise<{
+      ok: true;
+      task: PanelDetail;
+    }>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    const api = panelApi(emptyDetail, {
+      refreshTaskMetadata: () => refreshPromise,
+    });
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: currentDetail,
+    }));
+    api.listTasks.mockImplementation(async () => ({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          title: 'Task',
+          ...(currentDetail.metadata
+            ? { metadata: currentDetail.metadata }
+            : {}),
+        }),
+      ],
+      skipped: [],
+    }));
+    const container = await openTask(emptyDetail, api);
+    expect(
+      container.querySelector('[data-testid="task-metadata-card"]')
+        ?.textContent,
+    ).toContain('暂无视频信息');
+    const getCallsBefore = api.getTask.mock.calls.length;
+    const listCallsBefore = api.listTasks.mock.calls.length;
+    const refreshButton = container.querySelector<HTMLButtonElement>(
+      '[data-testid="metadata-refresh"]',
+    )!;
+    refreshButton.click();
+    expect(api.refreshTaskMetadata).toHaveBeenCalledWith('t1');
+    expect(refreshButton.disabled).toBe(true);
+    expect(refreshButton.textContent).toBe('刷新中…');
+    currentDetail = refreshedDetail;
+    resolveRefresh({ ok: true, task: refreshedDetail });
+    await vi.waitFor(() =>
+      expect(cardField(container, 'metadata-uploader')).toBe('NewUp'),
+    );
+    expect(api.getTask.mock.calls.length).toBeGreaterThan(getCallsBefore);
+    expect(api.listTasks.mock.calls.length).toBeGreaterThan(listCallsBefore);
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        '[data-testid="metadata-refresh"]',
+      )?.disabled,
+    ).toBe(false);
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        '[data-testid="metadata-refresh"]',
+      )?.textContent,
+    ).toBe('刷新信息');
+  });
+
+  it('shows METADATA_FETCH_FAILED on refresh failure and reloads the persisted failure while keeping cache', async () => {
+    const cachedMetadata = taskMetadata();
+    let currentDetail: PanelDetail = {
+      ...SEVEN_PENDING,
+      metadata: cachedMetadata,
+    };
+    const api = panelApi(currentDetail, {
+      refreshTaskMetadata: vi.fn(async () => {
+        currentDetail = {
+          ...currentDetail,
+          metadata: {
+            ...cachedMetadata,
+            status: 'failed',
+            errorCode: 'METADATA_FETCH_FAILED',
+            lastAttemptAt: '2026-12-25T00:00:00.000Z',
+          },
+        };
+        return {
+          ok: false as const,
+          code: 'METADATA_FETCH_FAILED',
+          message: '视频信息获取失败。',
+        };
+      }),
+    });
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: currentDetail,
+    }));
+    api.listTasks.mockImplementation(async () => ({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          metadata: currentDetail.metadata ?? cachedMetadata,
+        }),
+      ],
+      skipped: [],
+    }));
+    const container = await openTask(currentDetail, api);
+    const getCallsBefore = api.getTask.mock.calls.length;
+    const listCallsBefore = api.listTasks.mock.calls.length;
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="metadata-refresh"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(cardField(container, 'metadata-status')).toBe(
+        '信息获取失败，可点击「刷新信息」重试',
+      ),
+    );
+    expect(api.refreshTaskMetadata).toHaveBeenCalledWith('t1');
+    expect(
+      container.querySelector('[data-testid="task-error"]')?.textContent,
+    ).toContain('METADATA_FETCH_FAILED');
+    expect(api.getTask.mock.calls.length).toBeGreaterThan(getCallsBefore);
+    expect(api.listTasks.mock.calls.length).toBeGreaterThan(listCallsBefore);
+    expect(cardField(container, 'metadata-uploader')).toBe('TechUp');
+    expect(cardField(container, 'metadata-main-category')).toBe('科技');
+  });
+
+  it('polls metadata independently and reloads the open detail when the summary changes', async () => {
+    vi.useFakeTimers();
+    let summaryMetadata: TaskVideoMetadata | undefined = undefined;
+    let currentDetail: PanelDetail = { ...SEVEN_PENDING };
+    let currentDisplayName: string | undefined = undefined;
+    const api = panelApi(currentDetail);
+    api.listTasks.mockImplementation(async () => ({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          title: 'Old title',
+          ...(currentDisplayName ? { displayName: currentDisplayName } : {}),
+          ...(summaryMetadata ? { metadata: summaryMetadata } : {}),
+        }),
+      ],
+      skipped: [],
+    }));
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: currentDetail,
+    }));
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    await vi.advanceTimersByTimeAsync(0);
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      container.querySelector('[data-testid="task-metadata-card"]')
+        ?.textContent,
+    ).toContain('暂无视频信息');
+    const listCalls = api.listTasks.mock.calls.length;
+    const getCalls = api.getTask.mock.calls.length;
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(api.listTasks.mock.calls.length).toBe(listCalls + 1);
+    expect(api.getTask.mock.calls.length).toBe(getCalls);
+
+    currentDisplayName = '后台新名称';
+    summaryMetadata = taskMetadata({ uploader: 'NewUp' });
+    currentDetail = {
+      ...SEVEN_PENDING,
+      displayName: currentDisplayName,
+      metadata: summaryMetadata,
+    };
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cardField(container, 'metadata-uploader')).toBe('NewUp');
+    expect(
+      container.querySelector('[data-testid="task-detail-name"]')?.textContent,
+    ).toBe('后台新名称');
+    expect(api.getTask.mock.calls.length).toBe(getCalls + 1);
+
+    const listCallsAfterMetadata = api.listTasks.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.listTasks.mock.calls.length).toBe(listCallsAfterMetadata);
+
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.listTasks.mock.calls.length).toBe(listCallsAfterMetadata);
+  });
+
+  it('keeps metadata polling after stage polling stops and clears both timers on cleanup', async () => {
+    vi.useFakeTimers();
+    const running: PanelDetail = {
+      stages: [
+        { name: 'environment', status: 'succeeded', code: null, message: null },
+        { name: 'link', status: 'succeeded', code: null, message: null },
+        { name: 'material', status: 'running', code: null, message: null },
+        ...['subtitle', 'package', 'manual', 'result'].map((name) => ({
+          name,
+          status: 'pending',
+          code: null,
+          message: null,
+        })),
+      ],
+    };
+    const finished: PanelDetail = {
+      stages: [
+        { name: 'environment', status: 'succeeded', code: null, message: null },
+        { name: 'link', status: 'succeeded', code: null, message: null },
+        { name: 'material', status: 'succeeded', code: null, message: null },
+        ...['subtitle', 'package', 'manual', 'result'].map((name) => ({
+          name,
+          status: 'pending',
+          code: null,
+          message: null,
+        })),
+      ],
+    };
+    const api = panelApi(running);
+    let currentDetail = running;
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: currentDetail,
+    }));
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    await vi.advanceTimersByTimeAsync(0);
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.getTask).toHaveBeenCalledTimes(1);
+
+    currentDetail = finished;
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(0);
+    const getCallsAfterStageStop = api.getTask.mock.calls.length;
+    const listCallsAfterStageStop = api.listTasks.mock.calls.length;
+    expect(getCallsAfterStageStop).toBeGreaterThanOrEqual(2);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.getTask.mock.calls.length).toBe(getCallsAfterStageStop);
+    expect(api.listTasks.mock.calls.length).toBeGreaterThan(
+      listCallsAfterStageStop,
+    );
+
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    const listCallsBeforeCleanup = api.listTasks.mock.calls.length;
+    const getCallsBeforeCleanup = api.getTask.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.listTasks.mock.calls.length).toBe(listCallsBeforeCleanup);
+    expect(api.getTask.mock.calls.length).toBe(getCallsBeforeCleanup);
+  });
+
+  it('stops metadata polling after 120 seconds without metadata progress and restarts on manual refresh', async () => {
+    vi.useFakeTimers();
+    const detail: PanelDetail = { ...SEVEN_PENDING };
+    const api = panelApi(detail);
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    await vi.advanceTimersByTimeAsync(0);
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.advanceTimersByTimeAsync(0);
+
+    await vi.advanceTimersByTimeAsync(120000);
+    const listCallsAfterTimeout = api.listTasks.mock.calls.length;
+    const getCallsAfterTimeout = api.getTask.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.listTasks.mock.calls.length).toBe(listCallsAfterTimeout);
+    expect(api.getTask.mock.calls.length).toBe(getCallsAfterTimeout);
+
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="metadata-refresh"]')
+      ?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const listCallsAfterManual = api.listTasks.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(api.listTasks.mock.calls.length).toBe(listCallsAfterManual + 1);
   });
 });

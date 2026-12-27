@@ -14,6 +14,7 @@
 | 2.2 | `npx vitest run tests/integration/task-orchestration.test.ts`；`npm run lint`；`npm run typecheck` | 50 项通过；lint 与 typecheck 退出 0 | 既有请求顺序断言过滤新增 `fetch-metadata`；`settle()` 同时等待后台元数据队列空闲，覆盖删除/重命名/刷新/补齐/link 入队与并发写回 |
 | 2.3 | `npx vitest run tests/integration/ipc-security.test.ts tests/integration/local-scaffold-flow.test.ts tests/integration/external-boundary.test.ts`；`npm run lint`；`npm run typecheck` | 3 个文件、31 项通过；lint 与 typecheck 退出 0 | 固定通道/preload 清单加入 3 个通道与 3 个方法；覆盖 origin、非法 id、重命名入参、错误透传、根目录不可用与 `tasks:list` 成功后非阻塞调度 |
 | 3.1 | `npx vitest run tests/unit/renderer-task-panel.test.ts`；`npm run lint`；`npm run typecheck` | 40 项通过；lint 与 typecheck 退出 0 | 新增本地搜索/主分区/联动子分区/五态状态筛选/清空、按主分区折叠分组与 `task-item-meta`、`displayName` 优先标签与 tooltip；既有列表/阶段/结果测试全部回归 |
+| 3.2 | `npx vitest run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts`；`npm run lint`；`npm run typecheck` | 2 个文件、75 项通过；lint 与 typecheck 退出 0 | 新增详情完整名称、元数据信息卡字段/占位/子分区缺失/简介 160 码点截断与切换重置/失败提示保留缓存/刷新按钮禁用与失败回载/独立 `metadataPollTimer` 摘要变化刷新与 120 秒无进展停止及手动恢复；浏览器面板测试补 `refreshTaskMetadata` 默认桩 |
 
 ## 规格一致性
 

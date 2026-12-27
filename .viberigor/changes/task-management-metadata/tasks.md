@@ -41,7 +41,7 @@
   - Verify: `npx vitest run tests/unit/renderer-task-panel.test.ts` 通过，`npm run typecheck` 通过
   - Depends on: 2.3
 
-- [ ] 3.2 详情任务名称、元数据信息卡、手动刷新与独立元数据轮询
+- [x] 3.2 详情任务名称、元数据信息卡、手动刷新与独立元数据轮询
   - Files: `src/renderer/task-panel.ts`、`src/renderer/styles.css`、`tests/unit/renderer-task-panel.test.ts`
   - Steps: 先写失败的测试覆盖：详情顶部 `task-detail-name` 完整有效名称不截断；`task-metadata-card` 展示主分区/子分区/标签/UP 主/发布时间/时长/播放/点赞/弹幕/简介，占位 `—`/`无标签`/`无简介`、子分区缺失不渲染该行、全部 `textContent`；简介 160 码点截断与展开/收起、按任务切换重置；无 `metadata` 显示 `暂无视频信息`，`metadata.status='failed'` 显示 `metadata-status` 固定提示并保留缓存；「刷新信息」禁用/`刷新中…`、成功后刷新详情与列表、失败显示 `METADATA_FETCH_FAILED` 并重新 `loadDetail`/`refreshList` 保留缓存；`metadataPollTimer` 独立于阶段 `pollTimer`，打开无运行阶段任务、阶段结束 `stopPolling()` 后元数据轮询继续，面板清理清理两个计时器，连续 120 秒无任务获得 metadata 自动停止且手动刷新/重开可恢复；列表轮询返回摘要变化时调用 `loadDetail` 把已打开卡片从“暂无视频信息”更新为完整字段 → 实现详情名称、信息卡、按钮、轮询与样式 → 回归阶段详情全部测试 → 运行测试与 typecheck
   - Verify: `npx vitest run tests/unit/renderer-task-panel.test.ts` 通过，`npm run typecheck` 通过

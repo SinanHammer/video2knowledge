@@ -938,3 +938,88 @@ ul {
   border-radius: var(--radius);
   background: var(--color-bg);
 }
+
+.task-detail-name {
+  margin: 0 0 8px;
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.task-metadata-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.metadata-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.metadata-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.metadata-refresh {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.metadata-empty,
+.metadata-status {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.metadata-status {
+  color: var(--color-danger, #b42318);
+}
+
+.metadata-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.metadata-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.metadata-field dt {
+  flex: 0 0 auto;
+  min-width: 48px;
+  color: var(--color-text-secondary);
+}
+
+.metadata-field dd {
+  flex: 1 1 120px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.metadata-description-toggle {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  font-size: 11px;
+}

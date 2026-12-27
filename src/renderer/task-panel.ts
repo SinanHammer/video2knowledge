@@ -110,6 +110,12 @@ export interface TaskApi {
     | { ok: true; task: TaskDetail }
     | { ok: false; code: string; message?: string }
   >;
+  refreshTaskMetadata(
+    taskId: string,
+  ): Promise<
+    | { ok: true; task: TaskDetail }
+    | { ok: false; code: string; message?: string }
+  >;
   saveUserResult(
     taskId: string,
     markdown: string,
@@ -169,6 +175,9 @@ const SUBTITLE_LABELS: Record<string, string> = {
 const CHAIN_ORDER = ['environment', 'link', 'material', 'subtitle', 'package'];
 const POLL_INTERVAL_MS = 1000;
 const TITLE_MAX_CODE_POINTS = 60;
+const DESCRIPTION_MAX_CODE_POINTS = 160;
+const METADATA_POLL_TIMEOUT_MS = 120_000;
+const METADATA_FAILED_HINT = '信息获取失败，可点击「刷新信息」重试';
 const UNCATEGORIZED = '未分类';
 const STATUS_FILTER_OPTIONS: ReadonlyArray<{
   value: TaskAggregateStatus | '';
@@ -219,6 +228,60 @@ function taskFullName(task: TaskSummary): string {
 
 function taskCategory(task: TaskSummary): string {
   return nonEmpty(task.metadata?.mainCategory) || UNCATEGORIZED;
+}
+
+function summarySignature(task: TaskSummary | undefined): string {
+  if (!task) {
+    return '';
+  }
+  const metadata = task.metadata;
+  return [
+    task.displayName ?? '',
+    task.title ?? '',
+    metadata ? `${metadata.lastAttemptAt}|${metadata.status}` : 'none',
+  ].join('\u0000');
+}
+
+function detailEffectiveName(
+  detail: TaskDetail,
+  summary: TaskSummary | undefined,
+  taskId: string,
+): string {
+  const displayName =
+    nonEmpty(detail.displayName) || nonEmpty(summary?.displayName);
+  if (displayName) {
+    return displayName;
+  }
+  const title = nonEmpty(detail.source?.title) || nonEmpty(summary?.title);
+  if (title) {
+    return title;
+  }
+  const bvid = nonEmpty(detail.source?.bvid) || nonEmpty(summary?.bvid);
+  if (bvid) {
+    const episodeNumber =
+      detail.source?.episodeNumber ?? summary?.episodeNumber;
+    return episodeNumber ? `${bvid} · P${episodeNumber}` : bvid;
+  }
+  return taskId;
+}
+
+function formatDuration(seconds: number | null | undefined): string {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) {
+    return '—';
+  }
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const mm = String(minutes).padStart(2, '0');
+  const ss = String(secs).padStart(2, '0');
+  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+function formatStatValue(value: number | null | undefined): string {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? String(value)
+    : '—';
 }
 
 function sortCategoryNames(names: Iterable<string>): string[] {
@@ -277,6 +340,13 @@ export function renderTaskPanel(
   let resultEditorTaskId: string | null = null;
   let resultEditor: HTMLTextAreaElement | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let metadataPollTimer: ReturnType<typeof setInterval> | null = null;
+  let metadataProgressAt = Date.now();
+  let metadataPendingIds = new Set<string>();
+  let metadataPollingPaused = false;
+  let metadataRefreshingTaskId: string | null = null;
+  let expandedDescriptionTaskId: string | null = null;
+  let activeSummarySignature = '';
   let closed = false;
   let searchQuery = '';
   let mainCategoryFilter = '';
@@ -294,6 +364,10 @@ export function renderTaskPanel(
     if (pollTimer !== null) {
       clearInterval(pollTimer);
       pollTimer = null;
+    }
+    if (metadataPollTimer !== null) {
+      clearInterval(metadataPollTimer);
+      metadataPollTimer = null;
     }
   };
 
@@ -495,6 +569,64 @@ export function renderTaskPanel(
     }
   }
 
+  function stopMetadataPolling(): void {
+    if (metadataPollTimer !== null) {
+      clearInterval(metadataPollTimer);
+      metadataPollTimer = null;
+    }
+  }
+
+  function startMetadataPolling(): void {
+    if (metadataPollTimer !== null) {
+      return;
+    }
+    metadataProgressAt = Date.now();
+    metadataPendingIds = new Set(
+      tasks
+        .filter((task) => task.metadata === undefined)
+        .map((task) => task.id),
+    );
+    metadataPollTimer = setInterval(() => {
+      if (closed) {
+        stopMetadataPolling();
+        return;
+      }
+      if (Date.now() - metadataProgressAt >= METADATA_POLL_TIMEOUT_MS) {
+        metadataPollingPaused = true;
+        stopMetadataPolling();
+        return;
+      }
+      void refreshList();
+    }, POLL_INTERVAL_MS);
+  }
+
+  function syncMetadataPolling(): void {
+    const missing = new Set(
+      tasks
+        .filter((task) => task.metadata === undefined)
+        .map((task) => task.id),
+    );
+    let progressed = false;
+    for (const id of metadataPendingIds) {
+      if (!missing.has(id)) {
+        progressed = true;
+        break;
+      }
+    }
+    metadataPendingIds = missing;
+    if (progressed) {
+      metadataProgressAt = Date.now();
+    }
+    if (missing.size === 0) {
+      stopMetadataPolling();
+      metadataPollingPaused = false;
+      return;
+    }
+    if (metadataPollTimer === null && !metadataPollingPaused) {
+      startMetadataPolling();
+    }
+  }
+
   function chainStartIndex(stages: TaskStageView[]): number {
     const order = CHAIN_ORDER.filter((name) =>
       stages.some((stage) => stage.name === name),
@@ -520,6 +652,185 @@ export function renderTaskPanel(
     return true;
   }
 
+  function buildMetadataCard(taskId: string, detail: TaskDetail): HTMLElement {
+    const card = document.createElement('section');
+    card.dataset.testid = 'task-metadata-card';
+    card.className = 'task-metadata-card';
+    const header = document.createElement('div');
+    header.className = 'metadata-header';
+    const title = document.createElement('h3');
+    title.className = 'metadata-title';
+    title.textContent = '视频信息';
+    const refresh = document.createElement('button');
+    refresh.type = 'button';
+    refresh.dataset.testid = 'metadata-refresh';
+    refresh.className = 'metadata-refresh';
+    const refreshing = metadataRefreshingTaskId === taskId;
+    refresh.disabled = refreshing;
+    refresh.textContent = refreshing ? '刷新中…' : '刷新信息';
+    refresh.addEventListener('click', () => {
+      if (metadataRefreshingTaskId === taskId) {
+        return;
+      }
+      metadataRefreshingTaskId = taskId;
+      metadataPollingPaused = false;
+      refresh.disabled = true;
+      refresh.textContent = '刷新中…';
+      void callRefreshMetadata(taskId);
+    });
+    header.append(title, refresh);
+    card.append(header);
+
+    const metadata = detail.metadata;
+    if (!metadata) {
+      const empty = document.createElement('p');
+      empty.dataset.testid = 'metadata-empty';
+      empty.className = 'metadata-empty';
+      empty.textContent = '暂无视频信息';
+      card.append(empty);
+      return card;
+    }
+    if (metadata.status === 'failed') {
+      const status = document.createElement('p');
+      status.dataset.testid = 'metadata-status';
+      status.className = 'metadata-status';
+      status.textContent = METADATA_FAILED_HINT;
+      card.append(status);
+    }
+    const fields = document.createElement('dl');
+    fields.className = 'metadata-fields';
+    const addField = (
+      label: string,
+      testid: string,
+      value: string,
+    ): HTMLElement => {
+      const row = document.createElement('div');
+      row.className = 'metadata-field';
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.dataset.testid = testid;
+      dd.textContent = value;
+      row.append(dt, dd);
+      fields.append(row);
+      return dd;
+    };
+    addField(
+      '主分区',
+      'metadata-main-category',
+      nonEmpty(metadata.mainCategory) || UNCATEGORIZED,
+    );
+    const subCategory = nonEmpty(metadata.subCategory);
+    if (subCategory) {
+      addField('子分区', 'metadata-sub-category', subCategory);
+    }
+    const rawTags = Array.isArray(metadata.tags) ? metadata.tags : [];
+    const tags = rawTags
+      .map((tag) => nonEmpty(tag))
+      .filter((tag) => tag.length > 0);
+    addField(
+      '标签',
+      'metadata-tags',
+      tags.length > 0 ? tags.join(' / ') : '无标签',
+    );
+    addField('UP 主', 'metadata-uploader', nonEmpty(metadata.uploader) || '—');
+    addField(
+      '发布时间',
+      'metadata-published-at',
+      nonEmpty(metadata.publishedAt) || '—',
+    );
+    addField(
+      '时长',
+      'metadata-duration',
+      formatDuration(metadata.durationSeconds),
+    );
+    addField(
+      '播放',
+      'metadata-stats-views',
+      formatStatValue(metadata.stats?.views),
+    );
+    addField(
+      '点赞',
+      'metadata-stats-likes',
+      formatStatValue(metadata.stats?.likes),
+    );
+    addField(
+      '弹幕',
+      'metadata-stats-danmaku',
+      formatStatValue(metadata.stats?.danmaku),
+    );
+    const description =
+      typeof metadata.description === 'string' ? metadata.description : '';
+    if (description.trim().length === 0) {
+      addField('简介', 'metadata-description', '无简介');
+    } else {
+      const points = [...description];
+      if (points.length > DESCRIPTION_MAX_CODE_POINTS) {
+        let expanded = expandedDescriptionTaskId === taskId;
+        const preview = `${points
+          .slice(0, DESCRIPTION_MAX_CODE_POINTS)
+          .join('')}…`;
+        const descriptionNode = addField(
+          '简介',
+          'metadata-description',
+          expanded ? description : preview,
+        );
+        const row = descriptionNode.parentElement;
+        if (row) {
+          const toggle = document.createElement('button');
+          toggle.type = 'button';
+          toggle.dataset.testid = 'metadata-description-toggle';
+          toggle.className = 'metadata-description-toggle';
+          toggle.textContent = expanded ? '收起' : '展开';
+          toggle.addEventListener('click', () => {
+            expanded = !expanded;
+            expandedDescriptionTaskId = expanded ? taskId : null;
+            descriptionNode.textContent = expanded ? description : preview;
+            toggle.textContent = expanded ? '收起' : '展开';
+          });
+          row.append(toggle);
+        }
+      } else {
+        addField('简介', 'metadata-description', description);
+      }
+    }
+    card.append(fields);
+    return card;
+  }
+
+  function callRefreshMetadata(taskId: string): void {
+    errorRegion.textContent = '';
+    void api
+      .refreshTaskMetadata(taskId)
+      .then((result) => {
+        if (closed) {
+          return;
+        }
+        if (metadataRefreshingTaskId === taskId) {
+          metadataRefreshingTaskId = null;
+        }
+        if (!result.ok) {
+          errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+          if (result.code === 'ROOT_UNAVAILABLE') {
+            showRootUnavailable(result.message);
+          }
+        }
+        void loadDetail(taskId);
+        void refreshList();
+      })
+      .catch((error) => {
+        if (closed) {
+          return;
+        }
+        if (metadataRefreshingTaskId === taskId) {
+          metadataRefreshingTaskId = null;
+        }
+        errorRegion.textContent = `刷新信息失败: ${(error as Error).message}`;
+        void loadDetail(taskId);
+        void refreshList();
+      });
+  }
+
   function renderDetail(
     taskId: string,
     detail: TaskDetail,
@@ -530,6 +841,16 @@ export function renderTaskPanel(
       resultEditor = null;
       resultEditorTaskId = null;
     }
+    const summary = tasks.find((task) => task.id === taskId);
+    const detailNameHeading = document.createElement('h2');
+    detailNameHeading.dataset.testid = 'task-detail-name';
+    detailNameHeading.className = 'task-detail-name';
+    detailNameHeading.textContent = detailEffectiveName(
+      detail,
+      summary,
+      taskId,
+    );
+    const metadataCard = buildMetadataCard(taskId, detail);
     const heading = document.createElement('h2');
     heading.textContent = '任务阶段';
     const stages = document.createElement('ul');
@@ -725,7 +1046,13 @@ export function renderTaskPanel(
       );
       extraNodes.push(deleteButton);
     }
-    detailRegion.append(heading, stages, ...extraNodes);
+    detailRegion.append(
+      detailNameHeading,
+      metadataCard,
+      heading,
+      stages,
+      ...extraNodes,
+    );
     schedulePolling(detail.stages);
   }
 
@@ -985,7 +1312,13 @@ export function renderTaskPanel(
   }
 
   function openTask(taskId: string): void {
+    if (activeTaskId !== taskId) {
+      expandedDescriptionTaskId = null;
+    }
     activeTaskId = taskId;
+    activeSummarySignature = summarySignature(
+      tasks.find((task) => task.id === taskId),
+    );
     if (resultEditorTaskId !== taskId) {
       resultEditor = null;
       resultEditorTaskId = null;
@@ -1167,6 +1500,7 @@ export function renderTaskPanel(
         result.code === 'ROOT_UNAVAILABLE'
       ) {
         // Root lost: surface the recovery state but keep already-loaded tasks.
+        stopMetadataPolling();
         showRootUnavailable(result.message);
         return;
       }
@@ -1185,9 +1519,19 @@ export function renderTaskPanel(
       }
       skipped = result.skipped;
       renderTasks();
+      if (activeTaskId !== null) {
+        const summary = tasks.find((task) => task.id === activeTaskId);
+        const signature = summarySignature(summary);
+        if (signature !== activeSummarySignature) {
+          activeSummarySignature = signature;
+          void loadDetail(activeTaskId);
+        }
+      }
+      syncMetadataPolling();
     } catch (error) {
       errorRegion.textContent = `加载任务失败: ${(error as Error).message}`;
       if ((error as Error).message.includes('根目录不可用')) {
+        stopMetadataPolling();
         showRootUnavailable((error as Error).message);
       }
     }
@@ -1218,6 +1562,7 @@ export function renderTaskPanel(
         if (result.created) {
           tasks.unshift(result.task);
           input.value = '';
+          metadataPollingPaused = false;
         }
         renderTasks();
         if (activeTaskId === null) {
