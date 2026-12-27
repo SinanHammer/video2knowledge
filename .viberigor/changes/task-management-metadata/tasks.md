@@ -15,7 +15,7 @@
 
 ## 2. 存储、编排与 IPC（检查点 2）
 
-- [ ] 2.1 TaskStore 按任务串行写队列、字段合并、原子 patch 与安全删除目录
+- [x] 2.1 TaskStore 按任务串行写队列、字段合并、原子 patch 与安全删除目录
   - Files: `src/pipeline/task-store.ts`、`tests/integration/task-store.test.ts`
   - Steps: 先写失败的测试：`patchTask` 在队列内重读当前记录、任务不存在返回 `undefined` 且不重建目录、清空 `displayName` 删除属性不回填；`updateTask` 与并发重命名/清空/元数据写回串行，磁盘最新的 `displayName`/`metadata` 优先（磁盘缺失则删除传入属性），`source.title` 采用磁盘非空优先于传入空值；两个并发写按 `taskId` 串行不互相覆盖；`deleteTaskDirectory` 拒绝非法 id、`record.id !== taskId` 或解析后路径越界，按自底向上先删内容再把 `task.json` 最后删除，`task.json` 删除前失败返回 `DELETE_TASK_FAILED` 且仍可读，只剩空目录移除失败时仍返回成功语义；现有读取/列表/未知字段透传回归 → 实现队列、`patchTask`、合并函数、`deleteTaskDirectory` → 运行测试与 typecheck
   - Verify: `npx vitest run tests/integration/task-store.test.ts` 通过，`npm run typecheck` 通过

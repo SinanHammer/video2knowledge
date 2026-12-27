@@ -1,15 +1,17 @@
-import {
+import fsPromises, {
   mkdir,
   mkdtemp,
   readdir,
   readFile,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskStore } from '../../src/pipeline/task-store.js';
+import type { TaskVideoMetadata } from '../../src/shared/task-schema.js';
 
 describe('TaskStore', () => {
   let taskRoot: string;
@@ -21,6 +23,7 @@ describe('TaskStore', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await rm(taskRoot, { recursive: true, force: true });
   });
 
@@ -265,5 +268,213 @@ describe('TaskStore', () => {
       path: 'source/attempt-002/video.mp4',
       lifecycle: 'partial',
     });
+  });
+
+  it('patchTask re-reads the current record, deletes cleared fields and never recreates a missing task', async () => {
+    const created = await store.createTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const id = created.task.id;
+    const taskFile = path.join(taskRoot, id, 'task.json');
+
+    const renamed = await store.patchTask(id, (task) => {
+      task.displayName = '新名称';
+      task.updatedAt = '2026-12-27T11:00:00.000Z';
+    });
+    expect(renamed?.displayName).toBe('新名称');
+    expect(
+      (JSON.parse(await readFile(taskFile, 'utf8')) as Record<string, unknown>)
+        .displayName,
+    ).toBe('新名称');
+
+    const cleared = await store.patchTask(id, (task) => {
+      delete task.displayName;
+    });
+    expect(cleared?.displayName).toBeUndefined();
+    const afterClear = JSON.parse(await readFile(taskFile, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    expect('displayName' in afterClear).toBe(false);
+
+    const missingId = '20261227T180000-BV1KSKwzJEEV-p1';
+    const missing = await store.patchTask(missingId, (task) => {
+      task.displayName = '不应写入';
+    });
+    expect(missing).toBeUndefined();
+    expect(await readdir(taskRoot)).toEqual([id]);
+  });
+
+  it('updateTask merges concurrent displayName, metadata and source.title with disk winning', async () => {
+    const created = await store.createTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const id = created.task.id;
+    const stale = created.task;
+    const metadata: TaskVideoMetadata = {
+      status: 'failed',
+      fetchedAt: null,
+      lastAttemptAt: '2026-12-27T11:00:00.000Z',
+      errorCode: 'METADATA_FETCH_FAILED',
+      tid: null,
+      tidV2: null,
+      mainCategory: '未分类',
+      subCategory: null,
+      tags: [],
+      uploader: null,
+      publishedAt: null,
+      durationSeconds: null,
+      stats: null,
+      description: null,
+    };
+    const successfulMetadata: TaskVideoMetadata = {
+      ...metadata,
+      status: 'ok',
+      fetchedAt: '2026-12-27T10:00:00.000Z',
+      errorCode: null,
+      mainCategory: '人工智能',
+      subCategory: 'AI学习',
+    };
+
+    const concurrent = await Promise.all([
+      store.patchTask(id, (task) => {
+        task.displayName = '并发名称';
+        task.metadata = metadata;
+      }),
+      store.updateTask({
+        ...stale,
+        source: { ...stale.source, title: '补写标题' },
+        stages: stale.stages.map((stage, index) =>
+          index === 0 ? { ...stage, status: 'succeeded' as const } : stage,
+        ),
+      }),
+    ]);
+    expect(concurrent[0]?.displayName).toBe('并发名称');
+
+    const taskFile = path.join(taskRoot, id, 'task.json');
+    let raw = JSON.parse(await readFile(taskFile, 'utf8')) as {
+      displayName?: string;
+      metadata?: TaskVideoMetadata;
+      source: { title: string };
+      stages: Array<{ status: string }>;
+    };
+    expect(raw.displayName).toBe('并发名称');
+    expect(raw.metadata?.status).toBe('failed');
+    expect(raw.source.title).toBe('补写标题');
+    expect(raw.stages[0]?.status).toBe('succeeded');
+
+    await store.patchTask(id, (task) => {
+      delete task.displayName;
+    });
+    await store.updateTask({
+      ...stale,
+      displayName: '旧自定义名称',
+      metadata: successfulMetadata,
+      source: { ...stale.source, title: '' },
+    });
+    raw = JSON.parse(await readFile(taskFile, 'utf8')) as typeof raw;
+    expect('displayName' in raw).toBe(false);
+    expect(raw.metadata?.status).toBe('failed');
+    expect(raw.source.title).toBe('补写标题');
+
+    await store.updateTask({
+      ...stale,
+      source: { ...stale.source, title: '另一个标题' },
+    });
+    raw = JSON.parse(await readFile(taskFile, 'utf8')) as typeof raw;
+    expect(raw.source.title).toBe('补写标题');
+  });
+
+  it('deleteTaskDirectory removes nested content and task.json last', async () => {
+    const created = await store.createTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const taskDirectory = path.join(taskRoot, created.task.id);
+    await mkdir(path.join(taskDirectory, 'source', 'attempt-001'), {
+      recursive: true,
+    });
+    await writeFile(
+      path.join(taskDirectory, 'source', 'attempt-001', 'video.mp4'),
+      'video',
+      'utf8',
+    );
+    await writeFile(path.join(taskDirectory, 'notes.md'), 'notes', 'utf8');
+
+    const deleted = await store.deleteTaskDirectory(created.task.id);
+
+    expect(deleted).toEqual({ ok: true });
+    expect(await readdir(taskRoot)).toEqual([]);
+    await expect(stat(taskDirectory)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('deleteTaskDirectory rejects invalid ids and records whose id does not match the path', async () => {
+    const invalid = await store.deleteTaskDirectory('../task');
+    expect(invalid).toMatchObject({ ok: false, code: 'INVALID_TASK_ID' });
+
+    const id = '20261227T180000-BV1KSKwzJEEV-p1';
+    const directory = path.join(taskRoot, id);
+    await mkdir(directory);
+    const record = await store.createTask('BV12345678901');
+    expect(record.ok).toBe(true);
+    if (!record.ok) {
+      return;
+    }
+    const mismatch = { ...record.task, id: '20261227T180000-BV1KSKwzJEEV-p2' };
+    const taskFile = path.join(directory, 'task.json');
+    await writeFile(taskFile, JSON.stringify(mismatch), 'utf8');
+
+    const result = await store.deleteTaskDirectory(id);
+    expect(result).toMatchObject({ ok: false, code: 'TASK_NOT_FOUND' });
+    expect(JSON.parse(await readFile(taskFile, 'utf8')).id).toBe(mismatch.id);
+  });
+
+  it('deleteTaskDirectory keeps task.json readable when removal fails before it', async () => {
+    const created = await store.createTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const id = created.task.id;
+    const taskDirectory = path.join(taskRoot, id);
+    const taskFile = path.join(taskDirectory, 'task.json');
+    const childFile = path.join(taskDirectory, 'blocked.txt');
+    await writeFile(childFile, 'locked', 'utf8');
+    const originalUnlink = fsPromises.unlink;
+    vi.spyOn(fsPromises, 'unlink').mockImplementation(async (target) => {
+      if (String(target) === childFile) {
+        throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+      }
+      return originalUnlink.call(fsPromises, target);
+    });
+
+    const result = await store.deleteTaskDirectory(id);
+
+    expect(result).toMatchObject({ ok: false, code: 'DELETE_TASK_FAILED' });
+    expect(JSON.parse(await readFile(taskFile, 'utf8')).id).toBe(id);
+    expect(await readFile(childFile, 'utf8')).toBe('locked');
+  });
+
+  it('deleteTaskDirectory treats a remaining empty directory as success once task.json is gone', async () => {
+    const created = await store.createTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const id = created.task.id;
+    const taskDirectory = path.join(taskRoot, id);
+    vi.spyOn(fsPromises, 'rmdir').mockRejectedValue(
+      Object.assign(new Error('EPERM'), { code: 'EPERM' }),
+    );
+
+    const result = await store.deleteTaskDirectory(id);
+
+    expect(result).toEqual({ ok: true });
+    expect(await readdir(taskDirectory)).toEqual([]);
   });
 });

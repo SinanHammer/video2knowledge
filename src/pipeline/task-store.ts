@@ -12,6 +12,7 @@ import type {
 } from '../shared/task-schema.js';
 import { TASK_STAGE_NAMES, toTaskSummary } from '../shared/task-schema.js';
 import { getDownloadError } from '../shared/download-contracts.js';
+import { isValidTaskId } from '../shared/task-id.js';
 
 export class RootUnavailableError extends Error {
   readonly code = 'ROOT_UNAVAILABLE' as const;
@@ -20,6 +21,60 @@ export class RootUnavailableError extends Error {
     super(message ?? getDownloadError('ROOT_UNAVAILABLE')!.message);
     this.name = 'RootUnavailableError';
   }
+}
+
+export type TaskPatchMutator = (
+  task: TaskRecord,
+) => TaskRecord | undefined | void;
+
+export type DeleteTaskDirectoryResult =
+  | { ok: true }
+  | {
+      ok: false;
+      code: 'INVALID_TASK_ID' | 'TASK_NOT_FOUND' | 'DELETE_TASK_FAILED';
+      message: string;
+    };
+
+function mergeConcurrentTaskFields(
+  incoming: TaskRecord,
+  disk: TaskRecord,
+): TaskRecord {
+  const merged: TaskRecord = {
+    ...incoming,
+    source: {
+      ...incoming.source,
+      title:
+        disk.source.title.length > 0
+          ? disk.source.title
+          : incoming.source.title,
+    },
+  };
+  if (typeof disk.displayName === 'string' && disk.displayName.length > 0) {
+    merged.displayName = disk.displayName;
+  } else {
+    delete merged.displayName;
+  }
+  if (disk.metadata !== undefined) {
+    merged.metadata = disk.metadata;
+  } else {
+    delete merged.metadata;
+  }
+  return merged;
+}
+
+async function removeEntryBottomUp(entryPath: string, isDirectory: boolean) {
+  if (!isDirectory) {
+    await fs.unlink(entryPath);
+    return;
+  }
+  const entries = await fs.readdir(entryPath, { withFileTypes: true });
+  for (const entry of entries) {
+    await removeEntryBottomUp(
+      path.join(entryPath, entry.name),
+      entry.isDirectory(),
+    );
+  }
+  await fs.rmdir(entryPath);
 }
 
 function initialStages(): TaskStage[] {
@@ -80,6 +135,7 @@ async function readTaskFile(
 
 export class TaskStore {
   private readonly provider: string | (() => string | Promise<string>);
+  private readonly writeQueues = new Map<string, Promise<void>>();
 
   constructor(taskRootPath: string | (() => string | Promise<string>)) {
     this.provider = taskRootPath;
@@ -89,6 +145,24 @@ export class TaskStore {
     return typeof this.provider === 'function'
       ? await this.provider()
       : this.provider;
+  }
+
+  private enqueueWrite<T>(
+    taskId: string,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    const previous = this.writeQueues.get(taskId) ?? Promise.resolve();
+    const run = previous.then(operation);
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.writeQueues.set(taskId, tail);
+    return run.finally(() => {
+      if (this.writeQueues.get(taskId) === tail) {
+        this.writeQueues.delete(taskId);
+      }
+    });
   }
 
   private async writeTask(task: TaskRecord): Promise<void> {
@@ -102,6 +176,25 @@ export class TaskStore {
       'utf8',
     );
     await fs.rename(temporaryPath, filePath);
+  }
+
+  private async readTaskFromDisk(
+    taskId: string,
+  ): Promise<TaskRecord | undefined> {
+    let taskRootPath: string;
+    try {
+      taskRootPath = await this.resolveTaskRoot();
+    } catch (error) {
+      throw new RootUnavailableError((error as Error).message);
+    }
+    try {
+      const result = await readTaskFile(
+        path.join(taskRootPath, taskId, 'task.json'),
+      );
+      return result.status === 'valid' ? result.value : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   async listTasks(): Promise<TaskListResult> {
@@ -282,7 +375,7 @@ export class TaskStore {
       updatedAt: timestamp,
     };
 
-    await this.writeTask(task);
+    await this.enqueueWrite(task.id, () => this.writeTask(task));
     return { ok: true, created: true, task };
   }
 
@@ -291,7 +384,113 @@ export class TaskStore {
   }
 
   async updateTask(task: TaskRecord): Promise<void> {
-    await this.writeTask(task);
+    await this.enqueueWrite(task.id, async () => {
+      const current = await this.readTaskFromDisk(task.id);
+      const next = current ? mergeConcurrentTaskFields(task, current) : task;
+      await this.writeTask(next);
+    });
+  }
+
+  async patchTask(
+    taskId: string,
+    mutator: TaskPatchMutator,
+  ): Promise<TaskRecord | undefined> {
+    if (!isValidTaskId(taskId)) {
+      return undefined;
+    }
+    return this.enqueueWrite(taskId, async () => {
+      const current = await this.readTaskFromDisk(taskId);
+      if (!current) {
+        return undefined;
+      }
+      const mutated = mutator(current);
+      const next = mutated ?? current;
+      await this.writeTask(next);
+      return next;
+    });
+  }
+
+  async deleteTaskDirectory(
+    taskId: string,
+  ): Promise<DeleteTaskDirectoryResult> {
+    if (!isValidTaskId(taskId)) {
+      return {
+        ok: false,
+        code: 'INVALID_TASK_ID',
+        message: '任务 ID 无效。',
+      };
+    }
+    return this.enqueueWrite(taskId, async () => {
+      let taskRootPath: string;
+      try {
+        taskRootPath = await this.resolveTaskRoot();
+      } catch (error) {
+        throw new RootUnavailableError((error as Error).message);
+      }
+      const resolvedRoot = path.resolve(taskRootPath);
+      try {
+        await fs.readdir(resolvedRoot);
+      } catch (error) {
+        throw new RootUnavailableError((error as Error).message);
+      }
+      const taskDirectory = path.resolve(resolvedRoot, taskId);
+      const relative = path.relative(resolvedRoot, taskDirectory);
+      if (
+        relative !== taskId ||
+        path.basename(taskDirectory) !== taskId ||
+        relative.startsWith('..') ||
+        path.isAbsolute(relative)
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_TASK_ID',
+          message: '任务 ID 无效。',
+        };
+      }
+
+      let parsed;
+      try {
+        parsed = await readTaskFile(path.join(taskDirectory, 'task.json'));
+      } catch {
+        return {
+          ok: false,
+          code: 'TASK_NOT_FOUND',
+          message: getDownloadError('TASK_NOT_FOUND')!.message,
+        };
+      }
+      if (parsed.status !== 'valid' || parsed.value.id !== taskId) {
+        return {
+          ok: false,
+          code: 'TASK_NOT_FOUND',
+          message: getDownloadError('TASK_NOT_FOUND')!.message,
+        };
+      }
+
+      try {
+        const entries = await fs.readdir(taskDirectory, {
+          withFileTypes: true,
+        });
+        for (const entry of entries) {
+          if (entry.name === 'task.json') {
+            continue;
+          }
+          await removeEntryBottomUp(
+            path.join(taskDirectory, entry.name),
+            entry.isDirectory(),
+          );
+        }
+        await fs.unlink(path.join(taskDirectory, 'task.json'));
+      } catch {
+        const info = getDownloadError('DELETE_TASK_FAILED')!;
+        return {
+          ok: false,
+          code: 'DELETE_TASK_FAILED',
+          message: info.message,
+        };
+      }
+      await fs.rmdir(taskDirectory).catch(() => undefined);
+      return { ok: true };
+    });
   }
 
   async getTask(taskId: string): Promise<TaskRecord | undefined> {

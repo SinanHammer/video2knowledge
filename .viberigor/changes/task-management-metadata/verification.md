@@ -10,6 +10,7 @@
 |---|---|---|---|
 | 1.1 | `npx vitest run tests/unit/task-schema.test.ts tests/unit/bilibili-zones.test.ts tests/unit/task-id.test.ts tests/unit/download-contracts.test.ts tests/integration/ipc-security.test.ts`；`npm run typecheck` | 5 个文件、35 项通过；typecheck 退出 0 | `main/ipc.ts` 改用共享 `isValidTaskId` |
 | 1.2 | `npx vitest run tests/unit/bili-metadata-client.test.ts tests/unit/stage-worker.test.ts tests/unit/stage-worker-pipeline.test.ts tests/unit/download-contracts.test.ts tests/integration/external-boundary.test.ts`；`npm run lint`；`npm run typecheck` | 5 个文件、55 项通过；lint 与 typecheck 退出 0 | 为 union 新增分支同步收窄 `tests/integration/task-orchestration.test.ts` 的既有假 runner（Files 漏列） |
+| 2.1 | `npx vitest run tests/integration/task-store.test.ts`；`npm run lint`；`npm run typecheck` | 17 项通过；lint 与 typecheck 退出 0 | 用 spy 模拟子文件删除失败与最终空目录 rmdir 失败，验证 `task.json` 最后删除及半删除边界 |
 
 ## 规格一致性
 
