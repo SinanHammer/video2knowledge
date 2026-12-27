@@ -27,7 +27,7 @@
   - Verify: `npx vitest run tests/integration/task-orchestration.test.ts` 通过，`npm run typecheck` 通过
   - Depends on: 1.2, 2.1
 
-- [ ] 2.3 新增三个任务 IPC 与 preload 暴露并更新安全清单
+- [x] 2.3 新增三个任务 IPC 与 preload 暴露并更新安全清单
   - Files: `src/main/ipc.ts`、`src/preload/index.ts`、`tests/integration/ipc-security.test.ts`
   - Steps: 先写失败的测试：固定通道列表包含 `tasks:delete`、`tasks:rename`、`tasks:refreshMetadata`，preload 暴露 `deleteTask`/`renameTask`/`refreshTaskMetadata`；未受信 origin 返回 `UNTRUSTED_SENDER`；非法 id 返回 `INVALID_TASK_ID`；根目录不可用经 `withRootGuard` 返回 `ROOT_UNAVAILABLE`；`tasks:rename` 非字符串/超长返回 `INVALID_DISPLAY_NAME` 与中文提示；`tasks:list` 成功返回后非阻塞调用 `scheduleMetadataBackfill`、根目录不可用或失败时不调用；`tasks:delete`/`refreshMetadata` 错误码透传 → 实现三个通道与 preload 方法（保持固定白名单，不新增通用 invoke）→ 运行安全与边界测试、typecheck
   - Verify: `npx vitest run tests/integration/ipc-security.test.ts tests/integration/local-scaffold-flow.test.ts tests/integration/external-boundary.test.ts` 通过，`npm run typecheck` 通过

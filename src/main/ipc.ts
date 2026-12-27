@@ -251,7 +251,11 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
 
   dependencies.ipcMain.handle('tasks:list', (event) =>
     trusted(event, () =>
-      withRootGuard(() => dependencies.taskStore.listTasks()),
+      withRootGuard(async () => {
+        const listed = await dependencies.taskStore.listTasks();
+        dependencies.taskOrchestration.scheduleMetadataBackfill(listed.tasks);
+        return listed;
+      }),
     ),
   );
 
@@ -290,6 +294,76 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
         }),
       taskId,
     ),
+  );
+
+  dependencies.ipcMain.handle('tasks:delete', (event, taskId: unknown) =>
+    trusted(
+      event,
+      (id) =>
+        withRootGuard(async () => {
+          if (!isValidTaskId(id)) {
+            return invalidTaskId();
+          }
+          const result = await dependencies.taskOrchestration.deleteTask(id);
+          if (!result.ok && result.code === 'ROOT_UNAVAILABLE') {
+            return rootUnavailable();
+          }
+          return result;
+        }),
+      taskId,
+    ),
+  );
+
+  dependencies.ipcMain.handle(
+    'tasks:rename',
+    (event, taskId: unknown, displayName: unknown) =>
+      trusted(
+        event,
+        (id, rawName) =>
+          withRootGuard(async () => {
+            if (!isValidTaskId(id)) {
+              return invalidTaskId();
+            }
+            if (typeof rawName !== 'string') {
+              const info = getDownloadError('INVALID_DISPLAY_NAME')!;
+              return { ok: false, code: info.code, message: info.message };
+            }
+            const result = await dependencies.taskOrchestration.renameTask(
+              id,
+              rawName,
+            );
+            if (result.ok) {
+              return { ok: true, task: toTaskSummary(result.task) };
+            }
+            if (result.code === 'ROOT_UNAVAILABLE') {
+              return rootUnavailable();
+            }
+            return result;
+          }),
+        taskId,
+        displayName,
+      ),
+  );
+
+  dependencies.ipcMain.handle(
+    'tasks:refreshMetadata',
+    (event, taskId: unknown) =>
+      trusted(
+        event,
+        (id) =>
+          withRootGuard(async () => {
+            if (!isValidTaskId(id)) {
+              return invalidTaskId();
+            }
+            const result =
+              await dependencies.taskOrchestration.refreshMetadata(id);
+            if (!result.ok && result.code === 'ROOT_UNAVAILABLE') {
+              return rootUnavailable();
+            }
+            return result;
+          }),
+        taskId,
+      ),
   );
 
   dependencies.ipcMain.handle('tasks:get', (event, taskId: unknown) =>

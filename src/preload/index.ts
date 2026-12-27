@@ -38,6 +38,11 @@ export function createPreloadApi(ipc: IpcRendererLike) {
         : ipc.invoke('tasks:retry', taskId, stageName, options),
     cancelStage: (taskId: string) => ipc.invoke('tasks:cancelStage', taskId),
     deleteVideo: (taskId: string) => ipc.invoke('tasks:deleteVideo', taskId),
+    deleteTask: (taskId: string) => ipc.invoke('tasks:delete', taskId),
+    renameTask: (taskId: string, displayName: string) =>
+      ipc.invoke('tasks:rename', taskId, displayName),
+    refreshTaskMetadata: (taskId: string) =>
+      ipc.invoke('tasks:refreshMetadata', taskId),
     saveUserResult: (taskId: string, markdown: string) =>
       ipc.invoke('results:saveUserResult', taskId, markdown),
     validateAndComplete: (taskId: string, markdown: string) =>

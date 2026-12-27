@@ -12,6 +12,7 @@
 | 1.2 | `npx vitest run tests/unit/bili-metadata-client.test.ts tests/unit/stage-worker.test.ts tests/unit/stage-worker-pipeline.test.ts tests/unit/download-contracts.test.ts tests/integration/external-boundary.test.ts`；`npm run lint`；`npm run typecheck` | 5 个文件、55 项通过；lint 与 typecheck 退出 0 | 为 union 新增分支同步收窄 `tests/integration/task-orchestration.test.ts` 的既有假 runner（Files 漏列） |
 | 2.1 | `npx vitest run tests/integration/task-store.test.ts`；`npm run lint`；`npm run typecheck` | 17 项通过；lint 与 typecheck 退出 0 | 用 spy 模拟子文件删除失败与最终空目录 rmdir 失败，验证 `task.json` 最后删除及半删除边界 |
 | 2.2 | `npx vitest run tests/integration/task-orchestration.test.ts`；`npm run lint`；`npm run typecheck` | 50 项通过；lint 与 typecheck 退出 0 | 既有请求顺序断言过滤新增 `fetch-metadata`；`settle()` 同时等待后台元数据队列空闲，覆盖删除/重命名/刷新/补齐/link 入队与并发写回 |
+| 2.3 | `npx vitest run tests/integration/ipc-security.test.ts tests/integration/local-scaffold-flow.test.ts tests/integration/external-boundary.test.ts`；`npm run lint`；`npm run typecheck` | 3 个文件、31 项通过；lint 与 typecheck 退出 0 | 固定通道/preload 清单加入 3 个通道与 3 个方法；覆盖 origin、非法 id、重命名入参、错误透传、根目录不可用与 `tasks:list` 成功后非阻塞调度 |
 
 ## 规格一致性
 

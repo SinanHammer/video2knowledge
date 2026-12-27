@@ -163,9 +163,12 @@ describe('local IPC security', () => {
       'settings:repairCorrupt',
       'tasks:cancelStage',
       'tasks:create',
+      'tasks:delete',
       'tasks:deleteVideo',
       'tasks:get',
       'tasks:list',
+      'tasks:refreshMetadata',
+      'tasks:rename',
       'tasks:retry',
     ]);
   });
@@ -200,6 +203,7 @@ describe('local IPC security', () => {
       'clearBrowserProfile',
       'copyToClipboard',
       'createTask',
+      'deleteTask',
       'deleteVideo',
       'getBiliLoginState',
       'getBrowserState',
@@ -211,7 +215,9 @@ describe('local IPC security', () => {
       'openBrowser',
       'openCustomBrowser',
       'refreshBiliLogin',
+      'refreshTaskMetadata',
       'removeBrowserEntry',
+      'renameTask',
       'repairCorrupt',
       'retryTask',
       'saveUserResult',
@@ -230,6 +236,12 @@ describe('local IPC security', () => {
     expect(invoke).toHaveBeenCalledWith('tasks:cancelStage', 't1');
     await api.deleteVideo('t1');
     expect(invoke).toHaveBeenCalledWith('tasks:deleteVideo', 't1');
+    await api.deleteTask('t1');
+    expect(invoke).toHaveBeenCalledWith('tasks:delete', 't1');
+    await api.renameTask('t1', '新名称');
+    expect(invoke).toHaveBeenCalledWith('tasks:rename', 't1', '新名称');
+    await api.refreshTaskMetadata('t1');
+    expect(invoke).toHaveBeenCalledWith('tasks:refreshMetadata', 't1');
     expect(api).not.toHaveProperty('ipcRenderer');
   });
 
@@ -255,7 +267,10 @@ describe('local IPC security', () => {
       'tasks:get',
       'tasks:retry',
       'tasks:cancelStage',
+      'tasks:delete',
       'tasks:deleteVideo',
+      'tasks:refreshMetadata',
+      'tasks:rename',
       'results:saveUserResult',
       'results:validateAndComplete',
       'packagePrompt:get',
@@ -279,6 +294,9 @@ describe('local IPC security', () => {
     await api.retryTask('t1', 'environment');
     await api.cancelStage('t1');
     await api.deleteVideo('t1');
+    await api.deleteTask('t1');
+    await api.renameTask('t1', '新名称');
+    await api.refreshTaskMetadata('t1');
     await api.saveUserResult('t1', '# 笔记');
     await api.validateAndComplete('t1', '# 笔记');
     await api.getBrowserState();
@@ -305,7 +323,7 @@ describe('local IPC security', () => {
     for (const [channel] of invoke.mock.calls) {
       expect(allowed.has(channel)).toBe(true);
     }
-    expect(invoke).toHaveBeenCalledTimes(26);
+    expect(invoke).toHaveBeenCalledTimes(29);
   });
 
   it('rejects login channels from a remote sender and reports unavailable without a runner', async () => {
@@ -847,6 +865,195 @@ describe('local IPC security', () => {
       ok: false,
       code: 'ROOT_UNAVAILABLE',
       message: getDownloadError('ROOT_UNAVAILABLE')!.message,
+    });
+  });
+
+  it('schedules metadata backfill after a successful list only', async () => {
+    const setup = await register();
+    const schedule = vi
+      .spyOn(setup.orchestration, 'scheduleMetadataBackfill')
+      .mockImplementation(() => undefined);
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const list = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:list',
+    );
+    expect(list).toBeDefined();
+
+    await expect(list!.listener(event)).resolves.toMatchObject({
+      tasks: [],
+    });
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(schedule).toHaveBeenCalledWith([]);
+
+    await rm(path.join(setup.directory, 'tasks'), {
+      recursive: true,
+      force: true,
+    });
+    await expect(list!.listener(event)).resolves.toMatchObject({
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+    });
+    expect(schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns ROOT_UNAVAILABLE from deletion, rename and metadata refresh when the root disappears', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const created = await setup.taskStore.createTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    await rm(path.join(setup.directory, 'tasks'), {
+      recursive: true,
+      force: true,
+    });
+    const { getDownloadError } =
+      await import('../../src/shared/download-contracts.js');
+    const expected = {
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+      message: getDownloadError('ROOT_UNAVAILABLE')!.message,
+    };
+    const remove = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:delete',
+    );
+    const rename = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:rename',
+    );
+    const refresh = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:refreshMetadata',
+    );
+
+    await expect(remove!.listener(event, created.task.id)).resolves.toEqual(
+      expected,
+    );
+    await expect(
+      rename!.listener(event, created.task.id, '有效名称'),
+    ).resolves.toEqual(expected);
+    await expect(refresh!.listener(event, created.task.id)).resolves.toEqual(
+      expected,
+    );
+  });
+
+  it('guards deletion, rename and metadata refresh by origin, id and input and passes through errors', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const remote = { senderFrame: { origin: 'https://chat.deepseek.com' } };
+    const remove = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:delete',
+    );
+    const rename = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:rename',
+    );
+    const refresh = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:refreshMetadata',
+    );
+    expect(remove).toBeDefined();
+    expect(rename).toBeDefined();
+    expect(refresh).toBeDefined();
+    const sampleId = '20261227T180000-BV1KSKwzJEEV-p1';
+    const { getDownloadError } =
+      await import('../../src/shared/download-contracts.js');
+    const invalidName = getDownloadError('INVALID_DISPLAY_NAME')!;
+
+    for (const [handler, args] of [
+      [remove!, [sampleId]],
+      [rename!, [sampleId, '名称']],
+      [refresh!, [sampleId]],
+    ] as const) {
+      await expect(handler.listener(remote, ...args)).resolves.toEqual({
+        ok: false,
+        code: 'UNTRUSTED_SENDER',
+      });
+      await expect(
+        handler.listener(event, '../settings.json', ...args.slice(1)),
+      ).resolves.toEqual({
+        ok: false,
+        code: 'INVALID_TASK_ID',
+        message: '任务 ID 无效。',
+      });
+      await expect(
+        handler.listener(event, 42, ...args.slice(1)),
+      ).resolves.toEqual({
+        ok: false,
+        code: 'INVALID_TASK_ID',
+        message: '任务 ID 无效。',
+      });
+    }
+
+    const created = await setup.taskStore.createTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const task = created.task;
+
+    for (const invalid of [123, null, '😀'.repeat(201)]) {
+      await expect(rename!.listener(event, task.id, invalid)).resolves.toEqual({
+        ok: false,
+        code: 'INVALID_DISPLAY_NAME',
+        message: invalidName.message,
+      });
+    }
+    const renamed = await rename!.listener(event, task.id, '  新   名称\t');
+    expect(renamed).toMatchObject({
+      ok: true,
+      task: { id: task.id, displayName: '新 名称' },
+    });
+    const storedAfterRename = await setup.taskStore.getTask(task.id);
+    expect(storedAfterRename?.displayName).toBe('新 名称');
+    expect(storedAfterRename?.source.title).toBe(task.source.title);
+
+    await expect(
+      refresh!.listener(event, '20261227T180000-BV1KSKwzJEEV-p9'),
+    ).resolves.toMatchObject({ ok: false, code: 'TASK_NOT_FOUND' });
+    await expect(refresh!.listener(event, task.id)).resolves.toEqual({
+      ok: false,
+      code: 'METADATA_FETCH_FAILED',
+      message: getDownloadError('METADATA_FETCH_FAILED')!.message,
+    });
+    const storedAfterRefresh = await setup.taskStore.getTask(task.id);
+    expect(storedAfterRefresh?.metadata?.status).toBe('failed');
+    expect(storedAfterRefresh?.metadata?.errorCode).toBe(
+      'METADATA_FETCH_FAILED',
+    );
+    expect(storedAfterRefresh?.stages).toEqual(task.stages);
+
+    const taskDirectory = path.join(setup.directory, 'tasks', task.id);
+    const foreignPid = process.platform === 'win32' ? 4 : 1;
+    await writeFile(
+      path.join(taskDirectory, 'task.lock'),
+      JSON.stringify({
+        schemaVersion: 1,
+        taskId: task.id,
+        ownerPid: foreignPid,
+        stage: 'material',
+        attemptId: 'attempt-001',
+        startedAt: new Date().toISOString(),
+      }),
+      'utf8',
+    );
+    await expect(remove!.listener(event, task.id)).resolves.toMatchObject({
+      ok: false,
+      code: 'STAGE_BUSY',
+    });
+    expect(await setup.taskStore.getTask(task.id)).toBeDefined();
+
+    await rm(path.join(taskDirectory, 'task.lock'));
+    await expect(remove!.listener(event, task.id)).resolves.toEqual({
+      ok: true,
+    });
+    expect((await setup.taskStore.listTasks()).tasks).toEqual([]);
+    await expect(remove!.listener(event, task.id)).resolves.toMatchObject({
+      ok: false,
+      code: 'TASK_NOT_FOUND',
     });
   });
 });
