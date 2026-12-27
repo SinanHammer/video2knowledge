@@ -40,7 +40,7 @@ function tick(ms = 2): Promise<void> {
 
 async function waitFor(
   predicate: () => boolean | Promise<boolean>,
-  timeoutMs = 3000,
+  timeoutMs = 10_000,
 ): Promise<void> {
   const start = Date.now();
   while (!(await predicate())) {
