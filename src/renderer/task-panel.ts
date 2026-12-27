@@ -213,7 +213,7 @@ export function renderTaskPanel(
   form.className = 'task-form';
   const input = document.createElement('input');
   input.dataset.testid = 'source-input';
-  input.placeholder = 'BV 号、B 站视频 URL 或 b23.tv 短链';
+  input.placeholder = '输入 BV 号、B 站 URL 或短链';
   const submit = document.createElement('button');
   submit.type = 'submit';
   submit.className = 'primary';
@@ -818,6 +818,7 @@ export function renderTaskPanel(
       resultEditor = null;
       resultEditorTaskId = null;
     }
+    renderTasks();
     hooks?.onActiveTaskChange?.(taskId, null);
     void loadDetail(taskId);
   }
@@ -831,6 +832,11 @@ export function renderTaskPanel(
       button.className = 'task-item';
       button.textContent = taskLabel(task);
       button.title = task.title?.trim() || taskLabel(task);
+      const active = task.id === activeTaskId;
+      button.dataset.active = active ? 'true' : 'false';
+      if (active) {
+        button.setAttribute('aria-current', 'true');
+      }
       button.addEventListener('click', () => openTask(task.id));
       item.append(button);
       list.append(item);

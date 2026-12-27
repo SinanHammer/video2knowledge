@@ -12,23 +12,23 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 23（功能：内置网页提示词接入适配网页的完整 v0.6.2 Skill 内容）已完成并归档，无进行中变更。
+- 活跃执行段：执行段 24（L1：任务管理界面布局与信息层级优化）已完成，无进行中变更。
 
 - 分支：main。
 
-- 当前阶段与步骤：执行段 23 S23-7 沉淀与归档完成；需求目录已归档到 `.viberigor/changes/archive/2026-12-27-task-package-skill-prompt/`。
+- 当前阶段与步骤：执行段 24 L1 直接修改完成；定向与全量测试、lint、typecheck 通过；界面预览已核对。
 
-- 当前需求及其目录：无（执行段 23 已关闭）。
+- 当前需求及其目录：无（L1 任务，不建需求目录）。
 
-- 下一步骤：执行段 23 已关闭；下次任务回到阶段 1。
+- 下一步骤：执行段 24 已关闭；下次任务回到阶段 1。
 
-- 下一动作：向用户汇报结果，等待新打包版真实浏览器人工验收；推送/PR/合并/发布需用户当次明确同意。
+- 下一动作：向用户汇报结果，等待用户本地重启应用验收；推送/PR/合并/发布需用户当次明确同意。
 
-- 本任务起点提交与最近一次提交：执行段 23 起点 `7beb4bf`；任务起点 `6e678fc`；最近提交 `7005ea3`（阶段 6 规格同步与交付说明），阶段 7 归档提交待做。
+- 本任务起点提交与最近一次提交：本任务起点 `9bcf404`；最近提交 `9bcf404`（执行段 23 归档），本执行段 L1 提交信息 `feat(ui): optimize task panel layout and hierarchy`。
 
-- 阻塞与所需输入：无阻塞；打包前需关闭运行中的应用（out 目录被锁）；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：无阻塞；未运行 `npm run make`（运行中的打包应用占用 `out` 目录，且本次仅改 renderer 样式与列表选中态）；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-27 16:00:00 +08:00。
+- 最后更新时间：2026-12-27 16:40:00 +08:00。
 
 
 
@@ -1342,3 +1342,17 @@
 | S23-5 | 回归与审查 | 规格一致性、六类验证、提交信息、独立代码审查和 QA 全部记录并有证据 | vr-spec-verify、vr-code-review、vr-verify-done | 已完成 | 规格一致性 0 CRITICAL/WARNING/SUGGESTION；独立审查 0 CRITICAL/2 WARNING/3 SUGGESTION 全部修复并补回归测试；`npm test` 43 files / 475 passed / 3 skipped，lint/typecheck/make 通过；QA/验收记录已写 | 提交阶段 5 修复记录并进入阶段 6 |
 | S23-6 | 交付 | 正式规格同步、PRD 回写、变更说明与提交 | vr-spec-sync、vr-git | 已完成 | 正式规格已按规格变更同步；PRD R6/R8 已回写；`verification.md` 交付节已写规格同步报告、变更说明与 PR/合并/发布未做原因；提交阶段 6 产物 `7005ea3` | 进入阶段 7 归档 |
 | S23-7 | 沉淀与归档 | 写 knowledge.md、归档需求目录、更新 baseline.md 与执行记录并提交 | vr-spec-archive、vr-test-baseline | 已完成 | `knowledge.md` 已写并归档；`baseline.md` 基于 `7005ea3`（43 files / 475 passed / 3 skipped）；`git mv` 归档到 `.viberigor/changes/archive/2026-12-27-task-package-skill-prompt/`；正式规格已同步；阶段 7 提交后执行段 23 关闭 | 无（执行段关闭） |
+
+## 执行段 24
+
+- 类型：界面改进（任务管理界面布局与信息层级优化）。
+- 需求目录：无（L1 任务，不建需求目录）。
+- 任务等级：L1（C1/R1，仅 renderer 样式与列表选中态，不改 IPC、数据契约与业务行为）。
+- 起点：`9bcf404`。
+- 用户确认：范围选「布局与信息层级优化（推荐）」；创建表单选「单行紧凑（推荐）」。
+- 实现：
+  - `src/renderer/task-panel.ts`：创建输入占位改为「输入 BV 号、B 站 URL 或短链」；任务列表项写入 `data-active` 与 `aria-current`，打开/切换任务时重绘列表以移动选中标记。
+  - `src/renderer/styles.css`：任务面板内边距 24px→16px；创建按钮内边距收紧；空错误区不占行；任务列表与阶段卡片间距/内边距收紧；选中任务高亮；任务详情与标题间距收紧；阶段次要信息行改为「尝试次数 + 错误码徽标 + 重试按钮」同一行，说明与操作指引紧凑排列，保留全部 `data-testid` 与文本。
+  - `tests/unit/renderer-task-panel.test.ts`：新增列表选中态随切换移动的用例。
+- 验证：定向 `renderer-task-panel.test.ts` 36 passed；全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 43 files / 476 passed / 3 skipped；`npm run lint`、`npm run typecheck` 退出 0；用 Electron 离屏截图核对 380px 侧栏下表单不截断、7 个阶段一屏可见、失败阶段次要信息为 3 行紧凑布局。
+- 未解决：未运行 `npm run make`（运行中的应用占用 `out` 目录，且本次未改主进程/打包内容）；用户本地重启应用后可目视确认新样式；推送/PR/合并/发布未做（需用户当次明确同意）。

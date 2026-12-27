@@ -2101,4 +2101,58 @@ describe('task panel stage feedback', () => {
     ).__taskPanelCleanup?.();
     container.remove();
   });
+
+  it('marks the active task in the list and moves the marker when another task is opened', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const api = panelApi(SEVEN_PENDING);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        {
+          id: 't1',
+          bvid: 'BV1pGCHzdErG',
+          episodeNumber: 1,
+          title: '任务一',
+          currentStage: 'environment',
+          createdAt: '2026-12-24T00:00:00.000Z',
+        },
+        {
+          id: 't2',
+          bvid: 'BV1pGCHzdErH',
+          episodeNumber: 2,
+          title: '任务二',
+          currentStage: 'link',
+          createdAt: '2026-12-24T00:01:00.000Z',
+        },
+      ],
+      skipped: [],
+    });
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    const items = () =>
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>(
+          '[data-testid="task-item"]',
+        ),
+      );
+    await vi.waitFor(() => expect(items()).toHaveLength(2));
+    expect(items()[0]?.dataset.active).toBe('false');
+    expect(items()[0]?.getAttribute('aria-current')).toBeNull();
+
+    items()[0]?.click();
+    await vi.waitFor(() => expect(items()[0]?.dataset.active).toBe('true'));
+    expect(items()[0]?.getAttribute('aria-current')).toBe('true');
+    expect(items()[1]?.dataset.active).toBe('false');
+
+    items()[1]?.click();
+    await vi.waitFor(() => expect(items()[1]?.dataset.active).toBe('true'));
+    expect(items()[1]?.getAttribute('aria-current')).toBe('true');
+    expect(items()[0]?.dataset.active).toBe('false');
+    expect(items()[0]?.getAttribute('aria-current')).toBeNull();
+
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    container.remove();
+  });
 });
