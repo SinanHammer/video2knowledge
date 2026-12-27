@@ -1323,10 +1323,13 @@
   - `2026-12-27` `S23-1`：澄清结论清单经用户回复“ok”认可；已生成 `change.yaml` 与 `proposal.md`，等待阶段 1 门禁确认。
   - `2026-12-27` `S23-1`：用户回复“ok”确认阶段 1 提案；阶段 1 提交 `d75d249`；进入阶段 2。
   - `2026-12-27` `S23-2`：已生成 `design.md`（D1–D6），等待阶段 2 门禁确认。
+  - `2026-12-27` `S23-2`：用户要求“一口气实现，选择按默认的”，阶段 2 设计按默认确认；提交 `b150d86`；进入阶段 3。
+  - `2026-12-27` `S23-3`：已生成 `subtitle-evidence-package` 与 `browser-workspace` 规格变更及 `tasks.md`（3 个任务）。
 
 ### 步骤表
 
 | 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
 |---|---|---|---|---|---|---|
 | S23-1 | 需求与分级 | 范围、验收、等级清楚；用户确认提案 | vr-clarify、vr-spec-propose | 已完成 | 已生成 `change.yaml` 与 `proposal.md`；L2（C2/R2）；用户回复“ok”；提交 `d75d249` | 进入阶段 2 |
-| S23-2 | 方案 | 生成 `design.md`，确认规则组织、提示词结构、版本兼容与回退 | vr-spec-propose | 待确认 | 已生成 `.viberigor/changes/task-package-skill-prompt/design.md`；D1–D6：规范内嵌 instructions.md、v0.6 模板适配分块、提示词加自检段、版本升 1.1.0 不迁移旧包 | 用户确认后提交阶段 2 并进入阶段 3 |
+| S23-2 | 方案 | 生成 `design.md`，确认规则组织、提示词结构、版本兼容与回退 | vr-spec-propose | 已完成 | 已生成 `.viberigor/changes/task-package-skill-prompt/design.md`；D1–D6：规范内嵌 instructions.md、v0.6 模板适配分块、提示词加自检段、版本升 1.1.0 不迁移旧包；用户“一口气实现，选择按默认的”；提交 `b150d86` | 进入阶段 3 |
+| S23-3 | 规格与任务 | 生成规格变更与 `tasks.md`，任务可验证、无循环依赖 | vr-spec-propose | 已完成 | 已生成 `specs/subtitle-evidence-package/spec.md`（MODIFIED 七文件需求）、`specs/browser-workspace/spec.md`（MODIFIED 提示词复制需求）、`tasks.md`（3 个任务，1.1→2.1→3.1） | 提交阶段 3 并进入阶段 4 |
