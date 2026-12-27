@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SettingsApi } from '../../src/renderer/settings-panel.js';
+import type {
+  TaskSummary as PanelTaskSummary,
+  TaskVideoMetadata,
+} from '../../src/renderer/task-panel.js';
 
 // Every legacy task-panel mock is completed with the browser preload API and
 // the retry channel so `renderApplication` can always render both panels.
@@ -555,10 +559,14 @@ interface PanelStage {
 
 interface PanelDetail {
   stages: PanelStage[];
+  displayName?: string;
+  metadata?: TaskVideoMetadata;
   source?: {
     bvid: string;
     episodeNumber: number;
     durationSeconds: number | null;
+    title?: string;
+    uploader?: string;
   };
   subtitle?: {
     path: string | null;
@@ -654,19 +662,25 @@ function panelApi(
         createdAt: '2026-12-24T00:00:00.000Z',
       },
     })),
-    listTasks: vi.fn(async () => ({
-      tasks: [
-        {
-          id: 't1',
-          bvid: 'BV12345678901',
-          episodeNumber: 1,
-          title: '',
-          currentStage: 'environment',
-          createdAt: '2026-12-24T00:00:00.000Z',
-        },
-      ],
-      skipped: [],
-    })),
+    listTasks: vi.fn(
+      async (): Promise<{
+        ok?: true;
+        tasks: PanelTaskSummary[];
+        skipped: Array<{ path: string; reason: string }>;
+      }> => ({
+        tasks: [
+          {
+            id: 't1',
+            bvid: 'BV12345678901',
+            episodeNumber: 1,
+            title: '',
+            currentStage: 'environment',
+            createdAt: '2026-12-24T00:00:00.000Z',
+          },
+        ],
+        skipped: [],
+      }),
+    ),
     getTask: vi.fn(async () => ({ ok: true as const, task: detail })),
     saveUserResult: extra.saveUserResult
       ? vi.fn(extra.saveUserResult)
@@ -2154,5 +2168,462 @@ describe('task panel stage feedback', () => {
       window as unknown as { __taskPanelCleanup?: () => void }
     ).__taskPanelCleanup?.();
     container.remove();
+  });
+});
+
+function taskSummary(
+  overrides: Partial<PanelTaskSummary> & { id: string },
+): PanelTaskSummary {
+  return {
+    bvid: 'BV12345678901',
+    currentStage: 'environment',
+    createdAt: '2026-12-24T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function taskMetadata(
+  overrides: Partial<TaskVideoMetadata> = {},
+): TaskVideoMetadata {
+  return {
+    status: 'ok',
+    fetchedAt: '2026-12-24T00:00:00.000Z',
+    lastAttemptAt: '2026-12-24T00:00:00.000Z',
+    errorCode: null,
+    tid: 1,
+    tidV2: 2096,
+    mainCategory: '科技',
+    subCategory: 'AI学习',
+    tags: ['人工智能', '科技猎手', '小白', '额外标签'],
+    uploader: 'TechUp',
+    publishedAt: '2026-12-20T00:00:00.000Z',
+    durationSeconds: 120,
+    stats: { views: 10, likes: 2, danmaku: 1 },
+    description: '一个简介',
+    ...overrides,
+  };
+}
+
+describe('task panel list organization', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="panel"></main>';
+  });
+
+  afterEach(() => {
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+  });
+
+  async function mountPanel(api: ReturnType<typeof panelApi>) {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    return container;
+  }
+
+  function taskButtons(container: HTMLElement) {
+    return Array.from(
+      container.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="task-item"]',
+      ),
+    );
+  }
+
+  function groupHeaders(container: HTMLElement) {
+    return Array.from(
+      container.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="task-group-header"]',
+      ),
+    );
+  }
+
+  function searchTasks(container: HTMLElement, query: string) {
+    const input = container.querySelector<HTMLInputElement>(
+      '[data-testid="task-search"]',
+    )!;
+    input.value = query;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function chooseFilter(container: HTMLElement, testid: string, value: string) {
+    const select = container.querySelector<HTMLSelectElement>(
+      `[data-testid="${testid}"]`,
+    )!;
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  it('labels tasks by displayName, title or default, keeps full tooltip and sibling meta', async () => {
+    const longTitle = '长'.repeat(65);
+    const api = panelApi({ stages: [] });
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't-display',
+          displayName: '自定义名称',
+          title: '原始标题',
+          metadata: taskMetadata(),
+          createdAt: '2026-12-24T00:03:00.000Z',
+        }),
+        taskSummary({
+          id: 't-title',
+          title: longTitle,
+          createdAt: '2026-12-24T00:02:00.000Z',
+        }),
+        taskSummary({
+          id: 't-default',
+          bvid: 'BV1pGCHzdErG',
+          episodeNumber: 2,
+          createdAt: '2026-12-24T00:01:00.000Z',
+        }),
+      ],
+      skipped: [],
+    });
+    const container = await mountPanel(api);
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(3));
+    const buttons = taskButtons(container);
+    const display = buttons.find(
+      (button) => button.textContent === '自定义名称',
+    )!;
+    expect(display).toBeDefined();
+    expect(display.title).toBe('自定义名称');
+    const meta = display.parentElement?.querySelector(
+      '[data-testid="task-item-meta"]',
+    );
+    expect(meta).not.toBeNull();
+    expect(meta?.parentElement).toBe(display.parentElement);
+    expect(meta?.textContent).toContain('AI学习');
+    expect(meta?.textContent).toContain('人工智能');
+    expect(meta?.textContent).not.toContain('额外标签');
+
+    const titleButton = buttons.find((button) =>
+      (button.textContent ?? '').endsWith('…'),
+    )!;
+    expect(titleButton).toBeDefined();
+    expect([...(titleButton.textContent ?? '')]).toHaveLength(61);
+    expect(titleButton.title).toBe(longTitle);
+    expect(
+      titleButton.parentElement?.querySelector(
+        '[data-testid="task-item-meta"]',
+      ),
+    ).toBeNull();
+    expect(
+      buttons.some((button) => button.textContent === 'BV1pGCHzdErG · P2'),
+    ).toBe(true);
+  });
+
+  it('filters locally by case-insensitive search across task and metadata fields without IPC', async () => {
+    const api = panelApi({ stages: [] });
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't-match',
+          title: 'Rust 异步编程',
+          displayName: '我的 AI 笔记',
+          bvid: 'BV1AbCdEfGhI',
+          metadata: taskMetadata({
+            mainCategory: '科技',
+            subCategory: 'AI学习',
+            uploader: 'TechUp',
+            tags: ['RustLang', '人工智能'],
+          }),
+        }),
+        taskSummary({
+          id: 't-other',
+          title: 'Cooking',
+          bvid: 'BV1zzzzzzzzz',
+          metadata: taskMetadata({
+            mainCategory: '生活',
+            subCategory: '美食',
+            uploader: 'Chef',
+            tags: ['Food'],
+          }),
+        }),
+        taskSummary({
+          id: 't-plain',
+          title: 'Alpha',
+          bvid: 'BV1NoMeta0001',
+          createdAt: '2026-12-23T00:00:00.000Z',
+        }),
+      ],
+      skipped: [],
+    });
+    const container = await mountPanel(api);
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(3));
+    expect(api.listTasks).toHaveBeenCalledTimes(1);
+
+    for (const query of [
+      'RUST',
+      'techup',
+      'ai学习',
+      '我的 ai',
+      'rustlang',
+      'bv1abc',
+    ]) {
+      searchTasks(container, query);
+      await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(1));
+      expect(taskButtons(container)[0]?.title).toBe('我的 AI 笔记');
+    }
+    for (const query of ['美食', '生活', 'food']) {
+      searchTasks(container, query);
+      await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(1));
+      expect(taskButtons(container)[0]?.title).toBe('Cooking');
+    }
+
+    searchTasks(container, 'customname');
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(0));
+
+    searchTasks(container, 'bv1nometa');
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(1));
+    expect(taskButtons(container)[0]?.textContent).toBe('Alpha');
+
+    searchTasks(container, '   ');
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(3));
+    expect(api.listTasks).toHaveBeenCalledTimes(1);
+    expect(api.getTask).not.toHaveBeenCalled();
+  });
+
+  it('combines main category, linked subcategory and five-state filters and clears back to all', async () => {
+    const api = panelApi({ stages: [] });
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          title: 'One',
+          status: 'completed',
+          metadata: taskMetadata({
+            mainCategory: '科技',
+            subCategory: 'AI学习',
+          }),
+        }),
+        taskSummary({
+          id: 't2',
+          title: 'Two',
+          status: 'failed',
+          metadata: taskMetadata({
+            mainCategory: '科技',
+            subCategory: '编程',
+          }),
+        }),
+        taskSummary({
+          id: 't3',
+          title: 'Three',
+          status: 'running',
+          metadata: taskMetadata({
+            mainCategory: '生活',
+            subCategory: '美食',
+          }),
+        }),
+        taskSummary({
+          id: 't4',
+          title: 'Four',
+          status: 'pending',
+        }),
+        taskSummary({
+          id: 't5',
+          title: 'Five',
+          status: 'needs_user',
+          metadata: taskMetadata({
+            mainCategory: '科技',
+            subCategory: 'AI学习',
+          }),
+        }),
+      ],
+      skipped: [],
+    });
+    const container = await mountPanel(api);
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(5));
+
+    const mainOptions = Array.from(
+      container.querySelectorAll<HTMLOptionElement>(
+        '[data-testid="task-filter-main-category"] option',
+      ),
+    );
+    expect(mainOptions.map((option) => option.value)).toEqual([
+      '',
+      '科技',
+      '生活',
+      '未分类',
+    ]);
+    const statusOptions = Array.from(
+      container.querySelectorAll<HTMLOptionElement>(
+        '[data-testid="task-filter-status"] option',
+      ),
+    );
+    expect(
+      statusOptions.map((option) => [option.value, option.textContent]),
+    ).toEqual([
+      ['', '全部'],
+      ['pending', '待执行'],
+      ['running', '执行中'],
+      ['failed', '失败'],
+      ['needs_user', '需处理'],
+      ['completed', '已完成'],
+    ]);
+
+    chooseFilter(container, 'task-filter-main-category', '科技');
+    await vi.waitFor(() =>
+      expect(
+        taskButtons(container).map((button) => button.textContent),
+      ).toEqual(['One', 'Two', 'Five']),
+    );
+    const subOptions = Array.from(
+      container.querySelectorAll<HTMLOptionElement>(
+        '[data-testid="task-filter-sub-category"] option',
+      ),
+    );
+    expect(subOptions.map((option) => option.value)).toEqual([
+      '',
+      '编程',
+      'AI学习',
+    ]);
+
+    chooseFilter(container, 'task-filter-sub-category', 'AI学习');
+    chooseFilter(container, 'task-filter-status', 'completed');
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(1));
+    expect(taskButtons(container)[0]?.textContent).toBe('One');
+
+    searchTasks(container, 'five');
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(0));
+    searchTasks(container, 'one');
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(1));
+    expect(taskButtons(container)[0]?.textContent).toBe('One');
+
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-filter-clear"]')
+      ?.click();
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(5));
+    expect(
+      container.querySelector<HTMLInputElement>('[data-testid="task-search"]')
+        ?.value,
+    ).toBe('');
+    expect(
+      container.querySelector<HTMLSelectElement>(
+        '[data-testid="task-filter-main-category"]',
+      )?.value,
+    ).toBe('');
+    expect(
+      container.querySelector<HTMLSelectElement>(
+        '[data-testid="task-filter-sub-category"]',
+      )?.value,
+    ).toBe('');
+    expect(
+      container.querySelector<HTMLSelectElement>(
+        '[data-testid="task-filter-status"]',
+      )?.value,
+    ).toBe('');
+
+    chooseFilter(container, 'task-filter-sub-category', '编程');
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(1));
+    chooseFilter(container, 'task-filter-main-category', '生活');
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(1));
+    expect(taskButtons(container)[0]?.textContent).toBe('Three');
+    expect(
+      container.querySelector<HTMLSelectElement>(
+        '[data-testid="task-filter-sub-category"]',
+      )?.value,
+    ).toBe('');
+  });
+
+  it('groups by main category with uncategorized last and remembers collapse only in the panel session', async () => {
+    const api = panelApi({ stages: [] });
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          title: 'Alpha 1',
+          status: 'completed',
+          metadata: taskMetadata({ mainCategory: 'Alpha', subCategory: 'A' }),
+          createdAt: '2026-12-24T00:03:00.000Z',
+        }),
+        taskSummary({
+          id: 't2',
+          title: '未分类 1',
+          status: 'pending',
+          createdAt: '2026-12-24T00:02:00.000Z',
+        }),
+        taskSummary({
+          id: 't3',
+          title: 'Beta 1',
+          status: 'completed',
+          metadata: taskMetadata({ mainCategory: 'Beta', subCategory: 'B' }),
+          createdAt: '2026-12-24T00:01:30.000Z',
+        }),
+        taskSummary({
+          id: 't4',
+          title: 'Alpha 2',
+          status: 'failed',
+          metadata: taskMetadata({ mainCategory: 'Alpha', subCategory: 'A' }),
+          createdAt: '2026-12-24T00:01:00.000Z',
+        }),
+      ],
+      skipped: [],
+    });
+    const container = await mountPanel(api);
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(4));
+    const headers = groupHeaders(container);
+    expect(headers.map((header) => header.textContent)).toEqual([
+      'Alpha (2)',
+      'Beta (1)',
+      '未分类 (1)',
+    ]);
+    expect(
+      headers.every(
+        (header) => header.getAttribute('aria-expanded') === 'true',
+      ),
+    ).toBe(true);
+    const alphaGroup = headers[0]!.closest('li')!;
+    expect(
+      Array.from(
+        alphaGroup.querySelectorAll<HTMLButtonElement>(
+          '[data-testid="task-item"]',
+        ),
+      ).map((button) => button.textContent),
+    ).toEqual(['Alpha 1', 'Alpha 2']);
+
+    headers[0]!.click();
+    expect(groupHeaders(container)[0]?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(taskButtons(container).map((button) => button.textContent)).toEqual([
+      'Beta 1',
+      '未分类 1',
+    ]);
+
+    chooseFilter(container, 'task-filter-status', 'completed');
+    await vi.waitFor(() =>
+      expect(
+        groupHeaders(container).map((header) => header.textContent),
+      ).toEqual(['Alpha (1)', 'Beta (1)']),
+    );
+    expect(groupHeaders(container)[0]?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(taskButtons(container).map((button) => button.textContent)).toEqual([
+      'Beta 1',
+    ]);
+
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-filter-clear"]')
+      ?.click();
+    await vi.waitFor(() => expect(groupHeaders(container)).toHaveLength(3));
+    expect(groupHeaders(container)[0]?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    document.body.innerHTML = '<main id="panel"></main>';
+    const rebuilt = await mountPanel(api);
+    await vi.waitFor(() => expect(groupHeaders(rebuilt)).toHaveLength(3));
+    expect(groupHeaders(rebuilt)[0]?.getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    expect(taskButtons(rebuilt)).toHaveLength(4);
   });
 });

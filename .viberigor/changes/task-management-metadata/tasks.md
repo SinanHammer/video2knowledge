@@ -35,7 +35,7 @@
 
 ## 3. 渲染层（检查点 3）
 
-- [ ] 3.1 任务列表搜索、筛选、分区折叠分组与任务项映射
+- [x] 3.1 任务列表搜索、筛选、分区折叠分组与任务项映射
   - Files: `src/renderer/task-panel.ts`、`src/renderer/styles.css`、`tests/unit/renderer-task-panel.test.ts`
   - Steps: 先写失败的 DOM 测试覆盖：渲染层类型对齐共享 `TaskSummary`/`TaskVideoMetadata`/`TaskAggregateStatus` 且兼容旧 fixture；搜索大小写不敏感匹配标题/自定义名/BV/UP 主/标签/分区名且不调用 IPC；主分区/子分区联动与状态五态筛选、AND 组合、清空恢复全部；按主分区折叠分组（`未分类` 最后、组内保持 `createdAt` 倒序、组头显示名称与过滤后计数、`aria-expanded`、默认展开、会话内保留折叠状态、重建面板重置）；`taskLabel` 优先 `displayName` 后 `source.title` 再默认标签，60 码点截断、tooltip 为完整有效名称；`task-item` 文本仍精确等于 `taskLabel(task)`，副信息 `task-item-meta` 为同级元素且无信息不渲染 → 实现列表过滤、分组、控件与样式（含 label 关联与响应式）→ 回归现有列表/阶段测试 → 运行测试与 typecheck
   - Verify: `npx vitest run tests/unit/renderer-task-panel.test.ts` 通过，`npm run typecheck` 通过

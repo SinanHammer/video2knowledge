@@ -320,10 +320,103 @@ ul {
   display: none;
 }
 
-.task-list {
+.task-controls {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin-bottom: calc(var(--spacing-unit) * 1.5);
+}
+
+.task-search-label {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.task-controls input[type='search'] {
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+.task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+}
+
+.task-filters label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.task-filters select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.task-filter-clear {
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.task-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.task-group-header {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.task-group-header::before {
+  content: '▾ ';
+}
+
+.task-group-header[aria-expanded='false']::before {
+  content: '▸ ';
+}
+
+.task-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.task-item-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .task-item {
@@ -332,6 +425,15 @@ ul {
   min-width: 0;
   padding: 6px 10px;
   text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-item-meta {
+  padding-left: 10px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

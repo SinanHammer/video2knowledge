@@ -1,10 +1,20 @@
-export interface TaskSummary {
+import type {
+  TaskAggregateStatus,
+  TaskSummary as SharedTaskSummary,
+  TaskVideoMetadata,
+} from '../shared/task-schema.js';
+
+export type { TaskAggregateStatus, TaskVideoMetadata };
+
+// Legacy fixtures and the renderer may omit newer summary fields; the IPC
+// payload always carries status and keeps displayName/metadata optional.
+export interface TaskSummary extends Partial<
+  Omit<SharedTaskSummary, 'id' | 'bvid' | 'createdAt' | 'currentStage'>
+> {
   id: string;
   bvid: string;
   currentStage: string;
   createdAt: string;
-  title?: string;
-  episodeNumber?: number;
 }
 
 export interface TaskStageView {
@@ -20,10 +30,14 @@ export interface TaskStageView {
 
 export interface TaskDetail {
   stages: TaskStageView[];
+  displayName?: string;
+  metadata?: TaskVideoMetadata;
   source?: {
     bvid: string;
     episodeNumber: number;
     durationSeconds: number | null;
+    title?: string;
+    uploader?: string;
   };
   subtitle?: {
     path: string | null;
@@ -155,18 +169,87 @@ const SUBTITLE_LABELS: Record<string, string> = {
 const CHAIN_ORDER = ['environment', 'link', 'material', 'subtitle', 'package'];
 const POLL_INTERVAL_MS = 1000;
 const TITLE_MAX_CODE_POINTS = 60;
+const UNCATEGORIZED = '未分类';
+const STATUS_FILTER_OPTIONS: ReadonlyArray<{
+  value: TaskAggregateStatus | '';
+  label: string;
+}> = [
+  { value: '', label: '全部' },
+  { value: 'pending', label: '待执行' },
+  { value: 'running', label: '执行中' },
+  { value: 'failed', label: '失败' },
+  { value: 'needs_user', label: '需处理' },
+  { value: 'completed', label: '已完成' },
+];
+
+let taskPanelInstance = 0;
+
+function nonEmpty(value: string | null | undefined): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function truncateLabel(value: string): string {
+  const points = [...value];
+  return points.length > TITLE_MAX_CODE_POINTS
+    ? `${points.slice(0, TITLE_MAX_CODE_POINTS).join('')}…`
+    : value;
+}
 
 function taskLabel(task: TaskSummary): string {
-  const title = task.title?.trim();
-  if (title) {
-    const points = [...title];
-    return points.length > TITLE_MAX_CODE_POINTS
-      ? `${points.slice(0, TITLE_MAX_CODE_POINTS).join('')}…`
-      : title;
+  const base = nonEmpty(task.displayName) || nonEmpty(task.title);
+  if (base) {
+    return truncateLabel(base);
   }
   return task.episodeNumber
     ? `${task.bvid} · P${task.episodeNumber}`
     : task.bvid;
+}
+
+function taskFullName(task: TaskSummary): string {
+  const displayName = nonEmpty(task.displayName);
+  if (displayName) {
+    return displayName;
+  }
+  const title = nonEmpty(task.title);
+  if (title) {
+    return title;
+  }
+  return taskLabel(task);
+}
+
+function taskCategory(task: TaskSummary): string {
+  return nonEmpty(task.metadata?.mainCategory) || UNCATEGORIZED;
+}
+
+function sortCategoryNames(names: Iterable<string>): string[] {
+  return [...new Set(names)].sort((a, b) => {
+    if (a === UNCATEGORIZED && b !== UNCATEGORIZED) {
+      return 1;
+    }
+    if (b === UNCATEGORIZED && a !== UNCATEGORIZED) {
+      return -1;
+    }
+    return a.localeCompare(b, 'zh-Hans-CN');
+  });
+}
+
+function replaceSelectOptions(
+  select: HTMLSelectElement,
+  options: ReadonlyArray<{ value: string; label: string }>,
+  selected: string,
+): string {
+  select.innerHTML = '';
+  for (const option of options) {
+    const node = document.createElement('option');
+    node.value = option.value;
+    node.textContent = option.label;
+    select.append(node);
+  }
+  const next = options.some((option) => option.value === selected)
+    ? selected
+    : '';
+  select.value = next;
+  return next;
 }
 
 function packageChunkCount(detail: TaskDetail): number {
@@ -195,6 +278,12 @@ export function renderTaskPanel(
   let resultEditor: HTMLTextAreaElement | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let closed = false;
+  let searchQuery = '';
+  let mainCategoryFilter = '';
+  let subCategoryFilter = '';
+  let statusFilter: TaskAggregateStatus | '' = '';
+  const collapsedGroups = new Set<string>();
+  const idPrefix = `task-panel-${(taskPanelInstance += 1)}`;
   container.innerHTML = '';
 
   const holder = window as unknown as {
@@ -275,6 +364,89 @@ export function renderTaskPanel(
   const hideRootUnavailable = (): void => {
     rootRecovery.hidden = true;
   };
+
+  const controls = document.createElement('div');
+  controls.className = 'task-controls';
+  controls.dataset.testid = 'task-controls';
+  const searchLabel = document.createElement('label');
+  searchLabel.className = 'task-search-label';
+  searchLabel.htmlFor = `${idPrefix}-search`;
+  searchLabel.textContent = '搜索任务';
+  const searchInput = document.createElement('input');
+  searchInput.id = `${idPrefix}-search`;
+  searchInput.type = 'search';
+  searchInput.dataset.testid = 'task-search';
+  searchInput.placeholder = '标题、BV 号、UP 主、标签或分区';
+  searchInput.value = searchQuery;
+  searchInput.addEventListener('input', () => {
+    searchQuery = searchInput.value;
+    renderTasks();
+  });
+  const filters = document.createElement('div');
+  filters.className = 'task-filters';
+
+  const mainFilterLabel = document.createElement('label');
+  mainFilterLabel.htmlFor = `${idPrefix}-main-category`;
+  mainFilterLabel.textContent = '主分区';
+  const mainFilter = document.createElement('select');
+  mainFilter.id = `${idPrefix}-main-category`;
+  mainFilter.dataset.testid = 'task-filter-main-category';
+  mainFilter.addEventListener('change', () => {
+    mainCategoryFilter = mainFilter.value;
+    renderTasks();
+  });
+
+  const subFilterLabel = document.createElement('label');
+  subFilterLabel.htmlFor = `${idPrefix}-sub-category`;
+  subFilterLabel.textContent = '子分区';
+  const subFilter = document.createElement('select');
+  subFilter.id = `${idPrefix}-sub-category`;
+  subFilter.dataset.testid = 'task-filter-sub-category';
+  subFilter.addEventListener('change', () => {
+    subCategoryFilter = subFilter.value;
+    renderTasks();
+  });
+
+  const statusFilterLabel = document.createElement('label');
+  statusFilterLabel.htmlFor = `${idPrefix}-status`;
+  statusFilterLabel.textContent = '状态';
+  const statusFilterSelect = document.createElement('select');
+  statusFilterSelect.id = `${idPrefix}-status`;
+  statusFilterSelect.dataset.testid = 'task-filter-status';
+  for (const option of STATUS_FILTER_OPTIONS) {
+    const node = document.createElement('option');
+    node.value = option.value;
+    node.textContent = option.label;
+    statusFilterSelect.append(node);
+  }
+  statusFilterSelect.addEventListener('change', () => {
+    statusFilter = statusFilterSelect.value as TaskAggregateStatus | '';
+    renderTasks();
+  });
+
+  const clearFilters = document.createElement('button');
+  clearFilters.type = 'button';
+  clearFilters.dataset.testid = 'task-filter-clear';
+  clearFilters.className = 'task-filter-clear';
+  clearFilters.textContent = '清空筛选';
+  clearFilters.addEventListener('click', () => {
+    searchQuery = '';
+    mainCategoryFilter = '';
+    subCategoryFilter = '';
+    statusFilter = '';
+    searchInput.value = '';
+    renderTasks();
+  });
+  filters.append(
+    mainFilterLabel,
+    mainFilter,
+    subFilterLabel,
+    subFilter,
+    statusFilterLabel,
+    statusFilterSelect,
+    clearFilters,
+  );
+  controls.append(searchLabel, searchInput, filters);
 
   const list = document.createElement('ul');
   list.dataset.testid = 'task-list';
@@ -823,23 +995,165 @@ export function renderTaskPanel(
     void loadDetail(taskId);
   }
 
-  function renderTasks(): void {
-    list.innerHTML = '';
-    for (const task of tasks) {
-      const item = document.createElement('li');
-      const button = document.createElement('button');
-      button.dataset.testid = 'task-item';
-      button.className = 'task-item';
-      button.textContent = taskLabel(task);
-      button.title = task.title?.trim() || taskLabel(task);
-      const active = task.id === activeTaskId;
-      button.dataset.active = active ? 'true' : 'false';
-      if (active) {
-        button.setAttribute('aria-current', 'true');
+  function matchesSearch(task: TaskSummary, query: string): boolean {
+    const normalized = query.trim().toLowerCase();
+    if (!normalized) {
+      return true;
+    }
+    const fields: Array<string | undefined> = [
+      task.title,
+      task.displayName,
+      task.bvid,
+      task.metadata?.uploader ?? undefined,
+      ...(task.metadata?.tags ?? []),
+      task.metadata?.mainCategory,
+      task.metadata?.subCategory ?? undefined,
+    ];
+    return fields.some((field) =>
+      (field ?? '').toLowerCase().includes(normalized),
+    );
+  }
+
+  function filterTasks(): TaskSummary[] {
+    return tasks.filter((task) => {
+      if (!matchesSearch(task, searchQuery)) {
+        return false;
       }
-      button.addEventListener('click', () => openTask(task.id));
-      item.append(button);
-      list.append(item);
+      if (
+        mainCategoryFilter !== '' &&
+        taskCategory(task) !== mainCategoryFilter
+      ) {
+        return false;
+      }
+      if (
+        subCategoryFilter !== '' &&
+        nonEmpty(task.metadata?.subCategory) !== subCategoryFilter
+      ) {
+        return false;
+      }
+      const status = task.status ?? 'pending';
+      if (statusFilter !== '' && status !== statusFilter) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  function subCategoryNames(): string[] {
+    const names: string[] = [];
+    for (const task of tasks) {
+      if (
+        mainCategoryFilter !== '' &&
+        taskCategory(task) !== mainCategoryFilter
+      ) {
+        continue;
+      }
+      const sub = nonEmpty(task.metadata?.subCategory);
+      if (sub) {
+        names.push(sub);
+      }
+    }
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+  }
+
+  function syncFilterControls(): void {
+    const mainOptions = sortCategoryNames(tasks.map(taskCategory)).map(
+      (name) => ({ value: name, label: name }),
+    );
+    mainCategoryFilter = replaceSelectOptions(
+      mainFilter,
+      [{ value: '', label: '全部主分区' }, ...mainOptions],
+      mainCategoryFilter,
+    );
+    const subOptions = subCategoryNames().map((name) => ({
+      value: name,
+      label: name,
+    }));
+    subCategoryFilter = replaceSelectOptions(
+      subFilter,
+      [{ value: '', label: '全部子分区' }, ...subOptions],
+      subCategoryFilter,
+    );
+    statusFilterSelect.value = statusFilter;
+  }
+
+  function renderTaskItem(task: TaskSummary): HTMLLIElement {
+    const item = document.createElement('li');
+    item.className = 'task-item-row';
+    const button = document.createElement('button');
+    button.dataset.testid = 'task-item';
+    button.className = 'task-item';
+    button.textContent = taskLabel(task);
+    button.title = taskFullName(task);
+    const active = task.id === activeTaskId;
+    button.dataset.active = active ? 'true' : 'false';
+    if (active) {
+      button.setAttribute('aria-current', 'true');
+    }
+    button.addEventListener('click', () => openTask(task.id));
+    item.append(button);
+    const metaParts: string[] = [];
+    const subCategory = nonEmpty(task.metadata?.subCategory);
+    if (subCategory) {
+      metaParts.push(subCategory);
+    }
+    const tags = (task.metadata?.tags ?? [])
+      .map((tag) => nonEmpty(tag))
+      .filter((tag) => tag.length > 0);
+    if (tags.length > 0) {
+      metaParts.push(tags.slice(0, 3).join(' / '));
+    }
+    if (metaParts.length > 0) {
+      const meta = document.createElement('span');
+      meta.dataset.testid = 'task-item-meta';
+      meta.className = 'task-item-meta';
+      meta.textContent = metaParts.join(' · ');
+      item.append(meta);
+    }
+    return item;
+  }
+
+  function renderTasks(): void {
+    syncFilterControls();
+    list.innerHTML = '';
+    const grouped = new Map<string, TaskSummary[]>();
+    for (const task of filterTasks()) {
+      const category = taskCategory(task);
+      const bucket = grouped.get(category) ?? [];
+      bucket.push(task);
+      grouped.set(category, bucket);
+    }
+    for (const groupName of sortCategoryNames(grouped.keys())) {
+      const groupTasks = grouped.get(groupName) ?? [];
+      const group = document.createElement('li');
+      group.className = 'task-group';
+      group.dataset.testid = 'task-group';
+      group.dataset.group = groupName;
+      const header = document.createElement('button');
+      header.type = 'button';
+      header.dataset.testid = 'task-group-header';
+      header.className = 'task-group-header';
+      const expanded = !collapsedGroups.has(groupName);
+      header.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      header.textContent = `${groupName} (${groupTasks.length})`;
+      header.addEventListener('click', () => {
+        if (collapsedGroups.has(groupName)) {
+          collapsedGroups.delete(groupName);
+        } else {
+          collapsedGroups.add(groupName);
+        }
+        renderTasks();
+      });
+      group.append(header);
+      if (expanded) {
+        const groupList = document.createElement('ul');
+        groupList.className = 'task-group-items';
+        for (const task of groupTasks) {
+          groupList.append(renderTaskItem(task));
+        }
+        group.append(groupList);
+      }
+      list.append(group);
     }
     renderSkipped();
   }
@@ -922,6 +1236,7 @@ export function renderTaskPanel(
     form,
     errorRegion,
     rootRecovery,
+    controls,
     list,
     skippedList,
     detailRegion,
