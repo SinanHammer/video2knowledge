@@ -64,7 +64,7 @@
 
 ## 5. 端到端验证
 
-- [ ] 5.1 跨层任务管理端到端流程测试
+- [x] 5.1 跨层任务管理端到端流程测试
   - Files: `tests/integration/task-management-flow.test.ts`（新增）
   - Steps: 用真实 `TaskStore`、`TaskOrchestration`、`registerLocalIpc` 与可控假 runner/延迟桩串起：创建任务 fake link 成功后触发元数据抓取并落盘 → 列表立即返回并由后台按顺序补齐旧任务 → 元数据写回后摘要可供搜索/分组/筛选字段使用 → 重命名立即持久化且清空恢复默认 → 运行中删除返回 `STAGE_BUSY` → 完成后删除返回成功且目录移除、后台队列/在飞写回不重建 → 手动刷新失败保留缓存且阶段状态不变；运行该测试与 typecheck
   - Verify: `npx vitest run tests/integration/task-management-flow.test.ts` 通过，`npm run typecheck` 通过

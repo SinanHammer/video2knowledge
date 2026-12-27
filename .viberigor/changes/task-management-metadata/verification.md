@@ -17,6 +17,7 @@
 | 3.2 | `npx vitest run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts`；`npm run lint`；`npm run typecheck` | 2 个文件、75 项通过；lint 与 typecheck 退出 0 | 新增详情完整名称、元数据信息卡字段/占位/子分区缺失/简介 160 码点截断与切换重置/失败提示保留缓存/刷新按钮禁用与失败回载/独立 `metadataPollTimer` 摘要变化刷新与 120 秒无进展停止及手动恢复；浏览器面板测试补 `refreshTaskMetadata` 默认桩 |
 | 3.3 | `npx vitest run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts`；`npm test -- --maxWorkers=1 --testTimeout=30000`；`npm run lint`；`npm run typecheck` | 定向 2 个文件、84 项通过；全量 47 个文件、558 项通过（3 skipped）；lint 与 typecheck 退出 0 | 新增选中任务操作栏、行内重命名（Enter/Esc/保存/取消/清空恢复默认/失败保留编辑态）、删除二次确认与 `DELETE_TASK_FAILED` 对账、`STAGE_BUSY` 保留确认态、列表请求 token+epoch 与 `deletedTaskIds` 过滤、详情请求 token/`activeTaskId`/epoch/删除态丢弃晚到响应及显式 `onActiveTaskChange(null, null)`；浏览器面板与测试桩补 `renameTask`/`deleteTask` |
 | 4.1 | 人工核对三份文档与 `design.md` 契约及规格一致；`git diff --check`；`npm run lint`；`npm run typecheck` | 核对一致；`git diff --check` 仅 LF→CRLF 提示无错误；lint 与 typecheck 退出 0 | `architecture.md` 更新模块职责、数据流、`task.json`/`TaskSummary` 可选字段、3 个固定 IPC 通道与匿名元数据只读接口契约；`rules/project.md` 补外部接口范围与固定 IPC 约束；`prd.md` 补任务删除/重命名/元数据/筛选分组/信息卡范围、R13–R15 与界面说明；未改正式规格 |
+| 5.1 | `npx vitest run tests/integration/task-management-flow.test.ts`；`npm run lint`；`npm run typecheck` | 3 项通过；lint 与 typecheck 退出 0 | 用真实 `TaskStore`、`TaskOrchestration`、`registerLocalIpc` 与可控假 runner 覆盖 link 成功触发元数据抓取落盘、`tasks:list` 立即返回且旧任务并发 1 FIFO 补齐、摘要字段搜索/分组/筛选、重命名持久化与清空恢复默认、运行中删除 `STAGE_BUSY`、完成后删除目录移除且在飞/排队元数据写回不重建、手动刷新失败保留缓存与阶段状态 |
 
 ## 规格一致性
 
