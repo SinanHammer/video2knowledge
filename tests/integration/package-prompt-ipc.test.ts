@@ -90,12 +90,17 @@ async function writeTaskFixture(root: string): Promise<void> {
   );
   await writeFile(
     path.join(taskDir, 'package', 'instructions.md'),
-    '# 处理规则',
+    '# 处理规则\n\n## 1. 任务与证据边界',
     'utf8',
   );
   await writeFile(
     path.join(taskDir, 'package', 'output-template.md'),
-    '# 视频知识笔记',
+    '# 视频标题｜知识总结\n\n## 通用内容总结\n\n## 专业知识分析\n\n## 输入与覆盖说明',
+    'utf8',
+  );
+  await writeFile(
+    path.join(taskDir, 'package', 'checklist.md'),
+    '# 完成自检清单（输出前逐条检查）\n\n- [ ] 已核对证据',
     'utf8',
   );
   await writeFile(
@@ -108,7 +113,7 @@ async function writeTaskFixture(root: string): Promise<void> {
       subtitleType: 'ai',
       language: 'zh',
       packageRevision: 1,
-      rulesVersion: '1.0.0',
+      rulesVersion: '1.1.0',
     }),
     'utf8',
   );
@@ -204,6 +209,9 @@ describe('package prompt and clipboard channels', () => {
       throw new Error('missing prompt');
     }
     expect(result.prompt).toContain('# 处理规则');
+    expect(result.prompt).toContain('## 通用内容总结');
+    expect(result.prompt).toContain('# 自检清单（输出前逐条检查）');
+    expect(result.prompt).toContain('- [ ] 已核对证据');
     expect(result.prompt).toContain('第 1/2 块：CHUNK-001');
   });
 

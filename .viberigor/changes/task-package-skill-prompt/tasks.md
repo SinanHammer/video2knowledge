@@ -9,7 +9,7 @@
 
 ## 2. 提示词拼装
 
-- [ ] 2.1 提示词加入自检清单段并更新拼装测试
+- [x] 2.1 提示词加入自检清单段并更新拼装测试
   - Files: `src/main/package-prompt.ts`, `tests/unit/package-prompt.test.ts`, `tests/integration/package-prompt-ipc.test.ts`
   - Steps: 先更新 `package-prompt.test.ts`：`composePackagePrompt` 输出顺序为处理规则 → 输出模板 → `# 自检清单（输出前逐条检查）` → 视频信息 → 本块字幕证据，且含 checklist 内容；`loadPackagePrompt` 读取 `checklist.md`，缺失时返回 `PACKAGE_UNREADABLE`；更新 `package-prompt-ipc.test.ts` 夹具增加 `checklist.md` 并断言复制内容含规则、模板、自检清单、视频信息和证据。运行测试确认失败；再给 `PackagePromptParts` 增加 `checklist`、`loadPackagePrompt` 读取 `checklist.md`、`composePackagePrompt` 插入自检段；运行测试。
   - Verify: `npx vitest run tests/unit/package-prompt.test.ts tests/integration/package-prompt-ipc.test.ts`

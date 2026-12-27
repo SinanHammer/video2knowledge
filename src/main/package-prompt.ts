@@ -9,6 +9,7 @@ export type { PackagePromptResult } from '../shared/package-prompt-contracts.js'
 export interface PackagePromptParts {
   instructions: string;
   template: string;
+  checklist: string;
   sourceSummary: string;
   chunkIndex: number;
   chunkCount: number;
@@ -25,6 +26,10 @@ export function composePackagePrompt(parts: PackagePromptParts): string {
     '# 输出模板（严格按此结构输出 Markdown）',
     '',
     parts.template.trim(),
+    '',
+    '# 自检清单（输出前逐条检查）',
+    '',
+    parts.checklist.trim(),
     '',
     '# 视频信息',
     '',
@@ -100,15 +105,18 @@ export async function loadPackagePrompt(
   const chunk = chunks[chunkIndex - 1]!;
   let instructions: string;
   let template: string;
+  let checklist: string;
   let chunkMarkdown: string;
   let sourceRaw: string;
   try {
-    [instructions, template, chunkMarkdown, sourceRaw] = await Promise.all([
-      fs.readFile(path.join(packageDir, 'instructions.md'), 'utf8'),
-      fs.readFile(path.join(packageDir, 'output-template.md'), 'utf8'),
-      fs.readFile(path.join(packageDir, chunkFileName(chunk.id)), 'utf8'),
-      fs.readFile(path.join(packageDir, 'source.json'), 'utf8'),
-    ]);
+    [instructions, template, checklist, chunkMarkdown, sourceRaw] =
+      await Promise.all([
+        fs.readFile(path.join(packageDir, 'instructions.md'), 'utf8'),
+        fs.readFile(path.join(packageDir, 'output-template.md'), 'utf8'),
+        fs.readFile(path.join(packageDir, 'checklist.md'), 'utf8'),
+        fs.readFile(path.join(packageDir, chunkFileName(chunk.id)), 'utf8'),
+        fs.readFile(path.join(packageDir, 'source.json'), 'utf8'),
+      ]);
   } catch {
     return invalidPackage();
   }
@@ -126,6 +134,7 @@ export async function loadPackagePrompt(
     prompt: composePackagePrompt({
       instructions,
       template,
+      checklist,
       sourceSummary: summarizeSource(source),
       chunkIndex,
       chunkCount: chunks.length,

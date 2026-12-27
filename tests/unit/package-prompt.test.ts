@@ -8,10 +8,11 @@ import {
 } from '../../src/main/package-prompt.js';
 
 describe('composePackagePrompt', () => {
-  it('concatenates rules, template, source summary and the chunk evidence', () => {
+  it('concatenates rules, template, checklist, source summary and the chunk evidence in order', () => {
     const prompt = composePackagePrompt({
       instructions: '# 处理规则\n\n1. 只引用原文。',
-      template: '# 视频知识笔记\n\n## 核心观点',
+      template: '# 视频标题｜知识总结\n\n## 通用内容总结',
+      checklist: '# 完成自检清单（输出前逐条检查）\n\n- [ ] 已核对证据',
       sourceSummary: '- 标题：示例视频\n- UP 主：某人',
       chunkIndex: 2,
       chunkCount: 3,
@@ -21,15 +22,31 @@ describe('composePackagePrompt', () => {
     expect(prompt).toContain('# 处理规则');
     expect(prompt).toContain('1. 只引用原文。');
     expect(prompt).toContain('# 输出模板（严格按此结构输出 Markdown）');
+    expect(prompt).toContain('# 自检清单（输出前逐条检查）');
+    expect(prompt).toContain('- [ ] 已核对证据');
     expect(prompt).toContain('- 标题：示例视频');
     expect(prompt).toContain('第 2/3 块：CHUNK-002');
     expect(prompt).toContain('[T01-000005] 00:00:10 --> 00:00:12');
+    const order = [
+      '# 处理规则',
+      '# 输出模板（严格按此结构输出 Markdown）',
+      '# 自检清单（输出前逐条检查）',
+      '# 视频信息',
+      '# 本块字幕证据（第 2/3 块：CHUNK-002）',
+    ];
+    let last = -1;
+    for (const marker of order) {
+      const index = prompt.indexOf(marker);
+      expect(index).toBeGreaterThan(last);
+      last = index;
+    }
   });
 
   it('keeps untrusted subtitle text verbatim without executing it', () => {
     const prompt = composePackagePrompt({
       instructions: '规则',
       template: '模板',
+      checklist: '清单',
       sourceSummary: '信息',
       chunkIndex: 1,
       chunkCount: 1,
@@ -92,7 +109,8 @@ describe('loadPackagePrompt', () => {
       {
         'evidence.json': validEvidence,
         'instructions.md': '# 处理规则\n\n1. 规则。',
-        'output-template.md': '# 视频知识笔记',
+        'output-template.md': '# 视频标题｜知识总结',
+        'checklist.md': '# 完成自检清单（输出前逐条检查）\n\n- [ ] 已核对证据',
         'source.json': JSON.stringify({
           bvid: 'BV1GJ411x7h7',
           episodeNumber: 1,
@@ -101,7 +119,7 @@ describe('loadPackagePrompt', () => {
           subtitleType: 'ai',
           language: 'zh',
           packageRevision: 1,
-          rulesVersion: '1.0.0',
+          rulesVersion: '1.1.0',
         }),
       },
       {
@@ -120,6 +138,8 @@ describe('loadPackagePrompt', () => {
       expect(result.prompt).toContain('- 标题：示例');
       expect(result.prompt).toContain('P1（BV1GJ411x7h7）');
       expect(result.prompt).toContain('T01-000002');
+      expect(result.prompt).toContain('# 自检清单（输出前逐条检查）');
+      expect(result.prompt).toContain('- [ ] 已核对证据');
     }
   });
 
@@ -175,11 +195,28 @@ describe('loadPackagePrompt', () => {
         'evidence.json': validEvidence,
         'instructions.md': 'r',
         'output-template.md': 't',
+        'checklist.md': 'c',
         'source.json': '{}',
       },
       { 'CHUNK-001.md': 'c1' },
     );
     await expect(loadPackagePrompt(packageDir, 2)).resolves.toMatchObject({
+      ok: false,
+      code: 'PACKAGE_UNREADABLE',
+    });
+  });
+
+  it('reports PACKAGE_UNREADABLE when checklist.md is missing', async () => {
+    const packageDir = await writePackage(
+      {
+        'evidence.json': validEvidence,
+        'instructions.md': 'r',
+        'output-template.md': 't',
+        'source.json': '{}',
+      },
+      { 'CHUNK-001.md': 'c1', 'CHUNK-002.md': 'c2' },
+    );
+    await expect(loadPackagePrompt(packageDir, 1)).resolves.toMatchObject({
       ok: false,
       code: 'PACKAGE_UNREADABLE',
     });
