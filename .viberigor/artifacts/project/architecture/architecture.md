@@ -18,15 +18,15 @@
 
 | 模块 | 职责 | 依赖 | 对外提供 |
 |---|---|---|---|
-| 应用界面 | 显示任务输入、环境状态、阶段状态、浏览器面板、设置与结果编辑 | 任务编排、浏览器工作区 | 创建或继续任务、重试阶段、取消当前阶段、打开站点、清除站点档案、保存结果、删除视频 |
-| 任务编排 | 按去重键查找或创建任务，维护阶段状态机，管理任务锁，调度工作进程，把校验结果落到任务存储 | 任务存储、处理工作进程 | `startTask`、`continueTask`、`retryStage`、`cancelStage`、`deleteVideo` |
-| 处理工作进程 | 在 `utilityProcess` 中运行环境探测、外部下载、字幕处理、任务包生成和结果校验，并回传事件 | 下载适配、字幕处理、证据任务包、结果处理 | `executeStage(job)`、进度事件、错误事件 |
-| 下载适配 | 探测 `bili23` 版本、配置目录和 `cookie.json` 是否存在，调用 `bili23 parse` 并同步 WBI key；在 `src/external` 内直接调用 B 站 API 下载目标分 P 视频/音频/字幕/元数据并用 ffmpeg 合并；按任务目录前后差集校验产物 | 无 | `probeEnvironment`、`parseLink`、`downloadEpisode`、`verifyArtifacts` |
+| 应用界面 | 显示任务输入、环境状态、阶段状态、浏览器面板、设置与结果编辑；任务列表搜索、按主/子分区与五态状态筛选、按主分区折叠分组；详情顶部完整名称与视频元数据信息卡（含手动刷新）；选中任务操作栏的行内重命名与删除确认 | 任务编排、浏览器工作区 | 创建或继续任务、重试阶段、取消当前阶段、打开站点、清除站点档案、保存结果、删除视频、删除任务、重命名任务、刷新视频元数据 |
+| 任务编排 | 按去重键查找或创建任务，维护阶段状态机，管理任务锁，调度工作进程，把校验结果落到任务存储；调度后台元数据补齐与手动刷新、重命名、安全删除整个任务目录 | 任务存储、处理工作进程 | `startTask`、`continueTask`、`retryStage`、`cancelStage`、`deleteVideo`、`deleteTask`、`renameTask`、`refreshMetadata`、`scheduleMetadataBackfill` |
+| 处理工作进程 | 在 `utilityProcess` 中运行环境探测、外部下载、字幕处理、任务包生成、结果校验和匿名视频元数据抓取（`fetch-metadata` 作业），并回传事件 | 下载适配、字幕处理、证据任务包、结果处理 | `executeStage(job)`、`fetchVideoMetadata(bvid)`、进度事件、错误事件 |
+| 下载适配 | 探测 `bili23` 版本、配置目录和 `cookie.json` 是否存在，调用 `bili23 parse` 并同步 WBI key；在 `src/external` 内直接调用 B 站 API 下载目标分 P 视频/音频/字幕/元数据并用 ffmpeg 合并；按任务目录前后差集校验产物；`bili-metadata-client.ts` 匿名只读调用 B 站公开视频信息与标签接口（不读取/不发送 Cookie），按内置 236 条 `tid_v2` 映射归类主/子分区 | 无 | `probeEnvironment`、`parseLink`、`downloadEpisode`、`verifyArtifacts`、`fetchVideoMetadata` |
 | 字幕处理 | 发现候选 SRT，按优先级选择 **字幕选择** 结果，解析 **字幕句段** 和分块 | 无 | `discoverSubtitles`、`selectSubtitle`、`parseSrt` |
 | 证据任务包 | 从元数据、字幕句段和已确认处理规则生成浏览器可上传的任务包及产物哈希 | 无 | `buildPackage`、`verifyPackage` |
 | 浏览器工作区 | 管理 WebContentsView、按 hostname 隔离持久站点档案、拒绝非 HTTPS 导航 | 应用界面（不依赖任务存储） | `openEntry`、`openCustom`、`closeActiveView`、`clearProfile`、`getState`、`setBounds`、`setVisible` |
 | 结果处理 | 对 **用户结果** 执行 **完成校验**，生成待保存的 **最终笔记** 内容，不直接写任务文件 | 无 | `validateResult`、`buildFinalNote` |
-| 任务存储 | 管理应用设置、任务根目录、任务索引、阶段状态、产物清单、锁文件和原子写入 | 无 | `loadSettings`、`saveSettings`、`findTask`、`createTask`、`loadTask`、`updateTask`、`acquireLock`、`releaseLock` |
+| 任务存储 | 管理应用设置、任务根目录、任务索引、阶段状态、产物清单、锁文件和原子写入；`task.json` 按 `taskId` 串行写队列、原子字段补丁、顶层并发字段合并与自底向上安全删除任务目录 | 无 | `loadSettings`、`saveSettings`、`findTask`、`createTask`、`loadTask`、`updateTask`、`patchTask`、`deleteTaskDirectory`、`acquireLock`、`releaseLock` |
 
 模块依赖为无环结构：应用界面 → 任务编排 → 处理工作进程 → 下载适配/字幕处理/证据任务包/结果处理；浏览器工作区只由应用界面调用且不依赖任务存储；只有任务编排经任务存储写状态，工作模块不直接修改 `task.json`。
 
@@ -38,6 +38,9 @@
 - 证据版本回退：当新的 `subtitle` 或 `package` 成功产生的 `evidenceSha256` 或 `packageRevision` 发生变化时，任务编排把旧 `notes/final.md` 移到 `archive/<timestamp>/`，清空 `paths.finalNote`，把 `manual` 和 `result` 重置为 `needs_user`/`pending`、`result.status=awaiting_result`，并使旧校验结果失效。相同哈希和规则版本重试时保持已完成状态，不重复处理。
 - 断点恢复：应用启动 → 任务存储扫描任务目录 → `running` 阶段视为中断，释放无主锁并标记 `failed`/`INTERRUPTED` → 用户从历史任务选择失败阶段继续；已成功阶段只接受 `artifacts` 中路径存在且 SHA-256 相符的产物。
 - 删除视频：应用界面请求 → 任务编排确认 `material` 已成功且无运行锁 → 任务存储删除当前 attempt 的媒体文件并更新 `paths.video=null`、保留 `material=succeeded` 与字幕/任务包/最终笔记状态。
+- 删除任务与重命名：删除请求经任务编排校验 `taskId`、确认无运行阶段且任务锁可用（占用时返回 `STAGE_BUSY`）→ 任务存储严格限定 `<taskRootPath>/<taskId>` 目录并自底向上删除、`task.json` 最后删除；删除成功后目录不重建。重命名经任务编排规范化空白、折叠内部空白、按 Unicode 码点限 200（空串清除自定义名），仅写 `task.json` 顶层可选 `displayName`，不改目录名、`taskId` 与 `source.title`；阶段运行中也可执行，与阶段写回经写队列合并。
+- 视频元数据：`link` 成功后编排立即入队一次匿名元数据抓取（不阻塞阶段链）；`tasks:list` 成功返回后对 `metadata === undefined` 且无活跃阶段链的任务调用 `scheduleMetadataBackfill` 后台并发 1 FIFO 补齐，失败落盘标记后不自动重试；手动「刷新信息」总是发起新抓取、替代未开始的后台项并插队首，同任务在飞时等待其结束后执行。抓取成功写 `metadata.status='ok'` 与完整内容字段并保留缓存，失败保留已有成功字段仅更新 `status='failed'`、`lastAttemptAt`、`errorCode`，不改变阶段状态。渲染层独立每秒轮询列表直到摘要出现 `metadata`，连续 120 秒无进展自动停止，手动刷新/新建任务/重开面板可恢复。
+- 任务列表与信息卡：列表搜索、主/子分区与五态状态筛选、按主分区折叠分组均为渲染层本地计算，不调用额外 IPC 或外部接口；任务项名称优先级 `displayName` → `source.title` → 默认 `BV号 · P<n>`，tooltip 为完整有效名称。详情顶部显示完整有效名称，信息卡展示主/子分区、标签、UP 主、发布时间、时长、播放/点赞/弹幕与简介（简介默认 160 码点截断可展开），`metadata` 缺失显示占位与刷新入口。列表/详情请求各自用 token + 状态 epoch + `deletedTaskIds` 过滤晚到响应，保证重命名/删除后旧响应不回退界面。
 - 设置与档案：应用界面读取/修改设置和站点档案；改变任务根目录不会移动已有任务；清除站点档案只影响对应 hostname，不改变任务文件。
 
 ## 实体与关系
@@ -202,8 +205,9 @@
 - `subtitleType` 固定为 `human`、`ai`、`specified`。`result.status` 固定为 `empty`、`awaiting_result`、`invalid`、`validated`。
 - `result.status=validated` 仅在 `manual=succeeded`、`result=succeeded`、`paths.finalNote` 指向 `notes/final.md`，且最终笔记记录的 `packageRevision` 与 `task.json.package.revision` 一致时有效。
 - 时间戳字段使用 UTC ISO-8601；显示层负责转为本地时间。
+- `task.json` 顶层可选的 `displayName`（非空规范化字符串，优先于 `source.title` 作为任务显示名；空串不落盘即清除）与 `metadata`（最近一次视频元数据抓取快照：`status: 'ok' | 'failed'`、`fetchedAt`、`lastAttemptAt`、`errorCode`、`tid`、`tidV2`、`mainCategory`、`subCategory`、`tags`、`uploader`、`publishedAt`、`durationSeconds`、`stats{views,likes,danmaku}`、`description`）。二者为兼容旧任务的可选字段，`schemaVersion` 保持 `1`，未知字段读取保留并写回透传。`TaskSummary` 新增可选 `displayName`、`metadata` 与汇总五态 `status`（`pending`/`running`/`failed`/`needs_user`/`completed`，任一阶段 `running` 优先，其次 `failed`、`needs_user`，全部 `succeeded` 为 `completed`）。
 - 错误：读取高于应用支持的 `schemaVersion` 时拒绝写入并显示升级提示；损坏时隔离为 `task.json.corrupt-<timestamp>`，不静默重建。
-- 重复更新：同一阶段从失败重试使用新 attempt 和 artifact；成功状态幂等，重复写不改变产物。
+- 重复更新：同一阶段从失败重试使用新 attempt 和 artifact；成功状态幂等，重复写不改变产物。同一 `taskId` 的所有读改写与删除经任务存储写队列串行；整对象写回时合并磁盘最新 `displayName`/`metadata`（磁盘缺失即删除属性）与 `source.title`（磁盘非空优先），避免并发重命名/元数据写回被阶段结果覆盖。
 
 ### 文件：证据任务包目录
 
@@ -261,6 +265,9 @@
   - `tasks:retry(taskId, stageName) -> TaskState`
   - `tasks:cancelStage(taskId) -> TaskState`
   - `tasks:deleteVideo(taskId) -> TaskState`
+  - `tasks:delete(taskId) -> { ok: true }`（错误码 `UNTRUSTED_SENDER`、`INVALID_TASK_ID`、`TASK_NOT_FOUND`、`STAGE_BUSY`、`DELETE_TASK_FAILED`、`ROOT_UNAVAILABLE`）
+  - `tasks:rename(taskId, displayName) -> { ok: true; task: TaskSummary }`（错误码含 `UNTRUSTED_SENDER`、`INVALID_TASK_ID`、`INVALID_DISPLAY_NAME`、`TASK_NOT_FOUND`、`ROOT_UNAVAILABLE`）
+  - `tasks:refreshMetadata(taskId) -> { ok: true; task: TaskRecord }`（错误码含 `UNTRUSTED_SENDER`、`INVALID_TASK_ID`、`TASK_NOT_FOUND`、`METADATA_FETCH_FAILED`、`ROOT_UNAVAILABLE`；失败仍落盘失败标记并保留缓存）
   - `browser:open(entryId) -> { ok: true; state: BrowserState } | { ok: false; code; message }`
   - `browser:openCustom({ url, remember, label? }) -> { ok: true; state: BrowserState } | { ok: false; code; message }`
   - `browser:clearProfile(hostname) -> { ok: true; hostname } | { ok: false; code; message }`
@@ -277,6 +284,17 @@
 - `browser:openCustom` 只接受 HTTPS URL；解析后的 hostname 成为 `persist:v1:<hostname>` partition key；拒绝 `file:`、非 HTTPS 和无法解析的 URL；`browser:open`/`browser:openCustom` 不携带 `taskId`，无任务时也可打开预设或自定义入口。
 - `tasks:create` 按 `dedupeKey` 幂等：已有任务返回 `created: false`，只有不存在时才创建目录和任务；界面可据此显示“继续已有任务”而非重复下载。
 - 其他阶段命令要求当前任务锁可用；同一阶段成功状态重复调用只返回当前状态。保存用户结果覆盖同一 `result/user-result.md`。
+- 三个新增任务通道保持固定白名单、origin 校验与 preload 窄方法（`deleteTask`、`renameTask`、`refreshTaskMetadata`），不新增通用 invoke；`tasks:list` 成功返回后非阻塞调度后台元数据补齐。删除是破坏性操作：仅阶段未运行且任务锁可用时执行，阶段运行中或锁占用返回 `STAGE_BUSY`。
+
+### API：匿名 B 站视频元数据（只读）
+
+- 提供方：下载适配层 `src/external/bili-metadata-client.ts`，只经处理工作进程的 `fetch-metadata` 作业调用；主进程与渲染层不直接访问网络，客户端不读取也不发送 `cookie.json` 或任何 Cookie。
+- 固定匿名 GET 接口（仅发送 `User-Agent`、`Referer: https://www.bilibili.com/`、`Accept: application/json` 等白名单头）：
+  - `https://api.bilibili.com/x/web-interface/view?bvid=<BVID>`：取 `tid`/`tid_v2`、标题、简介、发布时间、时长、UP 主和播放/点赞/弹幕统计。
+  - `https://api.bilibili.com/x/tag/archive/tags?bvid=<BVID>`：取标签名列表（去重、去首尾空白）。
+- 两次请求都须 HTTP 成功且响应 JSON `code === 0` 才视为成功；任一失败（网络、超时、非 JSON、非 0 code、字段异常）统一归一化为 `METADATA_FETCH_FAILED`。worker 分支与外层兜底按 `raw.kind === 'fetch-metadata'` 统一映射该错误码，编排层把 `WORKER_TIMEOUT`/`WORKER_CRASHED`/非预期 outcome 也映射为 `METADATA_FETCH_FAILED`。
+- 分区归类使用共享 `src/shared/bilibili-zones.ts` 内置的 236 条 `tid_v2` 映射（来源 bilibili-API-collect `video_zone_v2`，2026-12-27 快照）；未知或缺失 `tid_v2` 降级主分区 `未分类`、子分区 `null`。接口实测 `tname`/`tname_v2` 可能为空，故本地映射为权威。
+- 抓取时机与缓存写回：`link` 成功后立即入队；`tasks:list` 成功后仅对 `metadata === undefined` 且无活跃阶段链的任务后台补齐（并发 1 FIFO，失败落盘不自动重试）；手动刷新总是新抓取并替代未开始后台项插队首。成功覆盖内容字段并写 `status='ok'`、`fetchedAt=lastAttemptAt=now`、`errorCode=null`，若 `source.title` 为空且接口标题非空则同次写回补标题（已有标题不覆盖）；失败保留已有成功字段与 `fetchedAt`，仅置 `status='failed'`、新 `lastAttemptAt`、`errorCode`，不改变阶段状态。
 
 ### API：结果完成校验
 
@@ -342,6 +360,7 @@ tests/
 - `settings.json`、`task.json`、`source.json`、`evidence.json` 是持久化契约；破坏字段含义或删除字段必须新开变更，并按迁移能力规划兼容窗口。
 - `bili23-downloader` 是外部运行依赖，最低按 3.0.0 的命令、退出码和本机凭据目录适配；应用不读取或导出 Cookie 内容。升级依赖时须重新验证。
 - 任务去重键 `canonicalUrl` 是创建契约，其格式为 `https://www.bilibili.com/video/<BVID>?p=<N>`；未来支持多分 P 或合集时只能扩展，不能改变单分 P 任务已有键语义。
+- `task.json` 新增的 `displayName`/`metadata` 与 `TaskSummary` 新增的 `displayName`/`metadata`/`status` 均为可选兼容字段，旧任务无需迁移，缺 `metadata` 时由后台补齐；`task.json` 的 `schemaVersion` 保持 `1`。
 - 站点档案 partition 名以 `persist:v1:<hostname>` 为准。改变 partition 会使既有登录态失效，必须作为不兼容变更处理。
 - 首版不接入 Python、Whisper、FFmpeg 强制转写和自动 DOM adapter；加入时属于新变更，不改变 MVP 契约。
 - 首版交付 zip 便携包，不提供安装器和自动更新。

@@ -16,6 +16,7 @@
 | 3.1 | `npx vitest run tests/unit/renderer-task-panel.test.ts`；`npm run lint`；`npm run typecheck` | 40 项通过；lint 与 typecheck 退出 0 | 新增本地搜索/主分区/联动子分区/五态状态筛选/清空、按主分区折叠分组与 `task-item-meta`、`displayName` 优先标签与 tooltip；既有列表/阶段/结果测试全部回归 |
 | 3.2 | `npx vitest run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts`；`npm run lint`；`npm run typecheck` | 2 个文件、75 项通过；lint 与 typecheck 退出 0 | 新增详情完整名称、元数据信息卡字段/占位/子分区缺失/简介 160 码点截断与切换重置/失败提示保留缓存/刷新按钮禁用与失败回载/独立 `metadataPollTimer` 摘要变化刷新与 120 秒无进展停止及手动恢复；浏览器面板测试补 `refreshTaskMetadata` 默认桩 |
 | 3.3 | `npx vitest run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts`；`npm test -- --maxWorkers=1 --testTimeout=30000`；`npm run lint`；`npm run typecheck` | 定向 2 个文件、84 项通过；全量 47 个文件、558 项通过（3 skipped）；lint 与 typecheck 退出 0 | 新增选中任务操作栏、行内重命名（Enter/Esc/保存/取消/清空恢复默认/失败保留编辑态）、删除二次确认与 `DELETE_TASK_FAILED` 对账、`STAGE_BUSY` 保留确认态、列表请求 token+epoch 与 `deletedTaskIds` 过滤、详情请求 token/`activeTaskId`/epoch/删除态丢弃晚到响应及显式 `onActiveTaskChange(null, null)`；浏览器面板与测试桩补 `renameTask`/`deleteTask` |
+| 4.1 | 人工核对三份文档与 `design.md` 契约及规格一致；`git diff --check`；`npm run lint`；`npm run typecheck` | 核对一致；`git diff --check` 仅 LF→CRLF 提示无错误；lint 与 typecheck 退出 0 | `architecture.md` 更新模块职责、数据流、`task.json`/`TaskSummary` 可选字段、3 个固定 IPC 通道与匿名元数据只读接口契约；`rules/project.md` 补外部接口范围与固定 IPC 约束；`prd.md` 补任务删除/重命名/元数据/筛选分组/信息卡范围、R13–R15 与界面说明；未改正式规格 |
 
 ## 规格一致性
 

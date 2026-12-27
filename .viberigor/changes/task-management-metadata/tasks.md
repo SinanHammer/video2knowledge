@@ -55,7 +55,7 @@
 
 ## 4. 文档回写
 
-- [ ] 4.1 同步架构文档、项目规则与 PRD 中的外部接口范围和任务能力说明
+- [x] 4.1 同步架构文档、项目规则与 PRD 中的外部接口范围和任务能力说明
   - Files: `.viberigor/artifacts/project/architecture/architecture.md`、`.viberigor/rules/project.md`、`.viberigor/artifacts/project/product/prd.md`
   - Steps: 更新模块职责与外部调用范围，写明新增匿名只读接口 `api.bilibili.com/x/web-interface/view` 与 `x/tag/archive/tags`（只经 worker/external 不发送 Cookie），记录新增固定 IPC 通道与 `TaskSummary`/`TaskRecord` 可选字段，补充 PRD 中任务删除/重命名/元数据/分组筛选与详情信息卡说明；核对与 `design.md`/规格变更一致，不改正式规格（阶段 6 同步）
   - Verify: 人工核对三份文档与 `design.md` 契约及规格一致；`git diff --check` 无输出；`npm run lint` 与 `npm run typecheck` 退出码 0
