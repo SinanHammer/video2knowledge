@@ -184,6 +184,7 @@ describe('project skeleton local task flow', () => {
     expect(
       (listed.tasks as Array<{ bvid: string }>).map((task) => task.bvid),
     ).toEqual(['BV12345678902', 'BV12345678901']);
+    await context.orchestration.settle();
 
     const corruptDirectory = path.join(taskRoot, 'broken');
     await mkdir(corruptDirectory);
@@ -204,6 +205,8 @@ describe('project skeleton local task flow', () => {
       }
       return settings.value.taskRootPath;
     });
+    const restartedOrchestration =
+      createRecordingOrchestration(restartedTaskStore).orchestration;
     registerLocalIpc({
       ipcMain: {
         handle(channel, listener) {
@@ -212,8 +215,7 @@ describe('project skeleton local task flow', () => {
       },
       settingsStore: restartedSettingsStore,
       taskStore: restartedTaskStore,
-      taskOrchestration:
-        createRecordingOrchestration(restartedTaskStore).orchestration,
+      taskOrchestration: restartedOrchestration,
       chooseDirectory: vi.fn(async () => ({ canceled: true, filePaths: [] })),
       allowedOrigins: ['file://'],
     });
@@ -224,5 +226,6 @@ describe('project skeleton local task flow', () => {
     expect(restartList).toMatchObject({
       tasks: [{ bvid: 'BV12345678902' }, { bvid: 'BV12345678901' }],
     });
+    await restartedOrchestration.settle();
   });
 });
