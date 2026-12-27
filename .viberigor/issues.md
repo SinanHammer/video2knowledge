@@ -28,3 +28,15 @@
 - 影响：单 P 视频任务在 `link` 阶段解析失败，标题、UP 主、时长无法写入；多 P / 合集视频不受影响。
 - 范围外的原因：本次任务是任务管理增删改、B 站元数据与筛选查找，不修改 link 阶段解析逻辑；bili23 兼容问题另开任务处理。
 - 补充：2026-12-27 现场 `bili23 --version` = 3.0.0；该失败与本次要新增的元数据接口无关，元数据改走 `api.bilibili.com` 公开 JSON 接口。
+
+## I-003 task-store 读取任务时未校验 taskId 与记录 id 一致性
+
+- 状态：待提交
+- 严重程度：中
+- 发现于：2026-12-27，任务管理增删改与 B 站分类元数据，阶段 5 独立代码审查，提交 648d9ec
+- 位置：`src/pipeline/task-store.ts:496`（`getTask` 直接 `path.join(resolveTaskRoot(), taskId, 'task.json')`，未校验 `isValidTaskId`，未核对返回记录 `id === taskId`）；`src/pipeline/task-store.ts:200`（`listTasks` 未校验目录名与 `task.json` 中 `id` 一致，直接接受任意 id）
+- 现象：`TaskStore.getTask` 对传入的任意 `taskId` 拼接路径读取，`listTasks` 返回记录中自带 id 的任务摘要。构造 `task.json` 中 `id` 为 `../...` 的目录后，`createTask` 按 `canonicalUrl` 找到该摘要，再 `getTask(existing.id)` 会把路径拼到任务根目录之外读取 `task.json`；`listTasks`/`createTask` 也不把目录名与记录 id 不一致视为无效任务。
+- 预期：`getTask(taskId)` 先经共享 `isValidTaskId` 校验，且只接受 `record.id === taskId` 的记录；`listTasks` 对目录名与记录 id 不一致或目录名非法的任务按损坏/不存在处理。依据：`.viberigor/changes/task-management-metadata/design.md` D3（getTask 返回记录 id 必须等于请求 taskId）与任务目录安全边界。
+- 复现：未核实（静态路径分析：在任务根目录外放置有效 `task.json`，在根目录内放置记录 `id` 指向 `../` 且 `canonicalUrl` 与输入一致的目录，调用 `TaskStore.createTask` 触发 `listTasks` → `getTask(existing.id)` 越界读取）。
+- 影响：需本地可写伪造 `task.json` 才触发，可越出任务根目录读取名称恰为 `task.json` 的合法任务记录；本任务新增的删除/重命名/刷新通道已先在编排层校验 `isValidTaskId` 并核对 `record.id === taskId`，不受影响。
+- 范围外的原因：`TaskStore.getTask` 与 `listTasks` 自任务起点前已存在且本次未改动，属于存量路径校验缺口；本任务验收条件未涉及该既有函数，建议另开安全专项处理。

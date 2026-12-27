@@ -745,6 +745,10 @@ export function renderTaskPanel(
         if (closed) {
           return;
         }
+        if (result.ok) {
+          applyRenamedTask(taskId, result.task);
+          return;
+        }
         if (
           requestToken !== actionRequestToken ||
           activeTaskId !== taskId ||
@@ -753,16 +757,12 @@ export function renderTaskPanel(
         ) {
           return;
         }
-        if (!result.ok) {
-          actionPending = false;
-          errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
-          if (result.code === 'ROOT_UNAVAILABLE') {
-            showRootUnavailable(result.message);
-          }
-          renderActionBar();
-          return;
+        actionPending = false;
+        errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+        if (result.code === 'ROOT_UNAVAILABLE') {
+          showRootUnavailable(result.message);
         }
-        applyRenamedTask(taskId, result.task);
+        renderActionBar();
       })
       .catch((error) => {
         if (
@@ -779,9 +779,19 @@ export function renderTaskPanel(
   }
 
   function applyRenamedTask(taskId: string, updated: TaskSummary): void {
+    if (deletedTaskIds.has(taskId)) {
+      return;
+    }
     const index = tasks.findIndex((task) => task.id === taskId);
     if (index >= 0) {
       tasks[index] = updated;
+    }
+    if (activeTaskId !== taskId) {
+      // The rename was saved for a task the user is no longer viewing:
+      // reconcile the list and drop any list response started before the save.
+      renderTasks();
+      void refreshList();
+      return;
     }
     if (currentDetail && currentDetail.taskId === taskId) {
       const nextDetail: TaskDetail = { ...currentDetail.detail };
@@ -799,7 +809,7 @@ export function renderTaskPanel(
       tasks.find((task) => task.id === taskId),
     );
     renderTasks();
-    if (activeTaskId === taskId && currentDetail?.taskId === taskId) {
+    if (currentDetail?.taskId === taskId) {
       renderDetail(taskId, currentDetail.detail, currentDetail.userResultText);
     }
   }
@@ -819,16 +829,16 @@ export function renderTaskPanel(
         if (closed) {
           return;
         }
+        if (result.ok) {
+          removeTaskAfterDelete(taskId);
+          return;
+        }
         if (
           requestToken !== actionRequestToken ||
           activeTaskId !== taskId ||
           requestEpoch !== stateEpoch ||
           deletedTaskIds.has(taskId)
         ) {
-          return;
-        }
-        if (result.ok) {
-          removeTaskAfterDelete(taskId);
           return;
         }
         actionPending = false;
@@ -865,12 +875,19 @@ export function renderTaskPanel(
     if (index >= 0) {
       tasks.splice(index, 1);
     }
-    stateEpoch += 1;
-    detailRequestToken += 1;
-    listRequestToken += 1;
-    resetActionState();
     if (activeTaskId === taskId) {
+      stateEpoch += 1;
+      detailRequestToken += 1;
+      listRequestToken += 1;
+      resetActionState();
       clearSelectedTask(taskId);
+    } else {
+      if (activeTaskId === null) {
+        resetActionState();
+      }
+      if (metadataRefreshingTaskId === taskId) {
+        metadataRefreshingTaskId = null;
+      }
     }
     renderTasks();
     syncMetadataPolling();
@@ -1138,13 +1155,25 @@ export function renderTaskPanel(
         if (metadataRefreshingTaskId === taskId) {
           metadataRefreshingTaskId = null;
         }
-        if (!result.ok) {
-          errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
-          if (result.code === 'ROOT_UNAVAILABLE') {
-            showRootUnavailable(result.message);
+        const deleted =
+          deletedTaskIds.has(taskId) ||
+          (!result.ok && result.code === 'TASK_NOT_FOUND');
+        if (deleted) {
+          if (!deletedTaskIds.has(taskId)) {
+            removeTaskAfterDelete(taskId);
           }
+          void refreshList();
+          return;
         }
-        void loadDetail(taskId);
+        if (activeTaskId === taskId) {
+          if (!result.ok) {
+            errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+            if (result.code === 'ROOT_UNAVAILABLE') {
+              showRootUnavailable(result.message);
+            }
+          }
+          void loadDetail(taskId);
+        }
         void refreshList();
       })
       .catch((error) => {
@@ -1154,8 +1183,14 @@ export function renderTaskPanel(
         if (metadataRefreshingTaskId === taskId) {
           metadataRefreshingTaskId = null;
         }
-        errorRegion.textContent = `刷新信息失败: ${(error as Error).message}`;
-        void loadDetail(taskId);
+        if (deletedTaskIds.has(taskId)) {
+          void refreshList();
+          return;
+        }
+        if (activeTaskId === taskId) {
+          errorRegion.textContent = `刷新信息失败: ${(error as Error).message}`;
+          void loadDetail(taskId);
+        }
         void refreshList();
       });
   }
