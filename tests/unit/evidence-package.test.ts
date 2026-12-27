@@ -125,6 +125,25 @@ describe('evidence package', () => {
         packageRevision: 1,
         rulesVersion: PACKAGE_RULES_VERSION,
       });
+      expect(source.rulesVersion).toBe('1.1.0');
+      const instructions = await fs.readFile(
+        path.join(stagingDir, 'instructions.md'),
+        'utf8',
+      );
+      expect(instructions).toContain('知识加工规范');
+      expect(instructions).not.toContain('python');
+      const template = await fs.readFile(
+        path.join(stagingDir, 'output-template.md'),
+        'utf8',
+      );
+      expect(template).toContain('## 通用内容总结');
+      expect(template).toContain('## 专业知识分析');
+      expect(template).toContain('## 输入与覆盖说明');
+      const checklist = await fs.readFile(
+        path.join(stagingDir, 'checklist.md'),
+        'utf8',
+      );
+      expect(checklist).toContain('完成自检清单');
       const evidence = JSON.parse(
         await fs.readFile(path.join(stagingDir, 'evidence.json'), 'utf8'),
       );

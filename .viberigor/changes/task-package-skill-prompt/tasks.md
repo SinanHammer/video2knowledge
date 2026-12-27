@@ -2,7 +2,7 @@
 
 ## 1. 规则内容与版本
 
-- [ ] 1.1 升级规则版本到 1.1.0 并把四个规则文件换成网页适配完整版
+- [x] 1.1 升级规则版本到 1.1.0 并把四个规则文件换成网页适配完整版
   - Files: `src/shared/evidence-contracts.ts`, `resources/processing-rules/README.md`, `resources/processing-rules/instructions.md`, `resources/processing-rules/output-template.md`, `resources/processing-rules/checklist.md`, `tests/unit/evidence-contracts.test.ts`, `tests/unit/evidence-package.test.ts`
   - Steps: 先在 `tests/unit/evidence-contracts.test.ts` 增加断言：`PACKAGE_RULES_VERSION === '1.1.0'`；`instructions.md` 含知识加工/报告路由/双层编译/写作规范/语义复核等关键章节且不含 `python`、`source.json`、`evidence.json`、`evidence/*.md`；`output-template.md` 含 `## 通用内容总结`、`## 专业知识分析`、`## 输入与覆盖说明`；`checklist.md` 为网页版自检清单。运行测试确认失败；改写 `PACKAGE_RULES_MIRROR` 与四个 `resources/processing-rules/*.md` 文件；同步 `evidence-package.test.ts` 中规则版本断言；运行测试。
   - Verify: `npx vitest run tests/unit/evidence-contracts.test.ts tests/unit/evidence-package.test.ts`

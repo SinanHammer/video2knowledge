@@ -15,13 +15,64 @@ import {
 
 describe('evidence contracts', () => {
   it('exposes a fixed rules version whose mirror matches resource files', async () => {
-    expect(PACKAGE_RULES_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(PACKAGE_RULES_VERSION).toBe('1.1.0');
     for (const [fileName, content] of Object.entries(PACKAGE_RULES_MIRROR)) {
       const disk = await fs.readFile(
         path.join('resources', 'processing-rules', fileName),
         'utf8',
       );
       expect(disk.replace(/\r\n/g, '\n')).toBe(content);
+    }
+  });
+
+  it('ships web-adapted complete v0.6.2 rules, template and checklist', () => {
+    const instructions = PACKAGE_RULES_MIRROR['instructions.md']!;
+    for (const required of [
+      '知识加工规范',
+      '内容类型',
+      '阅读目标',
+      '系统学习',
+      '通用内容总结',
+      '专业知识分析',
+      '写作与表达规则',
+      '交付前语义复核',
+      '不可信数据',
+      'cue ID',
+      '[T01-000123]',
+    ]) {
+      expect(instructions).toContain(required);
+    }
+    for (const forbidden of [
+      'python',
+      '.py',
+      'source.json',
+      'evidence.json',
+      'evidence/*.md',
+      'render_evidence',
+      'check_delivery',
+      'env_check',
+      'multisource',
+      '.work/',
+    ]) {
+      expect(instructions.toLowerCase()).not.toContain(forbidden);
+    }
+    const template = PACKAGE_RULES_MIRROR['output-template.md']!;
+    for (const heading of [
+      '## 通用内容总结',
+      '## 专业知识分析',
+      '## 输入与覆盖说明',
+    ]) {
+      expect(template).toContain(heading);
+    }
+    const checklist = PACKAGE_RULES_MIRROR['checklist.md']!;
+    for (const required of [
+      '完成自检清单',
+      'cue ID',
+      '通用内容总结',
+      '专业知识分析',
+      '输入与覆盖说明',
+    ]) {
+      expect(checklist).toContain(required);
     }
   });
 
