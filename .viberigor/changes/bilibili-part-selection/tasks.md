@@ -12,7 +12,7 @@
   - Files: `src/shared/task-contracts.ts`, `src/shared/task-schema.ts`, `src/shared/download-contracts.ts`, `src/shared/evidence-contracts.ts`
   - Steps: 新增 `VideoPartOption`/`MultiPartSelection`；`TaskRecord.source.videoTitle?`、`TaskSummary.videoTitle?` 与 `toTaskSummary` 非空透出；`CreateTaskResult` 待选择成功分支；`Bili23JobRequest` `probe-parts`（`bvid`/`short-link` 源）与 `Bili23JobOutcome` `probe-parts`/link `metadata.videoTitle`；`PackageSourceJson.videoTitle?`；保持 `schemaVersion:1` 与 `PACKAGE_RULES_VERSION='1.1.0'`
   - Verify: `npm run typecheck`（随后夹具同步见 1.4）
-- [ ] 1.3 链接客户端实现严格全量分 P 预查与标题解析
+- [x] 1.3 链接客户端实现严格全量分 P 预查与标题解析
   - Files: `src/external/bili-link-client.ts`, `src/worker/stage-worker.ts`, `tests/unit/bili-link-client.test.ts`, `tests/unit/stage-worker.test.ts`
   - Steps: 先写失败测试：匿名 `view` 校验 `code===0`/`data` 对象/`bvid` 严格一致/`title` 去空白非空/`pages` 非空对象数组/`page` 唯一正安全整数/`cid` 正安全整数/`duration` 回退有限正数/`part` 去空白空回退视频标题、排序、错误映射 `NETWORK_ERROR`/`LINK_PARSE_FAILED`、不重试、短链无 `p` 重定向带 `p` 走显式、无 `p` 返回列表/单 P、短链主机/5 跳/45 秒约束、`parseVideoLink` 多 P 取 `part.trim()`/单 P `data.title`/返回 `videoTitle`、`EPISODE_NOT_FOUND` 保持；实现 `parseVideoPayloadParts`、`inspectVideoParts`、`inspectShortLink`、`parseVideoLink` 标题规则；`stage-worker` 增加专用 `probe-parts` 分支与错误 catch（网络/代理→`NETWORK_ERROR`，其余→`LINK_PARSE_FAILED`，不落 `SUBTITLE_UNREADABLE`）及 link `metadata.videoTitle`
   - Verify: 定向 `bili-link-client`、`stage-worker` 测试通过

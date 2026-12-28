@@ -10,6 +10,7 @@
 |---|---|---|---|
 | 1.1 | `npx vitest run tests/unit/canonical-url.test.ts --testTimeout=30000`；`npm run typecheck` | 29 passed（29）；typecheck exit 0 | 实现前新增 11 个 `analyzeVideoInput` 用例均失败（`analyzeVideoInput is not a function`）；实现后全部通过，既有 `canonicalizeVideoInput` 18 项保持通过 |
 | 1.2 | `npx vitest run tests/unit/task-schema.test.ts --testTimeout=30000`；`npm run typecheck` | 5 passed（5）；typecheck 在 1.4 夹具同步后 exit 0 | 新增 `toTaskSummary` 透出 `videoTitle` 用例，实现前失败（返回摘要缺 `videoTitle`）；“空白 `videoTitle` 省略”为约束测试，实现前已通过（未看到它失败）；`schemaVersion:1` 与 `PACKAGE_RULES_VERSION='1.1.0'` 保持不变；`TaskStore.createTask` 返回收窄为 `TaskStoreCreateResult`，`ipc.ts` 透传 `selection` |
+| 1.3 | `npx vitest run tests/unit/bili-link-client.test.ts --testTimeout=30000`；`npx vitest run tests/unit/stage-worker.test.ts --testTimeout=30000` | 64 passed（64）；25 passed（25） | 新增用例先于实现落地，加载/断言因缺少 `inspectVideoParts`/`inspectShortLink` 等导出而失败，实现后通过。覆盖匿名 `view` 严格校验、`pages` 排序与时长回退、`part` 空回退 `data.title`、错误映射、短链显式/无 `p`/单 P、45 秒/5 跳/主机白名单与 `probe-parts` 专用 catch（网络/代理→`NETWORK_ERROR`，其余→`LINK_PARSE_FAILED`，不落 `SUBTITLE_UNREADABLE`） |
 
 ## 规格一致性
 

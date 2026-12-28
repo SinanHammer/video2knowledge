@@ -3,7 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startStageWorker } from '../../src/worker/stage-worker.js';
-import { BiliLinkClient } from '../../src/external/bili-link-client.js';
+import {
+  BiliLinkClient,
+  type InspectVideoPartsOutcome,
+} from '../../src/external/bili-link-client.js';
+import { BiliLoginError } from '../../src/external/bili-login-client.js';
 import {
   getDownloadError,
   type Bili23WorkerEvent,
@@ -68,6 +72,7 @@ interface FakeClient {
     | {
         ok: true;
         title: string;
+        videoTitle: string;
         uploader: string;
         durationSeconds: number | null;
         bvid: string;
@@ -83,6 +88,8 @@ interface FakeClient {
     | { ok: true; bvid: string; episodeNumber: number }
     | { ok: false; error: DownloadErrorInfo; diagnostic: string | null }
   >;
+  inspectVideoParts: (bvid: string) => Promise<InspectVideoPartsOutcome>;
+  inspectShortLink: (source: string) => Promise<InspectVideoPartsOutcome>;
   downloadEpisode: (params: {
     source: string;
     outputDir: string;
@@ -139,6 +146,7 @@ function createFakeClient(overrides: Partial<FakeClient> = {}): FakeClient {
     parseVideoLink: async (_source, episodeNumber) => ({
       ok: true,
       title: '测试视频',
+      videoTitle: '测试视频',
       uploader: 'UP主',
       durationSeconds: 120,
       bvid: 'BV12345678901',
@@ -148,6 +156,18 @@ function createFakeClient(overrides: Partial<FakeClient> = {}): FakeClient {
       ok: true,
       bvid: 'BV12345678901',
       episodeNumber,
+    }),
+    inspectVideoParts: async () => ({
+      ok: true,
+      mode: 'single',
+      bvid: 'BV12345678901',
+      episodeNumber: 1,
+    }),
+    inspectShortLink: async () => ({
+      ok: true,
+      mode: 'single',
+      bvid: 'BV12345678901',
+      episodeNumber: 1,
     }),
     downloadEpisode: async () => ({ ok: true }),
     snapshotAttemptDir: async () => [],
@@ -290,6 +310,7 @@ describe('stage worker', () => {
           return {
             ok: true,
             title: '测试视频',
+            videoTitle: '视频标题',
             uploader: 'UP主',
             durationSeconds: 120,
             bvid: 'BV12345678901',
@@ -310,6 +331,7 @@ describe('stage worker', () => {
         message: null,
         metadata: {
           title: '测试视频',
+          videoTitle: '视频标题',
           uploader: 'UP主',
           durationSeconds: 120,
           bvid: 'BV12345678901',
@@ -549,6 +571,148 @@ describe('stage worker', () => {
     expect(exits).toEqual([0]);
   });
 
+  it('runs a probe-parts job from a BVID and posts the part list outcome', async () => {
+    const calls: string[] = [];
+    const { port, exits } = await runJob(
+      {
+        jobId: 'job-probe-parts-1',
+        kind: 'probe-parts',
+        sourceType: 'bvid',
+        bvid: 'BV12345678901',
+      },
+      createFakeClient({
+        inspectVideoParts: async (bvid) => {
+          calls.push(bvid);
+          return {
+            ok: true,
+            mode: 'parts',
+            bvid,
+            videoTitle: '多 P 视频',
+            pages: [
+              { episodeNumber: 1, title: '第一讲', durationSeconds: 100 },
+              { episodeNumber: 2, title: '第二讲', durationSeconds: 200 },
+            ],
+          };
+        },
+      }),
+    );
+    expect(calls).toEqual(['BV12345678901']);
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && event.ok).toBe(true);
+    if (event?.kind === 'done' && event.ok) {
+      expect(event.outcome).toEqual({
+        kind: 'probe-parts',
+        mode: 'parts',
+        bvid: 'BV12345678901',
+        videoTitle: '多 P 视频',
+        pages: [
+          { episodeNumber: 1, title: '第一讲', durationSeconds: 100 },
+          { episodeNumber: 2, title: '第二讲', durationSeconds: 200 },
+        ],
+      });
+    }
+    expect(exits).toEqual([0]);
+  });
+
+  it('runs a probe-parts job for a short link and forwards single/explicit outcomes', async () => {
+    const calls: string[] = [];
+    const { port, exits } = await runJob(
+      {
+        jobId: 'job-probe-parts-2',
+        kind: 'probe-parts',
+        sourceType: 'short-link',
+        source: 'https://b23.tv/abc123',
+      },
+      createFakeClient({
+        inspectShortLink: async (source) => {
+          calls.push(source);
+          return {
+            ok: true,
+            mode: 'explicit',
+            bvid: 'BV12345678901',
+            episodeNumber: 3,
+          };
+        },
+      }),
+    );
+    expect(calls).toEqual(['https://b23.tv/abc123']);
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && event.ok).toBe(true);
+    if (event?.kind === 'done' && event.ok) {
+      expect(event.outcome).toEqual({
+        kind: 'probe-parts',
+        mode: 'explicit',
+        bvid: 'BV12345678901',
+        episodeNumber: 3,
+      });
+    }
+    expect(exits).toEqual([0]);
+  });
+
+  it('passes probe-parts client error codes through without creating an outcome', async () => {
+    for (const code of [
+      'NETWORK_ERROR',
+      'LINK_PARSE_FAILED',
+      'EPISODE_NOT_FOUND',
+    ]) {
+      const { port, exits } = await runJob(
+        {
+          jobId: `job-probe-parts-error-${code}`,
+          kind: 'probe-parts',
+          sourceType: 'bvid',
+          bvid: 'BV12345678901',
+        },
+        createFakeClient({
+          inspectVideoParts: async () => ({
+            ok: false,
+            error: errorInfo(code),
+            diagnostic: null,
+          }),
+        }),
+      );
+      const event = port.emitted[0];
+      expect(event?.kind === 'done' && !event.ok).toBe(true);
+      if (event?.kind === 'done' && !event.ok) {
+        expect(event.error.code).toBe(code);
+        expect(event.artifacts).toEqual([]);
+      }
+      expect(exits).toEqual([0]);
+    }
+  });
+
+  it('uses a dedicated probe-parts catch that never maps failures to SUBTITLE_UNREADABLE', async () => {
+    const failures: Array<[unknown, string]> = [
+      [new BiliLoginError('BILI_LOGIN_NETWORK', 'offline'), 'NETWORK_ERROR'],
+      [
+        new BiliLoginError('BILI_LOGIN_PROXY_FAILED', 'proxy failed'),
+        'NETWORK_ERROR',
+      ],
+      [new BiliLoginError('BILI_LOGIN_HTTP_ERROR', 'blocked'), 'LINK_PARSE_FAILED'],
+      [new Error('unexpected shape'), 'LINK_PARSE_FAILED'],
+    ];
+    for (const [error, expectedCode] of failures) {
+      const { port, exits } = await runJob(
+        {
+          jobId: 'job-probe-parts-throw',
+          kind: 'probe-parts',
+          sourceType: 'bvid',
+          bvid: 'BV12345678901',
+        },
+        createFakeClient({
+          inspectVideoParts: async () => {
+            throw error;
+          },
+        }),
+      );
+      const event = port.emitted[0];
+      expect(event?.kind === 'done' && !event.ok).toBe(true);
+      if (event?.kind === 'done' && !event.ok) {
+        expect(event.error.code).toBe(expectedCode);
+      }
+      expect(exits).toEqual([0]);
+    }
+  });
+
   it('unwraps Electron utilityProcess { data } message envelopes', async () => {
     const client = createFakeClient();
     const port = createFakePort();
@@ -747,6 +911,7 @@ describe('stage worker', () => {
         stage: 'link',
         metadata: {
           title: '从 LLM 到 Agent Skill，一期视频带你打通底层逻辑！',
+          videoTitle: '从 LLM 到 Agent Skill，一期视频带你打通底层逻辑！',
           uploader: '马克的技术工作坊',
           durationSeconds: 1951,
           bvid: 'BV1E7wtzaEdq',

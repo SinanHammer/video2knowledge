@@ -4,9 +4,11 @@ import path from 'node:path';
 import { Bili23Client } from '../external/bili23-client.js';
 import {
   BiliLinkClient,
+  type InspectVideoPartsOutcome,
   type ParseVideoLinkOutcome,
   type ProbeShortLinkOutcome,
 } from '../external/bili-link-client.js';
+import { BiliLoginError } from '../external/bili-login-client.js';
 import { BiliMaterialClient } from '../external/bili-material-client.js';
 import {
   BiliMetadataClient,
@@ -59,6 +61,8 @@ export interface StageWorkerClient {
     episodeNumber: number,
     episodeSpecified?: boolean,
   ): Promise<ProbeShortLinkOutcome>;
+  inspectVideoParts(bvid: string): Promise<InspectVideoPartsOutcome>;
+  inspectShortLink(source: string): Promise<InspectVideoPartsOutcome>;
   downloadEpisode(params: {
     source: string;
     outputDir: string;
@@ -91,6 +95,17 @@ function failureEvent(
   return { jobId, kind: 'done', ok: false, error, artifacts };
 }
 
+function probePartsFailureCode(error: unknown): string {
+  if (
+    error instanceof BiliLoginError &&
+    (error.code === 'BILI_LOGIN_NETWORK' ||
+      error.code === 'BILI_LOGIN_PROXY_FAILED')
+  ) {
+    return 'NETWORK_ERROR';
+  }
+  return 'LINK_PARSE_FAILED';
+}
+
 export function startStageWorker(deps: StageWorkerDeps): void {
   const exit = deps.exit ?? ((code: number) => process.exit(code));
   const post = (event: Bili23WorkerEvent) => {
@@ -109,7 +124,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       !('jobId' in raw)
         ? (raw as { data: unknown }).data
         : raw;
-    void handle(message).catch(() => {
+    void handle(message).catch((error: unknown) => {
       if (finished) {
         return;
       }
@@ -120,14 +135,14 @@ export function startStageWorker(deps: StageWorkerDeps): void {
           : 'unknown';
       const metadataJob =
         isRecord(message) && message.kind === 'fetch-metadata';
-      post(
-        failureEvent(
-          jobId,
-          metadataJob
-            ? getDownloadError('METADATA_FETCH_FAILED')!
-            : getEvidenceError('SUBTITLE_UNREADABLE')!,
-        ),
-      );
+      const probePartsJob =
+        isRecord(message) && message.kind === 'probe-parts';
+      const failure = metadataJob
+        ? getDownloadError('METADATA_FETCH_FAILED')!
+        : probePartsJob
+          ? getDownloadError(probePartsFailureCode(error))!
+          : getEvidenceError('SUBTITLE_UNREADABLE')!;
+      post(failureEvent(jobId, failure));
       exit(0);
     });
   });
@@ -170,6 +185,59 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       post({ jobId, kind: 'done', ok: true, outcome });
       exit(0);
       return;
+    }
+
+    if (raw.kind === 'probe-parts') {
+      try {
+        const sourceType =
+          raw.sourceType === 'bvid'
+            ? 'bvid'
+            : raw.sourceType === 'short-link'
+              ? 'short-link'
+              : null;
+        if (sourceType === null) {
+          throw new Error('invalid probe-parts sourceType');
+        }
+        const inspected =
+          sourceType === 'bvid'
+            ? await deps.client.inspectVideoParts(String(raw.bvid ?? ''))
+            : await deps.client.inspectShortLink(String(raw.source ?? ''));
+        if (!inspected.ok) {
+          finished = true;
+          post(failureEvent(jobId, inspected.error));
+          exit(0);
+          return;
+        }
+        const outcome: Bili23JobOutcome =
+          inspected.mode === 'parts'
+            ? {
+                kind: 'probe-parts',
+                mode: 'parts',
+                bvid: inspected.bvid,
+                videoTitle: inspected.videoTitle,
+                pages: inspected.pages,
+              }
+            : {
+                kind: 'probe-parts',
+                mode: inspected.mode,
+                bvid: inspected.bvid,
+                episodeNumber: inspected.episodeNumber,
+              };
+        finished = true;
+        post({ jobId, kind: 'done', ok: true, outcome });
+        exit(0);
+        return;
+      } catch (error) {
+        finished = true;
+        post(
+          failureEvent(
+            jobId,
+            getDownloadError(probePartsFailureCode(error))!,
+          ),
+        );
+        exit(0);
+        return;
+      }
     }
 
     if (raw.kind === 'fetch-metadata') {
@@ -489,6 +557,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
           message: null,
           metadata: {
             title: parsed.title,
+            videoTitle: parsed.videoTitle,
             uploader: parsed.uploader,
             durationSeconds: parsed.durationSeconds,
             bvid: parsed.bvid,
@@ -555,6 +624,8 @@ if (utilityParentPort) {
         link.parseVideoLink(source, episodeNumber),
       probeShortLink: (source, episodeNumber, episodeSpecified) =>
         link.probeShortLink(source, episodeNumber, episodeSpecified),
+      inspectVideoParts: (bvid) => link.inspectVideoParts(bvid),
+      inspectShortLink: (source) => link.inspectShortLink(source),
       downloadEpisode: (params) => material.downloadEpisode(params),
       snapshotAttemptDir: (dir) => bili23.snapshotAttemptDir(dir),
       verifyArtifacts: (dir, before) => bili23.verifyArtifacts(dir, before),

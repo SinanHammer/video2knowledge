@@ -75,6 +75,7 @@ describe('bili link client', () => {
       expect(result).toEqual({
         ok: true,
         title: '从 LLM 到 Agent Skill，一期视频带你打通底层逻辑！',
+        videoTitle: '从 LLM 到 Agent Skill，一期视频带你打通底层逻辑！',
         uploader: '马克的技术工作坊',
         durationSeconds: 1951,
         bvid: 'BV1E7wtzaEdq',
@@ -120,10 +121,113 @@ describe('bili link client', () => {
       expect(result).toEqual({
         ok: true,
         title: '多 P 视频',
+        videoTitle: '多 P 视频',
         uploader: 'UP主',
         durationSeconds: 300,
         bvid: 'BV12345678901',
         episodeNumber: 2,
+      });
+    });
+
+    it('uses the trimmed target part as title for a multi-part video and keeps data.title as videoTitle', async () => {
+      const { http } = createHttp(() => ({
+        status: 200,
+        body: {
+          code: 0,
+          data: {
+            bvid: 'BV12345678901',
+            title: '  多 P 视频  ',
+            owner: { name: 'UP主' },
+            duration: 3600,
+            pages: [
+              {
+                page: 1,
+                cid: 111,
+                part: '  第一讲  ',
+                duration: 2400,
+              },
+              {
+                page: 2,
+                cid: 222,
+                part: '  第二讲  ',
+                duration: 300,
+              },
+            ],
+          },
+        },
+      }));
+      const client = new BiliLinkClient({ http });
+      const result = await client.parseVideoLink(
+        'https://www.bilibili.com/video/BV12345678901?p=2',
+        2,
+      );
+      expect(result).toEqual({
+        ok: true,
+        title: '第二讲',
+        videoTitle: '  多 P 视频  ',
+        uploader: 'UP主',
+        durationSeconds: 300,
+        bvid: 'BV12345678901',
+        episodeNumber: 2,
+      });
+    });
+
+    it('falls back to data.title when the multi-part target part is blank or non-string', async () => {
+      for (const part of ['   ', 42, undefined]) {
+        const { http } = createHttp(() => ({
+          status: 200,
+          body: {
+            code: 0,
+            data: {
+              bvid: 'BV12345678901',
+              title: '多 P 视频',
+              owner: { name: 'UP主' },
+              duration: 3600,
+              pages: [
+                { page: 1, cid: 111, part: '第一讲', duration: 2400 },
+                { page: 2, cid: 222, part, duration: 300 },
+              ],
+            },
+          },
+        }));
+        const client = new BiliLinkClient({ http });
+        const result = await client.parseVideoLink(
+          'https://www.bilibili.com/video/BV12345678901?p=2',
+          2,
+        );
+        expect(result).toMatchObject({
+          ok: true,
+          title: '多 P 视频',
+          videoTitle: '多 P 视频',
+          episodeNumber: 2,
+        });
+      }
+    });
+
+    it('keeps data.title as title for a single-page video even when its part is set', async () => {
+      const { http } = createHttp(() => ({
+        status: 200,
+        body: {
+          code: 0,
+          data: {
+            bvid: 'BV12345678901',
+            title: '单 P 视频',
+            owner: { name: 'UP主' },
+            duration: 120,
+            pages: [{ page: 1, cid: 111, part: '正片', duration: 120 }],
+          },
+        },
+      }));
+      const client = new BiliLinkClient({ http });
+      await expect(
+        client.parseVideoLink(
+          'https://www.bilibili.com/video/BV12345678901?p=1',
+          1,
+        ),
+      ).resolves.toMatchObject({
+        ok: true,
+        title: '单 P 视频',
+        videoTitle: '单 P 视频',
       });
     });
 
@@ -149,6 +253,7 @@ describe('bili link client', () => {
       expect(result).toEqual({
         ok: true,
         title: '秦始皇真的是暴君吗？',
+        videoTitle: '秦始皇真的是暴君吗？',
         uploader: 'UP主',
         durationSeconds: 1684,
         bvid: 'BV1QnPszSEq5',
@@ -187,6 +292,7 @@ describe('bili link client', () => {
       expect(result).toEqual({
         ok: true,
         title: '标题',
+        videoTitle: '标题',
         uploader: '',
         durationSeconds: 100,
         bvid: 'BV1E7wtzaEdq',
@@ -703,6 +809,446 @@ describe('bili link client', () => {
         }
       }
       expect(calls).toHaveLength(0);
+    });
+  });
+
+  describe('inspectVideoParts and inspectShortLink', () => {
+    function multiPartBody(
+      overrides: Record<string, unknown> = {},
+      pages: unknown[] = [
+        { page: 3, cid: 333, part: '  第三讲  ', duration: 300 },
+        { page: 1, cid: 111, part: '第一讲', duration: 100 },
+        { page: 2, cid: 222, part: '   ', duration: null },
+        { page: 4, cid: 444, part: 123, duration: undefined },
+      ],
+    ): BiliLinkHttpResponse {
+      return {
+        status: 200,
+        body: {
+          code: 0,
+          data: {
+            bvid: 'BV12345678901',
+            title: '  多 P 视频  ',
+            owner: { name: 'UP主' },
+            duration: 500,
+            pages,
+            ...overrides,
+          },
+        },
+      };
+    }
+
+    it('prechecks all pages anonymously, sorts by page, trims part titles with fallback and prefers page duration', async () => {
+      const { http, calls } = createHttp(() => multiPartBody());
+      const client = new BiliLinkClient({ http });
+      const result = await client.inspectVideoParts('BV12345678901');
+
+      expect(result).toEqual({
+        ok: true,
+        mode: 'parts',
+        bvid: 'BV12345678901',
+        videoTitle: '  多 P 视频  ',
+        pages: [
+          { episodeNumber: 1, title: '第一讲', durationSeconds: 100 },
+          { episodeNumber: 2, title: '  多 P 视频  ', durationSeconds: 500 },
+          { episodeNumber: 3, title: '第三讲', durationSeconds: 300 },
+          { episodeNumber: 4, title: '  多 P 视频  ', durationSeconds: 500 },
+        ],
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.url).toBe(
+        'https://api.bilibili.com/x/web-interface/view?bvid=BV12345678901',
+      );
+      expect(calls[0]?.options.timeoutMs).toBe(15_000);
+      const headers = calls[0]?.options.headers ?? {};
+      expect(headers.Referer).toBe('https://www.bilibili.com/');
+      expect(headers.Accept).toBe('application/json');
+      expect(headers['User-Agent']).toBeTruthy();
+      expect(
+        Object.keys(headers).some((name) => name.toLowerCase() === 'cookie'),
+      ).toBe(false);
+    });
+
+    it('returns single mode at p=1 for a one-page video', async () => {
+      const { http, calls } = createHttp(() =>
+        multiPartBody({}, [
+          { page: 1, cid: 111, part: '正片', duration: 120 },
+        ]),
+      );
+      const client = new BiliLinkClient({ http });
+      await expect(
+        client.inspectVideoParts('BV12345678901'),
+      ).resolves.toEqual({
+        ok: true,
+        mode: 'single',
+        bvid: 'BV12345678901',
+        episodeNumber: 1,
+      });
+      expect(calls).toHaveLength(1);
+    });
+
+    it.each([
+      ['non-zero code', { bodyCode: 1 }],
+      ['non-object data', { bodyData: null }],
+      ['mismatched bvid', { bvid: 'BV1Other000001' }],
+      ['empty title', { title: '' }],
+      ['blank title', { title: '   ' }],
+      ['missing pages', { pages: undefined }],
+      ['non-array pages', { pages: 'not-array' }],
+      ['empty pages', { pages: [] }],
+      ['non-object page entry', { pages: ['bad'] }],
+      ['zero page number', { pages: [{ page: 0, cid: 111, duration: 10 }] }],
+      ['negative page number', { pages: [{ page: -1, cid: 111, duration: 10 }] }],
+      ['fractional page number', { pages: [{ page: 1.5, cid: 111, duration: 10 }] }],
+      [
+        'unsafe page number',
+        { pages: [{ page: Number.MAX_SAFE_INTEGER + 1, cid: 111, duration: 10 }] },
+      ],
+      [
+        'duplicate page number',
+        {
+          pages: [
+            { page: 1, cid: 111, duration: 10 },
+            { page: 1, cid: 222, duration: 20 },
+          ],
+        },
+      ],
+      ['string cid', { pages: [{ page: 1, cid: '111', duration: 10 }] }],
+      ['zero cid', { pages: [{ page: 1, cid: 0, duration: 10 }] }],
+      [
+        'unsafe cid',
+        {
+          pages: [
+            { page: 1, cid: Number.MAX_SAFE_INTEGER + 1, duration: 10 },
+          ],
+        },
+      ],
+      ['string page duration', { pages: [{ page: 1, cid: 111, duration: '10' }] }],
+      ['zero page duration', { pages: [{ page: 1, cid: 111, duration: 0 }] }],
+      ['negative page duration', { pages: [{ page: 1, cid: 111, duration: -5 }] }],
+      [
+        'missing duration fallback',
+        { duration: undefined, pages: [{ page: 1, cid: 111 }] },
+      ],
+      [
+        'invalid data.duration fallback',
+        { duration: 0, pages: [{ page: 1, cid: 111, duration: null }] },
+      ],
+      [
+        'non-finite data.duration fallback',
+        {
+          duration: Number.POSITIVE_INFINITY,
+          pages: [{ page: 1, cid: 111, duration: null }],
+        },
+      ],
+    ])(
+      'fails full-page precheck with LINK_PARSE_FAILED and no retry: %s',
+      async (_name, overrides) => {
+        const response = multiPartBody();
+        const body = response.body as {
+          code: number;
+          data: Record<string, unknown>;
+        };
+        if ('bodyCode' in overrides) {
+          body.code = overrides.bodyCode as number;
+        }
+        if ('bodyData' in overrides) {
+          body.data = overrides.bodyData as unknown as Record<string, unknown>;
+        } else {
+          for (const [key, value] of Object.entries(overrides)) {
+            if (key !== 'bodyCode' && key !== 'bodyData') {
+              body.data[key] = value;
+            }
+          }
+        }
+        const { http, calls } = createHttp(() => response);
+        const client = new BiliLinkClient({ http });
+        const result = await client.inspectVideoParts('BV12345678901');
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe('LINK_PARSE_FAILED');
+        }
+        expect(calls).toHaveLength(1);
+      },
+    );
+
+    it('maps HTTP failures to LINK_PARSE_FAILED and network/proxy failures to NETWORK_ERROR', async () => {
+      for (const response of [
+        { status: 500, body: null },
+        { status: 412, body: null },
+        { status: 200, body: { code: -400, message: 'bad' } },
+      ] as BiliLinkHttpResponse[]) {
+        const { http, calls } = createHttp(() => response);
+        const client = new BiliLinkClient({ http });
+        const result = await client.inspectVideoParts('BV12345678901');
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe('LINK_PARSE_FAILED');
+        }
+        expect(calls).toHaveLength(1);
+      }
+
+      const failures = [
+        new Error('socket timeout'),
+        new BiliLoginError('BILI_LOGIN_NETWORK', 'offline'),
+        new BiliLoginError('BILI_LOGIN_PROXY_FAILED', 'proxy failed'),
+      ];
+      for (const error of failures) {
+        const { http, calls } = createHttp(() => {
+          throw error;
+        });
+        const client = new BiliLinkClient({ http });
+        const result = await client.inspectVideoParts('BV12345678901');
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe('NETWORK_ERROR');
+        }
+        expect(calls).toHaveLength(1);
+      }
+
+      for (const code of [
+        'BILI_LOGIN_RISK_CONTROL',
+        'BILI_LOGIN_HTTP_ERROR',
+        'BILI_LOGIN_ERROR',
+      ]) {
+        const { http } = createHttp(() => {
+          throw new BiliLoginError(code, 'blocked');
+        });
+        const client = new BiliLinkClient({ http });
+        const result = await client.inspectVideoParts('BV12345678901');
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe('LINK_PARSE_FAILED');
+        }
+      }
+    });
+
+    it('inspects a short-link redirect without p and returns the part list after the redirect', async () => {
+      const { http, calls } = createHttp((url) => {
+        if (url.startsWith('https://api.bilibili.com/')) {
+          return multiPartBody();
+        }
+        return {
+          status: 302,
+          body: null,
+          location: 'https://www.bilibili.com/video/BV12345678901?spm_id_from=333',
+        };
+      });
+      const client = new BiliLinkClient({ http });
+      const result = await client.inspectShortLink('https://b23.tv/abc123');
+      expect(result).toMatchObject({
+        ok: true,
+        mode: 'parts',
+        bvid: 'BV12345678901',
+        videoTitle: '  多 P 视频  ',
+      });
+      expect(calls.map((call) => call.url)).toEqual([
+        'https://b23.tv/abc123',
+        'https://api.bilibili.com/x/web-interface/view?bvid=BV12345678901',
+      ]);
+      for (const call of calls) {
+        expect(
+          Object.keys(call.options.headers).some(
+            (name) => name.toLowerCase() === 'cookie',
+          ),
+        ).toBe(false);
+      }
+    });
+
+    it('returns single mode at p=1 for a short link redirecting to a one-page video without p', async () => {
+      const { http } = createHttp((url) => {
+        if (url.startsWith('https://api.bilibili.com/')) {
+          return multiPartBody({}, [
+            { page: 1, cid: 111, part: '正片', duration: 120 },
+          ]);
+        }
+        return {
+          status: 302,
+          body: null,
+          location: 'https://www.bilibili.com/video/BV12345678901',
+        };
+      });
+      const client = new BiliLinkClient({ http });
+      await expect(
+        client.inspectShortLink('https://b23.tv/abc123'),
+      ).resolves.toEqual({
+        ok: true,
+        mode: 'single',
+        bvid: 'BV12345678901',
+        episodeNumber: 1,
+      });
+    });
+
+    it('treats a short-link redirect carrying p as explicit and validates that target page', async () => {
+      const { http, calls } = createHttp((url) => {
+        if (url.startsWith('https://api.bilibili.com/')) {
+          return multiPartBody({}, [
+            { page: 1, cid: 111, part: '第一讲', duration: 100 },
+            { page: 3, cid: 333, part: '第三讲', duration: 300 },
+          ]);
+        }
+        return {
+          status: 301,
+          body: null,
+          location: 'https://www.bilibili.com/video/BV12345678901?p=3',
+        };
+      });
+      const client = new BiliLinkClient({ http });
+      await expect(
+        client.inspectShortLink('https://b23.tv/abc123'),
+      ).resolves.toEqual({
+        ok: true,
+        mode: 'explicit',
+        bvid: 'BV12345678901',
+        episodeNumber: 3,
+      });
+      expect(calls).toHaveLength(2);
+
+      const missing = createHttp((url) => {
+        if (url.startsWith('https://api.bilibili.com/')) {
+          return multiPartBody({}, [
+            { page: 1, cid: 111, part: '第一讲', duration: 100 },
+          ]);
+        }
+        return {
+          status: 301,
+          body: null,
+          location: 'https://www.bilibili.com/video/BV12345678901?p=2',
+        };
+      });
+      const missingClient = new BiliLinkClient({ http: missing.http });
+      const result = await missingClient.inspectShortLink('https://b23.tv/abc123');
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('EPISODE_NOT_FOUND');
+      }
+    });
+
+    it('keeps the 45-second deadline, 5-hop limit, allowlist and anonymous headers for short-link part prechecks', async () => {
+      const now = vi.spyOn(Date, 'now');
+      try {
+        let clock = 1_000_000;
+        now.mockImplementation(() => clock);
+        const { http, calls } = createHttp((url) => {
+          clock += 20_000;
+          if (url === 'https://b23.tv/start') {
+            return { status: 302, body: null, location: 'https://b23.tv/hop1' };
+          }
+          if (url === 'https://b23.tv/hop1') {
+            return {
+              status: 302,
+              body: null,
+              location: 'https://www.bilibili.com/video/BV12345678901',
+            };
+          }
+          return multiPartBody();
+        });
+        const client = new BiliLinkClient({ http });
+        const result = await client.inspectShortLink('https://b23.tv/start');
+        expect(result.ok).toBe(true);
+        expect(calls.map((call) => call.options.timeoutMs)).toEqual([
+          15_000, 15_000, 5_000,
+        ]);
+      } finally {
+        now.mockRestore();
+      }
+
+      let redirectIndex = 0;
+      const six = createHttp((url) => {
+        if (url.startsWith('https://api.bilibili.com/')) {
+          return multiPartBody();
+        }
+        redirectIndex += 1;
+        return {
+          status: 302,
+          body: null,
+          location: `https://b23.tv/hop${redirectIndex}`,
+        };
+      });
+      const sixClient = new BiliLinkClient({ http: six.http });
+      const sixResult = await sixClient.inspectShortLink('https://b23.tv/start');
+      expect(sixResult.ok).toBe(false);
+      if (!sixResult.ok) {
+        expect(sixResult.error.code).toBe('LINK_PARSE_FAILED');
+      }
+      expect(
+        six.calls.some((call) =>
+          call.url.startsWith('https://api.bilibili.com/'),
+        ),
+      ).toBe(false);
+
+      for (const location of [
+        'https://evil.example/video/BV12345678901',
+        'http://www.bilibili.com/video/BV12345678901',
+        'https://user:pass@www.bilibili.com/video/BV12345678901',
+        'https://www.bilibili.com:8443/video/BV12345678901',
+        'https://www.bilibili.com/bangumi/play/ep123',
+      ]) {
+        const { http: badHttp, calls: badCalls } = createHttp(() => ({
+          status: 302,
+          body: null,
+          location,
+        }));
+        const badClient = new BiliLinkClient({ http: badHttp });
+        const badResult = await badClient.inspectShortLink(
+          'https://b23.tv/abc123',
+        );
+        expect(badResult.ok).toBe(false);
+        if (!badResult.ok) {
+          expect(badResult.error.code).toBe('LINK_PARSE_FAILED');
+        }
+        expect(badCalls).toHaveLength(1);
+      }
+
+      for (const location of [
+        'https://www.bilibili.com/video/BV12345678901?p=0',
+        'https://www.bilibili.com/video/BV12345678901?p=abc',
+        'https://www.bilibili.com/video/BV12345678901?p=1&p=2',
+      ]) {
+        const { http: badPHttp, calls: badPCalls } = createHttp(() => ({
+          status: 302,
+          body: null,
+          location,
+        }));
+        const badPClient = new BiliLinkClient({ http: badPHttp });
+        const badPResult = await badPClient.inspectShortLink(
+          'https://b23.tv/abc123',
+        );
+        expect(badPResult.ok).toBe(false);
+        if (!badPResult.ok) {
+          expect(badPResult.error.code).toBe('LINK_PARSE_FAILED');
+        }
+        expect(badPCalls).toHaveLength(1);
+      }
+
+      const { http: nonB23Http, calls: nonB23Calls } = createHttp(() =>
+        viewResponse(),
+      );
+      const nonB23Client = new BiliLinkClient({ http: nonB23Http });
+      for (const source of [
+        'http://b23.tv/abc123',
+        'https://www.bilibili.com/video/BV12345678901',
+        'not-a-url',
+      ]) {
+        const result = await nonB23Client.inspectShortLink(source);
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe('LINK_PARSE_FAILED');
+        }
+      }
+      expect(nonB23Calls).toHaveLength(0);
+    });
+
+    it('maps short-link redirect network failures to NETWORK_ERROR', async () => {
+      const { http } = createHttp(() => {
+        throw new BiliLoginError('BILI_LOGIN_NETWORK', 'offline');
+      });
+      const client = new BiliLinkClient({ http });
+      const result = await client.inspectShortLink('https://b23.tv/abc123');
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('NETWORK_ERROR');
+      }
     });
   });
 });

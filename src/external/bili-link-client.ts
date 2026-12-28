@@ -2,6 +2,7 @@ import {
   getDownloadError,
   type DownloadErrorInfo,
 } from '../shared/download-contracts.js';
+import type { VideoPartOption } from '../shared/task-contracts.js';
 import {
   BiliLoginError,
   requestJson,
@@ -23,6 +24,7 @@ const MAX_SHORT_LINK_REDIRECTS = 5;
 const REQUEST_TIMEOUT_MS = 15_000;
 const SHORT_LINK_TOTAL_TIMEOUT_MS = 45_000;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const BVID_PATTERN = /^BV[0-9A-Za-z]+$/;
 
 // Anonymous link requests: only these headers are ever sent.
 const ANONYMOUS_HEADERS = {
@@ -53,26 +55,49 @@ export interface BiliLinkClientOptions {
   timeoutMs?: number;
 }
 
+type LinkFailureOutcome = {
+  ok: false;
+  error: DownloadErrorInfo;
+  diagnostic: string | null;
+};
+
 export type ParseVideoLinkOutcome =
   | {
       ok: true;
       title: string;
+      videoTitle: string;
       uploader: string;
       durationSeconds: number;
       bvid: string;
       episodeNumber: number;
     }
-  | { ok: false; error: DownloadErrorInfo; diagnostic: string | null };
+  | LinkFailureOutcome;
 
 export type ProbeShortLinkOutcome =
   | { ok: true; bvid: string; episodeNumber: number }
-  | { ok: false; error: DownloadErrorInfo; diagnostic: string | null };
+  | LinkFailureOutcome;
+
+export type InspectVideoPartsOutcome =
+  | {
+      ok: true;
+      mode: 'parts';
+      bvid: string;
+      videoTitle: string;
+      pages: VideoPartOption[];
+    }
+  | {
+      ok: true;
+      mode: 'single' | 'explicit';
+      bvid: string;
+      episodeNumber: number;
+    }
+  | LinkFailureOutcome;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function fail(code: string): ParseVideoLinkOutcome {
+function fail(code: string): LinkFailureOutcome {
   return {
     ok: false,
     error: getDownloadError(code) ?? getDownloadError('LINK_PARSE_FAILED')!,
@@ -80,7 +105,7 @@ function fail(code: string): ParseVideoLinkOutcome {
   };
 }
 
-function mapRequestError(error: unknown): ParseVideoLinkOutcome {
+function mapRequestError(error: unknown): LinkFailureOutcome {
   if (error instanceof BiliLoginError) {
     if (
       error.code === 'BILI_LOGIN_NETWORK' ||
@@ -142,13 +167,106 @@ function parseViewPayload(
   }
   const owner = isRecord(data.owner) ? data.owner : null;
   const uploader = owner && typeof owner.name === 'string' ? owner.name : '';
+  let title = data.title;
+  if (data.pages.length > 1) {
+    const part = page.part;
+    if (typeof part === 'string' && part.trim().length > 0) {
+      title = part.trim();
+    }
+  }
   return {
     ok: true,
-    title: data.title,
+    title,
+    videoTitle: data.title,
     uploader,
     durationSeconds: duration,
     bvid,
     episodeNumber,
+  };
+}
+
+export function parseVideoPayloadParts(
+  body: unknown,
+  bvid: string,
+): InspectVideoPartsOutcome {
+  if (!isRecord(body) || body.code !== 0) {
+    return fail('LINK_PARSE_FAILED');
+  }
+  const data = body.data;
+  if (!isRecord(data)) {
+    return fail('LINK_PARSE_FAILED');
+  }
+  if (data.bvid !== bvid) {
+    return fail('LINK_PARSE_FAILED');
+  }
+  if (typeof data.title !== 'string' || data.title.trim().length === 0) {
+    return fail('LINK_PARSE_FAILED');
+  }
+  if (
+    !Array.isArray(data.pages) ||
+    data.pages.length === 0 ||
+    !data.pages.every(isRecord)
+  ) {
+    return fail('LINK_PARSE_FAILED');
+  }
+  const videoTitle = data.title;
+  const seenPages = new Set<number>();
+  const pages: VideoPartOption[] = [];
+  for (const entry of data.pages) {
+    const page = entry.page;
+    if (
+      typeof page !== 'number' ||
+      !Number.isSafeInteger(page) ||
+      page <= 0 ||
+      seenPages.has(page)
+    ) {
+      return fail('LINK_PARSE_FAILED');
+    }
+    seenPages.add(page);
+    if (
+      typeof entry.cid !== 'number' ||
+      !Number.isSafeInteger(entry.cid) ||
+      entry.cid <= 0
+    ) {
+      return fail('LINK_PARSE_FAILED');
+    }
+    let duration: unknown = entry.duration;
+    if (duration === undefined || duration === null) {
+      duration = data.duration;
+    }
+    if (
+      typeof duration !== 'number' ||
+      !Number.isFinite(duration) ||
+      duration <= 0
+    ) {
+      return fail('LINK_PARSE_FAILED');
+    }
+    const part = entry.part;
+    const title =
+      typeof part === 'string' && part.trim().length > 0
+        ? part.trim()
+        : videoTitle;
+    pages.push({
+      episodeNumber: page,
+      title,
+      durationSeconds: duration,
+    });
+  }
+  pages.sort((a, b) => a.episodeNumber - b.episodeNumber);
+  if (pages.length === 1) {
+    return {
+      ok: true,
+      mode: 'single',
+      bvid,
+      episodeNumber: 1,
+    };
+  }
+  return {
+    ok: true,
+    mode: 'parts',
+    bvid,
+    videoTitle,
+    pages,
   };
 }
 
@@ -210,6 +328,76 @@ export class BiliLinkClient {
     episodeNumber: number,
     episodeSpecified = true,
   ): Promise<ProbeShortLinkOutcome> {
+    if (
+      episodeSpecified &&
+      (!Number.isSafeInteger(episodeNumber) || episodeNumber < 1)
+    ) {
+      return fail('LINK_PARSE_FAILED');
+    }
+    const resolved = await this.resolveShortLink(source);
+    if (!resolved.ok) {
+      return resolved;
+    }
+    const targetEpisode = episodeSpecified
+      ? episodeNumber
+      : (resolved.redirectEpisode ?? 1);
+    const remainingMs = resolved.deadline - Date.now();
+    if (remainingMs <= 0) {
+      return fail('NETWORK_ERROR');
+    }
+    const parsed = await this.requestView(
+      resolved.bvid,
+      targetEpisode,
+      Math.min(this.timeoutMs, remainingMs),
+    );
+    if (!parsed.ok) {
+      return parsed;
+    }
+    return { ok: true, bvid: resolved.bvid, episodeNumber: targetEpisode };
+  }
+
+  async inspectVideoParts(bvid: string): Promise<InspectVideoPartsOutcome> {
+    return this.requestViewParts(bvid, this.timeoutMs);
+  }
+
+  async inspectShortLink(source: string): Promise<InspectVideoPartsOutcome> {
+    const resolved = await this.resolveShortLink(source);
+    if (!resolved.ok) {
+      return resolved;
+    }
+    const remainingMs = resolved.deadline - Date.now();
+    if (remainingMs <= 0) {
+      return fail('NETWORK_ERROR');
+    }
+    const timeoutMs = Math.min(this.timeoutMs, remainingMs);
+    if (resolved.redirectEpisode !== null) {
+      const parsed = await this.requestView(
+        resolved.bvid,
+        resolved.redirectEpisode,
+        timeoutMs,
+      );
+      if (!parsed.ok) {
+        return parsed;
+      }
+      return {
+        ok: true,
+        mode: 'explicit',
+        bvid: resolved.bvid,
+        episodeNumber: resolved.redirectEpisode,
+      };
+    }
+    return this.requestViewParts(resolved.bvid, timeoutMs);
+  }
+
+  private async resolveShortLink(source: string): Promise<
+    | {
+        ok: true;
+        bvid: string;
+        redirectEpisode: number | null;
+        deadline: number;
+      }
+    | LinkFailureOutcome
+  > {
     let current: URL;
     try {
       current = new URL(source);
@@ -219,12 +407,6 @@ export class BiliLinkClient {
     if (
       !isAllowedRedirectHop(current) ||
       current.hostname.toLowerCase() !== SHORT_LINK_HOST
-    ) {
-      return fail('LINK_PARSE_FAILED');
-    }
-    if (
-      episodeSpecified &&
-      (!Number.isSafeInteger(episodeNumber) || episodeNumber < 1)
     ) {
       return fail('LINK_PARSE_FAILED');
     }
@@ -294,22 +476,32 @@ export class BiliLinkClient {
       }
       redirectEpisode = parsed;
     }
-    const targetEpisode = episodeSpecified
-      ? episodeNumber
-      : (redirectEpisode ?? 1);
-    const remainingMs = deadline - Date.now();
-    if (remainingMs <= 0) {
-      return fail('NETWORK_ERROR');
+    return { ok: true, bvid, redirectEpisode, deadline };
+  }
+
+  private async requestViewParts(
+    bvid: string,
+    timeoutMs: number,
+  ): Promise<InspectVideoPartsOutcome> {
+    if (!BVID_PATTERN.test(bvid)) {
+      return fail('LINK_PARSE_FAILED');
     }
-    const parsed = await this.requestView(
-      bvid,
-      targetEpisode,
-      Math.min(this.timeoutMs, remainingMs),
-    );
-    if (!parsed.ok) {
-      return parsed;
+    let response: BiliLinkHttpResponse;
+    try {
+      response = await this.http.get(
+        `${BILI_VIEW_URL}?bvid=${encodeURIComponent(bvid)}`,
+        {
+          headers: { ...ANONYMOUS_HEADERS },
+          timeoutMs,
+        },
+      );
+    } catch (error) {
+      return mapRequestError(error);
     }
-    return { ok: true, bvid, episodeNumber: targetEpisode };
+    if (response.status < 200 || response.status >= 300) {
+      return fail('LINK_PARSE_FAILED');
+    }
+    return parseVideoPayloadParts(response.body, bvid);
   }
 
   private async requestView(
