@@ -1,4 +1,7 @@
-import { createDirectTask } from '../helpers/direct-create.js';
+import {
+  createDirectTask,
+  probePartsSingleEvent,
+} from '../helpers/direct-create.js';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
@@ -167,6 +170,10 @@ beforeEach(async () => {
     taskStore: tasks,
     runJob: async (request) => {
       if (request.kind !== 'run-stage') {
+        const probeParts = probePartsSingleEvent(request);
+        if (probeParts) {
+          return probeParts;
+        }
         throw new Error('unexpected probe job');
       }
       const taskId = request.jobId.split(':')[0]!;

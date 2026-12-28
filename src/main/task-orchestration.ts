@@ -2,7 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import fsSync, { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { canonicalizeVideoInput } from '../pipeline/canonical-url.js';
+import {
+  analyzeVideoInput,
+  canonicalizeVideoInput,
+} from '../pipeline/canonical-url.js';
 import {
   acquireTaskLock,
   inspectTaskLock,
@@ -36,8 +39,14 @@ import type {
   TaskRecord,
   TaskStage,
   TaskStageName,
+  TaskStoreCreateResult,
   TaskVideoMetadata,
 } from '../shared/task-schema.js';
+import type {
+  CanonicalVideoReference,
+  MultiPartSelection,
+  VideoPartOption,
+} from '../shared/task-contracts.js';
 import type {
   EvidenceChunk,
   SubtitleCue,
@@ -46,6 +55,7 @@ import type {
 import { isValidTaskId } from '../shared/task-id.js';
 import {
   getDownloadError,
+  type Bili23JobOutcome,
   type Bili23JobRequest,
   type Bili23WorkerEvent,
   type BiliMetadataPayload,
@@ -104,6 +114,7 @@ const CHAIN_ORDER: readonly PipelineStageName[] = [
 ];
 const ATTEMPT_PATH_PATTERN = /^source\/attempt-(\d+)\//;
 const SHORT_LINK_PATTERN = /^https:\/\/b23\.tv\//i;
+const BVID_PATTERN = /^BV[0-9A-Za-z]+$/;
 const USER_RESULT_PATH = 'result/user-result.md';
 const FINAL_NOTE_PATH = 'notes/final.md';
 
@@ -123,12 +134,20 @@ function findStage(task: TaskRecord, name: TaskStageName): TaskStage {
   return stage;
 }
 
-function errorResult(code: string): OrchestrationResult {
+function createErrorResult(code: string): {
+  ok: false;
+  code: string;
+  message: string;
+} {
   const info = getDownloadError(code) ?? getEvidenceError(code);
   if (!info) {
     return { ok: false, code, message: '未知错误。' };
   }
   return { ok: false, code: info.code, message: info.message };
+}
+
+function errorResult(code: string): OrchestrationResult {
+  return createErrorResult(code);
 }
 
 function resultError(code: string): ResultErrorResult {
@@ -150,6 +169,93 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isRootUnavailableError(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === 'ROOT_UNAVAILABLE';
+}
+
+function isSafePositiveInteger(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value > 0
+  );
+}
+
+type ProbePartsValidation =
+  | { ok: true; kind: 'parts'; selection: MultiPartSelection }
+  | { ok: true; kind: 'target'; bvid: string; episodeNumber: number }
+  | { ok: false };
+
+function parseProbePartsOutcome(
+  outcome: Bili23JobOutcome,
+  expectedBvid: string | null,
+): ProbePartsValidation {
+  if (outcome.kind !== 'probe-parts') {
+    return { ok: false };
+  }
+  const bvid: unknown = outcome.bvid;
+  if (typeof bvid !== 'string' || !BVID_PATTERN.test(bvid)) {
+    return { ok: false };
+  }
+  if (expectedBvid !== null && bvid !== expectedBvid) {
+    return { ok: false };
+  }
+  if (outcome.mode === 'parts') {
+    const videoTitle: unknown = outcome.videoTitle;
+    if (
+      typeof videoTitle !== 'string' ||
+      videoTitle.trim().length === 0
+    ) {
+      return { ok: false };
+    }
+    const rawPages: unknown = outcome.pages;
+    if (!Array.isArray(rawPages) || rawPages.length === 0) {
+      return { ok: false };
+    }
+    const pages: VideoPartOption[] = [];
+    let previous = 0;
+    for (const rawPage of rawPages) {
+      if (!isRecord(rawPage)) {
+        return { ok: false };
+      }
+      const episodeNumber = rawPage.episodeNumber;
+      const title = rawPage.title;
+      const durationSeconds = rawPage.durationSeconds;
+      if (
+        !isSafePositiveInteger(episodeNumber) ||
+        episodeNumber <= previous ||
+        typeof title !== 'string' ||
+        title.trim().length === 0 ||
+        typeof durationSeconds !== 'number' ||
+        !Number.isFinite(durationSeconds) ||
+        durationSeconds <= 0
+      ) {
+        return { ok: false };
+      }
+      previous = episodeNumber;
+      pages.push({
+        episodeNumber,
+        title,
+        durationSeconds,
+      });
+    }
+    return {
+      ok: true,
+      kind: 'parts',
+      selection: { bvid, videoTitle, pages },
+    };
+  }
+  if (outcome.mode === 'single' || outcome.mode === 'explicit') {
+    const episodeNumber: unknown = outcome.episodeNumber;
+    if (!isSafePositiveInteger(episodeNumber)) {
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      kind: 'target',
+      bvid,
+      episodeNumber,
+    };
+  }
+  return { ok: false };
 }
 
 function normalizeDisplayName(
@@ -1042,6 +1148,90 @@ export class TaskOrchestration {
     }
   }
 
+  private async rootUnavailableFailure(): Promise<{
+    ok: false;
+    code: string;
+    message: string;
+  } | null> {
+    try {
+      await this.deps.taskStore.ensureTaskRootAvailable();
+      return null;
+    } catch (error) {
+      if (isRootUnavailableError(error)) {
+        const info = getDownloadError('ROOT_UNAVAILABLE')!;
+        return { ok: false, code: info.code, message: info.message };
+      }
+      throw error;
+    }
+  }
+
+  private async runJobWithCrashMapping(
+    job: Bili23JobRequest,
+  ): Promise<Bili23WorkerEvent> {
+    try {
+      return await this.deps.runJob(job);
+    } catch {
+      return {
+        jobId: job.jobId,
+        kind: 'done',
+        ok: false,
+        error: getDownloadError('WORKER_CRASHED')!,
+        artifacts: [],
+      };
+    }
+  }
+
+  private async createTaskFromTarget(
+    input: string,
+    target: CanonicalVideoReference,
+  ): Promise<TaskStoreCreateResult> {
+    const result = await this.deps.taskStore.createTask(
+      input,
+      new Date(),
+      target,
+    );
+    if (!result.ok) {
+      return result;
+    }
+    this.startChainWhenIdle(result.task.id, 0, false);
+    return {
+      ...result,
+      task: structuredClone(result.task),
+    };
+  }
+
+  private async probeAndCreate(
+    input: string,
+    job: Extract<Bili23JobRequest, { kind: 'probe-parts' }>,
+  ): Promise<CreateTaskResult> {
+    const event = await this.runJobWithCrashMapping(job);
+    if (!event.ok) {
+      const info = getDownloadError(event.error.code) ?? {
+        code: event.error.code,
+        message: event.error.message,
+      };
+      return { ok: false, code: info.code, message: info.message };
+    }
+    const expectedBvid = job.sourceType === 'bvid' ? job.bvid : null;
+    const parsed = parseProbePartsOutcome(event.outcome, expectedBvid);
+    if (!parsed.ok) {
+      return createErrorResult('LINK_PARSE_FAILED');
+    }
+    if (parsed.kind === 'parts') {
+      return { ok: true, selection: parsed.selection };
+    }
+    const canonicalUrl = `https://www.bilibili.com/video/${encodeURIComponent(parsed.bvid)}?p=${parsed.episodeNumber}`;
+    const canonical = canonicalizeVideoInput(canonicalUrl);
+    if (!canonical.ok) {
+      return {
+        ok: false,
+        code: canonical.code,
+        message: canonical.message,
+      };
+    }
+    return this.createTaskFromTarget(input, canonical.value);
+  }
+
   async createLocalTask(input: string): Promise<CreateTaskResult> {
     const trimmed = input.trim();
     if (SHORT_LINK_PATTERN.test(trimmed)) {
@@ -1053,6 +1243,19 @@ export class TaskOrchestration {
           message: episodeResult.message,
         };
       }
+      if (!episodeResult.episodeSpecified) {
+        const rootFailure = await this.rootUnavailableFailure();
+        if (rootFailure) {
+          return rootFailure;
+        }
+        const job: Bili23JobRequest = {
+          jobId: `probe-parts:${trimmed}`,
+          kind: 'probe-parts',
+          sourceType: 'short-link',
+          source: trimmed,
+        };
+        return this.probeAndCreate(input, job);
+      }
       const job: Bili23JobRequest = {
         jobId: `probe:${trimmed}:${episodeResult.episodeNumber}`,
         kind: 'probe-short-link',
@@ -1060,18 +1263,7 @@ export class TaskOrchestration {
         episodeNumber: episodeResult.episodeNumber,
         episodeSpecified: episodeResult.episodeSpecified,
       };
-      let event: Bili23WorkerEvent;
-      try {
-        event = await this.deps.runJob(job);
-      } catch {
-        event = {
-          jobId: job.jobId,
-          kind: 'done',
-          ok: false,
-          error: getDownloadError('WORKER_CRASHED')!,
-          artifacts: [],
-        };
-      }
+      const event = await this.runJobWithCrashMapping(job);
       if (!event.ok) {
         const info = getDownloadError(event.error.code) ?? {
           code: event.error.code,
@@ -1107,15 +1299,115 @@ export class TaskOrchestration {
       };
     }
 
-    const result = await this.deps.taskStore.createTask(input);
-    if (!result.ok) {
-      return result;
+    const analyzed = analyzeVideoInput(input);
+    if (!analyzed.ok) {
+      return {
+        ok: false,
+        code: analyzed.code,
+        message: analyzed.message,
+      };
     }
-    this.startChainWhenIdle(result.task.id, 0, false);
-    return {
-      ...result,
-      task: structuredClone(result.task),
+    if (analyzed.episodeSpecified) {
+      const result = await this.deps.taskStore.createTask(input);
+      if (!result.ok) {
+        return result;
+      }
+      this.startChainWhenIdle(result.task.id, 0, false);
+      return {
+        ...result,
+        task: structuredClone(result.task),
+      };
+    }
+
+    const rootFailure = await this.rootUnavailableFailure();
+    if (rootFailure) {
+      return rootFailure;
+    }
+    const job: Bili23JobRequest = {
+      jobId: `probe-parts:${analyzed.bvid}`,
+      kind: 'probe-parts',
+      sourceType: 'bvid',
+      bvid: analyzed.bvid,
     };
+    return this.probeAndCreate(input, job);
+  }
+
+  async createLocalTaskPart(
+    source: string,
+    episodeNumber: number,
+  ): Promise<TaskStoreCreateResult> {
+    if (!isSafePositiveInteger(episodeNumber)) {
+      return createErrorResult('INVALID_EPISODE');
+    }
+    const rootFailure = await this.rootUnavailableFailure();
+    if (rootFailure) {
+      return rootFailure;
+    }
+    const trimmed = source.trim();
+    if (SHORT_LINK_PATTERN.test(trimmed)) {
+      const episodeResult = this.shortLinkEpisode(trimmed);
+      if (!episodeResult.ok) {
+        return {
+          ok: false,
+          code: episodeResult.code,
+          message: episodeResult.message,
+        };
+      }
+      const job: Bili23JobRequest = {
+        jobId: `create-part:${trimmed}:${episodeNumber}`,
+        kind: 'probe-short-link',
+        source: trimmed,
+        episodeNumber,
+        episodeSpecified: true,
+      };
+      const event = await this.runJobWithCrashMapping(job);
+      if (!event.ok) {
+        const info = getDownloadError(event.error.code) ?? {
+          code: event.error.code,
+          message: event.error.message,
+        };
+        return { ok: false, code: info.code, message: info.message };
+      }
+      if (!event.ok || event.outcome.kind !== 'probe-short-link') {
+        return createErrorResult('LINK_PARSE_FAILED');
+      }
+      const outcome = event.outcome;
+      if (
+        typeof outcome.bvid !== 'string' ||
+        !BVID_PATTERN.test(outcome.bvid) ||
+        outcome.episodeNumber !== episodeNumber
+      ) {
+        return createErrorResult('LINK_PARSE_FAILED');
+      }
+      const canonicalUrl = `https://www.bilibili.com/video/${encodeURIComponent(outcome.bvid)}?p=${episodeNumber}`;
+      const canonical = canonicalizeVideoInput(canonicalUrl);
+      if (!canonical.ok) {
+        return {
+          ok: false,
+          code: canonical.code,
+          message: canonical.message,
+        };
+      }
+      return this.createTaskFromTarget(source, canonical.value);
+    }
+    const analyzed = analyzeVideoInput(source);
+    if (!analyzed.ok) {
+      return {
+        ok: false,
+        code: analyzed.code,
+        message: analyzed.message,
+      };
+    }
+    const canonicalUrl = `https://www.bilibili.com/video/${encodeURIComponent(analyzed.bvid)}?p=${episodeNumber}`;
+    const canonical = canonicalizeVideoInput(canonicalUrl);
+    if (!canonical.ok) {
+      return {
+        ok: false,
+        code: canonical.code,
+        message: canonical.message,
+      };
+    }
+    return this.createTaskFromTarget(source, canonical.value);
   }
 
   private shortLinkEpisode(
@@ -1722,6 +2014,7 @@ export class TaskOrchestration {
       bvid?: unknown;
       episodeNumber?: unknown;
       title?: unknown;
+      videoTitle?: unknown;
       uploader?: unknown;
       durationSeconds?: unknown;
       subtitlePath?: unknown;
@@ -1748,6 +2041,8 @@ export class TaskOrchestration {
       typeof source.bvid !== 'string' ||
       typeof source.episodeNumber !== 'number' ||
       typeof source.title !== 'string' ||
+      (source.videoTitle !== undefined &&
+        typeof source.videoTitle !== 'string') ||
       typeof source.uploader !== 'string' ||
       (source.durationSeconds !== null &&
         typeof source.durationSeconds !== 'number') ||
@@ -2239,6 +2534,12 @@ export class TaskOrchestration {
       } else if (stageName === 'link' && outcome.metadata) {
         stage.message = null;
         task.source.title = outcome.metadata.title;
+        if (
+          typeof outcome.metadata.videoTitle === 'string' &&
+          outcome.metadata.videoTitle.trim().length > 0
+        ) {
+          task.source.videoTitle = outcome.metadata.videoTitle;
+        }
         task.source.uploader = outcome.metadata.uploader;
         task.source.durationSeconds = outcome.metadata.durationSeconds;
         task.source.bvid = outcome.metadata.bvid;

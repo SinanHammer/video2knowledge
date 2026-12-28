@@ -12,6 +12,7 @@ import {
   type BiliMetadataPayload,
 } from '../../src/shared/download-contracts.js';
 import type { TaskRecord, TaskSummary } from '../../src/shared/task-schema.js';
+import { probePartsSingleEvent } from '../helpers/direct-create.js';
 
 interface RegisteredHandler {
   channel: string;
@@ -221,6 +222,10 @@ describe('task management flow', () => {
     }> = [];
     const stageRequests: string[] = [];
     const runJob = (request: Bili23JobRequest): Promise<Bili23WorkerEvent> => {
+      const probeParts = probePartsSingleEvent(request);
+      if (probeParts) {
+        return Promise.resolve(probeParts);
+      }
       if (request.kind === 'fetch-metadata') {
         metadataRequests.push(request.bvid);
         const pending = deferred<Bili23WorkerEvent>();
@@ -353,6 +358,10 @@ describe('task management flow', () => {
     }> = [];
     const metadataRequests: string[] = [];
     const runJob = (request: Bili23JobRequest): Promise<Bili23WorkerEvent> => {
+      const probeParts = probePartsSingleEvent(request);
+      if (probeParts) {
+        return Promise.resolve(probeParts);
+      }
       if (request.kind === 'fetch-metadata') {
         metadataRequests.push(request.bvid);
         const pending = deferred<Bili23WorkerEvent>();
@@ -446,6 +455,10 @@ describe('task management flow', () => {
     let refreshCount = 0;
     let metadataFailureCount = 0;
     const runJob = (request: Bili23JobRequest): Promise<Bili23WorkerEvent> => {
+      const probeParts = probePartsSingleEvent(request);
+      if (probeParts) {
+        return Promise.resolve(probeParts);
+      }
       if (request.kind === 'fetch-metadata') {
         refreshCount += 1;
         if (refreshCount === 1) {

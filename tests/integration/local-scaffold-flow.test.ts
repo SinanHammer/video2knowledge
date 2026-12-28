@@ -7,6 +7,7 @@ import { getDownloadError } from '../../src/shared/download-contracts.js';
 import type { Bili23WorkerEvent } from '../../src/shared/download-contracts.js';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
 import { TaskStore } from '../../src/pipeline/task-store.js';
+import { probePartsSingleEvent } from '../helpers/direct-create.js';
 
 interface Handler {
   (
@@ -25,6 +26,10 @@ function createRecordingOrchestration(taskStore: TaskStore) {
     taskStore,
     runJob: async (request): Promise<Bili23WorkerEvent> => {
       jobs.push(request.jobId);
+      const probeParts = probePartsSingleEvent(request);
+      if (probeParts) {
+        return probeParts;
+      }
       return {
         jobId: request.jobId,
         kind: 'done',

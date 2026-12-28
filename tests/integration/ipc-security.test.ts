@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
 import { TaskStore } from '../../src/pipeline/task-store.js';
+import { probePartsSingleEvent } from '../helpers/direct-create.js';
 
 vi.mock('electron', () => ({
   contextBridge: {
@@ -52,6 +53,26 @@ async function register(
   const orchestration = new TaskOrchestration({
     taskStore,
     runJob: async (request) => {
+      const probeParts = probePartsSingleEvent(request);
+      if (probeParts) {
+        return probeParts;
+      }
+      const probeShort =
+        request.kind === 'probe-short-link'
+          ? {
+              jobId: request.jobId,
+              kind: 'done' as const,
+              ok: true as const,
+              outcome: {
+                kind: 'probe-short-link' as const,
+                bvid: 'BV12345678901',
+                episodeNumber: 1,
+              },
+            }
+          : null;
+      if (probeShort) {
+        return probeShort;
+      }
       jobRequests.push(request);
       return {
         jobId: request.jobId,

@@ -35,7 +35,7 @@
   - Steps: 先写失败测试：只读根检查对可用根成功且不创建/修改任何文件、不可用根抛 `RootUnavailableError`；`createTask(input, now, target)` 以 target 作为规范引用/ID/去重键并写入原始 `input`，`created=false` 不写盘、不修改已有文件，不传 target 行为不变；`mergeConcurrentTaskFields` 磁盘非空 `source.title`/`source.videoTitle` 优先、缺失/空白可补写、不改写旧记录自动字段；实现
   - Verify: `tests/integration/task-store.test.ts` 定向通过
   - Depends on: 1.2
-- [ ] 2.2 编排层预查、选中创建、link 写入与任务包校验兼容
+- [x] 2.2 编排层预查、选中创建、link 写入与任务包校验兼容
   - Files: `src/main/task-orchestration.ts`, `tests/integration/task-orchestration.test.ts`, `tests/integration/local-scaffold-flow.test.ts`
   - Steps: 先写失败测试：无显式 `p` BV/完整 URL/短链预查（根不可用先返 `ROOT_UNAVAILABLE` 不发预查；失败无目录/记录/不重试；单 P 创建 `?p=1`；多 P 返回 `selection` 不建目录不启链；显式 `p` 不预查）；统一 `createTaskFromTarget` 使 `created=false` 不覆盖 `source.input`/`task.json`；`createLocalTaskPart(source, episodeNumber)` 非短链本地创建保留原输入、启动链，短链经 `probe-short-link(episodeSpecified:true)` 解析校验后创建、失败不落盘，非法 episode 拒绝，已有任务 `created=false` 不改文件；`probe-parts` outcome 二次校验（含 `videoTitle`、BVID 语法、`pages` 升序与字段）；`applyOutcomeSerial` 写 `title`/`videoTitle` 且旧任务重试保留已有非空标题；`verifyPackageIntegrity` 接受缺失/接受字符串/拒绝非字符串 `source.videoTitle`；根检查失败返回 `ROOT_UNAVAILABLE`；更新依赖旧“无 p 直建”的集成夹具
   - Verify: `task-orchestration`、`local-scaffold-flow` 定向测试通过

@@ -1,10 +1,21 @@
-import { createDirectTask } from '../helpers/direct-create.js';
+import {
+  createDirectTask,
+  probePartsSingleEvent,
+} from '../helpers/direct-create.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
 import { TaskStore } from '../../src/pipeline/task-store.js';
+import {
+  buildPackage,
+  computeEvidenceFingerprint,
+} from '../../src/pipeline/evidence-package.js';
+import {
+  buildEvidence,
+  parseSrt,
+} from '../../src/pipeline/subtitle-processor.js';
 import { TaskOrchestration } from '../../src/main/task-orchestration.js';
 import type {
   Bili23JobRequest,
@@ -184,7 +195,50 @@ function probeDone(
   };
 }
 
+function probePartsEvent(
+  outcome: Record<string, unknown>,
+  jobId = 'job',
+): Bili23WorkerEvent {
+  return {
+    jobId,
+    kind: 'done',
+    ok: true,
+    outcome: { kind: 'probe-parts', ...outcome },
+  } as unknown as Bili23WorkerEvent;
+}
+
+function linkWithMetadata(
+  title: string,
+  videoTitle: string,
+  bvid = 'BV12345678901',
+  episodeNumber = 1,
+): Bili23WorkerEvent {
+  return {
+    jobId: 'job',
+    kind: 'done',
+    ok: true,
+    outcome: {
+      kind: 'run-stage',
+      stage: 'link',
+      message: null,
+      metadata: {
+        title,
+        videoTitle,
+        uploader: 'UP主',
+        durationSeconds: 2400,
+        bvid,
+        episodeNumber,
+      },
+      artifacts: [],
+    },
+  };
+}
+
 function eventFor(request: Bili23JobRequest): Bili23WorkerEvent {
+  const probeParts = probePartsSingleEvent(request);
+  if (probeParts) {
+    return probeParts;
+  }
   if (request.kind === 'probe-short-link') {
     return probeDone();
   }
@@ -289,7 +343,7 @@ describe('task orchestration', () => {
           request.kind === 'run-stage' ? request.stage : request.kind,
         )
         .filter((stage) => stage !== 'subtitle' && stage !== 'package'),
-    ).toEqual(['environment', 'link', 'material']);
+    ).toEqual(['probe-parts', 'environment', 'link', 'material']);
     expect(stageOf(stored, 'environment').status).toBe('succeeded');
     expect(stageOf(stored, 'environment').message).toBe('bili23 3.0.0');
     expect(stageOf(stored, 'link').status).toBe('succeeded');
@@ -616,13 +670,16 @@ describe('task orchestration', () => {
     const arrived = new Promise<void>((resolve) => {
       firstJobArrived = resolve;
     });
-    const orchestration = createOrchestration(
-      (request) =>
-        new Promise<Bili23WorkerEvent>((resolve) => {
-          pending.push({ request, resolve });
-          firstJobArrived?.();
-        }),
-    );
+    const orchestration = createOrchestration((request) => {
+      const probeParts = probePartsSingleEvent(request);
+      if (probeParts) {
+        return Promise.resolve(probeParts);
+      }
+      return new Promise<Bili23WorkerEvent>((resolve) => {
+        pending.push({ request, resolve });
+        firstJobArrived?.();
+      });
+    });
 
     const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) {
@@ -723,7 +780,11 @@ describe('task orchestration', () => {
   });
 
   it('treats a rejected job promise as WORKER_CRASHED (spec R6: worker exits without result)', async () => {
-    const orchestration = createOrchestration(async () => {
+    const orchestration = createOrchestration(async (request) => {
+      const probeParts = probePartsSingleEvent(request);
+      if (probeParts) {
+        return probeParts;
+      }
       throw new Error('worker died');
     });
     const created = await createDirectTask(orchestration, 'BV12345678901');
@@ -917,13 +978,24 @@ describe('task orchestration', () => {
       expect(stored?.source.episodeNumber).toBe(2);
     });
 
-    it('uses the probe-resolved redirect episode when the short link has no p (spec local-task-workspace: Short link is expanded by the probe)', async () => {
+    it('uses the explicit episode resolved by probe-parts when the short link has no p', async () => {
       const requests: Bili23JobRequest[] = [];
       const orchestration = createOrchestration(async (request) => {
         requests.push(request);
-        return request.kind === 'probe-short-link'
-          ? probeDone('BV98765432109', 3)
-          : eventFor(request);
+        if (request.kind === 'probe-parts') {
+          return {
+            jobId: request.jobId,
+            kind: 'done',
+            ok: true,
+            outcome: {
+              kind: 'probe-parts',
+              mode: 'explicit',
+              bvid: 'BV98765432109',
+              episodeNumber: 3,
+            },
+          };
+        }
+        return eventFor(request);
       });
       const created = await createDirectTask(orchestration,
         'https://b23.tv/abc123',
@@ -934,15 +1006,16 @@ describe('task orchestration', () => {
         return;
       }
       expect(requests[0]).toMatchObject({
-        kind: 'probe-short-link',
+        kind: 'probe-parts',
+        sourceType: 'short-link',
         source: 'https://b23.tv/abc123',
-        episodeNumber: 1,
-        episodeSpecified: false,
       });
+      expect(requests[0]).not.toHaveProperty('episodeSpecified');
       expect(created.task.dedupeKey).toBe(
         'https://www.bilibili.com/video/BV98765432109?p=3',
       );
       expect(created.task.source.episodeNumber).toBe(3);
+      expect(created.task.source.input).toBe('https://b23.tv/abc123');
     });
 
     it('returns the mapped error and creates no task directory when the probe fails (spec local-task-workspace: Short link probe failure)', async () => {
@@ -992,7 +1065,7 @@ describe('task orchestration', () => {
       expect(await fs.readdir(taskRoot)).toEqual([]);
     });
 
-    it('runs the short-link probe even while a stage job holds the single-flight lane (design D8)', async () => {
+    it('runs the pre-create probe even while a stage job holds the single-flight lane (design D8)', async () => {
       let release: ((event: Bili23WorkerEvent) => void) | undefined;
       const held = new Promise<Bili23WorkerEvent>((resolve) => {
         release = resolve;
@@ -1004,8 +1077,21 @@ describe('task orchestration', () => {
       const requests: Bili23JobRequest[] = [];
       const orchestration = createOrchestration((request) => {
         requests.push(request);
-        if (request.kind === 'probe-short-link') {
-          return Promise.resolve(probeDone('BV98765432109'));
+        if (request.kind === 'probe-parts') {
+          return Promise.resolve({
+            jobId: request.jobId,
+            kind: 'done',
+            ok: true,
+            outcome: {
+              kind: 'probe-parts',
+              mode: 'single',
+              bvid:
+                request.sourceType === 'bvid'
+                  ? request.bvid
+                  : 'BV98765432109',
+              episodeNumber: 1,
+            },
+          });
         }
         jobArrived?.();
         return held;
@@ -1013,7 +1099,10 @@ describe('task orchestration', () => {
 
       const created = await createDirectTask(orchestration, 'BV12345678901');
       await arrived;
-      expect(requests.map((request) => request.kind)).toEqual(['run-stage']);
+      expect(requests.map((request) => request.kind)).toEqual([
+        'probe-parts',
+        'run-stage',
+      ]);
 
       const second = await createDirectTask(orchestration,
         'https://b23.tv/abc123',
@@ -1025,8 +1114,9 @@ describe('task orchestration', () => {
         );
       }
       expect(requests.map((request) => request.kind)).toEqual([
+        'probe-parts',
         'run-stage',
-        'probe-short-link',
+        'probe-parts',
       ]);
       expect((await fs.readdir(taskRoot)).sort()).toEqual(
         [
@@ -1038,7 +1128,7 @@ describe('task orchestration', () => {
       await orchestration.settle();
     });
 
-    it('does not probe for a BV identifier or a canonical URL (spec local-task-workspace: Creation call performs no external invocation)', async () => {
+    it('probes a BV or full URL without p but skips probing when p is explicit', async () => {
       const requests: Bili23JobRequest[] = [];
       const orchestration = createOrchestration(async (request) => {
         requests.push(request);
@@ -1050,9 +1140,682 @@ describe('task orchestration', () => {
         'https://www.bilibili.com/video/BV12345678902?p=2',
       );
       await orchestration.settle();
+      const probes = requests.filter(
+        (request) =>
+          request.kind === 'probe-parts' ||
+          request.kind === 'probe-short-link',
+      );
+      expect(probes).toHaveLength(1);
+      expect(probes[0]).toMatchObject({
+        kind: 'probe-parts',
+        sourceType: 'bvid',
+        bvid: 'BV12345678901',
+      });
       expect(
-        requests.some((request) => request.kind === 'probe-short-link'),
-      ).toBe(false);
+        (await tasks.listTasks()).tasks.some(
+          (task) =>
+            task.canonicalUrl ===
+            'https://www.bilibili.com/video/BV12345678902?p=2',
+        ),
+      ).toBe(true);
+    });
+  });
+
+  describe('part selection probing', () => {
+    it('probes no-p BV, full URL and short link and creates single-P tasks with p=1', async () => {
+      const cases = [
+        {
+          input: 'BV12345678901',
+          expected: {
+            kind: 'probe-parts',
+            sourceType: 'bvid',
+            bvid: 'BV12345678901',
+          },
+          bvid: 'BV12345678901',
+        },
+        {
+          input: 'https://www.bilibili.com/video/BV12345678902',
+          expected: {
+            kind: 'probe-parts',
+            sourceType: 'bvid',
+            bvid: 'BV12345678902',
+          },
+          bvid: 'BV12345678902',
+        },
+        {
+          input: 'https://b23.tv/abc123',
+          expected: {
+            kind: 'probe-parts',
+            sourceType: 'short-link',
+            source: 'https://b23.tv/abc123',
+          },
+          bvid: 'BV12345678903',
+        },
+      ];
+      for (const testCase of cases) {
+        const before = (await tasks.listTasks()).tasks.length;
+        const probes: Bili23JobRequest[] = [];
+        const orchestration = createOrchestration(async (request) => {
+          if (request.kind === 'probe-parts') {
+            probes.push(request);
+            expect((await tasks.listTasks()).tasks.length).toBe(before);
+            return {
+              jobId: request.jobId,
+              kind: 'done',
+              ok: true,
+              outcome: {
+                kind: 'probe-parts',
+                mode: 'single',
+                bvid: testCase.bvid,
+                episodeNumber: 1,
+              },
+            };
+          }
+          return eventFor(request);
+        });
+
+        const created = await createDirectTask(orchestration, testCase.input);
+        expect(created.ok).toBe(true);
+        if (!created.ok) {
+          continue;
+        }
+        expect(probes).toHaveLength(1);
+        expect(probes[0]).toMatchObject(testCase.expected);
+        expect(created.task.dedupeKey).toBe(
+          `https://www.bilibili.com/video/${testCase.bvid}?p=1`,
+        );
+        expect(created.task.source).toMatchObject({
+          input: testCase.input,
+          bvid: testCase.bvid,
+          episodeNumber: 1,
+        });
+        await orchestration.settle();
+      }
+    });
+
+    it('returns a multi-part selection without creating a task or starting the chain', async () => {
+      const selection = {
+        bvid: 'BV12345678901',
+        videoTitle: '多 P 视频',
+        pages: [
+          { episodeNumber: 1, title: '第一讲', durationSeconds: 100 },
+          { episodeNumber: 2, title: '第二讲', durationSeconds: 200 },
+        ],
+      };
+      for (const input of [
+        'BV12345678901',
+        'https://www.bilibili.com/video/BV12345678901',
+        'https://b23.tv/abc123',
+      ]) {
+        const requests: Bili23JobRequest[] = [];
+        const orchestration = createOrchestration(async (request) => {
+          requests.push(request);
+          if (request.kind !== 'probe-parts') {
+            throw new Error('unexpected job after selection');
+          }
+          return probePartsEvent(
+            {
+              mode: 'parts',
+              bvid: selection.bvid,
+              videoTitle: selection.videoTitle,
+              pages: selection.pages,
+            },
+            request.jobId,
+          );
+        });
+
+        const result = await orchestration.createLocalTask(input);
+        expect(result).toEqual({ ok: true, selection });
+        expect(await fs.readdir(taskRoot)).toEqual([]);
+        expect(requests).toHaveLength(1);
+        await orchestration.settle();
+        expect(requests).toHaveLength(1);
+      }
+    });
+
+    it('returns ROOT_UNAVAILABLE before probing when the task root is unavailable', async () => {
+      await fs.rm(taskRoot, { recursive: true, force: true });
+      let calls = 0;
+      const orchestration = createOrchestration(async () => {
+        calls += 1;
+        throw new Error('probe must not run');
+      });
+      const expected = {
+        ok: false,
+        code: 'ROOT_UNAVAILABLE',
+        message: getDownloadError('ROOT_UNAVAILABLE')!.message,
+      };
+
+      await expect(
+        orchestration.createLocalTask('BV12345678901'),
+      ).resolves.toEqual(expected);
+      await expect(
+        orchestration.createLocalTask('https://b23.tv/abc123'),
+      ).resolves.toEqual(expected);
+      await expect(
+        orchestration.createLocalTaskPart('BV12345678901', 2),
+      ).resolves.toEqual(expected);
+      expect(calls).toBe(0);
+      await expect(fs.stat(taskRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('maps probe failures and crashes without creating tasks or retrying', async () => {
+      for (const input of ['BV12345678901', 'https://b23.tv/abc123']) {
+        for (const code of [
+          'NETWORK_ERROR',
+          'LINK_PARSE_FAILED',
+          'WORKER_TIMEOUT',
+        ]) {
+          let calls = 0;
+          const orchestration = createOrchestration(async (request) => {
+            calls += 1;
+            return { ...failure(code), jobId: request.jobId };
+          });
+          const errorMessage = getDownloadError(code)!;
+          const result = await createDirectTask(orchestration, input);
+          await orchestration.settle();
+          expect(result).toEqual({
+            ok: false,
+            code: errorMessage.code,
+            message: errorMessage.message,
+          });
+          expect(calls).toBe(1);
+          expect(await fs.readdir(taskRoot)).toEqual([]);
+        }
+      }
+
+      let crashedCalls = 0;
+      const crashed = createOrchestration(async () => {
+        crashedCalls += 1;
+        throw new Error('worker died during probe');
+      });
+      await expect(
+        createDirectTask(crashed, 'BV12345678901'),
+      ).resolves.toEqual({
+        ok: false,
+        code: 'WORKER_CRASHED',
+        message: getDownloadError('WORKER_CRASHED')!.message,
+      });
+      expect(crashedCalls).toBe(1);
+      expect(await fs.readdir(taskRoot)).toEqual([]);
+    });
+
+    it('rejects malformed probe-parts outcomes with LINK_PARSE_FAILED and creates no task', async () => {
+      const page = {
+        episodeNumber: 1,
+        title: '第一讲',
+        durationSeconds: 100,
+      };
+      const invalidOutcomes: Array<Record<string, unknown>> = [
+        { kind: 'probe-short-link', bvid: 'BV12345678901', episodeNumber: 1 },
+        { mode: 'single', bvid: 'bad', episodeNumber: 1 },
+        { mode: 'single', bvid: 'BV99999999999', episodeNumber: 1 },
+        { mode: 'single', bvid: 'BV12345678901', episodeNumber: 0 },
+        { mode: 'single', bvid: 'BV12345678901', episodeNumber: 1.5 },
+        { mode: 'explicit', bvid: 'BV12345678901' },
+        { mode: 'other', bvid: 'BV12345678901', episodeNumber: 1 },
+        {
+          mode: 'parts',
+          bvid: 'BV12345678901',
+          videoTitle: '   ',
+          pages: [page],
+        },
+        { mode: 'parts', bvid: 'BV12345678901', pages: [page] },
+        {
+          mode: 'parts',
+          bvid: 'BV12345678901',
+          videoTitle: '多 P 视频',
+          pages: [],
+        },
+        {
+          mode: 'parts',
+          bvid: 'BV12345678901',
+          videoTitle: '多 P 视频',
+          pages: [
+            { ...page, episodeNumber: 2 },
+            { ...page, episodeNumber: 1 },
+          ],
+        },
+        {
+          mode: 'parts',
+          bvid: 'BV12345678901',
+          videoTitle: '多 P 视频',
+          pages: [page, page],
+        },
+        {
+          mode: 'parts',
+          bvid: 'BV12345678901',
+          videoTitle: '多 P 视频',
+          pages: [{ ...page, episodeNumber: 0 }],
+        },
+        {
+          mode: 'parts',
+          bvid: 'BV12345678901',
+          videoTitle: '多 P 视频',
+          pages: [{ ...page, title: '  ' }],
+        },
+        {
+          mode: 'parts',
+          bvid: 'BV12345678901',
+          videoTitle: '多 P 视频',
+          pages: [{ ...page, durationSeconds: 0 }],
+        },
+        {
+          mode: 'parts',
+          bvid: 'BV12345678901',
+          videoTitle: '多 P 视频',
+          pages: [{ ...page, durationSeconds: null }],
+        },
+        {
+          mode: 'parts',
+          bvid: 'BV12345678901',
+          videoTitle: '多 P 视频',
+          pages: [null],
+        },
+      ];
+
+      for (const [index, outcome] of invalidOutcomes.entries()) {
+        const orchestration = createOrchestration(async (request) => ({
+          jobId: request.jobId,
+          kind: 'done',
+          ok: true,
+          outcome: { kind: 'probe-parts', ...outcome },
+        }) as unknown as Bili23WorkerEvent);
+        const result = await createDirectTask(
+          orchestration,
+          'BV12345678901',
+        );
+        expect(result, `invalid outcome #${index}`).toEqual({
+          ok: false,
+          code: 'LINK_PARSE_FAILED',
+          message: getDownloadError('LINK_PARSE_FAILED')!.message,
+        });
+        expect(await fs.readdir(taskRoot)).toEqual([]);
+      }
+    });
+  });
+
+  describe('part creation', () => {
+    it('creates a non-short-link part locally with original input, target p and starts the chain', async () => {
+      for (const [input, episodeNumber] of [
+        ['BV12345678901', 2],
+        ['https://www.bilibili.com/video/BV12345678901?p=1', 3],
+      ] as const) {
+        const requests: Bili23JobRequest[] = [];
+        const orchestration = createOrchestration(async (request) => {
+          requests.push(request);
+          return eventFor(request);
+        });
+        const created = await orchestration.createLocalTaskPart(
+          input,
+          episodeNumber,
+        );
+        expect(created.ok).toBe(true);
+        if (!created.ok) {
+          continue;
+        }
+        expect(created.created).toBe(true);
+        const canonicalUrl = `https://www.bilibili.com/video/BV12345678901?p=${episodeNumber}`;
+        expect(created.task.dedupeKey).toBe(canonicalUrl);
+        expect(created.task.source).toMatchObject({
+          input,
+          canonicalUrl,
+          bvid: 'BV12345678901',
+          episodeNumber,
+        });
+        await orchestration.settle();
+        expect(
+          requests.some(
+            (request) =>
+              request.kind === 'probe-parts' ||
+              request.kind === 'probe-short-link',
+          ),
+        ).toBe(false);
+        expect(
+          requests
+            .filter((request) => request.kind === 'run-stage')
+            .map((request) =>
+              request.kind === 'run-stage' ? request.stage : '',
+            ),
+        ).toContain('environment');
+      }
+    });
+
+    it('rejects invalid episode numbers without probing or creating', async () => {
+      let calls = 0;
+      const orchestration = createOrchestration(async () => {
+        calls += 1;
+        throw new Error('must not run');
+      });
+      for (const episodeNumber of [
+        0,
+        -1,
+        1.5,
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+        Number.MAX_SAFE_INTEGER + 1,
+      ]) {
+        await expect(
+          orchestration.createLocalTaskPart('BV12345678901', episodeNumber),
+        ).resolves.toMatchObject({ ok: false, code: 'INVALID_EPISODE' });
+      }
+      expect(calls).toBe(0);
+      expect(await fs.readdir(taskRoot)).toEqual([]);
+    });
+
+    it('reuses an existing part task without modifying task.json or source.input', async () => {
+      const orchestration = createOrchestration(async (request) =>
+        eventFor(request),
+      );
+      const first = await orchestration.createLocalTaskPart(
+        'BV12345678901',
+        2,
+      );
+      expect(first.ok).toBe(true);
+      if (!first.ok) {
+        return;
+      }
+      await orchestration.settle();
+      const taskFile = path.join(taskRoot, first.task.id, 'task.json');
+      const before = await fs.readFile(taskFile, 'utf8');
+
+      const second = await orchestration.createLocalTaskPart(
+        'https://www.bilibili.com/video/BV12345678901?p=1',
+        2,
+      );
+      expect(second).toMatchObject({
+        ok: true,
+        created: false,
+        task: { id: first.task.id },
+      });
+      expect(await fs.readFile(taskFile, 'utf8')).toBe(before);
+      expect((await tasks.getTask(first.task.id))?.source.input).toBe(
+        'BV12345678901',
+      );
+      await orchestration.settle();
+    });
+
+    it('resolves short-link part creation through probe-short-link with episodeSpecified true', async () => {
+      const requests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        if (request.kind === 'probe-short-link') {
+          return probeDone('BV98765432109', 2);
+        }
+        return eventFor(request);
+      });
+      const created = await orchestration.createLocalTaskPart(
+        'https://b23.tv/abc123',
+        2,
+      );
+      expect(created.ok).toBe(true);
+      if (!created.ok) {
+        return;
+      }
+      expect(created.created).toBe(true);
+      expect(created.task.dedupeKey).toBe(
+        'https://www.bilibili.com/video/BV98765432109?p=2',
+      );
+      expect(created.task.source).toMatchObject({
+        input: 'https://b23.tv/abc123',
+        bvid: 'BV98765432109',
+        episodeNumber: 2,
+      });
+      expect(requests[0]).toMatchObject({
+        kind: 'probe-short-link',
+        source: 'https://b23.tv/abc123',
+        episodeNumber: 2,
+        episodeSpecified: true,
+      });
+      await orchestration.settle();
+    });
+
+    it('maps short-link part probe failures and malformed outcomes without creating a task', async () => {
+      for (const code of [
+        'LINK_PARSE_FAILED',
+        'NETWORK_ERROR',
+        'EPISODE_NOT_FOUND',
+        'WORKER_TIMEOUT',
+      ]) {
+        const requests: Bili23JobRequest[] = [];
+        const orchestration = createOrchestration(async (request) => {
+          requests.push(request);
+          return { ...failure(code), jobId: request.jobId };
+        });
+        const errorMessage = getDownloadError(code)!;
+        await expect(
+          orchestration.createLocalTaskPart('https://b23.tv/abc123', 2),
+        ).resolves.toEqual({
+          ok: false,
+          code: errorMessage.code,
+          message: errorMessage.message,
+        });
+        expect(requests).toHaveLength(1);
+        expect(await fs.readdir(taskRoot)).toEqual([]);
+      }
+
+      const malformed = [
+        probeDone('BV98765432109', 3),
+        probePartsEvent({
+          mode: 'single',
+          bvid: 'BV98765432109',
+          episodeNumber: 2,
+        }),
+        probeDone('bad', 2),
+      ];
+      for (const event of malformed) {
+        const orchestration = createOrchestration(async () => event);
+        await expect(
+          orchestration.createLocalTaskPart('https://b23.tv/abc123', 2),
+        ).resolves.toEqual({
+          ok: false,
+          code: 'LINK_PARSE_FAILED',
+          message: getDownloadError('LINK_PARSE_FAILED')!.message,
+        });
+        expect(await fs.readdir(taskRoot)).toEqual([]);
+      }
+    });
+  });
+
+  describe('link titles and package compatibility', () => {
+    it('writes source.title and source.videoTitle on link success', async () => {
+      const orchestration = createOrchestration(async (request) => {
+        if (request.kind === 'run-stage' && request.stage === 'link') {
+          return linkWithMetadata('第二讲', '多 P 视频');
+        }
+        return eventFor(request);
+      });
+      const created = await createDirectTask(orchestration, 'BV12345678901');
+      await orchestration.settle();
+      if (!created.ok) {
+        return;
+      }
+      const stored = await tasks.getTask(created.task.id);
+      expect(stored?.source.title).toBe('第二讲');
+      expect(stored?.source.videoTitle).toBe('多 P 视频');
+    });
+
+    it('does not write title or videoTitle when link fails', async () => {
+      const orchestration = createOrchestration(async (request) => {
+        if (request.kind === 'run-stage' && request.stage === 'link') {
+          return failure('LINK_PARSE_FAILED');
+        }
+        return eventFor(request);
+      });
+      const created = await createDirectTask(orchestration, 'BV12345678901');
+      await orchestration.settle();
+      if (!created.ok) {
+        return;
+      }
+      const stored = await tasks.getTask(created.task.id);
+      expect(stored?.source.title).toBe('');
+      expect(stored?.source.videoTitle).toBeUndefined();
+      const raw = JSON.parse(
+        await fs.readFile(
+          path.join(taskRoot, created.task.id, 'task.json'),
+          'utf8',
+        ),
+      ) as { source: Record<string, unknown> };
+      expect('videoTitle' in raw.source).toBe(false);
+    });
+
+    it('keeps an existing disk title when an old task retries link and fills videoTitle', async () => {
+      const base = await tasks.createTask('BV12345678901');
+      if (!base.ok) {
+        return;
+      }
+      const seeded = structuredClone(base.task);
+      seeded.source.title = '已有分 P 标题';
+      stageOf(seeded, 'environment').status = 'succeeded';
+      const link = stageOf(seeded, 'link');
+      link.status = 'failed';
+      link.code = 'LINK_PARSE_FAILED';
+      link.attempt = 1;
+      await tasks.updateTask(seeded);
+
+      const orchestration = createOrchestration(async (request) => {
+        if (request.kind === 'run-stage' && request.stage === 'link') {
+          return linkWithMetadata('新分 P 标题', '父视频标题');
+        }
+        return eventFor(request);
+      });
+      const retried = await orchestration.retryStage(seeded.id, 'link');
+      expect(retried.ok).toBe(true);
+      await orchestration.settle();
+      const stored = await tasks.getTask(seeded.id);
+      expect(stored?.source.title).toBe('已有分 P 标题');
+      expect(stored?.source.videoTitle).toBe('父视频标题');
+    });
+
+    it('keeps source.videoTitle through metadata refresh and rename', async () => {
+      const task = await createStoredTask();
+      const seeded = structuredClone(task);
+      seeded.source.title = '分 P 标题';
+      seeded.source.videoTitle = '父视频标题';
+      await tasks.updateTask(seeded);
+      const orchestration = createOrchestration(async (request) => {
+        if (request.kind === 'fetch-metadata') {
+          return metadataDone({ title: '新元数据标题' });
+        }
+        return failure('WORKER_CRASHED');
+      });
+
+      await orchestration.refreshMetadata(task.id);
+      await orchestration.renameTask(task.id, '新名称');
+      const stored = await tasks.getTask(task.id);
+      expect(stored?.source.title).toBe('分 P 标题');
+      expect(stored?.source.videoTitle).toBe('父视频标题');
+      expect(stored?.displayName).toBe('新名称');
+    });
+
+    it('verifyPackageIntegrity accepts missing or string source.videoTitle and rejects non-string', async () => {
+      const task = await createStoredTask();
+      const seeded = structuredClone(task);
+      seeded.source.title = '分 P 标题';
+      seeded.source.uploader = 'UP主';
+      seeded.source.durationSeconds = 120;
+      const parsed = parseSrt(
+        '1\n00:00:00,000 --> 00:00:03,000\n第一条\n',
+        1,
+        'human',
+      );
+      if (!parsed.ok) {
+        return;
+      }
+      const cues = parsed.value.cues;
+      const chunks = buildEvidence(cues);
+      const selection = {
+        candidate: {
+          relativePath: 'zh.human.srt',
+          fileName: 'zh.human.srt',
+          registered: false,
+          language: 'zh' as const,
+          subtitleType: 'human' as const,
+          sha256: 'a'.repeat(64),
+          sizeBytes: 10,
+        },
+        path: '/tmp/zh.human.srt',
+      };
+      const evidenceSha256 = computeEvidenceFingerprint({
+        task: seeded,
+        selection,
+        cues,
+        chunks,
+      });
+      const taskDir = path.join(taskRoot, seeded.id);
+      const stagingDir = path.join(taskDir, 'package-next-test');
+      const built = await buildPackage({
+        taskDir,
+        stagingDir,
+        task: seeded,
+        selection,
+        cues,
+        chunks,
+        evidenceSha256,
+        packageRevision: 1,
+        generatedAt: '2026-12-24T00:00:00.000Z',
+      });
+      if (!built.ok) {
+        return;
+      }
+      const packageDir = path.join(taskDir, 'package');
+      await fs.rename(stagingDir, packageDir);
+      seeded.package = {
+        revision: 1,
+        evidenceSha256,
+        generatedAt: '2026-12-24T00:00:00.000Z',
+      };
+      seeded.artifacts = built.value.files.map((file) => ({
+        path: `package/${file.fileName}`,
+        kind: 'package' as const,
+        sizeBytes: file.sizeBytes,
+        sha256: file.sha256,
+        lifecycle: 'current' as const,
+      }));
+
+      const orchestration = createOrchestration(async () => {
+        throw new Error('no jobs expected');
+      });
+      const verify = (
+        orchestration as unknown as {
+          verifyPackageIntegrity(
+            current: TaskRecord,
+            currentDir: string,
+          ): Promise<{ ok: true; cueIds: string[] } | { ok: false; code: string }>;
+        }
+      ).verifyPackageIntegrity.bind(orchestration);
+      const sourceFile = path.join(packageDir, 'source.json');
+      const source = JSON.parse(
+        await fs.readFile(sourceFile, 'utf8'),
+      ) as Record<string, unknown>;
+
+      expect(await verify(seeded, taskDir)).toMatchObject({ ok: true });
+
+      async function writeSource(
+        overrides: Record<string, unknown>,
+      ): Promise<void> {
+        const content = `${JSON.stringify({ ...source, ...overrides }, null, 2)}\n`;
+        await fs.writeFile(sourceFile, content, 'utf8');
+        const index = seeded.artifacts.findIndex(
+          (artifact) => artifact.path === 'package/source.json',
+        );
+        seeded.artifacts[index] = {
+          path: 'package/source.json',
+          kind: 'package',
+          sizeBytes: Buffer.byteLength(content, 'utf8'),
+          sha256: createHash('sha256').update(content).digest('hex'),
+          lifecycle: 'current',
+        };
+      }
+
+      await writeSource({ videoTitle: '父视频标题' });
+      expect(await verify(seeded, taskDir)).toMatchObject({ ok: true });
+
+      await writeSource({ videoTitle: 123 });
+      expect(await verify(seeded, taskDir)).toEqual({
+        ok: false,
+        code: 'PACKAGE_VERIFY_FAILED',
+      });
     });
   });
 
@@ -1151,6 +1914,10 @@ describe('task orchestration', () => {
         arrived = resolve;
       });
       const orchestration = createOrchestration((request) => {
+        const probeParts = probePartsSingleEvent(request);
+        if (probeParts) {
+          return Promise.resolve(probeParts);
+        }
         if (request.kind === 'run-stage') {
           arrived?.();
         }

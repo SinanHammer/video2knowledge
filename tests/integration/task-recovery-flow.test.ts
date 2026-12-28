@@ -1,4 +1,7 @@
-import { createDirectTask } from '../helpers/direct-create.js';
+import {
+  createDirectTask,
+  probePartsSingleEvent,
+} from '../helpers/direct-create.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -228,6 +231,10 @@ function recoveryOrchestration(
       ? {}
       : { onCancelTimeoutMs: options.cancelTimeoutMs }),
     runJob: async (request, controls) => {
+      const probeParts = probePartsSingleEvent(request);
+      if (probeParts) {
+        return probeParts;
+      }
       if (options.onJob) {
         return options.onJob(request, controls);
       }

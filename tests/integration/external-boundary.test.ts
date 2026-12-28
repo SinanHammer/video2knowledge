@@ -1,4 +1,5 @@
 import { createDirectTask } from '../helpers/direct-create.js';
+import { probePartsSingleEvent } from '../helpers/direct-create.js';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -30,6 +31,14 @@ describe('external boundary', () => {
       taskStore: tasks,
       runJob: async (request) => {
         const listed = await tasks.listTasks();
+        const probeParts = probePartsSingleEvent(request);
+        if (probeParts) {
+          observations.push({
+            kind: 'probe-parts',
+            recordExisted: listed.tasks.length > 0,
+          });
+          return probeParts;
+        }
         const canonical =
           request.kind === 'run-stage' ? request.canonicalUrl : '';
         observations.push({
@@ -68,8 +77,15 @@ describe('external boundary', () => {
     ).toBe(true);
 
     await orchestration.settle();
-    expect(observations.length).toBeGreaterThan(0);
-    expect(observations.every((entry) => entry.recordExisted)).toBe(true);
+    expect(observations[0]).toEqual({
+      kind: 'probe-parts',
+      recordExisted: false,
+    });
+    const stageObserved = observations.filter(
+      (entry) => entry.kind !== 'probe-parts',
+    );
+    expect(stageObserved.length).toBeGreaterThan(0);
+    expect(stageObserved.every((entry) => entry.recordExisted)).toBe(true);
   });
 
   it('does not import external process or network capabilities in storage and canonical layers', async () => {
