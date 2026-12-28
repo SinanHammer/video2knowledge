@@ -115,12 +115,21 @@
 
 变更说明：
 
+- **改了什么**：链接解析在合集结果中按输入 URL 的 BVID 定位目标条目，合集标题取目标条目标题；无 BVID 可提取的短链解析到多个 BV 时返回 `LINK_PARSE_FAILED` 而不再猜测第 1 集。字幕获取改用 WBI 签名的 `x/player/wbi/v2`，校验返回的 `data.cid`/`data.bvid` 与字幕时间轴是否匹配目标视频；新增共享错误码 `SUBTITLE_MISMATCH`，校验失败不再静默写出字幕或标记成功。
+- **对使用有什么影响**：合集视频不再把第 1 集的元数据或合集的顶层标题写入任务；短链指向合集时需改用含 BVID 的完整视频链接。字幕接口返回不相干或时长不符的字幕时，`material` 阶段会失败并停在下载阶段，需检查登录状态后重试，不再把错配字幕带进任务包。无字幕轨道时 `material` 仍成功，`subtitle`/`package` 阶段行为不变。
+- **升级时要注意什么**：无需迁移存量数据；已经生成的问题任务包不会被自动修复或删除，需用户自行核对后删除并重建。字幕请求依赖 B 站登录态与当前 WBI key；若 `player/wbi/v2` 返回鉴权错误会提示 `CREDENTIALS_REQUIRED`，网络错误提示 `NETWORK_ERROR`。Cookie 仅在外部层用于向 `api.bilibili.com` 认证，不写入日志或产物。
+
+规格同步报告（阶段 6，能力 `bili23-download`）：
+
+- 一、门禁前要用户处理的：无（无阻塞能力、无新建 `TBD` Purpose、无退役能力）。
+- 二、本次同步明细：正式规格 `.viberigor/specs/bili23-download/spec.md`，结果“合并”。修改需求 3 条：`WBI keys are refreshed before parse and for material download`（补充字幕 player-info 也走 WBI 签名，三个 API 请求均带 `wts`/`w_rid`，字幕请求带 `bvid`/`cid`）；`Link stage persists metadata or fails without partial writes`（按输入 BVID 过滤与分 P 下标、合集标题取目标条目、无输入 BVID 且多 BV 时失败、短链单 BV 保持 `entry.number`、`LINK_PARSE_FAILED` 指引）；`Material downloader fetches the target episode into an isolated attempt directory`（`x/player/wbi/v2`、view 返回不同 BVID 提前失败、播放器身份与字幕 body/时长校验返回 `SUBTITLE_MISMATCH`、全轨先校验后写盘、鉴权/网络错误映射）。无新增、删除、改名需求；被忽略的规格变更 Purpose 无。自检通过：正式规格无变更小节标题、无同名需求重复、3 条修改块的所有场景均保留并有 WHEN/THEN，其余 7 条需求与顺序未变；规格变更与审查记录的实际交付一致。PRD 已在同一次提交更新 R1、R4、R11 的“来源”列为 `bili-link-subtitle-mismatch`（未新增或改动 MVP 范围）。
+
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
-| 正式规格已同步 | | |
-| PR | | |
-| 合并 | | |
-| 发布 | | |
-| 发布后验证 | | |
+| 正式规格已同步 | 已同步 | `.viberigor/specs/bili23-download/spec.md` 合并 3 条修改需求，无新增/删除/改名；PRD R1/R4/R11 来源已回写。 |
+| PR | 未做 | 未获用户当次明确同意推送或开 PR；改动以本地 `main` 提交保存。 |
+| 合并 | 未做 | 沿用现有 `main` 分支本地提交，无 PR 合并步骤；用户未要求推送、合并。 |
+| 发布 | 未做 | 未获用户当次明确同意发布；`npm run make` 仅作构建验证，产物未发布。 |
+| 发布后验证 | 未做 | 未发布。 |
 
-本任务记下的范围外问题：
+本任务未新记范围外问题。既有待提交条目 `I-002`、`I-003` 保留在 `.viberigor/issues.md`，状态仍为“待提交”；因推送/PR 未获用户当次明确同意且提交位置未设置，未执行问题跟踪系统提交步骤，去向为留待用户后续决定“提交/暂缓/放弃”。
