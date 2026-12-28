@@ -114,21 +114,23 @@ export async function renderApplication(
     onActiveTaskChange: (taskId, chunkCount) =>
       promptCoordinator.set(taskId, chunkCount),
   });
-  if (
-    typeof api.startBiliLogin === 'function' &&
-    typeof api.stopBiliLogin === 'function' &&
-    typeof api.getBiliLoginState === 'function' &&
-    typeof api.checkBiliCredentials === 'function'
-  ) {
-    renderLoginPanel(loginContainer, api as LoginApi);
-  } else {
-    loginContainer.hidden = true;
-  }
-  renderBrowserPanel(
+  const browserController = renderBrowserPanel(
     browserContainer,
     api as BrowserPanelApi,
     settings.value.browserEntries,
     () => setSidebarCollapsed(true),
     promptCoordinator,
   );
+  if (
+    typeof api.startBiliLogin === 'function' &&
+    typeof api.stopBiliLogin === 'function' &&
+    typeof api.getBiliLoginState === 'function' &&
+    typeof api.checkBiliCredentials === 'function'
+  ) {
+    renderLoginPanel(loginContainer, api as LoginApi, undefined, (open) =>
+      browserController.setViewSuppressed(open),
+    );
+  } else {
+    loginContainer.hidden = true;
+  }
 }

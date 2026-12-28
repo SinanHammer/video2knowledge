@@ -37,7 +37,7 @@
 
 1. **顶部导航栏放在 `.workspace` 第一行，跨两列**：保持 `workspace` 作为根容器的既有结构，新增 `.app-nav { grid-column: 1 / -1; grid-row: 1 }`，侧栏/浏览器仍在第二行左右并排。放弃把导航栏放到 `#root` 外层的做法（会改变测试与全屏根属性挂钩），也放弃把登录入口单独做成浮层而不进导航（不符合用户确认的形态）。
 2. **登录入口由 `login-panel.ts` 内聚渲染**：容器命名与 testid `login-panel-container` 不变，API 缺失时 `app.ts` 仍把容器 `hidden = true`，入口随之隐藏；`renderLoginPanel` 内部创建 `login-entry` 按钮和原 `.login-panel`，默认 `panel.hidden = true`，点击切换 `hidden` 与 `aria-expanded`。放弃在 `app.ts` 另建按钮再跨模块通信的做法，避免两个模块共享状态与清理责任。
-3. **登录面板用绝对定位下拉卡片而非再次占满整行**：`.login-panel-container { position: relative }`，`.login-panel[hidden] { display: none }`，展开时 `position: absolute; right: 0; top: calc(100% + 8px); width: min(420px, ...); max-height: calc(100vh - 88px); overflow: auto; z-index: 40`。这样收起时不给浏览器区和任务区让出高度；窄窗口下降级为可滚动面板。放弃内联展开占一行（会回退到原布局），也放弃模态遮罩（会阻塞任务面板操作）。
+3. **登录面板用绝对定位下拉卡片而非再次占满整行**：`.login-panel-container { position: relative }`，`.login-panel[hidden] { display: none }`，展开时 `position: absolute; right: 0; top: calc(100% + 8px); width: min(420px, ...); max-height: calc(100vh - 88px); overflow: auto; z-index: 40`。这样收起时不给浏览器区和任务区让出高度；窄窗口下降级为可滚动面板。由于浏览器站点是 Electron 原生 `WebContentsView`，层级高于 renderer DOM，展开登录面板时通过浏览器面板控制器调用 `setBrowserVisible(false)` 临时隐藏原生视图、收起时恢复，避免二维码和日志被站点视图遮挡；用户折叠浏览器的偏好与全屏标记不变。放弃内联展开占一行（会回退到原布局），也放弃模态遮罩（会阻塞任务面板操作）。
 4. **品牌色映射到现有 CSS 变量**：新增 `--color-brand-pink: #fb7299`、`--color-brand-blue: #00aeec` 及浅色底/悬停派生色；`--color-primary` 指向品牌粉（原 `button.primary` 自动变粉），`--color-accent` 指向品牌蓝。主按钮 `button.primary`、选中任务行（`.task-item-row:has(.task-item[data-active='true'])` 的边框/浅粉底与小标题加粗）用粉；链接/次级文字按钮（`.task-filter-clear`、`.metadata-refresh`、`.metadata-description-toggle`、`.package-prompt-reset`、`.stage-retry`）、输入/下拉聚焦描边、运行中状态胶囊与 `.stage-item[data-status='running']` 用蓝；通用 `progress` 也用蓝。语义色（危险/警告/成功）保留原值，不视为品牌色。放弃把粉/蓝铺到大面积背景（会压过内容并降低文本对比度）。
 5. **任务卡片用 CSS 选择器实现，不改任务列表 DOM**：任务项已有 `.task-item-row` 包裹 `.task-item` 与 `.task-item-meta`，只需把 `.task-item-row` 变成白底圆角卡片、内部按钮透明化，用 `:has(.task-item[data-active='true'])` 给选中卡片加粉色边框/浅粉底，不改 `task-panel.ts` 的结构与事件。放弃重写任务列表 DOM（会扩大回归面且无功能收益）。
 6. **CSS 视觉改动不写 JS 断言**：样式无独立逻辑，任务 1.1 用 jsdom 测试导航与登录展开/收起、既有 renderer 测试守护全部功能；任务 1.2 标注 `No test needed`，以 lint/typecheck、既有 renderer 单测与 Electron 离屏截图核对可见结果。放弃为 CSS 规则写字符串断言（易碎且不验证真实渲染）。
@@ -63,7 +63,7 @@
 
 ## Risks / Trade-offs
 
-- 登录面板默认收起可能让习惯原顶部常驻面板的用户多点一次 → 导航栏入口显示状态点与状态文字，并保留全部原按钮与文案；验收明确要求点击展开。
+- 登录面板默认收起可能让习惯原顶部常驻面板的用户多点一次 → 导航栏入口显示状态点与状态文字（`aria-live="polite"`），并保留全部原按钮与文案；验收明确要求点击展开。展开时隐藏原生浏览器视图，收起后恢复原显隐状态。
 - 浮层在窄窗口可能遮挡浏览器内容 → 设置 `max-width`/`max-height` 与内部滚动；收起后无高度占用。
 - 品牌粉在按钮上对比度有限（白字 on `#fb7299` 约 2.5:1）→ 文本仍以标题/正文深色为主，粉色仅用于按钮底色与边框强调；可加 `font-weight: 600`，并在验收中说明未做 WCAG 专项；主要操作仍可由按钮形状/位置识别。
 - `:has()` 需要 Chromium 105+；项目 Electron 45 内置 Chromium 满足，jsdom 不影响样式测试。

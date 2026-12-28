@@ -86,10 +86,13 @@ function phaseLabel(phase: LoginPhase): string {
   }
 }
 
+let loginPanelSequence = 0;
+
 export function renderLoginPanel(
   container: HTMLElement,
   api: LoginApi,
   onCredentialsChanged?: (configured: boolean) => void,
+  onOpenChange?: (open: boolean) => void,
 ): void {
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let countdownTimer: ReturnType<typeof setInterval> | null = null;
@@ -100,6 +103,7 @@ export function renderLoginPanel(
   let qrPaintToken = 0;
   let credentialsCheckedForSuccess = false;
   let credentialsConfigured: boolean | null = null;
+  let credentialsCheckFailed = false;
 
   const entryButton = document.createElement('button');
   entryButton.type = 'button';
@@ -115,10 +119,11 @@ export function renderLoginPanel(
   const entryStatus = document.createElement('span');
   entryStatus.className = 'login-entry-status';
   entryStatus.dataset.testid = 'login-entry-status';
+  entryStatus.setAttribute('aria-live', 'polite');
   entryStatus.textContent = '检查中';
 
   const section = document.createElement('section');
-  section.id = 'login-panel';
+  section.id = `login-panel-${(loginPanelSequence += 1)}`;
   section.className = 'login-panel';
   section.dataset.testid = 'login-panel';
   section.hidden = true;
@@ -132,6 +137,7 @@ export function renderLoginPanel(
     entryButton.setAttribute('aria-expanded', next ? 'true' : 'false');
     section.hidden = !next;
     container.dataset.loginOpen = next ? 'true' : 'false';
+    onOpenChange?.(next);
   });
 
   const syncEntryStatus = (): void => {
@@ -149,7 +155,9 @@ export function renderLoginPanel(
                 : phaseLabel(runningPhase);
       return;
     }
-    if (credentialsConfigured === null) {
+    if (credentialsCheckFailed) {
+      entryStatus.textContent = '无法检查';
+    } else if (credentialsConfigured === null) {
       entryStatus.textContent = '检查中';
     } else {
       entryStatus.textContent = credentialsConfigured ? '已登录' : '未登录';
@@ -365,8 +373,15 @@ export function renderLoginPanel(
   };
 
   const refreshCredentials = async (preserveStatus = false): Promise<void> => {
+    credentialsCheckFailed = false;
     const result = await api.checkBiliCredentials();
-    if (closed || !result.ok) {
+    if (closed) {
+      return;
+    }
+    if (!result.ok) {
+      credentialsConfigured = null;
+      credentialsCheckFailed = true;
+      syncEntryStatus();
       return;
     }
     const configured = result.configured;
@@ -490,6 +505,9 @@ export function renderLoginPanel(
   });
   void refreshCredentials().catch(() => {
     if (!closed) {
+      credentialsConfigured = null;
+      credentialsCheckFailed = true;
+      syncEntryStatus();
       status.textContent = '无法检查登录状态。';
       checkButton.disabled = false;
     }

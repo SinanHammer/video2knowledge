@@ -580,6 +580,61 @@ describe('browser panel', () => {
     );
   });
 
+  it('hides the native browser view while the login panel is open and restores it on close', async () => {
+    const setBrowserVisible = vi.fn(async () => ({ ok: true }));
+    const { api, browserListeners } = createApi({ setBrowserVisible });
+    const idleLoginState = {
+      running: false,
+      code: null,
+      output: '',
+      message: '',
+    };
+    const apiWithLogin = {
+      ...api,
+      startBiliLogin: vi.fn(async () => ({
+        ok: true as const,
+        state: idleLoginState,
+      })),
+      stopBiliLogin: vi.fn(async () => ({
+        ok: true as const,
+        state: idleLoginState,
+      })),
+      getBiliLoginState: vi.fn(async () => ({
+        ok: true as const,
+        state: idleLoginState,
+      })),
+      checkBiliCredentials: vi.fn(async () => ({
+        ok: true as const,
+        configured: false,
+      })),
+    };
+    const { renderApplication } = await import('../../src/renderer/app.js');
+    await renderApplication(
+      document.getElementById('root') as HTMLElement,
+      apiWithLogin as never,
+    );
+    browserListeners[0]?.({
+      entries: structuredClone(defaultEntries),
+      active: activeState(),
+      lastError: null,
+    });
+    await vi.waitFor(() =>
+      expect(setBrowserVisible).toHaveBeenCalledWith(true),
+    );
+
+    const entry = document.querySelector<HTMLButtonElement>(
+      '[data-testid="login-entry"]',
+    );
+    entry?.click();
+    await vi.waitFor(() =>
+      expect(setBrowserVisible).toHaveBeenLastCalledWith(false),
+    );
+    entry?.click();
+    await vi.waitFor(() =>
+      expect(setBrowserVisible).toHaveBeenLastCalledWith(true),
+    );
+  });
+
   it('reports bounds before showing the view when replacing the active view', async () => {
     const calls: string[] = [];
     const setBrowserBounds = vi.fn(async () => {

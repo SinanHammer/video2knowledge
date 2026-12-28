@@ -51,6 +51,10 @@ export interface BrowserPanelApi {
   ): Promise<{ ok: true } | { ok: false; code: string; message?: string }>;
 }
 
+export interface BrowserPanelController {
+  setViewSuppressed(suppressed: boolean): void;
+}
+
 interface PanelState {
   entries: BrowserEntry[];
   active: BrowserState['active'];
@@ -58,6 +62,7 @@ interface PanelState {
   visible: boolean;
   collapsed: boolean;
   fullscreen: boolean;
+  suppressed: boolean;
   errorText: string;
 }
 
@@ -67,7 +72,7 @@ export function renderBrowserPanel(
   initialEntries: BrowserEntry[],
   onBeforeViewOpen?: () => void,
   promptCoordinator?: TaskPromptCoordinator,
-): void {
+): BrowserPanelController {
   const state: PanelState = {
     entries: initialEntries,
     active: null,
@@ -75,6 +80,7 @@ export function renderBrowserPanel(
     visible: false,
     collapsed: false,
     fullscreen: false,
+    suppressed: false,
     errorText: '',
   };
   container.innerHTML = '';
@@ -347,7 +353,7 @@ export function renderBrowserPanel(
           state.visible = false;
           state.collapsed = false;
           renderStatus();
-          void api.setBrowserVisible(false);
+          syncViewVisibility();
         }
       })
       .catch((error) => {
@@ -467,6 +473,11 @@ export function renderBrowserPanel(
     });
   }
 
+  function syncViewVisibility(): void {
+    const show = Boolean(state.active) && state.visible && !state.suppressed;
+    void api.setBrowserVisible(show);
+  }
+
   function applyState(next: BrowserState): void {
     const previous = state.active;
     const previousHidden = state.collapsed;
@@ -484,7 +495,7 @@ export function renderBrowserPanel(
         state.visible = true;
         renderStatus();
         reportBounds();
-        void api.setBrowserVisible(true);
+        syncViewVisibility();
       } else if (previousHidden) {
         // Keep a user-collapsed view hidden while state events keep arriving.
         state.collapsed = true;
@@ -502,7 +513,7 @@ export function renderBrowserPanel(
     state.fullscreen = false;
     applyFullscreen();
     renderStatus();
-    void api.setBrowserVisible(false);
+    syncViewVisibility();
   }
 
   const createResizeObserver = (
@@ -572,7 +583,7 @@ export function renderBrowserPanel(
         state.fullscreen = false;
         applyFullscreen();
         renderStatus();
-        void api.setBrowserVisible(false);
+        syncViewVisibility();
       })
       .catch((error) => {
         showError(`清除站点档案失败: ${(error as Error).message}`);
@@ -598,8 +609,8 @@ export function renderBrowserPanel(
     state.collapsed = !state.collapsed;
     state.visible = !state.collapsed;
     renderStatus();
-    void api.setBrowserVisible(state.visible);
-    if (state.visible) {
+    syncViewVisibility();
+    if (state.visible && !state.suppressed) {
       reportBounds();
     }
   });
@@ -643,5 +654,22 @@ export function renderBrowserPanel(
     if (rootElement) {
       rootElement.dataset.browserFullscreen = 'false';
     }
+  };
+
+  return {
+    setViewSuppressed(suppressed: boolean): void {
+      if (state.suppressed === suppressed) {
+        return;
+      }
+      state.suppressed = suppressed;
+      if (state.active && state.visible) {
+        if (suppressed) {
+          void api.setBrowserVisible(false);
+        } else {
+          reportBounds();
+          void api.setBrowserVisible(true);
+        }
+      }
+    },
   };
 }

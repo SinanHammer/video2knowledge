@@ -315,4 +315,42 @@ describe('renderer login panel', () => {
     expect(loginPanel.hidden).toBe(true);
     expect(entry.getAttribute('aria-expanded')).toBe('false');
   });
+
+  it('notifies the open state change callback when the login panel toggles', async () => {
+    const container = document.createElement('div');
+    container.id = 'root';
+    document.body.append(container);
+    const onOpenChange = vi.fn();
+    renderLoginPanel(container, createApi(), undefined, onOpenChange);
+    await flush();
+    const entry = button(container, 'login-entry');
+    entry.click();
+    entry.click();
+    expect(onOpenChange.mock.calls.map((call) => call[0])).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it('marks the login entry when credentials cannot be checked', async () => {
+    const container = mount(
+      createApi({
+        checkBiliCredentials: vi.fn(async () => ({
+          ok: false as const,
+          code: 'BILI_LOGIN_CHECK_FAILED',
+          message: '无法检查登录状态。',
+        })),
+      }),
+    );
+    await flush();
+    expect(
+      container.querySelector('[data-testid="login-entry-status"]')
+        ?.textContent,
+    ).toBe('无法检查');
+    expect(
+      container
+        .querySelector('[data-testid="login-entry-status"]')
+        ?.getAttribute('aria-live'),
+    ).toBe('polite');
+  });
 });
