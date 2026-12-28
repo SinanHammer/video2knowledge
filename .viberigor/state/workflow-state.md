@@ -12,7 +12,7 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：无；执行段 25（功能：任务管理增删改 + B 站分类元数据与筛选查找）已关闭，阶段 1–7 全部完成。
+- 活跃执行段：无；执行段 25（功能：任务管理增删改 + B 站分类元数据与筛选查找）已关闭，阶段 1–7 全部完成；执行段 26（L1：参考 B 站设计系统调整页面样式与布局）已完成并提交。
 
 - 分支：main。
 
@@ -28,7 +28,7 @@
 
 - 阻塞与所需输入：无阻塞；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-27 23:35:00 +08:00。
+- 最后更新时间：2026-12-28 09:15:00 +08:00。
 
 
 
@@ -1393,3 +1393,15 @@
 | S25-5 | 回归与审查 | 规格一致性、六类验证、提交信息、独立代码审查和 QA 全部记录并有证据 | vr-spec-verify、vr-code-review、vr-verify-done | 已完成 | 规格一致性/回归/审查/QA/验收条件/未覆盖范围已记录；审查 4 WARNING 处理完毕（3 修复 `6ca17d3`，1 范围外 `I-003`）；全量 48 文件 564 通过 3 跳过；提交信息检查退出 0 | 进入阶段 6 |
 | S25-6 | 交付 | 正式规格同步、PRD/架构/规则回写、变更说明与提交 | vr-spec-sync、vr-git | 已完成 | 新建 `.viberigor/specs/bilibili-video-metadata/spec.md` 并合并 `.viberigor/specs/local-task-workspace/spec.md`（1 修改 + 5 新增），自检通过、均判定已同步；修正规格变更新增需求小节标题（不改文字）；PRD/架构/规则已回写（`6f7acec`）；`verification.md` 写变更说明与交付状态（PR/合并/发布/发布后验证未做：用户未授权）；提交 `81b415c`，提交信息检查通过 | 进入阶段 7 |
 | S25-7 | 沉淀与归档 | 写 knowledge.md、归档需求目录、更新 baseline.md 与执行记录并提交 | vr-spec-archive、vr-test-baseline | 已完成 | `knowledge.md` 已写；`git mv` 归档至 `.viberigor/changes/archive/2026-12-27-task-management-metadata/`；`baseline.md` 基于 `81b415c` 更新（48 文件 564 通过/3 跳过、lint/typecheck/make/提交信息/manifest 全通过）；manifest 重记规则与架构哈希；执行段 25 关闭 | 回到阶段 1（等待下一个变更或推送/PR 授权） |
+
+## 执行段 26
+
+- 类型：界面样式调整（参考 B 站设计系统风格调整页面布局）。
+- 需求目录：无（L1 任务，不建需求目录）。
+- 任务等级：L1（C1/R1，仅调整 `src/renderer/styles.css` 的颜色、字体、圆角、间距与扁平化布局，不改 IPC、数据契约与业务行为）。
+- 起点：`7b4cc6a`。
+- 实现：
+  - 按用户提供设计文档的观测 token 调整：页面底色 `#f1f2f3`、表面 `#ffffff`、前景 `#18191c`、次级 `#61666d`、元数据 `#9499a0`、发丝线 `#e3e5e7`；圆角 4/6/8px；间距 4/8/16；阴影扁平化 `none`；字体栈改为 `-apple-system` 系统族；标题类 15/22、元数据 13/17。
+  - `src/renderer/styles.css`：`:root` token 对齐；主按钮与选中态改为中性前景色，不引入推导的品牌色；输入聚焦背景改 `#e3e5e7`；工作区、面板、任务项与阶段卡片的间距/内边距/圆角统一为 4/8/16 与 4/6px；元数据文本改用 `#9499a0`。
+- 验证：`npm run lint`、`npm run typecheck` 退出 0；`npm test` 首次默认并发因计时用例偶发失败 1 项（`tests/integration/task-orchestration.test.ts` 的 `refuses a second job while one is running...`），`npm test -- --maxWorkers=1 --testTimeout=30000` 首次 2 项计时用例偶发失败，复跑 48 文件 / 564 通过 / 3 跳过 / 0 失败；本次未改业务代码与测试，`src/renderer` 相关单测全部通过；仅改 CSS，未重跑 `make`。
+- 未解决：用户重启应用目视确认新布局；推送/PR/合并/发布未做（需用户当次明确同意）。
