@@ -686,12 +686,14 @@ describe('bili link client', () => {
       }
     });
 
-    it('rejects non-b23 or non-HTTPS probe sources without making requests', async () => {
+    it('rejects non-b23, non-HTTPS, explicit-port or userinfo probe sources without making requests', async () => {
       const { http, calls } = createHttp(() => viewResponse());
       const client = new BiliLinkClient({ http });
       for (const source of [
         'http://b23.tv/abc123',
         'https://www.bilibili.com/video/BV12345678901',
+        'https://b23.tv:8443/abc123',
+        'https://user@b23.tv/abc123',
         'not-a-url',
       ]) {
         const result = await client.probeShortLink(source, 1, false);

@@ -217,7 +217,7 @@ export class BiliLinkClient {
       return fail('LINK_PARSE_FAILED');
     }
     if (
-      current.protocol !== 'https:' ||
+      !isAllowedRedirectHop(current) ||
       current.hostname.toLowerCase() !== SHORT_LINK_HOST
     ) {
       return fail('LINK_PARSE_FAILED');
