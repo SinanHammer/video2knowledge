@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startStageWorker } from '../../src/worker/stage-worker.js';
+import { BiliLinkClient } from '../../src/external/bili-link-client.js';
 import {
   getDownloadError,
   type Bili23WorkerEvent,
@@ -680,6 +681,155 @@ describe('stage worker', () => {
       expect(event.error.code).toBe('METADATA_FETCH_FAILED');
     }
     expect(exits).toEqual([0]);
+  });
+
+  it('runs a single-page link job through the real anonymous link client without touching bili23 config (AC1; spec: Link stage does not touch WBI keys or bili23 config)', async () => {
+    const configPath = path.join(tempRoot, 'config.json');
+    await fs.writeFile(
+      configPath,
+      JSON.stringify({ video_quality_id: 80 }, null, 2),
+      'utf8',
+    );
+    const before = await fs.readFile(configPath, 'utf8');
+    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const linkClient = new BiliLinkClient({
+      http: {
+        get: async (url, options) => {
+          calls.push({ url, headers: options.headers });
+          return {
+            status: 200,
+            body: {
+              code: 0,
+              data: {
+                bvid: 'BV1E7wtzaEdq',
+                title: '从 LLM 到 Agent Skill，一期视频带你打通底层逻辑！',
+                owner: { name: '马克的技术工作坊' },
+                duration: 1951,
+                pages: [{ page: 1, cid: 36694721904, duration: 1951 }],
+              },
+            },
+          };
+        },
+      },
+    });
+    const { port, exits } = await runJob(
+      {
+        jobId: 'job-link-real',
+        kind: 'run-stage',
+        stage: 'link',
+        canonicalUrl: 'https://www.bilibili.com/video/BV1E7wtzaEdq?p=1',
+        taskRootDir: tempRoot,
+        attemptDirName: 'attempt-001',
+        episodeNumber: 1,
+      },
+      createFakeClient({
+        parseVideoLink: (source, episodeNumber) =>
+          linkClient.parseVideoLink(source, episodeNumber),
+      }),
+    );
+    expect(exits).toEqual([0]);
+    expect(calls.map((call) => call.url)).toEqual([
+      'https://api.bilibili.com/x/web-interface/view?bvid=BV1E7wtzaEdq',
+    ]);
+    for (const call of calls) {
+      expect(
+        Object.keys(call.headers).some(
+          (name) => name.toLowerCase() === 'cookie',
+        ),
+      ).toBe(false);
+    }
+    expect(await fs.readFile(configPath, 'utf8')).toBe(before);
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && event.ok).toBe(true);
+    if (event?.kind === 'done' && event.ok) {
+      expect(event.outcome).toMatchObject({
+        kind: 'run-stage',
+        stage: 'link',
+        metadata: {
+          title: '从 LLM 到 Agent Skill，一期视频带你打通底层逻辑！',
+          uploader: '马克的技术工作坊',
+          durationSeconds: 1951,
+          bvid: 'BV1E7wtzaEdq',
+          episodeNumber: 1,
+        },
+      });
+    }
+  });
+
+  it('runs a short-link probe through the real anonymous link client without touching bili23 config (spec: Link stage does not touch WBI keys or bili23 config)', async () => {
+    const configPath = path.join(tempRoot, 'config.json');
+    await fs.writeFile(
+      configPath,
+      JSON.stringify({ video_quality_id: 80 }, null, 2),
+      'utf8',
+    );
+    const before = await fs.readFile(configPath, 'utf8');
+    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const linkClient = new BiliLinkClient({
+      http: {
+        get: async (url, options) => {
+          calls.push({ url, headers: options.headers });
+          if (url.startsWith('https://api.bilibili.com/')) {
+            return {
+              status: 200,
+              body: {
+                code: 0,
+                data: {
+                  bvid: 'BV1KSKwzJEEV',
+                  title: '从0开始“做”一个Agent！【n8n草履虫教程】',
+                  owner: { name: '秋芝2046' },
+                  duration: 2021,
+                  pages: [
+                    { page: 1, cid: 30599154822, duration: 2021 },
+                    { page: 2, cid: 30599154823, duration: 100 },
+                  ],
+                },
+              },
+            };
+          }
+          return {
+            status: 302,
+            body: null,
+            location: 'https://www.bilibili.com/video/BV1KSKwzJEEV?p=2',
+          };
+        },
+      },
+    });
+    const { port, exits } = await runJob(
+      {
+        jobId: 'job-probe-real',
+        kind: 'probe-short-link',
+        source: 'https://b23.tv/abc123',
+        episodeNumber: 1,
+        episodeSpecified: false,
+      },
+      createFakeClient({
+        probeShortLink: (source, episodeNumber, episodeSpecified) =>
+          linkClient.probeShortLink(source, episodeNumber, episodeSpecified),
+      }),
+    );
+    expect(exits).toEqual([0]);
+    expect(calls.map((call) => call.url)).toEqual([
+      'https://b23.tv/abc123',
+      'https://api.bilibili.com/x/web-interface/view?bvid=BV1KSKwzJEEV',
+    ]);
+    for (const call of calls) {
+      expect(
+        Object.keys(call.headers).some(
+          (name) => name.toLowerCase() === 'cookie',
+        ),
+      ).toBe(false);
+    }
+    expect(await fs.readFile(configPath, 'utf8')).toBe(before);
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && event.ok).toBe(true);
+    if (event?.kind === 'done' && event.ok) {
+      expect(event.outcome).toEqual({
+        kind: 'probe-short-link',
+        bvid: 'BV1KSKwzJEEV',
+        episodeNumber: 2,
+      });
+    }
   });
 
   it('passes client failures through with the client error code (spec R2: Parse failure)', async () => {
