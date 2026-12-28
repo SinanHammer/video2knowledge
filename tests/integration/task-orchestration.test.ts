@@ -459,6 +459,48 @@ describe('task orchestration', () => {
     ]);
   });
 
+  it('fails material on SUBTITLE_MISMATCH, stops the chain before subtitle/package, and leaves package untouched', async () => {
+    const stagesRun: string[] = [];
+    const orchestration = createOrchestration(async (request) => {
+      if (request.kind === 'run-stage') {
+        stagesRun.push(request.stage);
+        if (request.stage === 'material') {
+          return failure('SUBTITLE_MISMATCH');
+        }
+      }
+      return eventFor(request);
+    });
+
+    const created = await orchestration.createLocalTask('BV12345678901');
+    await orchestration.settle();
+    if (!created.ok) {
+      expect.unreachable('task creation must succeed');
+    }
+    const stored = await tasks.getTask(created.task.id);
+    expect(stored).toBeDefined();
+    if (!stored) {
+      return;
+    }
+    expect(stageOf(stored, 'material').status).toBe('failed');
+    expect(stageOf(stored, 'material').code).toBe('SUBTITLE_MISMATCH');
+    expect(stageOf(stored, 'material').retryAction).toContain('重试下载阶段');
+    expect(stagesRun).toEqual(['environment', 'link', 'material']);
+    expect(stageOf(stored, 'subtitle').status).toBe('pending');
+    expect(stageOf(stored, 'package').status).toBe('pending');
+    expect(stored.package).toEqual({
+      revision: 0,
+      evidenceSha256: null,
+      generatedAt: null,
+    });
+    expect(stored.paths.package).toBeNull();
+    expect(
+      stored.artifacts.some((artifact) => artifact.kind === 'package'),
+    ).toBe(false);
+    await expect(
+      fs.stat(path.join(taskRoot, stored.id, 'package')),
+    ).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('continues the chain after a retried stage succeeds (spec R6: Chain continues after a recovered stage)', async () => {
     const base = await tasks.createTask('BV12345678901');
     if (!base.ok) {

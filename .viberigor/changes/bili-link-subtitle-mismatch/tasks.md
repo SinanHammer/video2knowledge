@@ -42,7 +42,7 @@
 
 ## 3. 集成检查
 
-- [ ] 3.1 错误传播与集成回归检查
+- [x] 3.1 错误传播与集成回归检查
   - Files: `tests/unit/stage-worker.test.ts`、`tests/integration/task-orchestration.test.ts`（按需）、`tests/unit/download-contracts.test.ts`
   - Steps: 先写失败测试（如缺覆盖）：worker 的 material 作业返回 `SUBTITLE_MISMATCH` 时发布失败事件且 `artifacts: []`；任务编排在 material 失败后阶段为 `failed`、保留 code `SUBTITLE_MISMATCH`、自动链不启动 `subtitle`/`package`、不生成或更新 package；补充 material 正常字幕场景的集成断言（如现有用例仅用旧桩则适配）；运行全量验证。
   - Verify: `npx vitest run tests/unit/stage-worker.test.ts tests/integration/task-orchestration.test.ts tests/unit/download-contracts.test.ts` 通过，`npm test -- --maxWorkers=1 --testTimeout=30000` 通过，`npm run lint` 与 `npm run typecheck` 退出码 0

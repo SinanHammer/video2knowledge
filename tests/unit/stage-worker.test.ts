@@ -3,9 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startStageWorker } from '../../src/worker/stage-worker.js';
-import type {
-  Bili23WorkerEvent,
-  DownloadErrorInfo,
+import {
+  getDownloadError,
+  type Bili23WorkerEvent,
+  type DownloadErrorInfo,
 } from '../../src/shared/download-contracts.js';
 
 interface FakePort {
@@ -355,6 +356,44 @@ describe('stage worker', () => {
       expect(event.error.code).toBe('NETWORK_ERROR');
       expect(event.artifacts).toEqual([]);
       expect(partials.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('publishes SUBTITLE_MISMATCH with no artifacts when material subtitle validation fails', async () => {
+    const partials = [
+      { fileName: 'video.mp4', kind: 'video', sizeBytes: 4, sha256: 'aa' },
+    ];
+    const { port } = await runJob(
+      {
+        jobId: 'job-5b',
+        kind: 'run-stage',
+        stage: 'material',
+        canonicalUrl: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        taskRootDir: tempRoot,
+        attemptDirName: 'attempt-001',
+        episodeNumber: 1,
+      },
+      createFakeClient({
+        downloadEpisode: async () => ({
+          ok: false,
+          error: getDownloadError('SUBTITLE_MISMATCH')!,
+          diagnostic: 'subtitle duration mismatch',
+        }),
+        verifyArtifacts: async () => ({
+          ok: false,
+          error: errorInfo('ARTIFACTS_MISSING'),
+          files: partials,
+        }),
+      }),
+    );
+    const event = port.emitted[0];
+    expect(event?.kind).toBe('done');
+    if (event?.kind === 'done' && !event.ok) {
+      expect(event.error.code).toBe('SUBTITLE_MISMATCH');
+      expect(event.error.needsUser).toBe(false);
+      expect(event.artifacts).toEqual([]);
+    } else {
+      expect.unreachable('material subtitle mismatch must post an error event');
     }
   });
 
