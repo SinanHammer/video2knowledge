@@ -68,7 +68,7 @@
   - Steps: 先写失败测试：多 P 任务列表主标签为 `source.title`、有不同非空 `videoTitle` 时显示 `task-item-video-title` 行；旧任务缺失 `videoTitle` 无新增行且展示不变；详情显示 `task-detail-video-title`（`视频：<videoTitle>`）仅当与任务标题不同；`summarySignature` 纳入 `videoTitle` 使轮询后详情刷新；纯文本渲染不解析 HTML；长标题/搜索/重命名/元数据/删除回归；实现与紧凑样式；支持键盘原生 radio
   - Verify: `renderer-task-panel` 全套与相关 renderer 测试通过
   - Depends on: 3.1
-- [ ] 3.3 检查点 3 汇总证据
+- [x] 3.3 检查点 3 汇总证据
   - Files: `.viberigor/changes/bilibili-part-selection/verification.md`
   - Steps: 运行 renderer 全部定向测试与 `npm run typecheck`，记录输出并提交本组代码
   - Verify: 命令输出写入 `verification.md`，renderer 测试与 typecheck 通过并提交
