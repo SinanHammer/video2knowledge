@@ -174,6 +174,70 @@ describe('renderer task workspace', () => {
     expect(api.getBiliLoginState).toHaveBeenCalled();
   });
 
+  it('renders a top navigation bar and toggles the login panel from its entry', async () => {
+    const api = {
+      getSettings: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          schemaVersion: 1 as const,
+          taskRootPath: 'D:/tasks',
+          browserEntries: [],
+          lastOpened: { entryId: null, openedAt: null },
+        },
+      })),
+      chooseTaskRoot: vi.fn(async () => ({ ok: true as const })),
+      repairCorrupt: vi.fn(async () => ({ ok: true as const })),
+      archiveFutureVersion: vi.fn(async () => ({ ok: true as const })),
+      createTask: vi.fn(),
+      listTasks: vi.fn(async () => ({ tasks: [], skipped: [] })),
+      getTask: vi.fn(),
+      startBiliLogin: vi.fn(async () => ({
+        ok: true as const,
+        state: { running: false, code: null, output: '', message: '' },
+      })),
+      stopBiliLogin: vi.fn(async () => ({
+        ok: true as const,
+        state: { running: false, code: null, output: '', message: '' },
+      })),
+      getBiliLoginState: vi.fn(async () => ({
+        ok: true as const,
+        state: { running: false, code: null, output: '', message: '' },
+      })),
+      checkBiliCredentials: vi.fn(async () => ({
+        ok: true as const,
+        configured: false,
+      })),
+    };
+    const { renderApplication } = await import('../../src/renderer/app.js');
+    await renderApplication(
+      document.getElementById('root') as HTMLElement,
+      withBrowserApi(api) as never,
+    );
+
+    const nav = document.querySelector<HTMLElement>('[data-testid="app-nav"]');
+    expect(nav).not.toBeNull();
+    expect(nav?.querySelector('.app-brand-title')?.textContent).toBe(
+      'video2knowledge',
+    );
+    const entry = nav?.querySelector<HTMLButtonElement>(
+      '[data-testid="login-entry"]',
+    );
+    const loginPanel = document.querySelector<HTMLElement>(
+      '[data-testid="login-panel"]',
+    );
+    expect(entry).not.toBeNull();
+    expect(loginPanel?.hidden).toBe(true);
+    expect(entry?.getAttribute('aria-expanded')).toBe('false');
+
+    entry?.click();
+    expect(loginPanel?.hidden).toBe(false);
+    expect(entry?.getAttribute('aria-expanded')).toBe('true');
+    entry?.click();
+    expect(loginPanel?.hidden).toBe(true);
+    expect(entry?.getAttribute('aria-expanded')).toBe('false');
+    expect(api.getBiliLoginState).toHaveBeenCalled();
+  });
+
   it('hides the login panel when the preload login API is absent', async () => {
     const api = {
       getSettings: vi.fn(async () => ({
@@ -201,6 +265,10 @@ describe('renderer task workspace', () => {
       '[data-testid="login-panel-container"]',
     );
     expect(container?.hidden).toBe(true);
+    expect(
+      document.querySelector<HTMLElement>('[data-testid="app-nav"]'),
+    ).not.toBeNull();
+    expect(document.querySelector('[data-testid="login-entry"]')).toBeNull();
   });
 
   it('creates a task and shows it in the list', async () => {

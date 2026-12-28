@@ -46,16 +46,64 @@ body {
 
 #root {
   height: 100vh;
-  padding: calc(var(--spacing-unit) * 2);
+  padding: 0;
 }
 
 .workspace {
   display: grid;
   grid-template-columns: minmax(320px, 360px) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--spacing-unit);
+  grid-template-rows: 52px minmax(0, 1fr);
+  gap: 12px;
   height: 100%;
   min-height: 0;
+  padding: 0 12px 12px;
+}
+
+.app-nav {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--spacing-unit) * 2);
+  margin: 0 -12px;
+  padding: 0 16px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-unit);
+  min-width: 0;
+}
+
+.app-brand-mark {
+  color: var(--color-primary);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.app-brand-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.app-brand-subtitle {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.app-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-unit);
+  min-width: 0;
 }
 
 .workspace-sidebar {
@@ -68,9 +116,39 @@ body {
 }
 
 .login-panel-container {
-  grid-column: 1 / -1;
-  grid-row: 1;
+  position: relative;
   min-width: 0;
+}
+
+.login-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.login-entry-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+}
+
+.login-panel-container[data-credentials='configured'] .login-entry-dot {
+  background: var(--color-primary);
+}
+
+.login-panel-container[data-running='true'] .login-entry-dot {
+  background: var(--color-accent);
+}
+
+.login-entry-status {
+  font-size: 12px;
+  color: var(--color-text-muted);
 }
 
 .browser-panel-container {
@@ -131,7 +209,21 @@ body {
   padding: calc(var(--spacing-unit) * 1.5) calc(var(--spacing-unit) * 2);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
+}
+
+.login-panel-container .login-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+  z-index: 40;
+}
+
+.login-panel[hidden] {
+  display: none;
 }
 
 .login-panel h2 {
@@ -929,8 +1021,10 @@ ul {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 0;
+  padding: 0;
 }
 
+.workspace[data-browser-fullscreen='true'] .app-nav,
 .workspace[data-browser-fullscreen='true'] .login-panel-container,
 .workspace[data-browser-fullscreen='true'] .workspace-sidebar {
   display: none;

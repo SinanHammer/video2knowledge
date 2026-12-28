@@ -2,7 +2,7 @@
 
 ## 1. 顶部导航与登录入口
 
-- [ ] 1.1 顶部导航栏与登录入口展开/收起
+- [x] 1.1 顶部导航栏与登录入口展开/收起
   - Files: `src/renderer/app.ts`、`src/renderer/login-panel.ts`、`src/renderer/styles.css`、`tests/unit/renderer-login-panel.test.ts`、`tests/unit/renderer-task-panel.test.ts`
   - Steps: 先写失败测试：登录面板默认收起、点击 `login-entry` 展开并设置 `aria-expanded="true"`、再次点击收起、登录面板内原 testid 保留；应用渲染顶部 `app-nav` 含标题 `video2knowledge`、登录入口与登录容器，且登录 API 缺失时导航栏保留而 `login-panel-container` 仍隐藏。再实现：`app.ts` 创建 `.app-nav`（`data-testid="app-nav"`）含 `.app-brand`（mark + title `video2knowledge` + subtitle `视频知识速览`）与 `.app-nav-actions` 放原 `login-panel-container`，`workspace.append(nav, sidebar, browserContainer)`；`login-panel.ts` 在容器内先建 `.login-entry` 按钮（`data-testid="login-entry"`，`aria-expanded="false"`，`aria-controls` 指向 section id）与状态点/状态文字，再建原 `.login-panel` section（默认 `hidden=true`，内部节点顺序与 testid 不变），点击入口切换 `hidden` 与 `aria-expanded` 并设置容器 `data-running`/`data-credentials`；`styles.css` 加导航栏、入口按钮、浮层定位与 `.login-panel[hidden]{display:none}` 规则；`app.ts` 移除登录容器在 `.workspace` 的网格定位（改由 `.app-nav` 承载）。运行渲染测试通过。
   - Verify: `npx vitest run tests/unit/renderer-login-panel.test.ts tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts` 通过；`npm run lint` 与 `npm run typecheck` 退出 0。

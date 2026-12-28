@@ -292,4 +292,27 @@ describe('renderer login panel', () => {
       container.querySelector('[data-testid="login-status"]')?.textContent,
     ).toContain('登录启动失败');
   });
+
+  it('starts collapsed and toggles the login panel from the navigation entry', async () => {
+    const container = mount(createApi());
+    await flush();
+    const entry = button(container, 'login-entry');
+    const loginPanel = panel(container);
+    expect(loginPanel.hidden).toBe(true);
+    expect(entry.getAttribute('aria-expanded')).toBe('false');
+    expect(entry.getAttribute('aria-controls')).toBe(loginPanel.id);
+
+    entry.click();
+    expect(loginPanel.hidden).toBe(false);
+    expect(entry.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      container.querySelector('[data-testid="login-qr-card"]'),
+    ).not.toBeNull();
+    expect(container.querySelector('[data-testid="login-log"]')).not.toBeNull();
+    expect(button(container, 'login-start')).not.toBeNull();
+
+    entry.click();
+    expect(loginPanel.hidden).toBe(true);
+    expect(entry.getAttribute('aria-expanded')).toBe('false');
+  });
 });

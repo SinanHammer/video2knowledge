@@ -78,7 +78,28 @@ export async function renderApplication(
   loginContainer.className = 'login-panel-container';
   loginContainer.dataset.testid = 'login-panel-container';
 
-  workspace.append(loginContainer, sidebar, browserContainer);
+  const nav = document.createElement('header');
+  nav.className = 'app-nav';
+  nav.dataset.testid = 'app-nav';
+  const brand = document.createElement('div');
+  brand.className = 'app-brand';
+  const brandMark = document.createElement('span');
+  brandMark.className = 'app-brand-mark';
+  brandMark.setAttribute('aria-hidden', 'true');
+  brandMark.textContent = '▶';
+  const brandTitle = document.createElement('span');
+  brandTitle.className = 'app-brand-title';
+  brandTitle.textContent = 'video2knowledge';
+  const brandSubtitle = document.createElement('span');
+  brandSubtitle.className = 'app-brand-subtitle';
+  brandSubtitle.textContent = '视频知识速览';
+  brand.append(brandMark, brandTitle, brandSubtitle);
+  const navActions = document.createElement('div');
+  navActions.className = 'app-nav-actions';
+  navActions.append(loginContainer);
+  nav.append(brand, navActions);
+
+  workspace.append(nav, sidebar, browserContainer);
   root.replaceChildren(workspace);
 
   function setSidebarCollapsed(collapsed: boolean): void {

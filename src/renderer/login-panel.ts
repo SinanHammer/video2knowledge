@@ -99,10 +99,62 @@ export function renderLoginPanel(
   let renderedQrSvg = '';
   let qrPaintToken = 0;
   let credentialsCheckedForSuccess = false;
+  let credentialsConfigured: boolean | null = null;
+
+  const entryButton = document.createElement('button');
+  entryButton.type = 'button';
+  entryButton.className = 'login-entry';
+  entryButton.dataset.testid = 'login-entry';
+  entryButton.setAttribute('aria-expanded', 'false');
+  const entryDot = document.createElement('span');
+  entryDot.className = 'login-entry-dot';
+  entryDot.setAttribute('aria-hidden', 'true');
+  const entryLabel = document.createElement('span');
+  entryLabel.className = 'login-entry-label';
+  entryLabel.textContent = '登录 B 站';
+  const entryStatus = document.createElement('span');
+  entryStatus.className = 'login-entry-status';
+  entryStatus.dataset.testid = 'login-entry-status';
+  entryStatus.textContent = '检查中';
 
   const section = document.createElement('section');
+  section.id = 'login-panel';
   section.className = 'login-panel';
   section.dataset.testid = 'login-panel';
+  section.hidden = true;
+  entryButton.setAttribute('aria-controls', section.id);
+  entryButton.append(entryDot, entryLabel, entryStatus);
+  container.dataset.loginOpen = 'false';
+
+  entryButton.addEventListener('click', () => {
+    const expanded = entryButton.getAttribute('aria-expanded') === 'true';
+    const next = !expanded;
+    entryButton.setAttribute('aria-expanded', next ? 'true' : 'false');
+    section.hidden = !next;
+    container.dataset.loginOpen = next ? 'true' : 'false';
+  });
+
+  const syncEntryStatus = (): void => {
+    if (currentState?.running) {
+      const runningPhase = phaseOf(currentState);
+      entryStatus.textContent =
+        runningPhase === 'starting'
+          ? '启动中'
+          : runningPhase === 'waiting'
+            ? '等待扫码'
+            : runningPhase === 'scanned'
+              ? '待确认'
+              : runningPhase === 'expired'
+                ? '已过期'
+                : phaseLabel(runningPhase);
+      return;
+    }
+    if (credentialsConfigured === null) {
+      entryStatus.textContent = '检查中';
+    } else {
+      entryStatus.textContent = credentialsConfigured ? '已登录' : '未登录';
+    }
+  };
 
   const heading = document.createElement('h2');
   heading.textContent = 'B 站登录';
@@ -233,6 +285,8 @@ export function renderLoginPanel(
     const phase = phaseOf(state);
     section.dataset.phase = phase;
     section.dataset.running = state.running ? 'true' : 'false';
+    container.dataset.running = state.running ? 'true' : 'false';
+    syncEntryStatus();
     startButton.disabled = state.running;
     stopButton.hidden = !state.running;
     const showQr =
@@ -322,7 +376,10 @@ export function renderLoginPanel(
         : '尚未检测到登录凭据，请完成上方二维码扫码登录。';
     }
     checkButton.disabled = false;
+    credentialsConfigured = configured;
     section.dataset.credentials = configured ? 'configured' : 'missing';
+    container.dataset.credentials = configured ? 'configured' : 'missing';
+    syncEntryStatus();
     onCredentialsChanged?.(configured);
   };
 
@@ -414,7 +471,7 @@ export function renderLoginPanel(
   });
 
   section.append(heading, status, qrCard, actions, logDetails);
-  container.append(section);
+  container.append(entryButton, section);
 
   const cleanup = (): void => {
     closed = true;
