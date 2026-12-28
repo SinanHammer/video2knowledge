@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalizeVideoInput } from '../../src/pipeline/canonical-url.js';
+import {
+  analyzeVideoInput,
+  canonicalizeVideoInput,
+} from '../../src/pipeline/canonical-url.js';
 
 describe('canonicalizeVideoInput', () => {
   it('normalizes a BV identifier to episode one', () => {
@@ -60,6 +63,59 @@ describe('canonicalizeVideoInput', () => {
     ['https://www.bilibili.com/video/BV12345678901?p=1&p=2', 'INVALID_EPISODE'],
   ])('rejects invalid input %s with %s', (input, code) => {
     const result = canonicalizeVideoInput(input);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe(code);
+      expect(result.message).toBeTruthy();
+    }
+  });
+});
+
+describe('analyzeVideoInput', () => {
+  it.each([
+    ['BV12345678901', 'BV12345678901', 1, false],
+    [
+      'https://www.bilibili.com/video/BV12345678901',
+      'BV12345678901',
+      1,
+      false,
+    ],
+    [
+      'https://m.bilibili.com/video/BV12345678901/?spm=abc',
+      'BV12345678901',
+      1,
+      false,
+    ],
+    [
+      'https://www.bilibili.com/video/BV12345678901?p=3',
+      'BV12345678901',
+      3,
+      true,
+    ],
+    [
+      'https://www.bilibili.com/video/BV12345678901?p=1',
+      'BV12345678901',
+      1,
+      true,
+    ],
+  ])('analyzes %s as explicit=%s', (input, bvid, episodeNumber, explicit) => {
+    expect(analyzeVideoInput(input)).toEqual({
+      ok: true,
+      bvid,
+      episodeNumber,
+      episodeSpecified: explicit,
+    });
+  });
+
+  it.each([
+    ['', 'EMPTY_INPUT'],
+    ['BV!', 'INVALID_BVID'],
+    ['https://example.com/video/BV12345678901', 'UNSUPPORTED_HOST'],
+    ['https://www.bilibili.com/video/BV12345678901?p=0', 'INVALID_EPISODE'],
+    ['https://www.bilibili.com/video/BV12345678901?p=1&p=2', 'INVALID_EPISODE'],
+    ['https://b23.tv/abc', 'UNSUPPORTED_SHORT_LINK'],
+  ])('rejects invalid input %s with %s', (input, code) => {
+    const result = analyzeVideoInput(input);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.code).toBe(code);

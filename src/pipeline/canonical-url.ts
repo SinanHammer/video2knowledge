@@ -2,6 +2,7 @@ import type {
   CanonicalVideoReference,
   CanonicalizationErrorCode,
   CanonicalizationResult,
+  VideoInputAnalysis,
 } from '../shared/task-contracts.js';
 
 const SUPPORTED_HOSTS = new Set([
@@ -16,7 +17,7 @@ const EPISODE_PATTERN = /^[1-9][0-9]*$/;
 function fail(
   code: CanonicalizationErrorCode,
   message: string,
-): CanonicalizationResult {
+): VideoInputAnalysis {
   return { ok: false, code, message };
 }
 
@@ -38,7 +39,7 @@ function createResult(
   return { ok: true, value };
 }
 
-export function canonicalizeVideoInput(input: string): CanonicalizationResult {
+export function analyzeVideoInput(input: string): VideoInputAnalysis {
   const trimmed = input.trim();
 
   if (trimmed === '') {
@@ -46,7 +47,12 @@ export function canonicalizeVideoInput(input: string): CanonicalizationResult {
   }
 
   if (BVID_PATTERN.test(trimmed)) {
-    return createResult(trimmed, 1);
+    return {
+      ok: true,
+      bvid: trimmed,
+      episodeNumber: 1,
+      episodeSpecified: false,
+    };
   }
 
   let url: URL;
@@ -96,5 +102,18 @@ export function canonicalizeVideoInput(input: string): CanonicalizationResult {
     return fail('INVALID_EPISODE', 'p 参数必须是大于 0 的整数。');
   }
 
-  return createResult(pathMatch[1], episodeNumber);
+  return {
+    ok: true,
+    bvid: pathMatch[1],
+    episodeNumber,
+    episodeSpecified: episodeValue !== undefined,
+  };
+}
+
+export function canonicalizeVideoInput(input: string): CanonicalizationResult {
+  const analyzed = analyzeVideoInput(input);
+  if (!analyzed.ok) {
+    return analyzed;
+  }
+  return createResult(analyzed.bvid, analyzed.episodeNumber);
 }

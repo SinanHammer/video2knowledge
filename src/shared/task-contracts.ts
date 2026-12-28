@@ -15,3 +15,24 @@ export interface CanonicalVideoReference {
 export type CanonicalizationResult =
   | { ok: true; value: CanonicalVideoReference }
   | { ok: false; code: CanonicalizationErrorCode; message: string };
+
+export type VideoInputAnalysis =
+  | {
+      ok: true;
+      bvid: string;
+      episodeNumber: number;
+      episodeSpecified: boolean;
+    }
+  | { ok: false; code: CanonicalizationErrorCode; message: string };
+
+export interface VideoPartOption {
+  episodeNumber: number;
+  title: string;
+  durationSeconds: number;
+}
+
+export interface MultiPartSelection {
+  bvid: string;
+  videoTitle: string;
+  pages: VideoPartOption[];
+}

@@ -4,7 +4,7 @@
 
 ## 1. external / shared / worker 契约（检查点 1）
 
-- [ ] 1.1 本地输入分析函数区分显式/无显式 `p`
+- [x] 1.1 本地输入分析函数区分显式/无显式 `p`
   - Files: `src/pipeline/canonical-url.ts`, `tests/unit/canonical-url.test.ts`
   - Steps: 先写覆盖 BV/完整 URL/短链、显式 `p`、`p=1`、重复/非法 `p` 与既有错误码不变的失败测试 → 实现纯本地 `analyzeVideoInput` 返回 `bvid`、`episodeNumber`、`episodeSpecified`（不改变 `canonicalizeVideoInput` 返回形状与行为）→ 运行定向测试
   - Verify: `npm test -- --run tests/unit/canonical-url.test.ts` 通过
