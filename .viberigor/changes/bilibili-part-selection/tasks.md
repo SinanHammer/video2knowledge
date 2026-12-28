@@ -45,7 +45,7 @@
   - Steps: 先写失败测试：`tasks:create` 映射待选择 `{ ok:true, selection }` 与直接成功/失败；新增 `tasks:createPart(source, episodeNumber)` 校验 origin、source 字符串、episodeNumber 正安全整数、root guard 与 `ROOT_UNAVAILABLE`/`TASK_DIRECTORY_FAILED` 归一；preload 暴露 `createPart` 且不暴露远程页面；实现
   - Verify: `tests/integration/ipc-security.test.ts` 及 IPC 定向测试通过
   - Depends on: 2.2
-- [ ] 2.4 任务包 `source.json` 与提示词父标题兼容
+- [x] 2.4 任务包 `source.json` 与提示词父标题兼容
   - Files: `src/pipeline/evidence-package.ts`, `src/main/package-prompt.ts`, `tests/unit/evidence-package.test.ts`, `tests/unit/package-prompt.test.ts`, `tests/unit/task-prompt-coordinator.test.ts`
   - Steps: 先写失败测试：新任务有非空 `videoTitle` 时 `source.json` 写该字段、无字段/空白省略；`evidenceSha256` 不因 `videoTitle` 变化且 `PACKAGE_RULES_VERSION` 不变；旧包缺失字段校验/提示词逐字不变；提示词仅 `videoTitle` 去空白非空且不同于 `title` 时追加 `- 视频标题：...`，相同/空白不重复；实现
   - Verify: 上述定向测试通过

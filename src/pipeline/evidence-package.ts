@@ -101,6 +101,10 @@ export async function buildPackage(
     bvid: task.source.bvid,
     episodeNumber: task.source.episodeNumber,
     title: task.source.title,
+    ...(typeof task.source.videoTitle === 'string' &&
+    task.source.videoTitle.trim().length > 0
+      ? { videoTitle: task.source.videoTitle }
+      : {}),
     uploader: task.source.uploader,
     durationSeconds: task.source.durationSeconds,
     subtitlePath: candidate.relativePath,

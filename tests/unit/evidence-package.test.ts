@@ -218,6 +218,78 @@ describe('evidence package', () => {
     expect(body[0]).toContain('\\[T01-000099\\]');
   });
 
+  it('writes optional source.videoTitle for non-empty titles without changing the fingerprint', async () => {
+    const dir = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-pkg-'),
+    );
+    try {
+      const parsed = parseSrt(
+        '1\n00:00:00,000 --> 00:00:03,000\n第一条\n',
+        1,
+        'human',
+      );
+      if (!parsed.ok) return;
+      const cues = parsed.value.cues;
+      const chunks = buildEvidence(cues);
+      const baseTask = makeTask();
+      const withVideoTitle: TaskRecord = {
+        ...baseTask,
+        source: { ...baseTask.source, videoTitle: '  父视频标题  ' },
+      };
+      const baseFingerprint = computeEvidenceFingerprint({
+        task: baseTask,
+        selection: SELECTION,
+        cues,
+        chunks,
+      });
+      const videoTitleFingerprint = computeEvidenceFingerprint({
+        task: withVideoTitle,
+        selection: SELECTION,
+        cues,
+        chunks,
+      });
+      expect(videoTitleFingerprint).toBe(baseFingerprint);
+      expect(PACKAGE_RULES_VERSION).toBe('1.1.0');
+
+      const setup = async (
+        name: string,
+        task: TaskRecord,
+      ): Promise<Record<string, unknown>> => {
+        const stagingDir = path.join(dir, name);
+        const built = await buildPackage({
+          taskDir: dir,
+          stagingDir,
+          task,
+          selection: SELECTION,
+          cues,
+          chunks,
+          evidenceSha256: baseFingerprint,
+          packageRevision: 1,
+          generatedAt: '2026-12-24T00:00:00.000Z',
+        });
+        expect(built.ok).toBe(true);
+        return JSON.parse(
+          await fs.readFile(path.join(stagingDir, 'source.json'), 'utf8'),
+        ) as Record<string, unknown>;
+      };
+
+      const withTitle = await setup('package-next-1001', withVideoTitle);
+      expect(withTitle.videoTitle).toBe('  父视频标题  ');
+      expect(withTitle.rulesVersion).toBe('1.1.0');
+
+      const legacy = await setup('package-next-1002', baseTask);
+      expect('videoTitle' in legacy).toBe(false);
+
+      const blank = await setup('package-next-1003', {
+        ...baseTask,
+        source: { ...baseTask.source, videoTitle: '   ' },
+      });
+      expect('videoTitle' in blank).toBe(false);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('fingerprint covers rules, metadata, cues and chunks but not generatedAt', async () => {
     const dir = await fs.mkdtemp(
       path.join(process.env.TEMP ?? '/tmp', 'v2k-pkg-'),

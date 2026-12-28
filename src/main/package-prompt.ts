@@ -47,13 +47,22 @@ function summarizeSource(source: Record<string, unknown>): string {
     typeof value === 'string' ? value : '未知';
   const number = (value: unknown): string =>
     typeof value === 'number' ? String(value) : '未知';
-  return [
-    `- 标题：${text(source.title)}`,
+  const lines = [`- 标题：${text(source.title)}`];
+  if (typeof source.videoTitle === 'string') {
+    const normalized = source.videoTitle.trim();
+    const title =
+      typeof source.title === 'string' ? source.title.trim() : source.title;
+    if (normalized.length > 0 && normalized !== title) {
+      lines.push(`- 视频标题：${source.videoTitle}`);
+    }
+  }
+  lines.push(
     `- UP 主：${text(source.uploader)}`,
     `- 分 P：P${number(source.episodeNumber)}（${text(source.bvid)}）`,
     `- 字幕：${text(source.subtitleType)} / ${text(source.language)}`,
     `- 任务包版本：${number(source.packageRevision)}（规则版本 ${text(source.rulesVersion)}）`,
-  ].join('\n');
+  );
+  return lines.join('\n');
 }
 
 function isEvidenceChunk(value: unknown): value is EvidenceChunk {

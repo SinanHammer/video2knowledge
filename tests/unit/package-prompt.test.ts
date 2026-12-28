@@ -143,6 +143,66 @@ describe('loadPackagePrompt', () => {
     }
   });
 
+  it('adds the parent video title line only when non-empty and different from title', async () => {
+    const source = {
+      bvid: 'BV1GJ411x7h7',
+      episodeNumber: 1,
+      title: '第一讲',
+      uploader: 'UP',
+      subtitleType: 'ai',
+      language: 'zh',
+      packageRevision: 1,
+      rulesVersion: '1.1.0',
+    };
+    const packageDir = await writePackage(
+      {
+        'evidence.json': validEvidence,
+        'instructions.md': 'r',
+        'output-template.md': 't',
+        'checklist.md': 'c',
+        'source.json': JSON.stringify({ ...source, videoTitle: '多 P 视频' }),
+      },
+      { 'CHUNK-001.md': 'c1', 'CHUNK-002.md': 'c2' },
+    );
+    const result = await loadPackagePrompt(packageDir, 1);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.prompt).toContain(
+        '- 标题：第一讲\n- 视频标题：多 P 视频\n- UP 主：UP',
+      );
+    }
+
+    await writeFile(
+      path.join(packageDir, 'source.json'),
+      JSON.stringify({ ...source, videoTitle: '  多 P 视频  ' }),
+      'utf8',
+    );
+    const raw = await loadPackagePrompt(packageDir, 1);
+    expect(raw.ok).toBe(true);
+    if (raw.ok) {
+      expect(raw.prompt).toContain('- 视频标题：  多 P 视频  ');
+    }
+
+    for (const videoTitle of [undefined, '   ', '第一讲', '  第一讲  ']) {
+      await writeFile(
+        path.join(packageDir, 'source.json'),
+        JSON.stringify({
+          ...source,
+          ...(videoTitle === undefined ? {} : { videoTitle }),
+        }),
+        'utf8',
+      );
+      const legacy = await loadPackagePrompt(packageDir, 1);
+      expect(legacy.ok).toBe(true);
+      if (legacy.ok) {
+        expect(legacy.prompt).not.toContain('- 视频标题：');
+        expect(legacy.prompt).toContain(
+          '- 标题：第一讲\n- UP 主：UP\n- 分 P：P1（BV1GJ411x7h7）\n- 字幕：ai / zh\n- 任务包版本：1（规则版本 1.1.0）',
+        );
+      }
+    }
+  });
+
   it('rejects a chunk index outside the package', async () => {
     const packageDir = await writePackage(
       {
