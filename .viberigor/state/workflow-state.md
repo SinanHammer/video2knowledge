@@ -22,7 +22,7 @@
 
 - 当前阶段与步骤：执行段 30 已完成（L1：为 `BaseWindow` 显式传入 `resolveAppIconPath()` 返回的 `icon.ico`，开发与打包路径均覆盖，补充解析与窗口选项测试；提交 `de5e83e`）。执行段 29 已完成（L1：图标源图/多尺寸 ICO/PNG、界面导航标识、README 标识与相关测试；`npm run make` 通过；提交 `0af9bf7`）。执行段 28 阶段 1 `603e795`；阶段 2 `80c5eca`；阶段 3 `448c3a3`（任务起点）；阶段 4 全部 5 个任务完成（1.1 `bda1662`、2.1 `9eaf8bc`、2.2 `f1692c5`、3.1 `fb96aa8`、4.1 `6fb5730`）；阶段 5 已完成：规格一致性第 1 轮 W1（缺 `data`/`data.cid` 错误码）已修复 `dd6dbf8`，第 2 轮无 CRITICAL/WARNING；六类回归、提交信息检查、独立只读代码审查（0 CRITICAL/0 WARNING/2 SUGGESTION）、QA/安全证据与 AC 逐条证据已写入 `verification.md`；审查测试补充提交 `68212e2`。阶段 6 已完成（`130a7a4`）：`vr-spec-sync` 把 `bili23-download` 的 3 条修改需求合并进 `.viberigor/specs/bili23-download/spec.md`，自检通过；PRD R1/R4/R11 来源回写；变更说明、规格同步报告、交付状态写入 `verification.md`。阶段 7 已完成：`knowledge.md` 写好并随需求目录归档（`git mv` 逐文件保留历史）；`baseline.md` 更新为基于 `130a7a4` 的 48 文件 597 通过/3 跳过；manifest 重记 `rules/project.md` 与 `architecture.md` 两项哈希并 verify 13/13 `ok`；执行段 28 关闭。
 
-- 下一步骤：执行段 30 已关闭；下一任务回到阶段 1。执行段 29 的 `main` 曾按用户当次授权推送至 `origin/main`（`93c82ea..0af9bf7`）；执行段 30 提交 `de5e83e` 尚未推送（需用户当次明确同意）；PR/合并/发布未做，需用户当次明确同意；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
+- 下一步骤：执行段 30 已关闭；下一任务回到阶段 1。执行段 29 的 `main` 曾按用户当次授权推送至 `origin/main`（`93c82ea..0af9bf7`）；执行段 30 已按用户当次授权推送 `main` 至 `origin/main`（`0af9bf7..4609420`）；PR/合并/发布未做，需用户当次明确同意；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
 
 - 下一动作：等待用户决定后续任务或推送/PR/合并/发布授权。
 
@@ -1531,5 +1531,5 @@
   - `src/main/window.ts`：`BaseWindow` 构造参数显式传入 `icon: resolveAppIconPath(...)`，覆盖开发与打包两种启动方式。
   - `tests/unit/app-resources.test.ts`、`tests/unit/window-security.test.ts`：新增开发/打包路径解析断言，以及窗口选项带存在的 `resources/icon.ico` 断言。
 - 验证：定向 `npx vitest run tests/unit/app-resources.test.ts tests/unit/window-security.test.ts` 2 文件 16 通过；`npm run lint`、`npm run typecheck` 退出 0；`npm run make` 退出 0，`out/video2knowledge-win32-x64/resources/icon.ico` 存在（99332 字节，与 `resources/icon.ico` 一致）；全量 `npm test -- --testTimeout=30000` 48 文件 598 通过/3 跳过/1 失败，唯一失败为基线已记录的 `task-management-flow` `waitFor` 计时敏感用例（与本次改动无关；本次 `task-lock` 通过）。
-- 未解决：仍需用户重新启动新构建的应用（或重新解压新 zip）确认窗口/任务栏图标已更新；Windows 若固定过旧任务栏图标可能需取消固定后重新固定；推送/PR/合并/发布未做（需用户当次明确同意）。
+- 未解决：仍需用户重新启动新构建的应用（或重新解压新 zip）确认窗口/任务栏图标已更新；Windows 若固定过旧任务栏图标可能需取消固定后重新固定；已按用户当次授权推送 `main` 至 `origin/main`（`0af9bf7..4609420`），PR/合并/发布未做（需用户当次明确同意）。
 - 提交：`de5e83e`（`fix(icon): 为窗口显式设置应用图标`）。
