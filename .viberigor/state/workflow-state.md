@@ -1485,7 +1485,7 @@
 | S28-1 | 需求与分级 | 明确现象、根因、保留行为、验收条件、等级与待确认取舍；生成 `change.yaml`、`proposal.md` 并获用户确认 | vr-debug、vr-spec-propose | 已完成 | 已生成 `change.yaml` 与 `proposal.md`（L3 C3/R3，10 条 AC，5 项取舍按用户「一口气完成，默认按推荐的来」确认）；阶段 1 提交 `603e795` | 进入阶段 2 |
 | S28-2 | 方案 | 生成 `design.md`、方案对比与评审；确认解析匹配、标题语义、字幕校验顺序/阈值、错误传播与测试策略 | vr-spec-propose、vr-design-options、vr-critique、vr-official-docs | 已完成 | 已生成 `design.md`（D1–D7、兼容、回归、回退、检查点、风险）；独立工程评审 0 必须/9 建议/6 可不管，S1–S9 全部吸收；阶段 2 提交 `80c5eca` | 进入阶段 3 |
 | S28-3 | 规格与任务 | 生成 `bili23-download` 规格变更与可验证 `tasks.md` | vr-spec-propose | 已完成 | 已生成 `specs/bili23-download/spec.md`（MODIFIED 3 条需求及场景）；`tasks.md` 5 个任务（1.1、2.1、2.2、3.1、4.1，均有 Files/Steps/Verify，依赖无循环，CP1/CP2 自动确认）；阶段 3 提交 `448c3a3` | 进入阶段 4 |
-| S28-4 | 实现与测试 | 先写失败测试再实现两个客户端与错误码；逐任务验证 | vr-implement | 进行中 | 已建立 `verification.md`（任务起点 `448c3a3`）；任务 1.1 先写失败测试（5 项按预期失败）后实现，45 项通过、typecheck/lint 退出 0，CP1 自动确认；任务 2.1 先失败（9 项）后实现，29 项通过，lint/typecheck 退出 0 | 执行任务 2.2 |
+| S28-4 | 实现与测试 | 先写失败测试再实现两个客户端与错误码；逐任务验证 | vr-implement | 进行中 | 已建立 `verification.md`（任务起点 `448c3a3`）；任务 1.1 先失败（5 项）后实现，45 项通过；任务 2.1 先失败（9 项）后实现，29 项通过；任务 2.2 先失败（6 项）后实现，23 项通过，lint/typecheck 退出 0；CP1/CP2 自动确认 | 执行任务 3.1 |
 | S28-5 | 验证与审查 | 规格一致性、全量回归、独立审查、提交信息与验证记录 | vr-spec-verify、vr-code-review、vr-verify-done | 待执行 | - | 进入阶段 6 |
 | S28-6 | 规格同步与交付 | 同步正式规格与变更说明 | vr-spec-sync | 待执行 | - | 进入阶段 7 |
 | S28-7 | 沉淀与归档 | 写 `knowledge.md`、归档需求目录、更新 `baseline.md` 与执行记录 | vr-spec-archive、vr-test-baseline | 待执行 | - | 关闭执行段 28 |
@@ -1498,4 +1498,4 @@
 - 2026-12-28 完成阶段 2 `design.md`，独立只读工程评审“可以进入阶段 3”（0 必须/9 建议/6 可不管），S1–S9 全部吸收；已采集问题现场目录改动前快照；阶段 2 提交 `80c5eca`。
 - 2026-12-28 完成阶段 3 规格变更（MODIFIED 3 条需求）与 `tasks.md`（5 个任务，含 CP1/CP2 自动确认），阶段 3 提交 `448c3a3`。
 - 2026-12-28 进入阶段 4，建立 `verification.md`（任务起点 `448c3a3`），开始任务 1.1。
-- 2026-12-28 完成任务 1.1（提交 `bda1662`）与任务 2.1（WBI `player/wbi/v2`、身份校验、`SUBTITLE_MISMATCH`，提交待记录），先写失败测试后实现并验证通过。
+- 2026-12-28 完成任务 1.1（提交 `bda1662`）与任务 2.1（`9eaf8bc`，WBI `player/wbi/v2`、身份校验、`SUBTITLE_MISMATCH`）；任务 2.2 完成（时长/内容/全轨原子校验与失败传播），先写失败测试后实现并验证通过。

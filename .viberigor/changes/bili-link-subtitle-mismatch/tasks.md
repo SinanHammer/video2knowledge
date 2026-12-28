@@ -28,7 +28,7 @@
   - Verify: `npx vitest run tests/unit/bili-material-client.test.ts tests/unit/download-contracts.test.ts` 通过，`npm run typecheck` 通过
   - Depends on: 1.1
 
-- [ ] 2.2 字幕内容与时长校验、全轨原子校验与无字幕/失败传播
+- [x] 2.2 字幕内容与时长校验、全轨原子校验与无字幕/失败传播
   - Files: `src/external/bili-material-client.ts`、`tests/unit/bili-material-client.test.ts`
   - Steps: 先写失败的测试：
     - 字幕末条结束时间不在 `[duration*0.5 - 60, duration + 60]`（如 190.62s 对 1684s，或超过 duration+60）→ `SUBTITLE_MISMATCH`，无 `.srt`/`.nfo`；

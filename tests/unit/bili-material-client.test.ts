@@ -23,9 +23,11 @@ interface FakeHttpOptions {
   playerBvid?: unknown;
   playerResponse?: unknown;
   episodeNumber?: number;
+  pageDuration?: number;
   videoUrls?: string[];
   audioUrls?: string[];
   subtitles?: Array<Record<string, unknown>>;
+  subtitleBodies?: Record<string, unknown>;
   failDownloadUrlPart?: string;
   failJsonPart?: string;
   diskFullOnDownload?: boolean;
@@ -65,8 +67,18 @@ function createFakeHttp(options: FakeHttpOptions = {}): {
             owner: { name: '测试UP' },
             duration: 100,
             pages: [
-              { page: 1, cid: 111, part: '第一集', duration: 60 },
-              { page: 2, cid: 222, part: '第二集', duration: 40 },
+              {
+                page: 1,
+                cid: 111,
+                part: '第一集',
+                duration: options.pageDuration ?? 60,
+              },
+              {
+                page: 2,
+                cid: 222,
+                part: '第二集',
+                duration: options.pageDuration ?? 40,
+              },
             ],
           },
         });
@@ -130,6 +142,12 @@ function createFakeHttp(options: FakeHttpOptions = {}): {
             },
           },
         });
+      }
+      if (
+        options.subtitleBodies &&
+        Object.prototype.hasOwnProperty.call(options.subtitleBodies, url)
+      ) {
+        return json(options.subtitleBodies[url]);
       }
       if (url === 'https://aisubtitle.hdslb.com/zh.json') {
         return json({
@@ -541,5 +559,243 @@ describe('bili material client', () => {
     await expect(
       fs.readFile(path.join(outputDir, 'video.mp4'), 'utf8'),
     ).rejects.toThrow();
+  });
+
+  it('rejects a subtitle whose last cue ends far before the target duration', async () => {
+    const { http } = createFakeHttp({ pageDuration: 1684 });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('SUBTITLE_MISMATCH');
+    }
+    await expect(
+      fs.readFile(path.join(outputDir, 'ai-zh.srt'), 'utf8'),
+    ).rejects.toThrow();
+    await expect(
+      fs.readFile(path.join(outputDir, 'video.nfo'), 'utf8'),
+    ).rejects.toThrow();
+  });
+
+  it('rejects a subtitle whose last cue ends more than 60 seconds after the target duration', async () => {
+    const { http } = createFakeHttp({
+      pageDuration: 60,
+      subtitleBodies: {
+        'https://aisubtitle.hdslb.com/zh.json': {
+          body: [{ from: 0, to: 200, content: '过长字幕' }],
+        },
+      },
+    });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('SUBTITLE_MISMATCH');
+    }
+    await expect(
+      fs.readFile(path.join(outputDir, 'ai-zh.srt'), 'utf8'),
+    ).rejects.toThrow();
+    await expect(
+      fs.readFile(path.join(outputDir, 'video.nfo'), 'utf8'),
+    ).rejects.toThrow();
+  });
+
+  it('validates every subtitle track before writing any SRT or NFO', async () => {
+    const { http } = createFakeHttp({
+      subtitles: [
+        {
+          lan: 'ai-zh',
+          type: 1,
+          subtitle_url: '//aisubtitle.hdslb.com/zh.json',
+        },
+        {
+          lan: 'en',
+          type: 0,
+          subtitle_url: '//aisubtitle.hdslb.com/en.json',
+        },
+      ],
+      subtitleBodies: {
+        'https://aisubtitle.hdslb.com/en.json': { body: [] },
+      },
+    });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('SUBTITLE_MISMATCH');
+    }
+    await expect(
+      fs.readFile(path.join(outputDir, 'ai-zh.srt'), 'utf8'),
+    ).rejects.toThrow();
+    await expect(
+      fs.readFile(path.join(outputDir, 'human-en.srt'), 'utf8'),
+    ).rejects.toThrow();
+    await expect(
+      fs.readFile(path.join(outputDir, 'video.nfo'), 'utf8'),
+    ).rejects.toThrow();
+  });
+
+  it('maps malformed or empty subtitle bodies to SUBTITLE_MISMATCH without writing files', async () => {
+    const bodies: unknown[] = [
+      'not-an-object',
+      { body: 'not-an-array' },
+      { body: [] },
+      { body: [{ from: 5, to: 1, content: '非法时间轴' }] },
+    ];
+    for (const [index, body] of bodies.entries()) {
+      const freshRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'bili-mat-'));
+      const freshOutput = path.join(freshRoot, 'attempt');
+      const { http } = createFakeHttp({
+        subtitleBodies: { 'https://aisubtitle.hdslb.com/zh.json': body },
+      });
+      const client = createClient(http);
+      const result = await client.downloadEpisode({
+        source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        outputDir: freshOutput,
+        episodeNumber: 1,
+      });
+      expect(result.ok, `body[${String(index)}]`).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('SUBTITLE_MISMATCH');
+      }
+      await expect(
+        fs.readFile(path.join(freshOutput, 'ai-zh.srt'), 'utf8'),
+      ).rejects.toThrow();
+      await expect(
+        fs.readFile(path.join(freshOutput, 'video.nfo'), 'utf8'),
+      ).rejects.toThrow();
+      await fs.rm(freshRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('maps invalid subtitle track names or URLs to DOWNLOAD_FAILED without writing files', async () => {
+    const tracks: Array<Array<Record<string, unknown>>> = [
+      [
+        {
+          lan: 'ai-zh',
+          type: 1,
+          subtitle_url: 'http://aisubtitle.hdslb.com/zh.json',
+        },
+      ],
+      [
+        {
+          lan: '!!!',
+          type: 1,
+          subtitle_url: '//aisubtitle.hdslb.com/zh.json',
+        },
+      ],
+    ];
+    for (const [index, subtitles] of tracks.entries()) {
+      const freshRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'bili-mat-'));
+      const freshOutput = path.join(freshRoot, 'attempt');
+      const { http } = createFakeHttp({ subtitles });
+      const client = createClient(http);
+      const result = await client.downloadEpisode({
+        source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        outputDir: freshOutput,
+        episodeNumber: 1,
+      });
+      expect(result.ok, `tracks[${String(index)}]`).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('DOWNLOAD_FAILED');
+      }
+      await expect(
+        fs.readFile(path.join(freshOutput, 'ai-zh.srt'), 'utf8'),
+      ).rejects.toThrow();
+      await expect(
+        fs.readFile(path.join(freshOutput, 'video.nfo'), 'utf8'),
+      ).rejects.toThrow();
+      await fs.rm(freshRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('maps subtitle CDN network failure to NETWORK_ERROR without writing NFO', async () => {
+    const { http } = createFakeHttp({
+      failJsonPart: 'aisubtitle.hdslb.com',
+    });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('NETWORK_ERROR');
+    }
+    await expect(
+      fs.readFile(path.join(outputDir, 'ai-zh.srt'), 'utf8'),
+    ).rejects.toThrow();
+    await expect(
+      fs.readFile(path.join(outputDir, 'video.nfo'), 'utf8'),
+    ).rejects.toThrow();
+  });
+
+  it('succeeds without subtitle files when the player subtitle field is null or absent', async () => {
+    for (const subtitle of [null, undefined]) {
+      const freshRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'bili-mat-'));
+      const freshOutput = path.join(freshRoot, 'attempt');
+      const { http } = createFakeHttp({
+        playerResponse: {
+          code: 0,
+          data: { cid: 111, bvid: 'BV12345678901', subtitle },
+        },
+      });
+      const client = createClient(http);
+      const result = await client.downloadEpisode({
+        source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        outputDir: freshOutput,
+        episodeNumber: 1,
+      });
+      expect(result, `subtitle=${String(subtitle)}`).toEqual({ ok: true });
+      await expect(
+        fs.readFile(path.join(freshOutput, 'ai-zh.srt'), 'utf8'),
+      ).rejects.toThrow();
+      expect(
+        await fs.readFile(path.join(freshOutput, 'video.mp4'), 'utf8'),
+      ).toBe('MERGED-MP4');
+      expect(
+        await fs.readFile(path.join(freshOutput, 'video.nfo'), 'utf8'),
+      ).toContain('BV12345678901');
+      await fs.rm(freshRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('writes a valid subtitle for a 60 second target and an NFO', async () => {
+    const { http } = createFakeHttp({
+      pageDuration: 60,
+      subtitleBodies: {
+        'https://aisubtitle.hdslb.com/zh.json': {
+          body: [
+            { from: 0, to: 30, content: '前半段字幕' },
+            { from: 31, to: 55.25, content: '后半段字幕' },
+          ],
+        },
+      },
+    });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result).toEqual({ ok: true });
+    const srt = await fs.readFile(path.join(outputDir, 'ai-zh.srt'), 'utf8');
+    expect(srt).toContain('00:00:31,000 --> 00:00:55,250');
+    expect(
+      await fs.readFile(path.join(outputDir, 'video.nfo'), 'utf8'),
+    ).toContain('BV12345678901');
   });
 });

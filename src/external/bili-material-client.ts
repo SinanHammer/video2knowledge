@@ -30,6 +30,7 @@ const COOKIE_FIELDS = [
   'DedeUserID__ckMd5',
 ] as const;
 const SUBTITLE_ALLOWED_HOST_SUFFIXES = ['.hdslb.com', '.bilibili.com'];
+const SUBTITLE_DURATION_TOLERANCE_SECONDS = 60;
 
 export interface MaterialDownloadParams {
   source: string;
@@ -234,11 +235,17 @@ function formatSrtTimestamp(seconds: number): string {
   return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(millis).padStart(3, '0')}`;
 }
 
-function subtitleBodyToSrt(body: unknown): string | null {
+interface SubtitleCue {
+  from: number;
+  to: number;
+  content: string;
+}
+
+function extractSubtitleCues(body: unknown): SubtitleCue[] | null {
   if (!Array.isArray(body)) {
     return null;
   }
-  const cues: Array<{ from: number; to: number; content: string }> = [];
+  const cues: SubtitleCue[] = [];
   for (const raw of body) {
     if (!isRecord(raw)) {
       continue;
@@ -260,9 +267,10 @@ function subtitleBodyToSrt(body: unknown): string | null {
     }
     cues.push({ from, to, content });
   }
-  if (cues.length === 0) {
-    return null;
-  }
+  return cues.length > 0 ? cues : null;
+}
+
+function cuesToSrt(cues: SubtitleCue[]): string {
   return `${cues
     .map(
       (cue, index) =>
@@ -271,6 +279,23 @@ function subtitleBodyToSrt(body: unknown): string | null {
         )}\n${cue.content}`,
     )
     .join('\n\n')}\n`;
+}
+
+function isSubtitleDurationCompatible(
+  lastCueEnd: number,
+  durationSeconds: number | null,
+): boolean {
+  if (
+    durationSeconds === null ||
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds <= 0
+  ) {
+    return true;
+  }
+  const lowerBound =
+    durationSeconds * 0.5 - SUBTITLE_DURATION_TOLERANCE_SECONDS;
+  const upperBound = durationSeconds + SUBTITLE_DURATION_TOLERANCE_SECONDS;
+  return lastCueEnd >= lowerBound && lastCueEnd <= upperBound;
 }
 
 function subtitleFileName(track: Record<string, unknown>): string | null {
@@ -754,19 +779,23 @@ export class BiliMaterialClient {
       tracks = data.subtitle.subtitles.filter(isRecord);
     }
     const usedNames = new Set<string>();
+    const pendingWrites: Array<{ fileName: string; srt: string }> = [];
     for (const track of tracks) {
       const fileName = subtitleFileName(track);
-      if (fileName === null || usedNames.has(fileName)) {
+      if (fileName === null) {
+        return fail('DOWNLOAD_FAILED', 'invalid subtitle track name');
+      }
+      if (usedNames.has(fileName)) {
         continue;
       }
       const rawUrl =
         typeof track.subtitle_url === 'string' ? track.subtitle_url : '';
       if (rawUrl.length === 0) {
-        continue;
+        return fail('DOWNLOAD_FAILED', 'missing subtitle URL');
       }
       const subtitleUrl = rawUrl.startsWith('//') ? `https:${rawUrl}` : rawUrl;
       if (!isAllowedSubtitleUrl(subtitleUrl)) {
-        continue;
+        return fail('DOWNLOAD_FAILED', 'subtitle URL not allowed');
       }
       let subtitleResponse: BiliMaterialHttpResponse;
       try {
@@ -778,22 +807,32 @@ export class BiliMaterialClient {
           },
           ...(this.env ? { env: this.env } : {}),
         });
-      } catch {
-        continue;
+      } catch (error) {
+        return fail('NETWORK_ERROR', sanitizeErrorMessage(error));
       }
       const payload = isRecord(subtitleResponse.body)
         ? subtitleResponse.body
         : null;
-      const srt = subtitleBodyToSrt(payload?.body);
-      if (srt === null) {
-        continue;
+      if (payload === null) {
+        return fail('SUBTITLE_MISMATCH', 'invalid subtitle body');
       }
+      const cues = extractSubtitleCues(payload.body);
+      if (cues === null) {
+        return fail('SUBTITLE_MISMATCH', 'no valid subtitle cues');
+      }
+      const lastCueEnd = Math.max(...cues.map((cue) => cue.to));
+      if (!isSubtitleDurationCompatible(lastCueEnd, input.durationSeconds)) {
+        return fail('SUBTITLE_MISMATCH', 'subtitle duration mismatch');
+      }
+      pendingWrites.push({ fileName, srt: cuesToSrt(cues) });
+      usedNames.add(fileName);
+    }
+    for (const write of pendingWrites) {
       await fsPromises.writeFile(
-        path.join(input.outputDir, fileName),
-        srt,
+        path.join(input.outputDir, write.fileName),
+        write.srt,
         'utf8',
       );
-      usedNames.add(fileName);
     }
     return { ok: true };
   }
