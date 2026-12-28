@@ -144,6 +144,7 @@ function linkSuccess(bvid: string, title = '链接标题'): Bili23WorkerEvent {
       message: null,
       metadata: {
         title,
+        videoTitle: title,
         uploader: '链接UP',
         durationSeconds: 2400,
         bvid,

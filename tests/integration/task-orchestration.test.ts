@@ -1,3 +1,4 @@
+import { createDirectTask } from '../helpers/direct-create.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -130,6 +131,7 @@ function linkDone(): Bili23WorkerEvent {
       message: null,
       metadata: {
         title: '测试视频',
+        videoTitle: '测试视频',
         uploader: 'UP主',
         durationSeconds: 2400,
         bvid: 'BV12345678901',
@@ -265,7 +267,7 @@ describe('task orchestration', () => {
       return eventFor(request);
     });
 
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     expect(created.ok).toBe(true);
     if (!created.ok) {
       return;
@@ -315,7 +317,7 @@ describe('task orchestration', () => {
       return eventFor(request);
     });
 
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     await orchestration.settle();
     if (!created.ok) {
       return;
@@ -354,7 +356,7 @@ describe('task orchestration', () => {
       return eventFor(request);
     });
 
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     await orchestration.settle();
     if (!created.ok) {
       return;
@@ -407,7 +409,7 @@ describe('task orchestration', () => {
       return environmentDone();
     });
 
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     await orchestration.settle();
     if (!created.ok) {
       return;
@@ -441,7 +443,7 @@ describe('task orchestration', () => {
       return environmentDone();
     });
 
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     await orchestration.settle();
     if (!created.ok) {
       return;
@@ -471,7 +473,7 @@ describe('task orchestration', () => {
       return eventFor(request);
     });
 
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     await orchestration.settle();
     if (!created.ok) {
       expect.unreachable('task creation must succeed');
@@ -622,7 +624,7 @@ describe('task orchestration', () => {
         }),
     );
 
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) {
       return;
     }
@@ -631,7 +633,7 @@ describe('task orchestration', () => {
     const busy = await orchestration.retryStage(created.task.id, 'link');
     expect(busy).toMatchObject({ ok: false, code: 'STAGE_BUSY' });
 
-    const other = await orchestration.createLocalTask('BV12345678902');
+    const other = await createDirectTask(orchestration, 'BV12345678902');
     expect(other.ok).toBe(true);
     if (other.ok) {
       expect(
@@ -724,7 +726,7 @@ describe('task orchestration', () => {
     const orchestration = createOrchestration(async () => {
       throw new Error('worker died');
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     await orchestration.settle();
     if (!created.ok) {
       return;
@@ -867,6 +869,7 @@ describe('task orchestration', () => {
               message: null,
               metadata: {
                 title: '测试视频',
+                videoTitle: '测试视频',
                 uploader: 'UP主',
                 durationSeconds: 2400,
                 bvid: 'BV98765432109',
@@ -879,7 +882,7 @@ describe('task orchestration', () => {
         return eventFor(request);
       });
 
-      const created = await orchestration.createLocalTask(
+      const created = await createDirectTask(orchestration,
         'https://b23.tv/abc123?p=2',
       );
       await orchestration.settle();
@@ -922,7 +925,7 @@ describe('task orchestration', () => {
           ? probeDone('BV98765432109', 3)
           : eventFor(request);
       });
-      const created = await orchestration.createLocalTask(
+      const created = await createDirectTask(orchestration,
         'https://b23.tv/abc123',
       );
       await orchestration.settle();
@@ -956,7 +959,7 @@ describe('task orchestration', () => {
           error: errorMessage,
           artifacts: [],
         }));
-        const result = await orchestration.createLocalTask(
+        const result = await createDirectTask(orchestration,
           'https://b23.tv/abc123',
         );
         await orchestration.settle();
@@ -974,7 +977,7 @@ describe('task orchestration', () => {
         throw new Error('probe must not run for invalid p');
       });
       await expect(
-        orchestration.createLocalTask('https://b23.tv/abc123?p=0'),
+        createDirectTask(orchestration, 'https://b23.tv/abc123?p=0'),
       ).resolves.toMatchObject({ ok: false, code: 'INVALID_EPISODE' });
       expect(await fs.readdir(taskRoot)).toEqual([]);
     });
@@ -984,7 +987,7 @@ describe('task orchestration', () => {
         throw new Error('probe must not run for invalid p');
       });
       await expect(
-        orchestration.createLocalTask('https://b23.tv/abc123?p=1&p=2'),
+        createDirectTask(orchestration, 'https://b23.tv/abc123?p=1&p=2'),
       ).resolves.toMatchObject({ ok: false, code: 'INVALID_EPISODE' });
       expect(await fs.readdir(taskRoot)).toEqual([]);
     });
@@ -1008,11 +1011,11 @@ describe('task orchestration', () => {
         return held;
       });
 
-      const created = await orchestration.createLocalTask('BV12345678901');
+      const created = await createDirectTask(orchestration, 'BV12345678901');
       await arrived;
       expect(requests.map((request) => request.kind)).toEqual(['run-stage']);
 
-      const second = await orchestration.createLocalTask(
+      const second = await createDirectTask(orchestration,
         'https://b23.tv/abc123',
       );
       expect(second.ok).toBe(true);
@@ -1042,8 +1045,8 @@ describe('task orchestration', () => {
         return eventFor(request);
       });
 
-      await orchestration.createLocalTask('BV12345678901');
-      await orchestration.createLocalTask(
+      await createDirectTask(orchestration, 'BV12345678901');
+      await createDirectTask(orchestration,
         'https://www.bilibili.com/video/BV12345678902?p=2',
       );
       await orchestration.settle();
@@ -1154,7 +1157,7 @@ describe('task orchestration', () => {
         return held;
       });
 
-      const created = await orchestration.createLocalTask('BV12345678901');
+      const created = await createDirectTask(orchestration, 'BV12345678901');
       if (!created.ok) {
         return;
       }
@@ -1637,7 +1640,7 @@ describe('task orchestration', () => {
         return Promise.resolve(eventFor(request));
       });
 
-      const created = await orchestration.createLocalTask('BV12345678901');
+      const created = await createDirectTask(orchestration, 'BV12345678901');
       if (!created.ok) {
         return;
       }
@@ -1678,7 +1681,7 @@ describe('task orchestration', () => {
         return Promise.resolve(eventFor(request));
       });
 
-      const created = await orchestration.createLocalTask('BV12345678901');
+      const created = await createDirectTask(orchestration, 'BV12345678901');
       if (!created.ok) {
         return;
       }

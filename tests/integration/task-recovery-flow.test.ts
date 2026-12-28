@@ -1,3 +1,4 @@
+import { createDirectTask } from '../helpers/direct-create.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -62,6 +63,7 @@ function linkDone(jobId: string): Bili23WorkerEvent {
       message: null,
       metadata: {
         title: '测试视频',
+        videoTitle: '测试视频',
         uploader: 'UP主',
         durationSeconds: 120,
         bvid: 'BV12345678901',
@@ -279,7 +281,7 @@ function recoveryOrchestration(
 }
 
 async function seedFullTask(orchestration: TaskOrchestration) {
-  const created = await orchestration.createLocalTask('BV12345678901');
+  const created = await createDirectTask(orchestration, 'BV12345678901');
   if (!created.ok) throw new Error(created.code);
   await orchestration.settle();
   return created.task.id;
@@ -476,7 +478,7 @@ describe('task recovery flow', () => {
         });
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await started;
     const taskId = created.task.id;
@@ -639,7 +641,7 @@ describe('task recovery flow', () => {
         };
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     const taskId = created.task.id;
     await entered;
@@ -752,7 +754,7 @@ describe('task recovery flow', () => {
         });
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await started;
     const taskId = created.task.id;
@@ -1169,7 +1171,7 @@ describe('task recovery flow', () => {
         return packageOutcome((await tasks.getTask(taskId))!, taskDir);
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await orchestration.settle();
     const taskDir = path.join(taskRoot, created.task.id);

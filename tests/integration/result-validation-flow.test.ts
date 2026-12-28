@@ -1,3 +1,4 @@
+import { createDirectTask } from '../helpers/direct-create.js';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
@@ -139,7 +140,7 @@ async function seedReadyTask(): Promise<{
   taskDir: string;
   note: string;
 }> {
-  const created = await orchestration.createLocalTask('BV12345678901');
+  const created = await createDirectTask(orchestration, 'BV12345678901');
   expect(created.ok).toBe(true);
   if (!created.ok) throw new Error(created.code);
   await orchestration.settle();
@@ -195,6 +196,7 @@ beforeEach(async () => {
             message: null,
             metadata: {
               title: '测试视频',
+              videoTitle: '测试视频',
               uploader: 'UP主',
               durationSeconds: 120,
               bvid: 'BV12345678901',

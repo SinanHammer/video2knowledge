@@ -1,3 +1,4 @@
+import { createDirectTask } from '../helpers/direct-create.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -66,6 +67,7 @@ function linkDone(title = '测试视频'): Bili23WorkerEvent {
       message: null,
       metadata: {
         title,
+        videoTitle: title,
         uploader: 'UP主',
         durationSeconds: 120,
         bvid: 'BV12345678901',
@@ -341,7 +343,7 @@ describe('subtitle and package orchestration flow', () => {
         return result;
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     await orchestration.settle();
@@ -409,7 +411,7 @@ describe('subtitle and package orchestration flow', () => {
     });
 
     // Seed a real first package so the idempotency test can start from a committed package.
-    const seed = await orchestration.createLocalTask('BV12345678901');
+    const seed = await createDirectTask(orchestration, 'BV12345678901');
     if (!seed.ok) return;
     await orchestration.settle();
 
@@ -482,7 +484,7 @@ describe('subtitle and package orchestration flow', () => {
         return buildPackageOutcome(current, srt, taskDir, undefined, request);
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await orchestration.settle();
     const taskDir = path.join(taskRoot, created.task.id);
@@ -571,7 +573,7 @@ describe('subtitle and package orchestration flow', () => {
         return buildPackageOutcome(current, SRT_B, taskDir);
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await orchestration.settle();
     const taskDir = path.join(taskRoot, created.task.id);
@@ -638,7 +640,7 @@ describe('subtitle and package orchestration flow', () => {
         return failure('SUBTITLE_NO_AVAILABLE');
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await orchestration.settle();
     expect(
@@ -680,7 +682,7 @@ describe('subtitle and package orchestration flow', () => {
         return environmentDone();
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await orchestration.settle();
     const stored = (await tasks.getTask(created.task.id))!;
@@ -741,7 +743,7 @@ describe('subtitle and package orchestration flow', () => {
         return buildPackageOutcome(current, SRT_A, taskDir, undefined, request);
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await orchestration.settle();
     const taskDir = path.join(taskRoot, created.task.id);
@@ -794,7 +796,7 @@ describe('subtitle and package orchestration flow', () => {
         return Promise.resolve(failure('SUBTITLE_NO_AVAILABLE'));
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await arrived;
     expect(dispatched).toBe(1);
@@ -861,7 +863,7 @@ describe('subtitle and package orchestration flow', () => {
         return buildPackageOutcome(current, SRT_B, taskDir, undefined, request);
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await orchestration.settle();
     sabotage = false;
@@ -930,7 +932,7 @@ describe('subtitle and package orchestration flow', () => {
         );
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await orchestration.settle();
     const current = (await tasks.getTask(created.task.id))!;
@@ -1002,7 +1004,7 @@ describe('subtitle and package orchestration flow', () => {
         );
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await orchestration.settle();
     const taskDir = path.join(taskRoot, created.task.id);
@@ -1056,7 +1058,7 @@ describe('subtitle and package orchestration flow', () => {
         } as unknown as Bili23WorkerEvent;
       },
     });
-    const created = await orchestration.createLocalTask('BV12345678901');
+    const created = await createDirectTask(orchestration, 'BV12345678901');
     if (!created.ok) return;
     await orchestration.settle();
     const stored = (await tasks.getTask(created.task.id))!;

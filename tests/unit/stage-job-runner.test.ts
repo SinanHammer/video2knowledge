@@ -75,6 +75,15 @@ function shortLinkRequest(): Bili23JobRequest {
   };
 }
 
+function probePartsRequest(): Bili23JobRequest {
+  return {
+    jobId: 'probe-parts-1',
+    kind: 'probe-parts',
+    sourceType: 'bvid',
+    bvid: 'BV12345678901',
+  };
+}
+
 function materialRequest(): Bili23JobRequest {
   return {
     jobId: 'job-material',
@@ -170,6 +179,54 @@ describe('createStageJobRunner', () => {
       expect(event.error.code).toBe('WORKER_TIMEOUT');
     }
     vi.useRealTimers();
+  });
+
+  it('bounds probe-parts jobs to the default 60-second timeout', async () => {
+    vi.useFakeTimers();
+    const child = new FakeChild();
+    const run = createStageJobRunner({
+      fork: () => child,
+      workerPath: 'worker.cjs',
+    });
+    const pending = run(probePartsRequest());
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(child.killed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const event = await pending;
+    expect(child.killed).toBe(true);
+    expect(event.ok).toBe(false);
+    if (!event.ok) {
+      expect(event.error.code).toBe('WORKER_TIMEOUT');
+    }
+    vi.useRealTimers();
+  });
+
+  it('returns WORKER_CRASHED when fork or postMessage fails for probe-parts', async () => {
+    const forkRun = createStageJobRunner({
+      fork: () => {
+        throw new Error('fork failed');
+      },
+      workerPath: 'worker.cjs',
+    });
+    const forkEvent = await forkRun(probePartsRequest());
+    expect(forkEvent.ok).toBe(false);
+    if (!forkEvent.ok) {
+      expect(forkEvent.error.code).toBe('WORKER_CRASHED');
+    }
+
+    const child = new FakeChild();
+    child.postThrows = true;
+    const postRun = createStageJobRunner({
+      fork: () => child,
+      workerPath: 'worker.cjs',
+      timeoutMs: 5000,
+    });
+    const postEvent = await postRun(probePartsRequest());
+    expect(child.killed).toBe(true);
+    expect(postEvent.ok).toBe(false);
+    if (!postEvent.ok) {
+      expect(postEvent.error.code).toBe('WORKER_CRASHED');
+    }
   });
 
   it('does not time out material download jobs', async () => {
