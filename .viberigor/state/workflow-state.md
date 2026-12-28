@@ -12,7 +12,7 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台），阶段 2 已完成（`design.md` 工程评审通过，建议项已全部吸收）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
+- 活跃执行段：执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台），阶段 3 已生成规格变更与 `tasks.md`，准备进入阶段 4；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
 
 - 分支：main。
 
@@ -20,13 +20,13 @@
 
 - 当前需求及其目录：执行段 28 需求目录 `.viberigor/changes/bili-link-subtitle-mismatch/`（进行中）；上一变更已归档至 `.viberigor/changes/archive/2026-12-28-bilibili-style-layout/`。
 
-- 当前阶段与步骤：执行段 28 阶段 1 已提交 `603e795`；阶段 2 已生成 `design.md` 并通过独立工程评审（0 必须解决，9 项建议全部吸收）；准备进入阶段 3。执行段 27 阶段 1–7 全部完成并已关闭。
+- 当前阶段与步骤：执行段 28 阶段 1 已提交 `603e795`；阶段 2 设计已提交 `80c5eca`（独立工程评审 0 必须解决，9 项建议全部吸收）；阶段 3 规格变更与 `tasks.md` 已生成，准备提交并进入阶段 4。执行段 27 阶段 1–7 全部完成并已关闭。
 
-- 下一步骤：提交执行段 28 阶段 2 设计并进入阶段 3（规格变更与 `tasks.md`）。推送/PR/合并/发布需用户当次明确同意（本次未授权）；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
+- 下一步骤：提交执行段 28 阶段 3 规格变更与 `tasks.md`，随后按任务 1.1 → 2.1 → 2.2 → 3.1 → 4.1 执行阶段 4。推送/PR/合并/发布需用户当次明确同意（本次未授权）；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
 
-- 下一动作：执行段 28 阶段 3 规格变更与任务拆分。
+- 下一动作：提交执行段 28 阶段 3 产物并开始任务 1.1。
 
-- 本任务起点提交与最近一次提交：执行段 28 起点 `3ab9e83`；最近一次提交 `603e795`（`docs: 添加 B 站链接与字幕校验修复提案`）。
+- 本任务起点提交与最近一次提交：执行段 28 起点 `3ab9e83`；最近一次提交 `80c5eca`（`docs: 添加 B 站链接与字幕校验修复设计`）。
 
 - 阻塞与所需输入：无阻塞；用户已授权按推荐方案一口气完成；推送/PR/合并/发布需用户当次明确同意。
 
@@ -1473,7 +1473,7 @@
   - `.viberigor/changes/bili-link-subtitle-mismatch/change.yaml`（`created: 2026-12-28`）。
   - `.viberigor/changes/bili-link-subtitle-mismatch/proposal.md`（Type bug / Level L3；What Changes 2 项；Existing Behavior To Preserve；Acceptance Criteria 10 条；Modified `bili23-download` 3 条需求；Impact；5 项取舍按用户「一口气完成，默认按推荐的来」确认：错误码 `SUBTITLE_MISMATCH`、时长区间 `[duration*0.5-60, duration+60]`、短链指向合集返回 `LINK_PARSE_FAILED`、合集标题取目标条目、不改 subtitle/package）。
 - 阶段 2 产物：
-  - `.viberigor/changes/bili-link-subtitle-mismatch/design.md`（Context/Goals/Non-Goals/Impact/D1–D7/Compatibility/Regression/Rollback/Checkpoints/Risks/Open Questions/Engineering Review）。
+  - `.viberigor/changes/bili-link-subtitle-mismatch/design.md`（Context/Goals/Non-Goals/Impact/D1–D7/Compatibility/Regression/Rollback/Checkpoints/Risks/Open Questions/Engineering Review）；阶段 2 提交 `80c5eca`。
   - 独立只读子 agent 工程评审：必须解决 0 项、建议解决 9 项（S1–S9）、可以不管 6 项（N1–N6），结论“可以进入阶段 3”；S1–S9 已全部吸收到设计、提案与测试/验证计划（含单条匹配 `p>1` 返回 `EPISODE_NOT_FOUND`、`view` 响应可选 `bvid` 校验、共享 BVID helper、`LINK_PARSE_FAILED` 文案、WBI/架构/规则文档同步、AC7/AC10 验证方式与阶段 5 真实接口响应形状核对）。
   - 已采集问题现场目录 `20261228T013816-BV1QnPszSEq5-p1` 改动前文件清单与 SHA-256 快照（12 个文件，存于临时目录，用于阶段 5 AC10 前后比对）。
 - 当前未授权推送/PR/合并/发布。
@@ -1483,8 +1483,8 @@
 | 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
 |---|---|---|---|---|---|---|
 | S28-1 | 需求与分级 | 明确现象、根因、保留行为、验收条件、等级与待确认取舍；生成 `change.yaml`、`proposal.md` 并获用户确认 | vr-debug、vr-spec-propose | 已完成 | 已生成 `change.yaml` 与 `proposal.md`（L3 C3/R3，10 条 AC，5 项取舍按用户「一口气完成，默认按推荐的来」确认）；阶段 1 提交 `603e795` | 进入阶段 2 |
-| S28-2 | 方案 | 生成 `design.md`、方案对比与评审；确认解析匹配、标题语义、字幕校验顺序/阈值、错误传播与测试策略 | vr-spec-propose、vr-design-options、vr-critique、vr-official-docs | 已完成 | 已生成 `design.md`（D1–D7、兼容、回归、回退、检查点、风险）；独立工程评审 0 必须/9 建议/6 可不管，S1–S9 全部吸收；阶段 2 提交待本阶段提交后记录 | 进入阶段 3 |
-| S28-3 | 规格与任务 | 生成 `bili23-download` 规格变更与可验证 `tasks.md` | vr-spec-propose | 待执行 | - | 进入阶段 4 |
+| S28-2 | 方案 | 生成 `design.md`、方案对比与评审；确认解析匹配、标题语义、字幕校验顺序/阈值、错误传播与测试策略 | vr-spec-propose、vr-design-options、vr-critique、vr-official-docs | 已完成 | 已生成 `design.md`（D1–D7、兼容、回归、回退、检查点、风险）；独立工程评审 0 必须/9 建议/6 可不管，S1–S9 全部吸收；阶段 2 提交 `80c5eca` | 进入阶段 3 |
+| S28-3 | 规格与任务 | 生成 `bili23-download` 规格变更与可验证 `tasks.md` | vr-spec-propose | 已完成 | 已生成 `specs/bili23-download/spec.md`（MODIFIED 3 条需求及场景）；`tasks.md` 5 个任务（1.1、2.1、2.2、3.1、4.1，均有 Files/Steps/Verify，依赖无循环，CP1/CP2 自动确认）；阶段 3 提交待本阶段提交后记录 | 进入阶段 4 |
 | S28-4 | 实现与测试 | 先写失败测试再实现两个客户端与错误码；逐任务验证 | vr-implement | 待执行 | - | 进入阶段 5 |
 | S28-5 | 验证与审查 | 规格一致性、全量回归、独立审查、提交信息与验证记录 | vr-spec-verify、vr-code-review、vr-verify-done | 待执行 | - | 进入阶段 6 |
 | S28-6 | 规格同步与交付 | 同步正式规格与变更说明 | vr-spec-sync | 待执行 | - | 进入阶段 7 |
@@ -1495,4 +1495,5 @@
 - 2026-12-28 用户报告任务 `20261228T013816-BV1QnPszSEq5-p1` 视频正确但元数据/字幕错配；核实为 `parseLink` 合集选错 BV + 字幕获取无校验/串台，用户回复「可以」同意开修复变更。
 - 2026-12-28 12:30:59 +08:00 开始执行段 28（L3），完成阶段 1 产物并停在阶段 1 门禁待用户确认。
 - 2026-12-28 用户指示「一口气完成，默认按推荐的来」，阶段 1 门禁按推荐方案确认（`SUBTITLE_MISMATCH`、时长容差 `[duration*0.5-60, duration+60]`、短链合集返回 `LINK_PARSE_FAILED`、合集标题取目标条目、仅 material 校验），提交阶段 1 产物 `603e795` 并进入阶段 2。
-- 2026-12-28 完成阶段 2 `design.md`，独立只读工程评审“可以进入阶段 3”（0 必须/9 建议/6 可不管），S1–S9 全部吸收；已采集问题现场目录改动前快照。
+- 2026-12-28 完成阶段 2 `design.md`，独立只读工程评审“可以进入阶段 3”（0 必须/9 建议/6 可不管），S1–S9 全部吸收；已采集问题现场目录改动前快照；阶段 2 提交 `80c5eca`。
+- 2026-12-28 完成阶段 3 规格变更（MODIFIED 3 条需求）与 `tasks.md`（5 个任务，含 CP1/CP2 自动确认）。
