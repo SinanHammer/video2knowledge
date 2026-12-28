@@ -34,7 +34,7 @@
 - 规范 URL 格式 `https://www.bilibili.com/video/<BVID>?p=<N>`、同 URL 去重、七阶段初始记录、`schemaVersion: 1`、任务目录结构不变。
 - 预查与 `link` 请求都不读取/不发送 Cookie、不调用 `bili23`、不读写 `bili23` 配置或 WBI key，沿用固定 `User-Agent`/`Referer`/`Accept`、现有代理与超时能力；预查和 `link` 失败不写入部分元数据、不创建任务目录或记录。
 - `link` 阶段的响应校验、目标分 P 定位、`EPISODE_NOT_FOUND`/`LINK_PARSE_FAILED`/`NETWORK_ERROR` 映射、成功后元数据排队与自动链继续运行保持不变；`material`、`subtitle`、`package`、`manual`、`result` 阶段行为与产物校验保持不变。
-- 单 P 视频的现有创建、解析和标题显示不变；旧任务（无 `source.videoTitle`）可正常读取、列表、详情、任务包和校验，不自动改写既有任务目录；旧任务手动重试 `link` 时按新规则补写字段。
+- 单 P 视频的现有创建、解析和标题显示不变；旧任务（无 `source.videoTitle`）可正常读取、列表、详情、任务包和校验，不自动改写既有任务目录；旧任务手动重试处于 `pending`/`failed`/`needs_user` 的 `link` 时补写缺失的 `source.videoTitle`，已有非空 `source.title` 按现有合并规则保留。
 - 任务列表轮询、搜索/筛选/分组、重命名/删除、元数据补全与信息卡、任务包提示词复制、错误展示与重试入口不变；元数据抓取仍不覆盖已有非空 `source.title`。
 - 不做多选、批量任务、队列、自动选择、合集跨 BV 选择或存量任务迁移；不修改用户已有任务现场目录。
 
@@ -68,10 +68,14 @@
   - 新增需求 `Multi-part videos require explicit part selection`（分 P 列表内容、单选创建/取消、已有任务标记与复用）。
 - `bili23-download`:
   - 修改需求 `Link stage persists metadata or fails without partial writes`（多 P `source.title` 取 `page.part`、空回退 `data.title`，新增 `source.videoTitle` 保存视频级 `data.title`；单 P 保持任务标题为 `data.title`；校验与错误映射保持不变）。
+  - 修改需求 `Short stage worker jobs time out with a stable error code`（短阶段作业清单加入新预查作业 `probe-parts`，超时返回 `WORKER_TIMEOUT` 且不创建任务）。
 - `subtitle-evidence-package`:
   - 新增需求 `Task package and prompt preserve parent video title`（任务包 `source.json` 与页面提示词保留 `source.title` 任务标题并补充父视频标题，旧任务包无该字段仍可读取和校验）。
 - `task-title-and-worker-timeout`:
   - 修改需求 `Task list displays video title when available`（与 `local-task-workspace` 的标题显示口径对齐，避免两份正式规格对多 P 标题描述冲突）。
+  - 修改需求 `Stage worker jobs are bounded against hangs and fork failures`（短作业清单加入 `probe-parts`）。
+- `browser-workspace`:
+  - 修改需求 `Package prompts are composed locally and copied to the clipboard`（页面提示词的视频元信息摘要补充父视频标题行，旧任务包提示词不变）。
 
 ## Impact
 
