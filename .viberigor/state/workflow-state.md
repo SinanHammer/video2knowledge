@@ -12,27 +12,27 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 32（L1：修复 material 阶段经 WBI `player/wbi/v2` 获取字幕时 Cookie 头未编码导致 HTTP 412/`NETWORK_ERROR`）已完成并关闭（本次提交）。执行段 31（L3：link 阶段改走应用内 B 站 view 接口并接管 `b23.tv` 短链重定向解析）已完成阶段 1–7 并关闭（任务起点 `0804656`；阶段 1 `cab1edb`、阶段 2/3 `0804656`、阶段 4 `4987906`/`5b7d852`/`18cb362` 与任务 2.1 提交 `669caa9`、阶段 5 修复 `f7d32c5`/`459e711` 与记录 `9f62d1e`/`c6116ba`、阶段 6 `730e527`、阶段 7 归档与基线提交见本次提交）。执行段 30（L1：修复应用窗口/任务栏图标仍显示默认图标）已完成并关闭（提交 `615e9a5`）；执行段 29（L1：使用用户提供的粉色电视图标替换项目默认标识）已完成并关闭（提交 `0af9bf7`）；执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台）已完成阶段 1–7 并关闭（任务起点 `448c3a3`；阶段 1 `603e795`、阶段 2 `80c5eca`、阶段 3 `448c3a3`、阶段 4 `bda1662`/`9eaf8bc`/`f1692c5`/`fb96aa8`/`6fb5730`、阶段 5 `dd6dbf8` 与 `68212e2`、阶段 6 `130a7a4`、阶段 7 归档与基线提交 `e85124b`）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
+- 活跃执行段：执行段 33（L3：B 站分 P 视频无显式 `p` 时展示分 P 选择列表，并按 Bili23 风格用分 P 标题标识任务、保留视频父标题）阶段 1 提案已写，等待阶段 1 门禁确认。执行段 32（L1：修复 material 阶段经 WBI `player/wbi/v2` 获取字幕时 Cookie 头未编码导致 HTTP 412/`NETWORK_ERROR`）已完成并关闭（`34de494`）。执行段 31（L3：link 阶段改走应用内 B 站 view 接口并接管 `b23.tv` 短链重定向解析）已完成阶段 1–7 并关闭（任务起点 `0804656`；阶段 1 `cab1edb`、阶段 2/3 `0804656`、阶段 4 `4987906`/`5b7d852`/`18cb362` 与任务 2.1 提交 `669caa9`、阶段 5 修复 `f7d32c5`/`459e711` 与记录 `9f62d1e`/`c6116ba`、阶段 6 `730e527`、阶段 7 归档与基线提交见本次提交）。执行段 30（L1：修复应用窗口/任务栏图标仍显示默认图标）已完成并关闭（提交 `615e9a5`）；执行段 29（L1：使用用户提供的粉色电视图标替换项目默认标识）已完成并关闭（提交 `0af9bf7`）；执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台）已完成阶段 1–7 并关闭（任务起点 `448c3a3`；阶段 1 `603e795`、阶段 2 `80c5eca`、阶段 3 `448c3a3`、阶段 4 `bda1662`/`9eaf8bc`/`f1692c5`/`fb96aa8`/`6fb5730`、阶段 5 `dd6dbf8` 与 `68212e2`、阶段 6 `130a7a4`、阶段 7 归档与基线提交 `e85124b`）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
 
 - 分支：main。
 
-- 当前阶段与步骤：阶段 1 门禁已通过并提交 `ad6641f`；阶段 2 方案门禁已通过并提交 `880bda7`；阶段 3 产物已提交 `86d51c1`；阶段 4 全部 10 个任务完成并提交（`46a1f56`…`99debe5`），检查点按用户授权自动确认；阶段 5 规格一致性、六类回归、提交信息检查、独立代码审查、审查意见处理与 QA 证据已写入 `verification.md`（审查记录提交 `040ae90`）；阶段 6 正式规格同步与交付记录已提交 `81b415c`（新建 `bilibili-video-metadata`、合并 `local-task-workspace`；PR/合并/发布/发布后验证未做，用户未授权）；阶段 7 已写 `knowledge.md`、归档需求目录、更新 `baseline.md`、重记 manifest 并提交，执行段 25 关闭。
+- 当前阶段与步骤（执行段 33）：阶段 1 需求澄清结论已获用户认可（无显式 `p` 统一先匿名查分 P；只列目标视频自身 `pages[]`；单选后点「创建任务」，已有任务可复用；多 P 任务 `source.title` 取 `page.part`、视频标题存 `source.videoTitle`；短链重定向 `p` 算已指定）；已写 `change.yaml` 与 `proposal.md`，等待阶段 1 门禁用户确认范围和验收条件。阶段 2–7 未开始。历史执行段 25 阶段 1–7 已全部完成并关闭（阶段 1 `ad6641f`、阶段 2 `880bda7`、阶段 3 `86d51c1`、阶段 4 全部 10 任务完成、阶段 5 审查与修复完成、阶段 6 `81b415c`、阶段 7 归档并关闭）。
 
-- 当前需求及其目录：无活跃需求目录；执行段 32 为 L1 无需求目录（执行段 31 需求目录已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`；阶段 1 `cab1edb`、阶段 2/3 `0804656`、阶段 4 全部任务 1.1/1.2/1.3/2.1 完成、阶段 5 记录与独立审查两轮关闭、阶段 6 规格同步 `730e527`、阶段 7 `knowledge.md` 与基线更新）。上一变更已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-subtitle-mismatch/`；执行段 30 为 L1 无需求目录。
+- 当前需求及其目录：执行段 33 活跃需求目录 `.viberigor/changes/bilibili-part-selection/`（L3，阶段 1 已生成 `change.yaml` 与 `proposal.md`，等待门禁确认）；执行段 32 为 L1 无需求目录（`34de494`）；执行段 31 需求目录已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`（阶段 1 `cab1edb`、阶段 2/3 `0804656`、阶段 4 全部任务 1.1/1.2/1.3/2.1 完成、阶段 5 记录与独立审查两轮关闭、阶段 6 规格同步 `730e527`、阶段 7 `knowledge.md` 与基线更新）。上一变更已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-subtitle-mismatch/`；执行段 30 为 L1 无需求目录。
 
 - 当前阶段与步骤：执行段 32 已完成（L1：修复 `src/external/bili-material-client.ts` 读取 `cookie.json` 构造 Cookie 头时对非法字符（SESSDATA 逗号）做百分号编码，补充回归测试；定向 26 通过，真实 `player/wbi/v2` 冒烟成功，全量 49 文件 620 通过/3 跳过；本次提交）。执行段 31 已关闭（阶段 1 `cab1edb`；阶段 2/3 `0804656`；阶段 4 任务 1.1 `4987906`、1.2 `5b7d852`、1.3 `18cb362`、2.1 `669caa9`；阶段 5 第二轮复查 `c6116ba`；阶段 6 `730e527`；阶段 7 归档与基线提交 `b9b3f44`）。执行段 30 已完成（L1：为 `BaseWindow` 显式传入 `resolveAppIconPath()` 返回的 `icon.ico`，开发与打包路径均覆盖，补充解析与窗口选项测试；提交 `615e9a5`）。执行段 29 已完成（L1：图标源图/多尺寸 ICO/PNG、界面导航标识、README 标识与相关测试；`npm run make` 通过；提交 `0af9bf7`）。执行段 28 阶段 1 `603e795`；阶段 2 `80c5eca`；阶段 3 `448c3a3`（任务起点）；阶段 4 全部 5 个任务完成（1.1 `bda1662`、2.1 `9eaf8bc`、2.2 `f1692c5`、3.1 `fb96aa8`、4.1 `6fb5730`）；阶段 5 已完成：规格一致性第 1 轮 W1（缺 `data`/`data.cid` 错误码）已修复 `dd6dbf8`，第 2 轮无 CRITICAL/WARNING；六类回归、提交信息检查、独立只读代码审查（0 CRITICAL/0 WARNING/2 SUGGESTION）、QA/安全证据与 AC 逐条证据已写入 `verification.md`；审查测试补充提交 `68212e2`。阶段 6 已完成（`130a7a4`）：`vr-spec-sync` 把 `bili23-download` 的 3 条修改需求合并进 `.viberigor/specs/bili23-download/spec.md`，自检通过；PRD R1/R4/R11 来源回写；变更说明、规格同步报告、交付状态写入 `verification.md`。阶段 7 已完成：`knowledge.md` 写好并随需求目录归档（`git mv` 逐文件保留历史）；`baseline.md` 更新为基于 `130a7a4` 的 48 文件 597 通过/3 跳过；manifest 重记 `rules/project.md` 与 `architecture.md` 两项哈希并 verify 13/13 `ok`；执行段 28 关闭。
 
 - 当前阶段与步骤（执行段 31）：阶段 1–7 全部完成，执行段 31 已关闭。阶段 1 `cab1edb`；阶段 2/3 `0804656`；阶段 4 任务 1.1 `4987906`、1.2 `5b7d852`、1.3 `18cb362`、2.1 `669caa9`（检查点 1/2/3）；阶段 5 规格一致性两轮（W1 补测 `f7d32c5`，独立审查第 1 轮 WARNING 过时文档与 SUGGESTION 初始 URL 端口/userinfo 校验已修复 `459e711`、同步文档 `730e527`，第 2 轮复查无新问题 `c6116ba`），全量回归 49 文件 618 通过/3 跳过/1 基线已知 `task-lock` 失败，`npm run make` 退出 0，提交信息检查退出 0，manifest 13/13 `ok`；阶段 6 规格同步 `730e527`（`bili23-download` 删 1 增 1 改 2、`local-task-workspace` 改 3；PRD R1 来源与约束、README、方案文档更新；`I-002` 回写已修复）；阶段 7 写 `knowledge.md`、归档 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`、更新 `baseline.md`（基于 `c6116ba`，49 文件 622 项 618 通过/3 跳过/1 已知失败）。
 
-- 下一步骤：执行段 32 已全部完成；推送/PR/合并/发布未做，需用户当次明确同意；范围外问题 `I-003` 留待用户决定提交/暂缓/放弃。后续任务回到阶段 1 开始。
+- 下一步骤：执行段 33 阶段 1 提案等待用户门禁确认；确认后提交阶段 1 产物并进入阶段 2 方案设计。执行段 32 已全部完成；推送/PR/合并/发布未做，需用户当次明确同意；范围外问题 `I-003` 留待用户决定提交/暂缓/放弃。
 
-- 下一动作：无（执行段 32 已关闭）；等待用户指示下一任务或决定是否推送。
+- 下一动作：等待用户确认 `.viberigor/changes/bilibili-part-selection/proposal.md` 的范围与验收条件。
 
-- 本任务起点提交与最近一次提交：执行段 32 起点 `b9b3f44`；执行段 32 提交为本次提交（`fix(external): 编码素材请求的 Cookie 值`）。
+- 本任务起点提交与最近一次提交：执行段 33 起点 `34de494`（`fix(external): 编码素材请求的 Cookie 值`，当前 HEAD）；阶段 1 提案尚未提交。
 
-- 阻塞与所需输入：无阻塞；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：阶段 1 门禁等待用户确认；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-28 18:11:00 +08:00。
+- 最后更新时间：2026-12-28 18:30:00 +08:00。
 
 
 
@@ -1597,3 +1597,32 @@
   - `npm run lint` 与 `npm run typecheck` 退出 0；全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 49 文件 620 通过 / 3 跳过；`git diff --check` 无输出；`git status` 显示未跟踪的 `release/` 为本次任务开始前既有构建产物，未纳入提交。
 - 未解决：用户需重启/使用新构建的应用重试目标任务以完成真实素材下载全流程；已生成现场任务目录未被修改；推送/PR/合并/发布未做（需用户当次明确同意）。
 - 提交：本次提交（`fix(external): 编码素材请求的 Cookie 值`）。
+
+## 执行段 33
+
+- 类型：功能新增（B 站分 P 视频的分 P 选择列表与 Bili23 风格任务标题语义）。
+- 需求目录：`.viberigor/changes/bilibili-part-selection/`（L3，阶段 1 提案已写，等待门禁确认）。
+- 任务等级：L3（C3/R3：新增任务创建前匿名分 P 预查分支和待选择结果的固定 IPC 契约，改变 `source.title`/新增 `source.videoTitle` 语义与任务面板创建状态，跨 external/shared/main/pipeline/renderer；需阶段 2 工程评审、阶段 4 检查点、阶段 5 独立审查）。
+- 起点：`34de494`（`fix(external): 编码素材请求的 Cookie 值`）。
+- 触发：用户要求针对 B 站分 P 视频参考 `https://github.com/ScottSloan/Bili23-Downloader` 的处理方式；已克隆参考仓库到临时目录并核对其 `VideoParser.get_page_number`、`VideoEpisodeParser.pages_parser`、`multi_part_lists.py` 与命名模板：`view` 响应 `pages[]` 的 `page`/`part`/`cid`/`duration`，多 P 用分 P 标题作叶子标题、视频标题作父标题，另有分 P 勾选弹窗（本次不采用批量勾选，只借鉴列表与标题语义）。
+- 已确认范围（用户逐项回答）：
+  - 无显式 `p` 的 BV 号、完整 URL、`b23.tv` 短链（短链自身和重定向 URL 都无 `p`）创建前统一匿名查分 P；单 P 直接按 `p=1` 创建，多 P 展示分 P 列表；显式 `p`（含短链重定向 URL 的 `p`）直接创建不展示。
+  - 只列目标视频自己的 `pages[]`，不展开 `ugc_season` 合集里的其他视频。
+  - 单选一行后点「创建任务」，已有任务标记且可选中复用（返回 `created=false` 并打开已有任务）；不批量、不自动、不队列。
+  - 多 P 任务标题改为分 P 标题（`source.title = page.part`，空回退 `data.title`），视频标题保存到 `source.videoTitle`；单 P 保持 `source.title = data.title`；旧任务无该字段时兼容回退、不迁移。
+  - 预查沿用匿名 `view` 校验与错误映射，不读/不发 Cookie，不自动重试，失败不建任务目录/记录。
+- 阶段 1 产物：
+  - `.viberigor/changes/bilibili-part-selection/change.yaml`（`created: 2026-12-28`）。
+  - `.viberigor/changes/bilibili-part-selection/proposal.md`（Type feature / Level L3；What Changes 4 项；Existing Behavior To Preserve；Acceptance Criteria 10 条；Modified `local-task-workspace`、`bili23-download`、`subtitle-evidence-package`、`task-title-and-worker-timeout`；Impact）。
+- 当前未授权推送/PR/合并/发布；阶段 1 未提交，待用户确认提案。
+
+### 步骤表 33
+
+| 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
+|---|---|---|---|---|---|---|
+| S33-1 | 需求与分级 | 澄清范围、验收条件与需保留行为并获用户认可；写 `change.yaml`、`proposal.md` 并等待阶段 1 门禁确认 | vr-clarify、vr-spec-propose | 进行中 | 澄清结论已获用户认可；已生成 `change.yaml` 与 `proposal.md`（L3 C3/R3，10 条验收条件，4 项能力影响）；等待用户确认提案 | 用户确认后提交阶段 1 产物并进入阶段 2 |
+
+### 事件历史
+
+- 2026-12-28 用户提出针对 B 站分 P 视频参考 Bili23-Downloader 处理方式；完成参考仓库调研与当前项目现状核对，经用户逐项确认选择「增加分 P 选择列表」及触发时机、列表范围、交互、标题语义和短链重定向 `p` 规则。
+- 2026-12-28 开始执行段 33（L3），写出阶段 1 提案 `.viberigor/changes/bilibili-part-selection/proposal.md`，停在阶段 1 门禁等待用户确认范围与验收条件。
