@@ -73,8 +73,9 @@
 |---|---|---|
 | [WARNING][存量] `README.md:38-39`（以及 `.viberigor/artifacts/project/product/prd.md:26,98`、`docs/方案-视频知识速览.md:32,47`）仍把「调用 `bili23 --version`、`config path`、`parse --json`」「解析前刷新 WBI key」「依赖外部 `bili23` CLI 完成环境检查、登录与解析」写成现行行为，与本变更的提交行为不一致；README 不在任务 1.3 的 Files 或验收条件 7 的同步清单里，按验收条件 7「仓库检索不再有『link 阶段调用 bili23 parse』『短链探测走 bili23 parse』的现行约定」目前仍不成立，阶段 6 同步规格/PRD 时应把 README 和方案文档一并更新；依据：proposal 验收条件 7、规则 `rules/project.md` 外部 `bili23` 约束 | 子 agent 第 1 轮 #1 | 成立；已在阶段 6 提交 `730e527` 更新 `README.md`、`docs/方案-视频知识速览.md`、PRD MVP 范围/约束与 R1 来源，并同步两份正式规格；仓库检索 `bili23 parse`/`parse --json` 仅剩否定表述与测试名称，无现行调用约定 |
 | [SUGGESTION][引入] `src/external/bili-link-client.ts:219-224` `probeShortLink` 对初始 source 只校验 `https:` 和 `hostname === b23.tv`，未校验端口为空/443 与无 userinfo，直接调用 `probeShortLink`（含 worker `probe-short-link` 作业入口）时 `https://b23.tv:8443/...` 或 `https://user@b23.tv/...` 仍会发起请求，与设计决策 3「每一跳……必须仍为 HTTPS、端口为空或 443、且不带 userinfo」及 `rules/project.md:53` 描述不完全一致；主进程编排路径因 `SHORT_LINK_PATTERN` 已拦截，属纵深防御缺口，建议对初始 URL 也复用 `isAllowedRedirectHop` 并补一条单测；依据：design.md Decisions #3、规则 `rules/project.md` 外部接口约束 | 子 agent 第 1 轮 #2 | 成立；已先写失败测试再对初始 URL 复用 `isAllowedRedirectHop`，补充端口 `:8443` 与 userinfo 不发起请求的断言，`bili-link-client.test.ts` 30 项通过、typecheck/lint 退出 0（提交 `459e711`） |
+| [无新问题] 第 2 轮复查 `f7d32c5..9f62d1e`：上一轮 #1 已由 `730e527` 解决（README/PRD/方案/正式规格/`I-002` 与规格变更一致）、#2 已由 `459e711` 解决（初始 URL 复用 `isAllowedRedirectHop` 并有拒绝测试），修复未引入新问题 | 子 agent 第 2 轮 #1 | 已关闭，无需处理 |
 
-门禁提示：CRITICAL 0 条、WARNING 1 条、SUGGESTION 1 条；无未处理 CRITICAL/WARNING。
+门禁提示：第 1 轮 CRITICAL 0 条、WARNING 1 条、SUGGESTION 1 条（均已处理）；第 2 轮复查 CRITICAL 0 条、WARNING 0 条、SUGGESTION 0 条；无未处理 CRITICAL/WARNING。
 
 ## QA
 
