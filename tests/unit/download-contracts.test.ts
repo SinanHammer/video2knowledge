@@ -180,12 +180,15 @@ describe('download contracts', () => {
     );
   });
 
-  it('guides LINK_PARSE_FAILED retries toward a complete video link (spec: Link stage)', () => {
+  it('guides LINK_PARSE_FAILED retries without stale bili23 config advice (AC6)', () => {
     const info = getDownloadError('LINK_PARSE_FAILED');
     expect(info?.needsUser).toBe(false);
-    expect(info?.message).toContain('合集');
+    expect(info?.message).toContain('链接');
+    expect(info?.message).not.toContain('bili23');
+    expect(info?.message).not.toContain('配置');
     expect(info?.retryAction).toContain('完整视频链接');
     expect(info?.retryAction).toContain('BV');
+    expect(info?.retryAction).not.toContain('bili23');
   });
 
   it('gives single-line actionable install guidance when bili23 is missing', () => {

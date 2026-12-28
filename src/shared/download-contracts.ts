@@ -73,9 +73,9 @@ const DOWNLOAD_ERROR_TABLE: Record<string, DownloadErrorInfo> = {
   LINK_PARSE_FAILED: {
     code: 'LINK_PARSE_FAILED',
     needsUser: false,
-    message: '解析视频信息失败，链接可能失效、指向合集或返回内容异常。',
+    message: '解析视频信息失败，链接可能失效或返回内容异常。',
     retryAction:
-      '检查网络与 bili23 配置，使用完整视频链接（含目标 BV 号）后重试。',
+      '确认链接有效且视频可访问，或改用含目标 BV 号的完整视频链接后重试；若为接口风控或临时异常，请稍后再试。',
   },
   EPISODE_NOT_FOUND: {
     code: 'EPISODE_NOT_FOUND',
@@ -349,6 +349,8 @@ export type Bili23JobRequest =
       kind: 'probe-short-link';
       source: string;
       episodeNumber: number;
+      /** Whether the short link itself carried an explicit `p`; defaults to true. */
+      episodeSpecified?: boolean;
     }
   | {
       jobId: string;

@@ -238,6 +238,7 @@ describe('bili login client', () => {
       status: 302,
       body: null,
       setCookie: ['SESSDATA=s1; Path=/'],
+      location: 'https://www.bilibili.com',
     });
 
     mockHttpsResponse(302, { location: 'https://www.bilibili.com' }, '');

@@ -41,6 +41,8 @@ export interface BiliLoginHttpResponse {
   body: unknown;
   /** Raw `Set-Cookie` header values from the HTTP response, when present. */
   setCookie?: string[];
+  /** Raw `Location` header value from a redirect response, when present. */
+  location?: string;
 }
 
 export type BiliLoginRequest = (
@@ -158,10 +160,15 @@ function requestOnce(
             parsed = null;
           }
           const setCookie = response.headers['set-cookie'];
+          const locationHeader = response.headers.location;
+          const location = Array.isArray(locationHeader)
+            ? locationHeader[0]
+            : locationHeader;
           resolve({
             status: response.statusCode ?? 0,
             body: parsed,
             ...(setCookie && setCookie.length > 0 ? { setCookie } : {}),
+            ...(location && location.length > 0 ? { location } : {}),
           });
         });
         response.on('error', reject);
@@ -287,6 +294,9 @@ export async function requestJson(
     body: payload,
     ...(response.setCookie && response.setCookie.length > 0
       ? { setCookie: response.setCookie }
+      : {}),
+    ...(response.location && response.location.length > 0
+      ? { location: response.location }
       : {}),
   };
 }

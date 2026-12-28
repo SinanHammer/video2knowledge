@@ -2,7 +2,7 @@
 
 ## 1. 应用内链接解析与接线
 
-- [ ] 1.1 新增应用内链接解析客户端（匿名 view + b23.tv 重定向）并更新错误契约
+- [x] 1.1 新增应用内链接解析客户端（匿名 view + b23.tv 重定向）并更新错误契约
   - Files: `src/external/bili-link-client.ts`、`src/external/bili-login-client.ts`、`src/shared/download-contracts.ts`、`tests/unit/bili-link-client.test.ts`、`tests/unit/bili-login-client.test.ts`、`tests/unit/download-contracts.test.ts`
   - Steps: 先写 `bili-link-client` 单测（单 P `BV1E7wtzaEdq` 夹具、多 P、合集自身标题、分 P 越界、身份/标题/pages/时长/API/HTTP/网络错误、短链重定向优先级/跳数/白名单/失败映射、匿名请求头无 Cookie）与 `requestJson` location 断言、错误文案断言 → 实现 `BiliLinkClient` 与 `parseVideoResponse`、`requestJson` 返回 `location`、更新 `LINK_PARSE_FAILED` 文案与 `probe-short-link` 可选 `episodeSpecified` 字段 → 运行定向测试、typecheck、lint。
   - Verify: `npx vitest run tests/unit/bili-link-client.test.ts tests/unit/bili-login-client.test.ts tests/unit/download-contracts.test.ts` 通过；`npm run typecheck`、`npm run lint` 退出 0。
