@@ -853,7 +853,7 @@ describe('task orchestration', () => {
           const listed = await tasks.listTasks();
           expect(listed.tasks).toEqual([]);
           expect(await fs.readdir(taskRoot)).toEqual([]);
-          return probeDone('BV98765432109');
+          return probeDone('BV98765432109', 2);
         }
         if (request.kind !== 'run-stage') {
           return failure('METADATA_FETCH_FAILED');
@@ -890,6 +890,8 @@ describe('task orchestration', () => {
       expect(requests[0]).toMatchObject({
         kind: 'probe-short-link',
         source: 'https://b23.tv/abc123?p=2',
+        episodeNumber: 2,
+        episodeSpecified: true,
       });
       expect(
         requests
@@ -912,12 +914,14 @@ describe('task orchestration', () => {
       expect(stored?.source.episodeNumber).toBe(2);
     });
 
-    it('defaults short-link episode to 1 when p is absent (spec local-task-workspace: Short link is expanded by the probe)', async () => {
-      const orchestration = createOrchestration(async (request) =>
-        request.kind === 'probe-short-link'
+    it('uses the probe-resolved redirect episode when the short link has no p (spec local-task-workspace: Short link is expanded by the probe)', async () => {
+      const requests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        return request.kind === 'probe-short-link'
           ? probeDone('BV98765432109', 3)
-          : eventFor(request),
-      );
+          : eventFor(request);
+      });
       const created = await orchestration.createLocalTask(
         'https://b23.tv/abc123',
       );
@@ -926,9 +930,16 @@ describe('task orchestration', () => {
       if (!created.ok) {
         return;
       }
+      expect(requests[0]).toMatchObject({
+        kind: 'probe-short-link',
+        source: 'https://b23.tv/abc123',
+        episodeNumber: 1,
+        episodeSpecified: false,
+      });
       expect(created.task.dedupeKey).toBe(
-        'https://www.bilibili.com/video/BV98765432109?p=1',
+        'https://www.bilibili.com/video/BV98765432109?p=3',
       );
+      expect(created.task.source.episodeNumber).toBe(3);
     });
 
     it('returns the mapped error and creates no task directory when the probe fails (spec local-task-workspace: Short link probe failure)', async () => {

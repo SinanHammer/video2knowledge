@@ -2,6 +2,11 @@ import { createHash } from 'node:crypto';
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import { Bili23Client } from '../external/bili23-client.js';
+import {
+  BiliLinkClient,
+  type ParseVideoLinkOutcome,
+  type ProbeShortLinkOutcome,
+} from '../external/bili-link-client.js';
 import { BiliMaterialClient } from '../external/bili-material-client.js';
 import {
   BiliMetadataClient,
@@ -31,7 +36,6 @@ import type {
 } from '../shared/download-contracts.js';
 import type { TaskRecord } from '../shared/task-schema.js';
 import type {
-  ParseLinkOutcome,
   ProbeEnvironmentOutcome,
   VerifyArtifactsOutcome,
 } from '../external/bili23-client.js';
@@ -46,7 +50,15 @@ export interface StageWorkerPort {
 
 export interface StageWorkerClient {
   probeEnvironment(): Promise<ProbeEnvironmentOutcome>;
-  parseLink(source: string, episodeNumber: number): Promise<ParseLinkOutcome>;
+  parseVideoLink(
+    source: string,
+    episodeNumber: number,
+  ): Promise<ParseVideoLinkOutcome>;
+  probeShortLink(
+    source: string,
+    episodeNumber: number,
+    episodeSpecified?: boolean,
+  ): Promise<ProbeShortLinkOutcome>;
   downloadEpisode(params: {
     source: string;
     outputDir: string;
@@ -136,10 +148,12 @@ export function startStageWorker(deps: StageWorkerDeps): void {
         kind: 'probe-short-link',
         source: String(raw.source ?? ''),
         episodeNumber: Number(raw.episodeNumber) || 1,
+        episodeSpecified: raw.episodeSpecified !== false,
       };
-      const parsed = await deps.client.parseLink(
+      const parsed = await deps.client.probeShortLink(
         request.source,
         request.episodeNumber,
+        request.episodeSpecified,
       );
       if (!parsed.ok) {
         finished = true;
@@ -459,7 +473,10 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       }
 
       if (stage === 'link') {
-        const parsed = await deps.client.parseLink(canonicalUrl, episodeNumber);
+        const parsed = await deps.client.parseVideoLink(
+          canonicalUrl,
+          episodeNumber,
+        );
         if (!parsed.ok) {
           finished = true;
           post(failureEvent(jobId, parsed.error));
@@ -525,6 +542,7 @@ const utilityParentPort = (
 ).parentPort;
 if (utilityParentPort) {
   const bili23 = new Bili23Client();
+  const link = new BiliLinkClient();
   const material = new BiliMaterialClient({
     resolveConfigPath: () => bili23.resolveConfigPath(),
   });
@@ -533,8 +551,10 @@ if (utilityParentPort) {
     port: utilityParentPort,
     client: {
       probeEnvironment: () => bili23.probeEnvironment(),
-      parseLink: (source, episodeNumber) =>
-        bili23.parseLink(source, episodeNumber),
+      parseVideoLink: (source, episodeNumber) =>
+        link.parseVideoLink(source, episodeNumber),
+      probeShortLink: (source, episodeNumber, episodeSpecified) =>
+        link.probeShortLink(source, episodeNumber, episodeSpecified),
       downloadEpisode: (params) => material.downloadEpisode(params),
       snapshotAttemptDir: (dir) => bili23.snapshotAttemptDir(dir),
       verifyArtifacts: (dir, before) => bili23.verifyArtifacts(dir, before),

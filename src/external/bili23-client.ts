@@ -12,12 +12,6 @@ import {
   type DownloadErrorInfo,
   type DownloadStageName,
 } from '../shared/download-contracts.js';
-import { extractBilibiliVideoBvid } from './bilibili-video-url.js';
-import {
-  fetchWbiKeys as fetchWbiKeysFromNav,
-  type WbiKeys,
-} from './bili-wbi-client.js';
-
 export interface Bili23ClientOptions {
   command?: string;
   argsPrefix?: string[];
@@ -26,7 +20,6 @@ export interface Bili23ClientOptions {
   listDir?: (dir: string) => Promise<string[]>;
   listDirRecursive?: (dir: string) => Promise<string[]>;
   hashFile?: (target: string) => Promise<{ sha256: string; sizeBytes: number }>;
-  fetchWbiKeys?: () => Promise<WbiKeys | null>;
 }
 
 export type Bili23Failure = {
@@ -37,17 +30,6 @@ export type Bili23Failure = {
 
 export type ProbeEnvironmentOutcome =
   { ok: true; version: string; cookieConfigured: boolean } | Bili23Failure;
-
-export type ParseLinkOutcome =
-  | {
-      ok: true;
-      title: string;
-      uploader: string;
-      durationSeconds: number | null;
-      bvid: string;
-      episodeNumber: number;
-    }
-  | Bili23Failure;
 
 export type VerifyArtifactsOutcome =
   | { ok: true; files: DownloadArtifactManifestEntry[] }
@@ -62,10 +44,6 @@ interface RunResult {
   stdout: string;
   stderr: string;
   spawnErrno: string | null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 const VERSION_PATTERN = /bili23\s+(\d+\.\d+\.\d+)/;
@@ -144,7 +122,6 @@ export class Bili23Client {
     sha256: string;
     sizeBytes: number;
   }>;
-  private readonly fetchWbiKeys: () => Promise<WbiKeys | null>;
   private configPath: string | null = null;
   private activeChild: { kill(): void } | null = null;
 
@@ -156,9 +133,6 @@ export class Bili23Client {
     this.listDir = options.listDir ?? defaultListDir;
     this.listDirRecursive = options.listDirRecursive ?? defaultListDirRecursive;
     this.hashFile = options.hashFile ?? defaultHashFile;
-    this.fetchWbiKeys =
-      options.fetchWbiKeys ??
-      (() => fetchWbiKeysFromNav(this.spawnEnv ? { env: this.spawnEnv } : {}));
   }
 
   async probeEnvironment(): Promise<ProbeEnvironmentOutcome> {
@@ -217,100 +191,6 @@ export class Bili23Client {
       ok: true,
       version: versionMatch[1]!,
       cookieConfigured,
-    };
-  }
-
-  async parseLink(
-    source: string,
-    episodeNumber: number,
-  ): Promise<ParseLinkOutcome> {
-    await this.syncWbiKeys();
-    const run = await this.run(['--no-color', 'parse', source, '--json']);
-    const notFound = this.notFoundFrom(run);
-    if (notFound) {
-      return notFound;
-    }
-    if (run.exitCode !== 0) {
-      return this.failureFrom(run);
-    }
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(run.stdout);
-    } catch {
-      return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
-    }
-    if (!isRecord(parsed)) {
-      return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
-    }
-    const title = parsed.title;
-    const uploader = parsed.uploader;
-    const episodes = parsed.episodes;
-    if (
-      typeof title !== 'string' ||
-      typeof uploader !== 'string' ||
-      !Array.isArray(episodes)
-    ) {
-      return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
-    }
-    const distinctBvids = new Set<string>();
-    for (const entry of episodes) {
-      if (
-        isRecord(entry) &&
-        typeof entry.bvid === 'string' &&
-        entry.bvid.length > 0
-      ) {
-        distinctBvids.add(entry.bvid);
-      }
-    }
-    const isCollection = distinctBvids.size > 1;
-    const inputBvid = extractBilibiliVideoBvid(source);
-    let episode: unknown;
-    if (inputBvid !== null) {
-      const matches = episodes.filter(
-        (entry) => isRecord(entry) && entry.bvid === inputBvid,
-      );
-      if (matches.length === 0) {
-        return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
-      }
-      if (
-        !Number.isInteger(episodeNumber) ||
-        episodeNumber < 1 ||
-        episodeNumber > matches.length
-      ) {
-        return this.wrap(getDownloadError('EPISODE_NOT_FOUND')!, run);
-      }
-      episode = matches[episodeNumber - 1];
-    } else {
-      if (isCollection) {
-        return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
-      }
-      const matches = episodes.filter(
-        (entry) => isRecord(entry) && entry.number === episodeNumber,
-      );
-      if (matches.length === 0) {
-        return this.wrap(getDownloadError('EPISODE_NOT_FOUND')!, run);
-      }
-      episode = matches[0];
-    }
-    if (
-      !isRecord(episode) ||
-      typeof episode.title !== 'string' ||
-      episode.title.length === 0 ||
-      typeof episode.bvid !== 'string' ||
-      episode.bvid.length === 0 ||
-      typeof episode.duration !== 'number' ||
-      !Number.isFinite(episode.duration)
-    ) {
-      return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
-    }
-    return {
-      ok: true,
-      title: isCollection ? episode.title : title,
-      uploader,
-      durationSeconds: episode.duration,
-      bvid: episode.bvid,
-      episodeNumber,
     };
   }
 
@@ -373,52 +253,6 @@ export class Bili23Client {
     }
     this.configPath = value;
     return value;
-  }
-
-  private async syncWbiKeys(): Promise<void> {
-    const configPath = await this.resolveConfigPath();
-    if (configPath === null) {
-      return;
-    }
-    let raw: string;
-    try {
-      raw = await fsPromises.readFile(configPath, 'utf8');
-    } catch {
-      return;
-    }
-    let config: unknown;
-    try {
-      config = JSON.parse(raw);
-    } catch {
-      return;
-    }
-    if (!isRecord(config)) {
-      return;
-    }
-    let keys: WbiKeys | null;
-    try {
-      keys = await this.fetchWbiKeys();
-    } catch {
-      return;
-    }
-    if (keys === null) {
-      return;
-    }
-    if (config.img_key === keys.imgKey && config.sub_key === keys.subKey) {
-      return;
-    }
-    const next = { ...config, img_key: keys.imgKey, sub_key: keys.subKey };
-    const tmpPath = `${configPath}.${process.pid}.tmp`;
-    try {
-      await fsPromises.writeFile(
-        tmpPath,
-        JSON.stringify(next, null, 2),
-        'utf8',
-      );
-      await fsPromises.rename(tmpPath, configPath);
-    } catch {
-      await fsPromises.rm(tmpPath, { force: true }).catch(() => undefined);
-    }
   }
 
   private notFoundFrom(run: RunResult): Bili23Failure | null {

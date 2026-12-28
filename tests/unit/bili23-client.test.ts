@@ -14,16 +14,6 @@ const FIXTURE = path.resolve(
   'tests/fixtures/bili23-fake/fake-bili23.mjs',
 );
 
-const PARSE_JSON = JSON.stringify({
-  title: '测试视频',
-  uploader: 'UP主',
-  category: '科技',
-  episodes: [
-    { number: 1, title: 'P1', duration: 2400, bvid: 'BV12345678901', cid: 111 },
-    { number: 2, title: 'P2', duration: 300, bvid: 'BV12345678901', cid: 222 },
-  ],
-});
-
 interface TempContext {
   root: string;
   configDir: string;
@@ -182,357 +172,29 @@ describe('bili23 client', () => {
         expect(result.error.code).toBe('BILI23_VERSION_UNKNOWN');
       }
     });
-  });
 
-  describe('WBI key sync', () => {
-    it('writes WBI keys into config.json before parsing while preserving other fields', async () => {
+    it('does not expose bili23 parse or WBI sync and leaves config.json untouched', async () => {
       const configPath = path.join(temp.configDir, 'config.json');
       await fs.writeFile(
         configPath,
-        JSON.stringify({ video_quality_id: 80, user_agent: 'agent' }, null, 2),
+        JSON.stringify({
+          video_quality_id: 80,
+          img_key: 'existing-img',
+          sub_key: 'existing-sub',
+        }),
         'utf8',
       );
-      let fetched = 0;
-      const client = createClient({
-        env: { FAKE_STDOUT: PARSE_JSON },
-        fetchWbiKeys: async () => {
-          fetched += 1;
-          return { imgKey: 'img-key', subKey: 'sub-key' };
-        },
-      });
-      const result = await client.parseLink(
-        'https://www.bilibili.com/video/BV12345678901?p=2',
-        2,
-      );
-      expect(result.ok).toBe(true);
-      expect(fetched).toBe(1);
-      expect(JSON.parse(await fs.readFile(configPath, 'utf8'))).toEqual({
-        video_quality_id: 80,
-        user_agent: 'agent',
-        img_key: 'img-key',
-        sub_key: 'sub-key',
-      });
-    });
-
-    it('keeps parse working with existing config when WBI key fetch fails', async () => {
-      const configPath = path.join(temp.configDir, 'config.json');
-      await fs.writeFile(
-        configPath,
-        JSON.stringify({ img_key: 'existing-img', sub_key: 'existing-sub' }),
-        'utf8',
-      );
-      const client = createClient({
-        env: { FAKE_STDOUT: PARSE_JSON },
-        fetchWbiKeys: async () => {
-          throw new Error('network unavailable');
-        },
-      });
-      const result = await client.parseLink(
-        'https://www.bilibili.com/video/BV12345678901?p=2',
-        2,
-      );
-      expect(result.ok).toBe(true);
-      expect(JSON.parse(await fs.readFile(configPath, 'utf8'))).toEqual({
-        img_key: 'existing-img',
-        sub_key: 'existing-sub',
-      });
-    });
-  });
-
-  describe('parseLink', () => {
-    it('returns metadata of the target episode on success (spec R2: Metadata persisted)', async () => {
-      const client = createClient({ env: { FAKE_STDOUT: PARSE_JSON } });
-      const result = await client.parseLink(
-        'https://www.bilibili.com/video/BV12345678901?p=2',
-        2,
-      );
-      expect(result).toEqual({
-        ok: true,
-        title: '测试视频',
-        uploader: 'UP主',
-        durationSeconds: 300,
-        bvid: 'BV12345678901',
-        episodeNumber: 2,
-      });
-    });
-
-    it('fails with LINK_PARSE_FAILED and diagnostic on exit 4 (spec R2: Parse failure)', async () => {
-      const client = createClient({
-        env: { FAKE_EXIT: '4', FAKE_STDERR: '解析失败\nat line 1\n' },
-      });
-      const result = await client.parseLink(
-        'https://www.bilibili.com/video/BV12345678901?p=1',
-        1,
-      );
+      const before = await fs.readFile(configPath, 'utf8');
+      const client = createClient({ env: { FAKE_EXIT: '4' } });
+      const result = await client.probeEnvironment();
       expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe('LINK_PARSE_FAILED');
-        expect(result.diagnostic).toContain('at line 1');
-      }
-    });
-
-    it('fails with LINK_PARSE_FAILED on unusable JSON or missing required fields (spec R2)', async () => {
-      const corrupt = createClient({ env: { FAKE_STDOUT: 'not-json' } });
-      const corruptResult = await corrupt.parseLink('https://example.com', 1);
-      expect(corruptResult.ok).toBe(false);
-      if (!corruptResult.ok) {
-        expect(corruptResult.error.code).toBe('LINK_PARSE_FAILED');
-      }
-
-      const incomplete = createClient({
-        env: {
-          FAKE_STDOUT: JSON.stringify({
-            title: 't',
-            uploader: 'u',
-            episodes: [{ number: 1 }],
-          }),
-        },
-      });
-      const incompleteResult = await incomplete.parseLink(
-        'https://example.com',
-        1,
-      );
-      expect(incompleteResult.ok).toBe(false);
-      if (!incompleteResult.ok) {
-        expect(incompleteResult.error.code).toBe('LINK_PARSE_FAILED');
-      }
-    });
-
-    it('fails with EPISODE_NOT_FOUND when the target episode is absent (design D3/D8)', async () => {
-      const client = createClient({ env: { FAKE_STDOUT: PARSE_JSON } });
-      const result = await client.parseLink('https://example.com', 9);
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe('EPISODE_NOT_FOUND');
-      }
-    });
-
-    it('selects a collection target by input BVID instead of global episode number (spec: Collection target is selected by input BVID)', async () => {
-      const collectionJson = JSON.stringify({
-        title: '合集：古墓.风水',
-        uploader: '',
-        category: '知识',
-        episodes: [
-          {
-            number: 1,
-            title: '合集第一集',
-            duration: 2075,
-            bvid: 'BV1QS3TzHEca',
-            cid: 30823288663,
-          },
-          {
-            number: 11,
-            title: '秦始皇真的是暴君吗？',
-            duration: 1684,
-            bvid: 'BV1QnPszSEq5',
-            cid: 36496805631,
-          },
-          {
-            number: 12,
-            title: '合集第十二集',
-            duration: 900,
-            bvid: 'BV1Other000001',
-            cid: 999,
-          },
-        ],
-      });
-      const client = createClient({ env: { FAKE_STDOUT: collectionJson } });
-      const result = await client.parseLink(
-        'https://www.bilibili.com/video/BV1QnPszSEq5?p=1',
-        1,
-      );
-      expect(result).toEqual({
-        ok: true,
-        title: '秦始皇真的是暴君吗？',
-        uploader: '',
-        durationSeconds: 1684,
-        bvid: 'BV1QnPszSEq5',
-        episodeNumber: 1,
-      });
-    });
-
-    it('selects the requested part among multiple episodes with the same input BVID and rejects out-of-range parts (spec: Multi-part video selects the requested part by input BVID)', async () => {
-      const multiPart = createClient({ env: { FAKE_STDOUT: PARSE_JSON } });
-      const second = await multiPart.parseLink(
-        'https://www.bilibili.com/video/BV12345678901?p=2',
-        2,
-      );
-      expect(second).toEqual({
-        ok: true,
-        title: '测试视频',
-        uploader: 'UP主',
-        durationSeconds: 300,
-        bvid: 'BV12345678901',
-        episodeNumber: 2,
-      });
-      const outOfRange = await multiPart.parseLink(
-        'https://www.bilibili.com/video/BV12345678901?p=3',
-        3,
-      );
-      expect(outOfRange.ok).toBe(false);
-      if (!outOfRange.ok) {
-        expect(outOfRange.error.code).toBe('EPISODE_NOT_FOUND');
-      }
-    });
-
-    it('rejects a part number beyond a single matched episode with EPISODE_NOT_FOUND', async () => {
-      const single = JSON.stringify({
-        title: '单 P 视频',
-        uploader: 'UP主',
-        episodes: [
-          {
-            number: 1,
-            title: '正片',
-            duration: 120,
-            bvid: 'BV12345678901',
-            cid: 111,
-          },
-        ],
-      });
-      const client = createClient({ env: { FAKE_STDOUT: single } });
-      const result = await client.parseLink(
-        'https://www.bilibili.com/video/BV12345678901?p=2',
-        2,
-      );
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe('EPISODE_NOT_FOUND');
-      }
-    });
-
-    it('fails with LINK_PARSE_FAILED when no parsed episode matches the input BVID', async () => {
-      const otherVideo = JSON.stringify({
-        title: '另一个视频',
-        uploader: 'UP主',
-        episodes: [
-          {
-            number: 1,
-            title: '别的视频',
-            duration: 100,
-            bvid: 'BV1QS3TzHEca',
-            cid: 222,
-          },
-        ],
-      });
-      const client = createClient({ env: { FAKE_STDOUT: otherVideo } });
-      const result = await client.parseLink(
-        'https://www.bilibili.com/video/BV1QnPszSEq5?p=1',
-        1,
-      );
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe('LINK_PARSE_FAILED');
-      }
-    });
-
-    it('fails with LINK_PARSE_FAILED when the matched episode has invalid fields', async () => {
-      const invalid = JSON.stringify({
-        title: '合集',
-        uploader: '',
-        episodes: [
-          {
-            number: 5,
-            title: '',
-            duration: 100,
-            bvid: 'BV1QnPszSEq5',
-            cid: 333,
-          },
-          {
-            number: 6,
-            title: '另一集',
-            duration: 200,
-            bvid: 'BV1Other000001',
-            cid: 444,
-          },
-        ],
-      });
-      const client = createClient({ env: { FAKE_STDOUT: invalid } });
-      const result = await client.parseLink(
-        'https://www.bilibili.com/video/BV1QnPszSEq5?p=1',
-        1,
-      );
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe('LINK_PARSE_FAILED');
-      }
-    });
-
-    it('fails with LINK_PARSE_FAILED when a short link resolves to a collection with multiple BVIDs (spec: Short link to a collection fails without guessing)', async () => {
-      const collection = JSON.stringify({
-        title: '合集',
-        uploader: '',
-        episodes: [
-          {
-            number: 1,
-            title: '第一集',
-            duration: 2075,
-            bvid: 'BV1QS3TzHEca',
-            cid: 111,
-          },
-          {
-            number: 2,
-            title: '第二集',
-            duration: 1684,
-            bvid: 'BV1QnPszSEq5',
-            cid: 222,
-          },
-        ],
-      });
-      const client = createClient({ env: { FAKE_STDOUT: collection } });
-      const result = await client.parseLink('https://b23.tv/abc123', 1);
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe('LINK_PARSE_FAILED');
-        expect(result.error.retryAction).toContain('完整视频链接');
-      }
-    });
-
-    it('keeps number-based matching for a short link resolving to a single BVID (spec: Short link to one video keeps existing matching)', async () => {
-      const client = createClient({ env: { FAKE_STDOUT: PARSE_JSON } });
-      const result = await client.parseLink('https://b23.tv/abc123', 2);
-      expect(result).toEqual({
-        ok: true,
-        title: '测试视频',
-        uploader: 'UP主',
-        durationSeconds: 300,
-        bvid: 'BV12345678901',
-        episodeNumber: 2,
-      });
-    });
-
-    it('keeps the top-level title for a non-collection episode even when the episode title differs', async () => {
-      const single = JSON.stringify({
-        title: '顶层视频标题',
-        uploader: 'UP主',
-        episodes: [
-          {
-            number: 1,
-            title: '分 P 标题',
-            duration: 99,
-            bvid: 'BV12345678901',
-            cid: 111,
-          },
-        ],
-      });
-      const client = createClient({ env: { FAKE_STDOUT: single } });
-      const result = await client.parseLink(
-        'https://www.bilibili.com/video/BV12345678901?p=1',
-        1,
-      );
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.title).toBe('顶层视频标题');
-        expect(result.episodeNumber).toBe(1);
-      }
-    });
-
-    it('maps non-zero parse exits through the shared table (spec R2: BILI23_OTHER)', async () => {
-      const client = createClient({ env: { FAKE_EXIT: '70' } });
-      const result = await client.parseLink('https://example.com', 1);
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe('BILI23_OTHER');
-      }
+      expect(
+        (client as unknown as Record<string, unknown>).parseLink,
+      ).toBeUndefined();
+      expect(
+        (client as unknown as Record<string, unknown>).syncWbiKeys,
+      ).toBeUndefined();
+      expect(await fs.readFile(configPath, 'utf8')).toBe(before);
     });
   });
 
@@ -672,7 +334,7 @@ describe('bili23 client', () => {
       const client = createClient({
         env: { FAKE_EXIT: '4', FAKE_STDERR: stderr },
       });
-      const result = await client.parseLink('https://example.com', 1);
+      const result = await client.probeEnvironment();
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.diagnostic).not.toBeNull();
@@ -689,7 +351,7 @@ describe('bili23 client', () => {
       const client = createClient({
         env: { FAKE_EXIT: '4', FAKE_STDERR: 'cookie=TOPSECRET\n' },
       });
-      const result = await client.parseLink('https://example.com', 1);
+      const result = await client.probeEnvironment();
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.diagnostic).toBeNull();
@@ -704,7 +366,7 @@ describe('bili23 client', () => {
           FAKE_STDERR_B64: 'zfjC57TtzvOjusGsvdOzrMqx',
         },
       });
-      const result = await client.parseLink('https://example.com', 1);
+      const result = await client.probeEnvironment();
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.error.code).toBe('NETWORK_ERROR');

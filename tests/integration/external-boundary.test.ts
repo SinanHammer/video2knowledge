@@ -218,6 +218,7 @@ describe('external boundary', () => {
       runJob: async (request) => {
         if (request.kind === 'probe-short-link') {
           probes.push(request.source);
+          expect(request.episodeSpecified).toBe(true);
           expect(await readdir(taskRoot)).toEqual([]);
           return {
             jobId: request.jobId,
@@ -226,7 +227,7 @@ describe('external boundary', () => {
             outcome: {
               kind: 'probe-short-link',
               bvid: 'BV98765432109',
-              episodeNumber: 1,
+              episodeNumber: 2,
             },
           };
         }

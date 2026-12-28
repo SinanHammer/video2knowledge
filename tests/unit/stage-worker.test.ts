@@ -60,7 +60,7 @@ interface FakeClient {
     | { ok: true; version: string; cookieConfigured: boolean }
     | { ok: false; error: DownloadErrorInfo; diagnostic: string | null }
   >;
-  parseLink: (
+  parseVideoLink: (
     source: string,
     episodeNumber: number,
   ) => Promise<
@@ -72,6 +72,14 @@ interface FakeClient {
         bvid: string;
         episodeNumber: number;
       }
+    | { ok: false; error: DownloadErrorInfo; diagnostic: string | null }
+  >;
+  probeShortLink: (
+    source: string,
+    episodeNumber: number,
+    episodeSpecified?: boolean,
+  ) => Promise<
+    | { ok: true; bvid: string; episodeNumber: number }
     | { ok: false; error: DownloadErrorInfo; diagnostic: string | null }
   >;
   downloadEpisode: (params: {
@@ -127,11 +135,16 @@ function createFakeClient(overrides: Partial<FakeClient> = {}): FakeClient {
       version: '3.0.0',
       cookieConfigured: true,
     }),
-    parseLink: async (_source, episodeNumber) => ({
+    parseVideoLink: async (_source, episodeNumber) => ({
       ok: true,
       title: '测试视频',
       uploader: 'UP主',
       durationSeconds: 120,
+      bvid: 'BV12345678901',
+      episodeNumber,
+    }),
+    probeShortLink: async (_source, episodeNumber) => ({
+      ok: true,
       bvid: 'BV12345678901',
       episodeNumber,
     }),
@@ -259,6 +272,7 @@ describe('stage worker', () => {
   });
 
   it('posts metadata on link success (spec R2: Metadata persisted)', async () => {
+    const calls: Array<[string, number]> = [];
     const { port } = await runJob(
       {
         jobId: 'job-3',
@@ -269,8 +283,23 @@ describe('stage worker', () => {
         attemptDirName: 'attempt-001',
         episodeNumber: 2,
       },
-      createFakeClient(),
+      createFakeClient({
+        parseVideoLink: async (source, episodeNumber) => {
+          calls.push([source, episodeNumber]);
+          return {
+            ok: true,
+            title: '测试视频',
+            uploader: 'UP主',
+            durationSeconds: 120,
+            bvid: 'BV12345678901',
+            episodeNumber,
+          };
+        },
+      }),
     );
+    expect(calls).toEqual([
+      ['https://www.bilibili.com/video/BV12345678901?p=2', 2],
+    ]);
     const event = port.emitted[0];
     expect(event?.kind === 'done' && event.ok).toBe(true);
     if (event?.kind === 'done' && event.ok) {
@@ -434,6 +463,7 @@ describe('stage worker', () => {
   });
 
   it('posts bvid for a short-link probe job (spec local-task-workspace: Short link probe)', async () => {
+    const calls: Array<[string, number, boolean | undefined]> = [];
     const { port } = await runJob(
       {
         jobId: 'job-7',
@@ -441,8 +471,18 @@ describe('stage worker', () => {
         source: 'https://b23.tv/abc123',
         episodeNumber: 2,
       },
-      createFakeClient(),
+      createFakeClient({
+        probeShortLink: async (source, episodeNumber, episodeSpecified) => {
+          calls.push([source, episodeNumber, episodeSpecified]);
+          return {
+            ok: true,
+            bvid: 'BV12345678901',
+            episodeNumber,
+          };
+        },
+      }),
     );
+    expect(calls).toEqual([['https://b23.tv/abc123', 2, true]]);
     const event = port.emitted[0];
     expect(event?.kind === 'done' && event.ok).toBe(true);
     if (event?.kind === 'done' && event.ok) {
@@ -452,6 +492,60 @@ describe('stage worker', () => {
         episodeNumber: 2,
       });
     }
+  });
+
+  it('passes episodeSpecified=false and returns the probe-resolved episode number (AC5 compat)', async () => {
+    const calls: Array<[string, number, boolean | undefined]> = [];
+    const { port } = await runJob(
+      {
+        jobId: 'job-7b',
+        kind: 'probe-short-link',
+        source: 'https://b23.tv/abc123',
+        episodeNumber: 1,
+        episodeSpecified: false,
+      },
+      createFakeClient({
+        probeShortLink: async (source, episodeNumber, episodeSpecified) => {
+          calls.push([source, episodeNumber, episodeSpecified]);
+          return { ok: true, bvid: 'BV12345678901', episodeNumber: 3 };
+        },
+      }),
+    );
+    expect(calls).toEqual([['https://b23.tv/abc123', 1, false]]);
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && event.ok).toBe(true);
+    if (event?.kind === 'done' && event.ok) {
+      expect(event.outcome).toEqual({
+        kind: 'probe-short-link',
+        bvid: 'BV12345678901',
+        episodeNumber: 3,
+      });
+    }
+  });
+
+  it('passes probe client errors through without creating a task outcome (AC5)', async () => {
+    const { port, exits } = await runJob(
+      {
+        jobId: 'job-7c',
+        kind: 'probe-short-link',
+        source: 'https://b23.tv/abc123',
+        episodeNumber: 1,
+        episodeSpecified: false,
+      },
+      createFakeClient({
+        probeShortLink: async () => ({
+          ok: false,
+          error: errorInfo('EPISODE_NOT_FOUND'),
+          diagnostic: null,
+        }),
+      }),
+    );
+    const event = port.emitted[0];
+    expect(event?.kind === 'done' && !event.ok).toBe(true);
+    if (event?.kind === 'done' && !event.ok) {
+      expect(event.error.code).toBe('EPISODE_NOT_FOUND');
+    }
+    expect(exits).toEqual([0]);
   });
 
   it('unwraps Electron utilityProcess { data } message envelopes', async () => {
@@ -600,7 +694,7 @@ describe('stage worker', () => {
         episodeNumber: 1,
       },
       createFakeClient({
-        parseLink: async () => ({
+        parseVideoLink: async () => ({
           ok: false,
           error: errorInfo('LINK_PARSE_FAILED'),
           diagnostic: 'at line 1',

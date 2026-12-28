@@ -1058,6 +1058,7 @@ export class TaskOrchestration {
         kind: 'probe-short-link',
         source: trimmed,
         episodeNumber: episodeResult.episodeNumber,
+        episodeSpecified: episodeResult.episodeSpecified,
       };
       let event: Bili23WorkerEvent;
       try {
@@ -1082,7 +1083,7 @@ export class TaskOrchestration {
         const failure = getDownloadError('LINK_PARSE_FAILED')!;
         return { ok: false, code: failure.code, message: failure.message };
       }
-      const canonicalUrl = `https://www.bilibili.com/video/${encodeURIComponent(event.outcome.bvid)}?p=${episodeResult.episodeNumber}`;
+      const canonicalUrl = `https://www.bilibili.com/video/${encodeURIComponent(event.outcome.bvid)}?p=${event.outcome.episodeNumber}`;
       const normalized = canonicalizeVideoInput(canonicalUrl);
       if (!normalized.ok) {
         return {
@@ -1120,7 +1121,7 @@ export class TaskOrchestration {
   private shortLinkEpisode(
     source: string,
   ):
-    | { ok: true; episodeNumber: number }
+    | { ok: true; episodeNumber: number; episodeSpecified: boolean }
     | { ok: false; code: string; message: string } {
     let url: URL;
     try {
@@ -1141,6 +1142,7 @@ export class TaskOrchestration {
       };
     }
     const value = values[0];
+    const episodeSpecified = value !== undefined;
     const episodeNumber = value === undefined ? 1 : Number(value);
     if (
       value !== undefined &&
@@ -1154,7 +1156,7 @@ export class TaskOrchestration {
         message: 'p 参数必须是大于 0 的整数。',
       };
     }
-    return { ok: true, episodeNumber };
+    return { ok: true, episodeNumber, episodeSpecified };
   }
 
   private acquireLane(): boolean {

@@ -6,7 +6,7 @@
   - Files: `src/external/bili-link-client.ts`、`src/external/bili-login-client.ts`、`src/shared/download-contracts.ts`、`tests/unit/bili-link-client.test.ts`、`tests/unit/bili-login-client.test.ts`、`tests/unit/download-contracts.test.ts`
   - Steps: 先写 `bili-link-client` 单测（单 P `BV1E7wtzaEdq` 夹具、多 P、合集自身标题、分 P 越界、身份/标题/pages/时长/API/HTTP/网络错误、短链重定向优先级/跳数/白名单/失败映射、匿名请求头无 Cookie）与 `requestJson` location 断言、错误文案断言 → 实现 `BiliLinkClient` 与 `parseVideoResponse`、`requestJson` 返回 `location`、更新 `LINK_PARSE_FAILED` 文案与 `probe-short-link` 可选 `episodeSpecified` 字段 → 运行定向测试、typecheck、lint。
   - Verify: `npx vitest run tests/unit/bili-link-client.test.ts tests/unit/bili-login-client.test.ts tests/unit/download-contracts.test.ts` 通过；`npm run typecheck`、`npm run lint` 退出 0。
-- [ ] 1.2 worker 与任务编排改接新客户端并移除 bili23 parse/WBI 同步
+- [x] 1.2 worker 与任务编排改接新客户端并移除 bili23 parse/WBI 同步
   - Files: `src/external/bili23-client.ts`、`src/worker/stage-worker.ts`、`src/main/task-orchestration.ts`、`tests/unit/bili23-client.test.ts`、`tests/unit/stage-worker.test.ts`、`tests/integration/task-orchestration.test.ts`、`tests/integration/external-boundary.test.ts`
   - Steps: 先更新/新增测试断言：`bili23-client` 删除 parse/WBI 同步用例；`stage-worker` 覆盖 `probeShortLink` 与 link 调用新客户端；`task-orchestration` 断言 `episodeSpecified` 透传与采用探测返回的 `episodeNumber`；`external-boundary` 保持探测成功/失败；然后删除 `Bili23Client.parseLink`/`syncWbiKeys`/WBI 依赖，给 `StageWorkerClient` 加 `probeShortLink`，接线 `BiliLinkClient`，更新短链编排 → 运行定向测试、typecheck、lint。
   - Verify: `npx vitest run tests/unit/bili23-client.test.ts tests/unit/stage-worker.test.ts tests/integration/task-orchestration.test.ts tests/integration/external-boundary.test.ts tests/unit/stage-job-runner.test.ts` 通过；`npm run typecheck`、`npm run lint` 退出 0。
