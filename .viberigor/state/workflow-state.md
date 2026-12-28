@@ -12,25 +12,25 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：无。执行段 30（L1：修复应用窗口/任务栏图标仍显示默认图标）已完成并关闭（提交 `615e9a5`）；执行段 29（L1：使用用户提供的粉色电视图标替换项目默认标识）已完成并关闭（提交 `0af9bf7`）；执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台）已完成阶段 1–7 并关闭（任务起点 `448c3a3`；阶段 1 `603e795`、阶段 2 `80c5eca`、阶段 3 `448c3a3`、阶段 4 `bda1662`/`9eaf8bc`/`f1692c5`/`fb96aa8`/`6fb5730`、阶段 5 `dd6dbf8` 与 `68212e2`、阶段 6 `130a7a4`、阶段 7 归档与基线提交 `e85124b`）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
+- 活跃执行段：执行段 31（L3：link 阶段改走应用内 B 站 view 接口并接管 `b23.tv` 短链重定向解析）进行中，阶段 1 提案已写、待用户确认门禁。执行段 30（L1：修复应用窗口/任务栏图标仍显示默认图标）已完成并关闭（提交 `615e9a5`）；执行段 29（L1：使用用户提供的粉色电视图标替换项目默认标识）已完成并关闭（提交 `0af9bf7`）；执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台）已完成阶段 1–7 并关闭（任务起点 `448c3a3`；阶段 1 `603e795`、阶段 2 `80c5eca`、阶段 3 `448c3a3`、阶段 4 `bda1662`/`9eaf8bc`/`f1692c5`/`fb96aa8`/`6fb5730`、阶段 5 `dd6dbf8` 与 `68212e2`、阶段 6 `130a7a4`、阶段 7 归档与基线提交 `e85124b`）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
 
 - 分支：main。
 
 - 当前阶段与步骤：阶段 1 门禁已通过并提交 `ad6641f`；阶段 2 方案门禁已通过并提交 `880bda7`；阶段 3 产物已提交 `86d51c1`；阶段 4 全部 10 个任务完成并提交（`46a1f56`…`99debe5`），检查点按用户授权自动确认；阶段 5 规格一致性、六类回归、提交信息检查、独立代码审查、审查意见处理与 QA 证据已写入 `verification.md`（审查记录提交 `040ae90`）；阶段 6 正式规格同步与交付记录已提交 `81b415c`（新建 `bilibili-video-metadata`、合并 `local-task-workspace`；PR/合并/发布/发布后验证未做，用户未授权）；阶段 7 已写 `knowledge.md`、归档需求目录、更新 `baseline.md`、重记 manifest 并提交，执行段 25 关闭。
 
-- 当前需求及其目录：执行段 28 需求目录已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-subtitle-mismatch/`（目录齐全、`tasks.md` 5/5 勾选、正式规格已同步）；上一变更归档至 `.viberigor/changes/archive/2026-12-28-bilibili-style-layout/`。当前无进行中需求目录。
+- 当前需求及其目录：`.viberigor/changes/bili-link-view-parse/`（执行段 31；阶段 1 已生成 `change.yaml`、`proposal.md`，待用户确认范围与验收条件）。上一变更已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-subtitle-mismatch/`；执行段 30 为 L1 无需求目录。
 
 - 当前阶段与步骤：执行段 30 已完成（L1：为 `BaseWindow` 显式传入 `resolveAppIconPath()` 返回的 `icon.ico`，开发与打包路径均覆盖，补充解析与窗口选项测试；提交 `615e9a5`）。执行段 29 已完成（L1：图标源图/多尺寸 ICO/PNG、界面导航标识、README 标识与相关测试；`npm run make` 通过；提交 `0af9bf7`）。执行段 28 阶段 1 `603e795`；阶段 2 `80c5eca`；阶段 3 `448c3a3`（任务起点）；阶段 4 全部 5 个任务完成（1.1 `bda1662`、2.1 `9eaf8bc`、2.2 `f1692c5`、3.1 `fb96aa8`、4.1 `6fb5730`）；阶段 5 已完成：规格一致性第 1 轮 W1（缺 `data`/`data.cid` 错误码）已修复 `dd6dbf8`，第 2 轮无 CRITICAL/WARNING；六类回归、提交信息检查、独立只读代码审查（0 CRITICAL/0 WARNING/2 SUGGESTION）、QA/安全证据与 AC 逐条证据已写入 `verification.md`；审查测试补充提交 `68212e2`。阶段 6 已完成（`130a7a4`）：`vr-spec-sync` 把 `bili23-download` 的 3 条修改需求合并进 `.viberigor/specs/bili23-download/spec.md`，自检通过；PRD R1/R4/R11 来源回写；变更说明、规格同步报告、交付状态写入 `verification.md`。阶段 7 已完成：`knowledge.md` 写好并随需求目录归档（`git mv` 逐文件保留历史）；`baseline.md` 更新为基于 `130a7a4` 的 48 文件 597 通过/3 跳过；manifest 重记 `rules/project.md` 与 `architecture.md` 两项哈希并 verify 13/13 `ok`；执行段 28 关闭。
 
-- 下一步骤：执行段 30 已关闭；下一任务回到阶段 1。执行段 29 的 `main` 曾按用户当次授权推送至 `origin/main`（`93c82ea..0af9bf7`）；执行段 30 已按用户当次授权推送 `main` 至 `origin/main`（`0bfdd85..7ad5f32`）；PR/合并/发布未做，需用户当次明确同意；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
+- 下一步骤：执行段 31 处于阶段 1 门禁（范围与验收条件待用户确认）；确认后提交阶段 1 产物并进入阶段 2 方案。执行段 29、30 的推送均已完成；PR/合并/发布未做，需用户当次明确同意；范围外问题 `I-002`（本次执行段 31 修复范围）待交付时回写，`I-003` 留待用户决定提交/暂缓/放弃。
 
-- 下一动作：等待用户决定后续任务或推送/PR/合并/发布授权。
+- 下一动作：向用户输出执行段 31 阶段 1 小结，等待确认提案与待确认取舍。
 
-- 本任务起点提交与最近一次提交：执行段 30 起点 `f105b3b`；最近一次提交 `615e9a5`（`fix(icon): 为窗口显式设置应用图标`）。执行段 29 起点 `e85124b`，提交 `0af9bf7` 与补记 `f105b3b`。
+- 本任务起点提交与最近一次提交：执行段 31 起点 `cc176c5`（`docs: 更正 rebase 后的提交哈希`）；最近一次提交 `cc176c5`。执行段 30 提交 `615e9a5`（`fix(icon): 为窗口显式设置应用图标`）。
 
-- 阻塞与所需输入：无阻塞；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：阶段 1 门禁待用户确认；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-28 16:05:00 +08:00。
+- 最后更新时间：2026-12-28 16:20:00 +08:00。
 
 
 
@@ -1533,3 +1533,30 @@
 - 验证：定向 `npx vitest run tests/unit/app-resources.test.ts tests/unit/window-security.test.ts` 2 文件 16 通过；`npm run lint`、`npm run typecheck` 退出 0；`npm run make` 退出 0，`out/video2knowledge-win32-x64/resources/icon.ico` 存在（99332 字节，与 `resources/icon.ico` 一致）；全量 `npm test -- --testTimeout=30000` 48 文件 598 通过/3 跳过/1 失败，唯一失败为基线已记录的 `task-management-flow` `waitFor` 计时敏感用例（与本次改动无关；本次 `task-lock` 通过）。
 - 未解决：仍需用户重新启动新构建的应用（或重新解压新 zip）确认窗口/任务栏图标已更新；Windows 若固定过旧任务栏图标可能需取消固定后重新固定；已按用户当次授权推送 `main` 至 `origin/main`（`0bfdd85..7ad5f32`），PR/合并/发布未做（需用户当次明确同意）。
 - 提交：`615e9a5`（`fix(icon): 为窗口显式设置应用图标`）。
+
+## 执行段 31
+
+- 类型：缺陷修复 + 核心链路收口（`link` 阶段改走应用内 B 站公开 `view` 接口，`b23.tv` 短链改为应用内 HTTPS 重定向解析，不再调用 `bili23 parse`）。
+- 触发：用户报告任务 `20261228T082046-BV1E7wtzaEdq-p1` 在 `link` 第 2 次尝试失败 `LINK_PARSE_FAILED`；排查确认为 bili23 3.0.0 单 P `single_parser` 引用不存在的 `Translator.EPISODE_TYPE` 导致必然崩溃（`I-002`），多 P/合集正常；用户回复「同意」采用应用内 `view` 接口方案并开修复变更。
+- 目标范围：`src/external` 新增应用内链接解析（匿名 `x/web-interface/view` + `b23.tv` HTTPS 重定向），`link` 与 `probe-short-link` 不再调用 `bili23 parse`；更新 `LINK_PARSE_FAILED` 文案；同步 `bili23-download`、`local-task-workspace` 规格及架构/规则/PRD 描述；不修改任务现场目录、不读取/输出 Cookie。
+- 需求目录：`.viberigor/changes/bili-link-view-parse/`。
+- 任务等级：L3（C3/R3，改 `external` 层链接解析与短链探测、核心任务入口、外部 B 站接口与共享错误语义；需阶段 2 工程评审与阶段 5 独立审查）。
+- 起点：`cc176c5`（`docs: 更正 rebase 后的提交哈希`）。
+- 已核实事实：
+  - 现场任务 `task.json`：environment 成功（bili23 3.0.0），link attempt 2 failed `LINK_PARSE_FAILED`（08:21:03–08:21:07Z），metadata 抓取成功并回填 `source.title`，`source.uploader=""`、`durationSeconds=null`。
+  - 复现：`bili23 --no-color parse "https://www.bilibili.com/video/BV1E7wtzaEdq?p=1" --json` 退出 4，stderr 为 `AttributeError: type object 'Translator' has no attribute 'EPISODE_TYPE'`（`src/util/parse/episode/video.py:38`）；多 P/合集 `BV1KSKwzJEEV` 退出 0；公开 `view` 接口确认 `BV1E7wtzaEdq` `pages=1`、`ugc_season=no`、duration 1951。
+  - 根因：bili23 3.0.0 `Translator` 已无 `EPISODE_TYPE`，单 P 分支必然崩溃；`parseLink` 把退出码 4 映射 `LINK_PARSE_FAILED`，文案误导为网络/bili23 配置问题。
+- 阶段 1 产物：
+  - `.viberigor/changes/bili-link-view-parse/change.yaml`（`created: 2026-12-28`）。
+  - `.viberigor/changes/bili-link-view-parse/proposal.md`（Type bug / Level L3；What Changes 3 项；Existing Behavior To Preserve；Acceptance Criteria 10 条；Modified `bili23-download`、`local-task-workspace`；Impact；5 项待确认取舍）。
+
+### 步骤表
+
+| 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
+|---|---|---|---|---|---|---|
+| S31-1 | 需求与分级 | 确认现象、根因、保留行为、验收条件、等级与待确认取舍；生成 `change.yaml`、`proposal.md` 并获用户确认 | vr-debug、vr-spec-propose | 进行中 | 已生成 `change.yaml` 与 `proposal.md`（L3，10 条 AC，5 项待确认取舍）；待用户确认后提交阶段 1 产物 | 阶段 1 门禁确认 |
+
+### 事件历史
+
+- 2026-12-28 用户报告任务 `20261228T082046-BV1E7wtzaEdq-p1` link 失败 `LINK_PARSE_FAILED`；排查确认 bili23 3.0.0 单 P `parse` 崩溃（`I-002`），给出三个方案；用户询问推荐，推荐方案 2（应用内 `view` 接口收口，bili23 退出主链路）并说明短链一并接管；用户回复「同意」开修复变更。
+- 2026-12-28 开始执行段 31（L3），写出阶段 1 提案，停在阶段 1 门禁等待用户确认范围、验收条件与 5 项待确认取舍。
