@@ -1330,7 +1330,11 @@ export class TaskOrchestration {
     episodeNumber: number,
   ): Promise<TaskStoreCreateResult> {
     if (!isSafePositiveInteger(episodeNumber)) {
-      return createErrorResult('INVALID_EPISODE');
+      return {
+        ok: false,
+        code: 'INVALID_EPISODE',
+        message: '分 P 序号必须是大于 0 的整数。',
+      };
     }
     const rootFailure = await this.rootUnavailableFailure();
     if (rootFailure) {

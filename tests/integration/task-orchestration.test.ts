@@ -1499,7 +1499,11 @@ describe('task orchestration', () => {
       ]) {
         await expect(
           orchestration.createLocalTaskPart('BV12345678901', episodeNumber),
-        ).resolves.toMatchObject({ ok: false, code: 'INVALID_EPISODE' });
+        ).resolves.toEqual({
+          ok: false,
+          code: 'INVALID_EPISODE',
+          message: '分 P 序号必须是大于 0 的整数。',
+        });
       }
       expect(calls).toBe(0);
       expect(await fs.readdir(taskRoot)).toEqual([]);
