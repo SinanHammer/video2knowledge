@@ -52,6 +52,7 @@ function createApi(overrides: ApiOverrides = {}) {
     repairCorrupt: () => Promise<{ ok: true }>;
     archiveFutureVersion: () => Promise<{ ok: true }>;
     createTask: () => Promise<never>;
+    createPart: () => Promise<never>;
     listTasks: () => Promise<{ tasks: []; skipped: [] }>;
     getTask: () => Promise<never>;
     retryTask: () => Promise<never>;
@@ -85,6 +86,7 @@ function createApi(overrides: ApiOverrides = {}) {
     repairCorrupt: async () => ({ ok: true as const }),
     archiveFutureVersion: async () => ({ ok: true as const }),
     createTask: noopTask,
+    createPart: noopTask,
     listTasks: async () => ({ tasks: [] as [], skipped: [] as [] }),
     getTask: noopTask,
     retryTask: noopTask,

@@ -1,3 +1,4 @@
+import type { MultiPartSelection } from '../shared/task-contracts.js';
 import type {
   TaskAggregateStatus,
   TaskSummary as SharedTaskSummary,
@@ -37,6 +38,7 @@ export interface TaskDetail {
     episodeNumber: number;
     durationSeconds: number | null;
     title?: string;
+    videoTitle?: string;
     uploader?: string;
   };
   subtitle?: {
@@ -77,8 +79,14 @@ export interface RetryOptions {
 }
 
 export interface TaskApi {
-  createTask(
+  createTask(source: string): Promise<
+    | { ok: true; created: boolean; task: TaskSummary }
+    | { ok: true; selection: MultiPartSelection }
+    | { ok: false; code: string; message?: string }
+  >;
+  createPart(
     source: string,
+    episodeNumber: number,
   ): Promise<
     | { ok: true; created: boolean; task: TaskSummary }
     | { ok: false; code: string; message?: string }
@@ -250,6 +258,14 @@ function taskCategory(task: TaskSummary): string {
   return nonEmpty(task.metadata?.mainCategory) || UNCATEGORIZED;
 }
 
+function displayableParentTitle(
+  videoTitle: string | null | undefined,
+  taskTitle: string | null | undefined,
+): string {
+  const parent = nonEmpty(videoTitle);
+  return parent && parent !== nonEmpty(taskTitle) ? parent : '';
+}
+
 function summarySignature(task: TaskSummary | undefined): string {
   if (!task) {
     return '';
@@ -258,6 +274,7 @@ function summarySignature(task: TaskSummary | undefined): string {
   return [
     task.displayName ?? '',
     task.title ?? '',
+    task.videoTitle ?? '',
     metadata ? `${metadata.lastAttemptAt}|${metadata.status}` : 'none',
   ].join('\u0000');
 }
@@ -376,6 +393,12 @@ export function renderTaskPanel(
   let actionPending = false;
   let renameDraft = '';
   let actionRequestToken = 0;
+  let createState: 'idle' | 'probing' | 'selecting' | 'submitting' =
+    'idle';
+  let createRequestToken = 0;
+  let createSourceSnapshot = '';
+  let createSelection: MultiPartSelection | null = null;
+  let selectedPartEpisode: number | null = null;
   let listRequestToken = 0;
   let detailRequestToken = 0;
   let stateEpoch = 0;
@@ -399,6 +422,11 @@ export function renderTaskPanel(
     actionPending = false;
     renameDraft = '';
     actionRequestToken += 1;
+    createState = 'idle';
+    createRequestToken += 1;
+    createSourceSnapshot = '';
+    createSelection = null;
+    selectedPartEpisode = null;
     if (pollTimer !== null) {
       clearInterval(pollTimer);
       pollTimer = null;
@@ -425,6 +453,11 @@ export function renderTaskPanel(
   errorRegion.dataset.testid = 'task-error';
   errorRegion.className = 'task-error';
   errorRegion.setAttribute('role', 'alert');
+
+  const partPanel = document.createElement('div');
+  partPanel.dataset.testid = 'part-panel';
+  partPanel.className = 'part-panel';
+  partPanel.hidden = true;
 
   // Renderer-side recovery entry for a lost task root: renders inside the task
   // panel so the last known task list stays visible while the user picks a root.
@@ -476,6 +509,192 @@ export function renderTaskPanel(
   const hideRootUnavailable = (): void => {
     rootRecovery.hidden = true;
   };
+
+  function syncCreateUi(): void {
+    const busy = createState !== 'idle';
+    input.disabled = busy;
+    submit.disabled = busy;
+    renderPartPanel();
+  }
+
+  function resetCreateToIdle(): void {
+    createRequestToken += 1;
+    createState = 'idle';
+    createSourceSnapshot = '';
+    createSelection = null;
+    selectedPartEpisode = null;
+    syncCreateUi();
+  }
+
+  function cancelPartSelection(): void {
+    if (createState !== 'selecting') {
+      return;
+    }
+    errorRegion.textContent = '';
+    resetCreateToIdle();
+  }
+
+  function submitSelectedPart(): void {
+    if (createState !== 'selecting' || selectedPartEpisode === null) {
+      return;
+    }
+    const selected = selectedPartEpisode;
+    const snapshot = createSourceSnapshot;
+    const requestToken = (createRequestToken += 1);
+    createState = 'submitting';
+    errorRegion.textContent = '';
+    syncCreateUi();
+    void api
+      .createPart(snapshot, selected)
+      .then((result) => {
+        if (
+          closed ||
+          requestToken !== createRequestToken ||
+          createState !== 'submitting'
+        ) {
+          return;
+        }
+        if (!result.ok) {
+          if (result.code === 'ROOT_UNAVAILABLE') {
+            resetCreateToIdle();
+            showRootUnavailable(result.message);
+            return;
+          }
+          createState = 'selecting';
+          errorRegion.textContent = `${result.code}: ${result.message ?? '无法创建任务'}`;
+          syncCreateUi();
+          return;
+        }
+        const created = result.created;
+        const task = result.task;
+        resetCreateToIdle();
+        if (created) {
+          tasks.unshift(task);
+          input.value = '';
+          metadataPollingPaused = false;
+        }
+        renderTasks();
+        if (activeTaskId === task.id) {
+          void loadDetail(task.id);
+        } else {
+          openTask(task.id);
+        }
+        void refreshList();
+      })
+      .catch((error) => {
+        if (
+          closed ||
+          requestToken !== createRequestToken ||
+          createState !== 'submitting'
+        ) {
+          return;
+        }
+        createState = 'selecting';
+        errorRegion.textContent = `创建任务失败: ${(error as Error).message}`;
+        syncCreateUi();
+      });
+  }
+
+  function renderPartPanel(): void {
+    partPanel.innerHTML = '';
+    if (createState === 'idle') {
+      partPanel.hidden = true;
+      return;
+    }
+    partPanel.hidden = false;
+    if (createState === 'probing') {
+      const probing = document.createElement('p');
+      probing.dataset.testid = 'part-probing';
+      probing.className = 'part-probing';
+      probing.textContent = '正在查询分 P…';
+      partPanel.append(probing);
+      return;
+    }
+    const selection = createSelection;
+    if (!selection) {
+      partPanel.hidden = true;
+      return;
+    }
+    const section = document.createElement('section');
+    section.dataset.testid = 'part-selection';
+    section.className = 'part-selection';
+    const videoTitle = document.createElement('p');
+    videoTitle.dataset.testid = 'part-video-title';
+    videoTitle.className = 'part-video-title';
+    videoTitle.textContent = selection.videoTitle;
+    videoTitle.title = selection.videoTitle;
+    const fieldset = document.createElement('fieldset');
+    fieldset.className = 'part-options';
+    const legend = document.createElement('legend');
+    legend.textContent = '选择分 P';
+    fieldset.append(legend);
+    const radioName = `${idPrefix}-part`;
+    const submitting = createState === 'submitting';
+    const pages = [...selection.pages].sort(
+      (a, b) => a.episodeNumber - b.episodeNumber,
+    );
+    for (const page of pages) {
+      const row = document.createElement('label');
+      row.className = 'part-option';
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = radioName;
+      radio.value = String(page.episodeNumber);
+      radio.dataset.testid = `part-option-${page.episodeNumber}`;
+      radio.checked = selectedPartEpisode === page.episodeNumber;
+      radio.disabled = submitting;
+      radio.addEventListener('change', () => {
+        if (createState !== 'selecting' || !radio.checked) {
+          return;
+        }
+        selectedPartEpisode = page.episodeNumber;
+        const createButton = partPanel.querySelector<HTMLButtonElement>(
+          '[data-testid="part-create"]',
+        );
+        if (createButton) {
+          createButton.disabled = false;
+        }
+      });
+      const index = document.createElement('span');
+      index.className = 'part-option-index';
+      index.textContent = `P${page.episodeNumber}`;
+      const title = document.createElement('span');
+      title.className = 'part-option-title';
+      title.textContent = page.title;
+      title.title = page.title;
+      const duration = document.createElement('span');
+      duration.className = 'part-option-duration';
+      duration.textContent = formatDuration(page.durationSeconds);
+      row.append(radio, index, title, duration);
+      const canonicalUrl = `https://www.bilibili.com/video/${selection.bvid}?p=${page.episodeNumber}`;
+      if (tasks.some((task) => task.canonicalUrl === canonicalUrl)) {
+        const existing = document.createElement('span');
+        existing.dataset.testid = `part-existing-${page.episodeNumber}`;
+        existing.className = 'part-existing';
+        existing.textContent = '已有任务';
+        row.append(existing);
+      }
+      fieldset.append(row);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'part-actions';
+    const createButton = document.createElement('button');
+    createButton.type = 'button';
+    createButton.dataset.testid = 'part-create';
+    createButton.className = 'primary';
+    createButton.textContent = submitting ? '创建中…' : '创建任务';
+    createButton.disabled = submitting || selectedPartEpisode === null;
+    createButton.addEventListener('click', () => submitSelectedPart());
+    const cancelButton = document.createElement('button');
+    cancelButton.type = 'button';
+    cancelButton.dataset.testid = 'part-cancel';
+    cancelButton.textContent = '取消';
+    cancelButton.disabled = submitting;
+    cancelButton.addEventListener('click', () => cancelPartSelection());
+    actions.append(createButton, cancelButton);
+    section.append(videoTitle, fieldset, actions);
+    partPanel.append(section);
+  }
 
   const controls = document.createElement('div');
   controls.className = 'task-controls';
@@ -1214,6 +1433,22 @@ export function renderTaskPanel(
       summary,
       taskId,
     );
+    const detailTitle =
+      nonEmpty(detail.source?.title) || nonEmpty(summary?.title);
+    const detailVideoTitle =
+      nonEmpty(detail.source?.videoTitle) || nonEmpty(summary?.videoTitle);
+    const parentTitle =
+      detailVideoTitle && detailVideoTitle !== detailTitle
+        ? detailVideoTitle
+        : '';
+    let detailVideoTitleLine: HTMLParagraphElement | null = null;
+    if (parentTitle) {
+      detailVideoTitleLine = document.createElement('p');
+      detailVideoTitleLine.dataset.testid = 'task-detail-video-title';
+      detailVideoTitleLine.className = 'task-detail-video-title';
+      detailVideoTitleLine.textContent = `视频：${parentTitle}`;
+      detailVideoTitleLine.title = parentTitle;
+    }
     const metadataCard = buildMetadataCard(taskId, detail);
     const heading = document.createElement('h2');
     heading.textContent = '任务阶段';
@@ -1412,6 +1647,7 @@ export function renderTaskPanel(
     }
     detailRegion.append(
       detailNameHeading,
+      ...(detailVideoTitleLine ? [detailVideoTitleLine] : []),
       metadataCard,
       heading,
       stages,
@@ -1819,6 +2055,15 @@ export function renderTaskPanel(
     }
     button.addEventListener('click', () => openTask(task.id));
     item.append(button);
+    const parentTitle = displayableParentTitle(task.videoTitle, task.title);
+    if (parentTitle) {
+      const parent = document.createElement('span');
+      parent.dataset.testid = 'task-item-video-title';
+      parent.className = 'task-item-video-title';
+      parent.textContent = truncateLabel(parentTitle);
+      parent.title = parentTitle;
+      item.append(parent);
+    }
     const metaParts: string[] = [];
     const subCategory = nonEmpty(task.metadata?.subCategory);
     if (subCategory) {
@@ -1885,6 +2130,9 @@ export function renderTaskPanel(
     renderSkipped();
     if (actionMode === 'idle') {
       renderActionBar();
+    }
+    if (createState === 'selecting') {
+      renderPartPanel();
     }
   }
 
@@ -1980,23 +2228,50 @@ export function renderTaskPanel(
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (closed || createState !== 'idle') {
+      return;
+    }
+    const snapshot = input.value;
+    const requestToken = (createRequestToken += 1);
+    createSourceSnapshot = snapshot;
+    createSelection = null;
+    selectedPartEpisode = null;
+    createState = 'probing';
     errorRegion.textContent = '';
+    syncCreateUi();
     void api
-      .createTask(input.value)
+      .createTask(snapshot)
       .then((result) => {
+        if (
+          closed ||
+          requestToken !== createRequestToken ||
+          createState !== 'probing'
+        ) {
+          return;
+        }
+        if (result.ok && 'selection' in result) {
+          createSelection = {
+            ...result.selection,
+            pages: [...result.selection.pages].sort(
+              (a, b) => a.episodeNumber - b.episodeNumber,
+            ),
+          };
+          selectedPartEpisode = null;
+          createState = 'selecting';
+          syncCreateUi();
+          return;
+        }
+        resetCreateToIdle();
         if (!result.ok) {
           errorRegion.textContent = `${result.code}: ${result.message ?? '无法创建任务'}`;
           renderTasks();
           // A lost task root shows the recovery state; do not refetch or
           // rebuild the root from the renderer.
-          if ('ok' in result && result.code === 'ROOT_UNAVAILABLE') {
+          if (result.code === 'ROOT_UNAVAILABLE') {
             showRootUnavailable(result.message);
           } else {
             void refreshList();
           }
-          return;
-        }
-        if (closed) {
           return;
         }
 
@@ -2006,14 +2281,22 @@ export function renderTaskPanel(
           metadataPollingPaused = false;
         }
         renderTasks();
-        if (activeTaskId === null) {
-          openTask(result.task.id);
-        } else if (activeTaskId === result.task.id) {
+        if (activeTaskId === result.task.id) {
           void loadDetail(result.task.id);
+        } else {
+          openTask(result.task.id);
         }
         void refreshList();
       })
       .catch((error) => {
+        if (
+          closed ||
+          requestToken !== createRequestToken ||
+          createState !== 'probing'
+        ) {
+          return;
+        }
+        resetCreateToIdle();
         errorRegion.textContent = `创建任务失败: ${(error as Error).message}`;
       });
   });
@@ -2021,6 +2304,7 @@ export function renderTaskPanel(
   container.append(
     form,
     errorRegion,
+    partPanel,
     rootRecovery,
     controls,
     list,

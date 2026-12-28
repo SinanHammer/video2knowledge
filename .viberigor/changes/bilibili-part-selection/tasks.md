@@ -58,12 +58,12 @@
 
 ## 3. renderer 交互与展示（检查点 3）
 
-- [ ] 3.1 任务面板分 P 选择状态机与创建调用
+- [x] 3.1 任务面板分 P 选择状态机与创建调用
   - Files: `src/renderer/task-panel.ts`, `tests/unit/renderer-task-panel.test.ts`
   - Steps: 先写失败测试：提交后进入 probing 且禁用表单/按钮、无取消按钮；收到 selection 渲染内联面板（`part-selection`、按 `page` 升序 radio、`P<n>`、分 P 标题纯文本、时长、「已有任务」按当前 `tasks[].canonicalUrl` 精确匹配、不额外网络请求）；未选时「创建任务」禁用；选中后调用 `api.createPart(sourceSnapshot, episodeNumber)`、提交中禁用、失败显示 `${code}: ${message}` 并保留选择与快照可重试；`ROOT_UNAVAILABLE` 走 `showRootUnavailable` 并重置；selecting 取消不调用创建、隐藏面板恢复表单；`created=false` 成功时即使当前正打开其他任务也打开返回任务；`created=true` 才入列表/清输入；列表刷新更新已有标记且保留已选行与原输入快照；`TaskApi.createTask` 联合类型与 `createPart` 类型；实现
   - Verify: `renderer-task-panel` 定向测试通过
   - Depends on: 2.5
-- [ ] 3.2 列表与详情父标题展示及样式
+- [x] 3.2 列表与详情父标题展示及样式
   - Files: `src/renderer/task-panel.ts`, `src/renderer/styles.css`, `tests/unit/renderer-task-panel.test.ts`
   - Steps: 先写失败测试：多 P 任务列表主标签为 `source.title`、有不同非空 `videoTitle` 时显示 `task-item-video-title` 行；旧任务缺失 `videoTitle` 无新增行且展示不变；详情显示 `task-detail-video-title`（`视频：<videoTitle>`）仅当与任务标题不同；`summarySignature` 纳入 `videoTitle` 使轮询后详情刷新；纯文本渲染不解析 HTML；长标题/搜索/重命名/元数据/删除回归；实现与紧凑样式；支持键盘原生 radio
   - Verify: `renderer-task-panel` 全套与相关 renderer 测试通过
