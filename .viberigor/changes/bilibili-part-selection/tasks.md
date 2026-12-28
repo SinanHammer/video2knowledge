@@ -22,7 +22,7 @@
   - Steps: 先加失败测试证明 `probe-parts` 60 秒超时返回 `WORKER_TIMEOUT` 且 fork/postMessage 失败返回 `WORKER_CRASHED`；同步所有 link outcome 夹具补 `videoTitle`；运行定向测试与类型检查
   - Verify: `tests/unit/stage-job-runner.test.ts` 通过；`npm run typecheck` 通过
   - Depends on: 1.2, 1.3
-- [ ] 1.5 检查点 1 汇总证据
+- [x] 1.5 检查点 1 汇总证据
   - Files: `.viberigor/changes/bilibili-part-selection/verification.md`
   - Steps: 运行 `npm run typecheck` 与 external/worker/job-runner 定向测试，记录命令、通过数、预查请求/结果与标题规则样例；提交本组代码
   - Verify: 命令输出写入 `verification.md`，`git status` 仅包含本组预期改动并提交
