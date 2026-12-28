@@ -184,6 +184,7 @@ describe('local IPC security', () => {
       'settings:repairCorrupt',
       'tasks:cancelStage',
       'tasks:create',
+      'tasks:createPart',
       'tasks:delete',
       'tasks:deleteVideo',
       'tasks:get',
@@ -223,6 +224,7 @@ describe('local IPC security', () => {
       'chooseTaskRoot',
       'clearBrowserProfile',
       'copyToClipboard',
+      'createPart',
       'createTask',
       'deleteTask',
       'deleteVideo',
@@ -263,6 +265,12 @@ describe('local IPC security', () => {
     expect(invoke).toHaveBeenCalledWith('tasks:rename', 't1', '新名称');
     await api.refreshTaskMetadata('t1');
     expect(invoke).toHaveBeenCalledWith('tasks:refreshMetadata', 't1');
+    await api.createPart('BV12345678901', 2);
+    expect(invoke).toHaveBeenCalledWith(
+      'tasks:createPart',
+      'BV12345678901',
+      2,
+    );
     expect(api).not.toHaveProperty('ipcRenderer');
   });
 
@@ -284,6 +292,7 @@ describe('local IPC security', () => {
       'settings:repairCorrupt',
       'settings:archiveFutureVersion',
       'tasks:create',
+      'tasks:createPart',
       'tasks:list',
       'tasks:get',
       'tasks:retry',
@@ -310,6 +319,7 @@ describe('local IPC security', () => {
       'bili:checkCredentials',
     ]);
     await api.createTask('BV12345678901');
+    await api.createPart('BV12345678901', 2);
     await api.listTasks();
     await api.getTask('t1');
     await api.retryTask('t1', 'environment');
@@ -344,7 +354,7 @@ describe('local IPC security', () => {
     for (const [channel] of invoke.mock.calls) {
       expect(allowed.has(channel)).toBe(true);
     }
-    expect(invoke).toHaveBeenCalledTimes(29);
+    expect(invoke).toHaveBeenCalledTimes(30);
   });
 
   it('rejects login channels from a remote sender and reports unavailable without a runner', async () => {
@@ -567,6 +577,121 @@ describe('local IPC security', () => {
       code: 'INVALID_TASK_ID',
       message: '任务 ID 无效。',
     });
+  });
+
+  it('returns a pending multi-part selection from tasks:create without a task summary', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const create = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:create',
+    );
+    const selection = {
+      bvid: 'BV12345678901',
+      videoTitle: '多 P 视频',
+      pages: [
+        { episodeNumber: 1, title: '第一讲', durationSeconds: 100 },
+        { episodeNumber: 2, title: '第二讲', durationSeconds: 200 },
+      ],
+    };
+    const spy = vi
+      .spyOn(setup.orchestration, 'createLocalTask')
+      .mockResolvedValueOnce({ ok: true, selection });
+
+    await expect(create?.listener(event, 'BV12345678901')).resolves.toEqual({
+      ok: true,
+      selection,
+    });
+    expect(spy).toHaveBeenCalledWith('BV12345678901');
+    spy.mockRestore();
+    expect((await setup.taskStore.listTasks()).tasks).toEqual([]);
+  });
+
+  it('guards tasks:createPart by origin and arguments and returns task summaries', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const remote = { senderFrame: { origin: 'https://chat.deepseek.com' } };
+    const createPart = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:createPart',
+    );
+    expect(createPart).toBeDefined();
+
+    await expect(
+      createPart?.listener(remote, 'BV12345678901', 2),
+    ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
+    await expect(
+      createPart?.listener(event, 123, 2),
+    ).resolves.toEqual({ ok: false, code: 'INVALID_SOURCE' });
+    for (const episodeNumber of [
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.MAX_SAFE_INTEGER + 1,
+      '2',
+    ]) {
+      await expect(
+        createPart?.listener(event, 'BV12345678901', episodeNumber),
+      ).resolves.toMatchObject({ ok: false, code: 'INVALID_EPISODE' });
+    }
+    expect(setup.jobRequests).toHaveLength(0);
+    expect((await setup.taskStore.listTasks()).tasks).toEqual([]);
+
+    const created = await createPart?.listener(event, 'BV12345678901', 2);
+    expect(created).toMatchObject({
+      ok: true,
+      created: true,
+      task: {
+        bvid: 'BV12345678901',
+        episodeNumber: 2,
+        canonicalUrl: 'https://www.bilibili.com/video/BV12345678901?p=2',
+      },
+    });
+    await setup.orchestration.settle();
+    const taskId = (created as { task: { id: string } }).task.id;
+
+    const again = await createPart?.listener(event, 'BV12345678901', 2);
+    expect(again).toMatchObject({
+      ok: true,
+      created: false,
+      task: {
+        id: taskId,
+        canonicalUrl: 'https://www.bilibili.com/video/BV12345678901?p=2',
+      },
+    });
+    await setup.orchestration.settle();
+
+    const { getDownloadError } =
+      await import('../../src/shared/download-contracts.js');
+    const rootFailure = {
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+      message: getDownloadError('ROOT_UNAVAILABLE')!.message,
+    };
+    const spy = vi
+      .spyOn(setup.orchestration, 'createLocalTaskPart')
+      .mockResolvedValueOnce({
+        ok: false,
+        code: 'TASK_DIRECTORY_FAILED',
+        message: 'directory failed',
+      });
+    await expect(
+      createPart?.listener(event, 'BV12345678901', 3),
+    ).resolves.toEqual(rootFailure);
+    spy.mockRestore();
+
+    const taskRoot = path.join(setup.directory, 'tasks');
+    await rm(taskRoot, { recursive: true, force: true });
+    await expect(
+      createPart?.listener(event, 'BV12345678901', 3),
+    ).resolves.toEqual(rootFailure);
+    await expect(
+      rm(taskRoot, { recursive: true, force: true }),
+    ).resolves.toBeUndefined();
   });
 
   it('guards tasks:retry by origin, task id and stage scope', async () => {

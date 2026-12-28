@@ -188,6 +188,56 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
   );
 
   dependencies.ipcMain.handle(
+    'tasks:createPart',
+    (event, source: unknown, episodeNumber: unknown) =>
+      trusted(
+        event,
+        (rawSource, rawEpisode) =>
+          withRootGuard(async () => {
+            if (typeof rawSource !== 'string') {
+              return { ok: false, code: 'INVALID_SOURCE' };
+            }
+            if (
+              typeof rawEpisode !== 'number' ||
+              !Number.isSafeInteger(rawEpisode) ||
+              rawEpisode < 1
+            ) {
+              return {
+                ok: false,
+                code: 'INVALID_EPISODE',
+                message: '分 P 序号必须是大于 0 的整数。',
+              };
+            }
+            const load = await dependencies.settingsStore.load();
+            if (!load.ok) {
+              if (load.status === 'root-unavailable') {
+                return rootUnavailable();
+              }
+              return { ok: false, code: settingsErrorCode(load.status) };
+            }
+
+            const result =
+              await dependencies.taskOrchestration.createLocalTaskPart(
+                rawSource,
+                rawEpisode,
+              );
+            if (result.ok) {
+              return { ...result, task: toTaskSummary(result.task) };
+            }
+            if (
+              result.code === 'ROOT_UNAVAILABLE' ||
+              result.code === 'TASK_DIRECTORY_FAILED'
+            ) {
+              return rootUnavailable();
+            }
+            return result;
+          }),
+        source,
+        episodeNumber,
+      ),
+  );
+
+  dependencies.ipcMain.handle(
     'tasks:retry',
     (event, taskId: unknown, stageName: unknown, options?: unknown) =>
       trusted(

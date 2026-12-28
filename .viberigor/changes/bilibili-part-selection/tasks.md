@@ -40,7 +40,7 @@
   - Steps: 先写失败测试：无显式 `p` BV/完整 URL/短链预查（根不可用先返 `ROOT_UNAVAILABLE` 不发预查；失败无目录/记录/不重试；单 P 创建 `?p=1`；多 P 返回 `selection` 不建目录不启链；显式 `p` 不预查）；统一 `createTaskFromTarget` 使 `created=false` 不覆盖 `source.input`/`task.json`；`createLocalTaskPart(source, episodeNumber)` 非短链本地创建保留原输入、启动链，短链经 `probe-short-link(episodeSpecified:true)` 解析校验后创建、失败不落盘，非法 episode 拒绝，已有任务 `created=false` 不改文件；`probe-parts` outcome 二次校验（含 `videoTitle`、BVID 语法、`pages` 升序与字段）；`applyOutcomeSerial` 写 `title`/`videoTitle` 且旧任务重试保留已有非空标题；`verifyPackageIntegrity` 接受缺失/接受字符串/拒绝非字符串 `source.videoTitle`；根检查失败返回 `ROOT_UNAVAILABLE`；更新依赖旧“无 p 直建”的集成夹具
   - Verify: `task-orchestration`、`local-scaffold-flow` 定向测试通过
   - Depends on: 1.5, 2.1
-- [ ] 2.3 IPC 与 preload 契约扩展
+- [x] 2.3 IPC 与 preload 契约扩展
   - Files: `src/main/ipc.ts`, `src/preload/index.ts`, `src/renderer/task-panel.ts`（仅类型/API 声明如需）, `tests/integration/ipc-security.test.ts`
   - Steps: 先写失败测试：`tasks:create` 映射待选择 `{ ok:true, selection }` 与直接成功/失败；新增 `tasks:createPart(source, episodeNumber)` 校验 origin、source 字符串、episodeNumber 正安全整数、root guard 与 `ROOT_UNAVAILABLE`/`TASK_DIRECTORY_FAILED` 归一；preload 暴露 `createPart` 且不暴露远程页面；实现
   - Verify: `tests/integration/ipc-security.test.ts` 及 IPC 定向测试通过

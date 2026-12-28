@@ -26,6 +26,8 @@ export function createPreloadApi(ipc: IpcRendererLike) {
     repairCorrupt: () => ipc.invoke('settings:repairCorrupt'),
     archiveFutureVersion: () => ipc.invoke('settings:archiveFutureVersion'),
     createTask: (source: string) => ipc.invoke('tasks:create', source),
+    createPart: (source: string, episodeNumber: number) =>
+      ipc.invoke('tasks:createPart', source, episodeNumber),
     listTasks: () => ipc.invoke('tasks:list'),
     getTask: (taskId: string) => ipc.invoke('tasks:get', taskId),
     retryTask: (
