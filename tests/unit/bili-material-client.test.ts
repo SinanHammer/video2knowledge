@@ -589,6 +589,20 @@ describe('bili material client', () => {
     ).rejects.toThrow();
   });
 
+  it('accepts a view response without bvid when player identity matches', async () => {
+    const { http } = createFakeHttp({ viewBvid: null });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result).toEqual({ ok: true });
+    expect(
+      await fs.readFile(path.join(outputDir, 'video.nfo'), 'utf8'),
+    ).toContain('BV12345678901');
+  });
+
   it('rejects a subtitle whose last cue ends far before the target duration', async () => {
     const { http } = createFakeHttp({ pageDuration: 1684 });
     const client = createClient(http);
