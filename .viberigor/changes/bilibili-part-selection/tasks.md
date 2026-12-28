@@ -50,7 +50,7 @@
   - Steps: 先写失败测试：新任务有非空 `videoTitle` 时 `source.json` 写该字段、无字段/空白省略；`evidenceSha256` 不因 `videoTitle` 变化且 `PACKAGE_RULES_VERSION` 不变；旧包缺失字段校验/提示词逐字不变；提示词仅 `videoTitle` 去空白非空且不同于 `title` 时追加 `- 视频标题：...`，相同/空白不重复；实现
   - Verify: 上述定向测试通过
   - Depends on: 1.2, 2.2
-- [ ] 2.5 检查点 2 汇总证据
+- [x] 2.5 检查点 2 汇总证据
   - Files: `.viberigor/changes/bilibili-part-selection/verification.md`
   - Steps: 运行 `npm run typecheck` 与编排/IPC/存储/任务包/提示词定向测试并记录输出与旧包兼容证据；提交本组代码
   - Verify: 命令输出写入 `verification.md`，定向测试与 typecheck 通过并提交
