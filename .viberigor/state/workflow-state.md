@@ -12,25 +12,25 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 27（L2：B 站风格布局与品牌色改造）阶段 1 提交 `a46c3b8`、阶段 2 提交 `4fbd193`、阶段 3 提交 `94278c4`、任务 1.1 提交 `d20aebd`、任务 1.2 提交 `3eef756`、任务 2.1 提交 `345c15e`、阶段 5 提交 `eec68a2`、阶段 6 规格同步已完成待提交，进行中（用户授权一口气开发完成、门禁按默认确认）；执行段 25 已关闭，执行段 26 已完成并提交。
+- 活跃执行段：无；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交见本段记录）；执行段 25 已关闭，执行段 26 已完成并提交。
 
 - 分支：main。
 
 - 当前阶段与步骤：阶段 1 门禁已通过并提交 `ad6641f`；阶段 2 方案门禁已通过并提交 `880bda7`；阶段 3 产物已提交 `86d51c1`；阶段 4 全部 10 个任务完成并提交（`46a1f56`…`99debe5`），检查点按用户授权自动确认；阶段 5 规格一致性、六类回归、提交信息检查、独立代码审查、审查意见处理与 QA 证据已写入 `verification.md`（审查记录提交 `040ae90`）；阶段 6 正式规格同步与交付记录已提交 `81b415c`（新建 `bilibili-video-metadata`、合并 `local-task-workspace`；PR/合并/发布/发布后验证未做，用户未授权）；阶段 7 已写 `knowledge.md`、归档需求目录、更新 `baseline.md`、重记 manifest 并提交，执行段 25 关闭。
 
-- 当前需求及其目录：执行段 27 需求目录 `.viberigor/changes/bilibili-style-layout/`；上一变更已归档至 `.viberigor/changes/archive/2026-12-27-task-management-metadata/`。
+- 当前需求及其目录：执行段 27 需求目录已归档至 `.viberigor/changes/archive/2026-12-28-bilibili-style-layout/`；上一变更归档至 `.viberigor/changes/archive/2026-12-27-task-management-metadata/`。
 
-- 当前阶段与步骤：执行段 27 阶段 6 正式规格同步与交付记录已完成，待提交后进入阶段 7。
+- 当前阶段与步骤：执行段 27 阶段 1–7 全部完成；阶段 7 已写 `knowledge.md`、用 `git mv` 归档需求目录、基于 `9f5e146` 更新 `baseline.md` 并提交，执行段 27 已关闭。
 
-- 下一步骤：提交阶段 6 产物，然后进入阶段 7：写 `knowledge.md`、归档需求目录、更新 `baseline.md` 与执行记录并提交关闭执行段。推送/PR/合并/发布需用户当次明确同意（本次未授权）；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
+- 下一步骤：无活跃执行段；按用户新指令回到阶段 1。推送/PR/合并/发布需用户当次明确同意（本次未授权）；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
 
-- 下一动作：提交阶段 6 产物，然后执行阶段 7 收尾。
+- 下一动作：等待用户验收或下一个变更指令。
 
-- 本任务起点提交与最近一次提交：执行段 27 起点 `ccc1890`；阶段 4 任务起点（阶段 3 提交） `94278c4`；最近一次提交 `94278c4`。
+- 本任务起点提交与最近一次提交：执行段 27 起点 `ccc1890`；阶段 4 任务起点（阶段 3 提交） `94278c4`；最近一次提交 `9f5e146`（阶段 7 提交号随后补记）。
 
 - 阻塞与所需输入：无阻塞；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-28 09:43:00 +08:00。
+- 最后更新时间：2026-12-28 10:40:00 +08:00。
 
 
 
@@ -1446,4 +1446,13 @@
 | S27-5 | 阶段 4 任务 1.2 | B 站品牌配色与卡片化布局样式，清理旧色与阴影 | vr-implement | 已完成 | `styles.css` 品牌粉/蓝 token、粉色主按钮与选中任务卡片、蓝色链接/聚焦/运行中/进度条、白色圆角卡片与无投影；lint/typecheck 退出 0，renderer 3 文件 94 项通过；Electron 离屏截图核对 collapsed/expanded 通过；`verification.md` 已记任务 1.2；提交 `3eef756` | 提交任务 1.2 并执行 2.1 |
 | S27-6 | 阶段 4 任务 2.1 | 集成检查：全量回归与界面截图核对 | vr-implement | 已完成 | 全量 `npm test -- --maxWorkers=1 --testTimeout=30000`：48 文件 566 通过/3 跳过/0 失败；lint/typecheck 退出 0；`verification.md` 已记任务 2.1；提交 `345c15e` | 提交任务 2.1 并进入阶段 5 |
 | S27-7 | 阶段 5 验证与审查 | 规格一致性、六类回归、提交信息检查、独立只读审查、QA 证据与审查修复 | vr-spec-verify、vr-code-review、vr-verify-done | 已完成 | 规格一致性无偏差；`npm run make` 退出 0；提交信息 `check-commit-msg.sh --range 94278c4..345c15e` exit 0；独立审查 0 CRITICAL / 3 WARNING / 5 SUGGESTION，已修复 W1–W3 与 S1/S2/S3/S5（登录展开隐藏原生浏览器视图、设置面板外边距、品牌标识与复选框中性色、入口凭据失败状态/aria-live/唯一 id、窄窗口导航适配），S4 对比度保留为已知取舍；修复后全量 48 文件 569 项通过、lint/typecheck 退出 0、离屏截图重跑；`verification.md` 已补全；阶段 5 提交 `eec68a2` | 进入阶段 6 |
-| S27-8 | 阶段 6 规格同步与交付 | 同步正式规格并记录交付说明 | vr-spec-sync | 已完成 | `.viberigor/specs/bili23-login-ui/spec.md` 已追加 ADDED 需求及 2 个场景；`verification.md` 交付节已写变更说明，PR/合并/发布/发布后验证记为未做（用户未授权） | 提交阶段 6 并进入阶段 7 |
+| S27-8 | 阶段 6 规格同步与交付 | 同步正式规格并记录交付说明 | vr-spec-sync | 已完成 | `.viberigor/specs/bili23-login-ui/spec.md` 已追加 ADDED 需求及 2 个场景；`verification.md` 交付节已写变更说明，PR/合并/发布/发布后验证记为未做（用户未授权）；提交 `9f5e146` | 进入阶段 7 |
+| S27-9 | 沉淀与归档 | 写 `knowledge.md`、归档需求目录、更新 `baseline.md` 与执行记录并提交 | vr-spec-archive、vr-test-baseline | 已完成 | `knowledge.md` 已写（modules/tags 已填）；需求目录已归档至 `.viberigor/changes/archive/2026-12-28-bilibili-style-layout/`（3/3 任务 `[x]`、正式规格已同步）；`baseline.md` 基于 `9f5e146` 更新（48 文件 569 通过/3 跳过、lint/typecheck/make/提交信息/manifest 通过）；执行段 27 关闭 | 无（等待用户验收或下一个变更） |
+
+### 阶段 7 归档记录
+
+- 归档目录：`.viberigor/changes/archive/2026-12-28-bilibili-style-layout/`（`change.yaml`、`proposal.md`、`design.md`、`tasks.md`、`verification.md`、`knowledge.md`、`specs/bili23-login-ui/spec.md`）。
+- 归档前核对：任务 3/3 全部 `[x]`；正式规格 `.viberigor/specs/bili23-login-ui/spec.md` 已包含「Login panel opens from the top navigation bar」需求及 2 个场景（已同步）；`verification.md` 任务验证、规格一致性、回归验证、审查、QA、验收条件、未覆盖的范围、交付均已填写。
+- 基线：`baseline.md` 基于 `9f5e146` 更新（全量 48 文件 569 通过、3 跳过、0 失败；lint/typecheck/make 退出 0；提交信息检查 `94278c4..9f5e146` exit 0）。
+- 提交：阶段 7 归档提交（`docs: 归档 B 站风格布局变更`），提交信息由本地 hook 检查通过。
+- 执行段 27 关闭。
