@@ -74,8 +74,7 @@ export type ParseVideoLinkOutcome =
   | LinkFailureOutcome;
 
 export type ProbeShortLinkOutcome =
-  | { ok: true; bvid: string; episodeNumber: number }
-  | LinkFailureOutcome;
+  { ok: true; bvid: string; episodeNumber: number } | LinkFailureOutcome;
 
 export type InspectVideoPartsOutcome =
   | {

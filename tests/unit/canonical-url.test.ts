@@ -74,12 +74,7 @@ describe('canonicalizeVideoInput', () => {
 describe('analyzeVideoInput', () => {
   it.each([
     ['BV12345678901', 'BV12345678901', 1, false],
-    [
-      'https://www.bilibili.com/video/BV12345678901',
-      'BV12345678901',
-      1,
-      false,
-    ],
+    ['https://www.bilibili.com/video/BV12345678901', 'BV12345678901', 1, false],
     [
       'https://m.bilibili.com/video/BV12345678901/?spm=abc',
       'BV12345678901',

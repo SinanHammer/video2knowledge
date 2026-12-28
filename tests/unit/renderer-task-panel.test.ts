@@ -2441,9 +2441,7 @@ describe('task panel part selection', () => {
         container.querySelector('[data-testid="part-selection"]'),
       ).not.toBeNull(),
     );
-    expect(
-      container.querySelector('[data-testid="part-probing"]'),
-    ).toBeNull();
+    expect(container.querySelector('[data-testid="part-probing"]')).toBeNull();
     const panel = container.querySelector<HTMLElement>(
       '[data-testid="part-selection"]',
     )!;
@@ -2470,9 +2468,7 @@ describe('task panel part selection', () => {
     expect(
       panel.querySelector('[data-testid="part-existing-1"]')?.textContent,
     ).toBe('已有任务');
-    expect(
-      panel.querySelector('[data-testid="part-existing-2"]'),
-    ).toBeNull();
+    expect(panel.querySelector('[data-testid="part-existing-2"]')).toBeNull();
     const createButton = panel.querySelector<HTMLButtonElement>(
       '[data-testid="part-create"]',
     )!;
@@ -2522,9 +2518,8 @@ describe('task panel part selection', () => {
     radio2.checked = true;
     radio2.dispatchEvent(new Event('change', { bubbles: true }));
     expect(
-      container.querySelector<HTMLButtonElement>(
-        '[data-testid="part-create"]',
-      )?.disabled,
+      container.querySelector<HTMLButtonElement>('[data-testid="part-create"]')
+        ?.disabled,
     ).toBe(false);
 
     api.listTasks.mockResolvedValue({ tasks: [p2Task], skipped: [] });
@@ -2537,9 +2532,8 @@ describe('task panel part selection', () => {
     )!;
     expect(refreshedRadio2.checked).toBe(true);
     expect(
-      container.querySelector<HTMLButtonElement>(
-        '[data-testid="part-create"]',
-      )?.disabled,
+      container.querySelector<HTMLButtonElement>('[data-testid="part-create"]')
+        ?.disabled,
     ).toBe(false);
     expect(input.value).toBe('  BV12345678901  ');
 
@@ -2573,9 +2567,7 @@ describe('task panel part selection', () => {
     expect(
       container.querySelector('[data-testid="part-selection"]'),
     ).toBeNull();
-    expect(
-      container.querySelector('[data-testid="part-probing"]'),
-    ).toBeNull();
+    expect(container.querySelector('[data-testid="part-probing"]')).toBeNull();
     const input = container.querySelector<HTMLInputElement>(
       '[data-testid="source-input"]',
     )!;
@@ -2657,14 +2649,12 @@ describe('task panel part selection', () => {
     expect(restoredRadio1.checked).toBe(true);
     expect(restoredRadio1.disabled).toBe(false);
     expect(
-      container.querySelector<HTMLButtonElement>(
-        '[data-testid="part-create"]',
-      )?.disabled,
+      container.querySelector<HTMLButtonElement>('[data-testid="part-create"]')
+        ?.disabled,
     ).toBe(false);
     expect(
-      container.querySelector<HTMLButtonElement>(
-        '[data-testid="part-cancel"]',
-      )?.disabled,
+      container.querySelector<HTMLButtonElement>('[data-testid="part-cancel"]')
+        ?.disabled,
     ).toBe(false);
 
     const newTask = taskSummary({
@@ -2684,9 +2674,7 @@ describe('task panel part selection', () => {
     container
       .querySelector<HTMLButtonElement>('[data-testid="part-create"]')
       ?.click();
-    await vi.waitFor(() =>
-      expect(api.createPart).toHaveBeenCalledTimes(2),
-    );
+    await vi.waitFor(() => expect(api.createPart).toHaveBeenCalledTimes(2));
     expect(api.createPart).toHaveBeenNthCalledWith(2, 'BV12345678901', 1);
     await vi.waitFor(() =>
       expect(
@@ -2786,9 +2774,7 @@ describe('task panel part selection', () => {
     container
       .querySelector<HTMLButtonElement>('[data-testid="part-create"]')
       ?.click();
-    await vi.waitFor(() =>
-      expect(api.getTask).toHaveBeenCalledWith('t-p2'),
-    );
+    await vi.waitFor(() => expect(api.getTask).toHaveBeenCalledWith('t-p2'));
     await vi.waitFor(() =>
       expect(
         container.querySelector('[data-testid="task-detail-name"]')
@@ -3130,8 +3116,7 @@ describe('task panel parent video titles', () => {
       ?.click();
     await vi.waitFor(() =>
       expect(
-        document.querySelector('[data-testid="task-detail-name"]')
-          ?.textContent,
+        document.querySelector('[data-testid="task-detail-name"]')?.textContent,
       ).toBe('第二讲'),
     );
     expect(
@@ -3165,10 +3150,7 @@ describe('task panel parent video titles', () => {
       ],
       skipped: [],
     });
-    renderTaskPanel(
-      document.getElementById('panel') as HTMLElement,
-      legacyApi,
-    );
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, legacyApi);
     await vi.waitFor(() =>
       expect(
         document.querySelector('[data-testid="task-item"]'),
@@ -3179,8 +3161,7 @@ describe('task panel parent video titles', () => {
       ?.click();
     await vi.waitFor(() =>
       expect(
-        document.querySelector('[data-testid="task-detail-name"]')
-          ?.textContent,
+        document.querySelector('[data-testid="task-detail-name"]')?.textContent,
       ).toBe('旧任务标题'),
     );
     expect(
@@ -3190,7 +3171,7 @@ describe('task panel parent video titles', () => {
 
   it('refreshes the active detail when polling observes a new parent video title', async () => {
     vi.useFakeTimers();
-    let videoTitle: string | undefined;
+    const partTitleState: { videoTitle?: string } = {};
     let currentDetail: PanelDetail = {
       stages: [SEVEN_PENDING.stages[0]!],
       source: {
@@ -3208,7 +3189,9 @@ describe('task panel parent video titles', () => {
           bvid: 'BV12345678901',
           episodeNumber: 1,
           title: '第一讲',
-          ...(videoTitle ? { videoTitle } : {}),
+          ...(partTitleState.videoTitle
+            ? { videoTitle: partTitleState.videoTitle }
+            : {}),
         }),
       ],
       skipped: [],
@@ -3231,10 +3214,10 @@ describe('task panel parent video titles', () => {
       container.querySelector('[data-testid="task-detail-video-title"]'),
     ).toBeNull();
 
-    videoTitle = '多 P 视频';
+    partTitleState.videoTitle = '多 P 视频';
     currentDetail = {
       ...currentDetail,
-      source: { ...currentDetail.source!, videoTitle },
+      source: { ...currentDetail.source!, videoTitle: '多 P 视频' },
     };
     await vi.advanceTimersByTimeAsync(1000);
     expect(api.getTask).toHaveBeenCalledTimes(2);

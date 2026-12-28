@@ -943,7 +943,8 @@ describe('task orchestration', () => {
         return eventFor(request);
       });
 
-      const created = await createDirectTask(orchestration,
+      const created = await createDirectTask(
+        orchestration,
         'https://b23.tv/abc123?p=2',
       );
       await orchestration.settle();
@@ -997,7 +998,8 @@ describe('task orchestration', () => {
         }
         return eventFor(request);
       });
-      const created = await createDirectTask(orchestration,
+      const created = await createDirectTask(
+        orchestration,
         'https://b23.tv/abc123',
       );
       await orchestration.settle();
@@ -1032,7 +1034,8 @@ describe('task orchestration', () => {
           error: errorMessage,
           artifacts: [],
         }));
-        const result = await createDirectTask(orchestration,
+        const result = await createDirectTask(
+          orchestration,
           'https://b23.tv/abc123',
         );
         await orchestration.settle();
@@ -1086,9 +1089,7 @@ describe('task orchestration', () => {
               kind: 'probe-parts',
               mode: 'single',
               bvid:
-                request.sourceType === 'bvid'
-                  ? request.bvid
-                  : 'BV98765432109',
+                request.sourceType === 'bvid' ? request.bvid : 'BV98765432109',
               episodeNumber: 1,
             },
           });
@@ -1104,7 +1105,8 @@ describe('task orchestration', () => {
         'run-stage',
       ]);
 
-      const second = await createDirectTask(orchestration,
+      const second = await createDirectTask(
+        orchestration,
         'https://b23.tv/abc123',
       );
       expect(second.ok).toBe(true);
@@ -1136,14 +1138,14 @@ describe('task orchestration', () => {
       });
 
       await createDirectTask(orchestration, 'BV12345678901');
-      await createDirectTask(orchestration,
+      await createDirectTask(
+        orchestration,
         'https://www.bilibili.com/video/BV12345678902?p=2',
       );
       await orchestration.settle();
       const probes = requests.filter(
         (request) =>
-          request.kind === 'probe-parts' ||
-          request.kind === 'probe-short-link',
+          request.kind === 'probe-parts' || request.kind === 'probe-short-link',
       );
       expect(probes).toHaveLength(1);
       expect(probes[0]).toMatchObject({
@@ -1329,13 +1331,13 @@ describe('task orchestration', () => {
         crashedCalls += 1;
         throw new Error('worker died during probe');
       });
-      await expect(
-        createDirectTask(crashed, 'BV12345678901'),
-      ).resolves.toEqual({
-        ok: false,
-        code: 'WORKER_CRASHED',
-        message: getDownloadError('WORKER_CRASHED')!.message,
-      });
+      await expect(createDirectTask(crashed, 'BV12345678901')).resolves.toEqual(
+        {
+          ok: false,
+          code: 'WORKER_CRASHED',
+          message: getDownloadError('WORKER_CRASHED')!.message,
+        },
+      );
       expect(crashedCalls).toBe(1);
       expect(await fs.readdir(taskRoot)).toEqual([]);
     });
@@ -1415,16 +1417,16 @@ describe('task orchestration', () => {
       ];
 
       for (const [index, outcome] of invalidOutcomes.entries()) {
-        const orchestration = createOrchestration(async (request) => ({
-          jobId: request.jobId,
-          kind: 'done',
-          ok: true,
-          outcome: { kind: 'probe-parts', ...outcome },
-        }) as unknown as Bili23WorkerEvent);
-        const result = await createDirectTask(
-          orchestration,
-          'BV12345678901',
+        const orchestration = createOrchestration(
+          async (request) =>
+            ({
+              jobId: request.jobId,
+              kind: 'done',
+              ok: true,
+              outcome: { kind: 'probe-parts', ...outcome },
+            }) as unknown as Bili23WorkerEvent,
         );
+        const result = await createDirectTask(orchestration, 'BV12345678901');
         expect(result, `invalid outcome #${index}`).toEqual({
           ok: false,
           code: 'LINK_PARSE_FAILED',
@@ -1507,10 +1509,7 @@ describe('task orchestration', () => {
       const orchestration = createOrchestration(async (request) =>
         eventFor(request),
       );
-      const first = await orchestration.createLocalTaskPart(
-        'BV12345678901',
-        2,
-      );
+      const first = await orchestration.createLocalTaskPart('BV12345678901', 2);
       expect(first.ok).toBe(true);
       if (!first.ok) {
         return;
@@ -1781,7 +1780,9 @@ describe('task orchestration', () => {
           verifyPackageIntegrity(
             current: TaskRecord,
             currentDir: string,
-          ): Promise<{ ok: true; cueIds: string[] } | { ok: false; code: string }>;
+          ): Promise<
+            { ok: true; cueIds: string[] } | { ok: false; code: string }
+          >;
         }
       ).verifyPackageIntegrity.bind(orchestration);
       const sourceFile = path.join(packageDir, 'source.json');

@@ -687,7 +687,10 @@ describe('stage worker', () => {
         new BiliLoginError('BILI_LOGIN_PROXY_FAILED', 'proxy failed'),
         'NETWORK_ERROR',
       ],
-      [new BiliLoginError('BILI_LOGIN_HTTP_ERROR', 'blocked'), 'LINK_PARSE_FAILED'],
+      [
+        new BiliLoginError('BILI_LOGIN_HTTP_ERROR', 'blocked'),
+        'LINK_PARSE_FAILED',
+      ],
       [new Error('unexpected shape'), 'LINK_PARSE_FAILED'],
     ];
     for (const [error, expectedCode] of failures) {

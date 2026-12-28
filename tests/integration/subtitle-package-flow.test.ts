@@ -311,7 +311,9 @@ describe('subtitle and package orchestration flow', () => {
       runJob: async (request) => {
         requests.push(request);
         if (request.kind !== 'run-stage') {
-          return probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE');
+          return (
+            probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE')
+          );
         }
         const taskId = request.jobId.split(':')[0]!;
         const taskDir = request.taskRootDir;
@@ -386,7 +388,9 @@ describe('subtitle and package orchestration flow', () => {
       taskStore: tasks,
       runJob: async (request) => {
         if (request.kind !== 'run-stage') {
-          return probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE');
+          return (
+            probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE')
+          );
         }
         const taskId = request.jobId.split(':')[0]!;
         const taskDir = request.taskRootDir;
@@ -456,7 +460,9 @@ describe('subtitle and package orchestration flow', () => {
       taskStore: tasks,
       runJob: async (request) => {
         if (request.kind !== 'run-stage') {
-          return probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE');
+          return (
+            probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE')
+          );
         }
         const taskId = request.jobId.split(':')[0]!;
         const taskDir = request.taskRootDir;
@@ -541,7 +547,9 @@ describe('subtitle and package orchestration flow', () => {
       archiveNote: async () => false,
       runJob: async (request) => {
         if (request.kind !== 'run-stage') {
-          return probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE');
+          return (
+            probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE')
+          );
         }
         const taskId = request.jobId.split(':')[0]!;
         const taskDir = request.taskRootDir;
@@ -621,7 +629,9 @@ describe('subtitle and package orchestration flow', () => {
       runJob: async (request) => {
         requests.push(request);
         if (request.kind !== 'run-stage') {
-          return probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE');
+          return (
+            probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE')
+          );
         }
         if (request.stage === 'environment') return environmentDone();
         if (request.stage === 'link') return linkDone();
@@ -691,7 +701,9 @@ describe('subtitle and package orchestration flow', () => {
       taskStore: tasks,
       runJob: async (request) => {
         if (request.kind !== 'run-stage') {
-          return probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE');
+          return (
+            probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE')
+          );
         }
         if (request.stage === 'environment') return environmentDone();
         return environmentDone();
@@ -713,7 +725,9 @@ describe('subtitle and package orchestration flow', () => {
       taskStore: tasks,
       runJob: async (request) => {
         if (request.kind !== 'run-stage') {
-          return probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE');
+          return (
+            probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE')
+          );
         }
         const taskId = request.jobId.split(':')[0]!;
         const taskDir = request.taskRootDir;
@@ -845,7 +859,9 @@ describe('subtitle and package orchestration flow', () => {
       },
       runJob: async (request) => {
         if (request.kind !== 'run-stage') {
-          return probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE');
+          return (
+            probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE')
+          );
         }
         const taskId = request.jobId.split(':')[0]!;
         const taskDir = request.taskRootDir;
@@ -917,7 +933,9 @@ describe('subtitle and package orchestration flow', () => {
       taskStore: tasks,
       runJob: async (request) => {
         if (request.kind !== 'run-stage') {
-          return probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE');
+          return (
+            probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE')
+          );
         }
         const taskId = request.jobId.split(':')[0]!;
         const taskDir = request.taskRootDir;
@@ -996,7 +1014,9 @@ describe('subtitle and package orchestration flow', () => {
       taskStore: tasks,
       runJob: async (request) => {
         if (request.kind !== 'run-stage') {
-          return probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE');
+          return (
+            probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE')
+          );
         }
         const taskId = request.jobId.split(':')[0]!;
         const taskDir = request.taskRootDir;
@@ -1057,7 +1077,9 @@ describe('subtitle and package orchestration flow', () => {
       taskStore: tasks,
       runJob: async (request) => {
         if (request.kind !== 'run-stage') {
-          return probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE');
+          return (
+            probePartsSingleEvent(request) ?? failure('STAGE_NOT_AVAILABLE')
+          );
         }
         const taskDir = request.taskRootDir;
         if (request.stage === 'environment') return environmentDone();

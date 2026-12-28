@@ -258,7 +258,8 @@ describe('external boundary', () => {
       },
     });
 
-    const result = await createDirectTask(orchestration,
+    const result = await createDirectTask(
+      orchestration,
       'https://b23.tv/abc123?p=2',
     );
     expect(result.ok).toBe(true);
@@ -289,7 +290,10 @@ describe('external boundary', () => {
       }),
     });
 
-    const result = await createDirectTask(orchestration, 'https://b23.tv/abc123');
+    const result = await createDirectTask(
+      orchestration,
+      'https://b23.tv/abc123',
+    );
     expect(result).toEqual({
       ok: false,
       code: 'LINK_PARSE_FAILED',

@@ -79,7 +79,9 @@ export interface RetryOptions {
 }
 
 export interface TaskApi {
-  createTask(source: string): Promise<
+  createTask(
+    source: string,
+  ): Promise<
     | { ok: true; created: boolean; task: TaskSummary }
     | { ok: true; selection: MultiPartSelection }
     | { ok: false; code: string; message?: string }
@@ -393,8 +395,7 @@ export function renderTaskPanel(
   let actionPending = false;
   let renameDraft = '';
   let actionRequestToken = 0;
-  let createState: 'idle' | 'probing' | 'selecting' | 'submitting' =
-    'idle';
+  let createState: 'idle' | 'probing' | 'selecting' | 'submitting' = 'idle';
   let createRequestToken = 0;
   let createSourceSnapshot = '';
   let createSelection: MultiPartSelection | null = null;

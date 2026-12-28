@@ -266,11 +266,7 @@ describe('local IPC security', () => {
     await api.refreshTaskMetadata('t1');
     expect(invoke).toHaveBeenCalledWith('tasks:refreshMetadata', 't1');
     await api.createPart('BV12345678901', 2);
-    expect(invoke).toHaveBeenCalledWith(
-      'tasks:createPart',
-      'BV12345678901',
-      2,
-    );
+    expect(invoke).toHaveBeenCalledWith('tasks:createPart', 'BV12345678901', 2);
     expect(api).not.toHaveProperty('ipcRenderer');
   });
 
@@ -622,9 +618,10 @@ describe('local IPC security', () => {
     await expect(
       createPart?.listener(remote, 'BV12345678901', 2),
     ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
-    await expect(
-      createPart?.listener(event, 123, 2),
-    ).resolves.toEqual({ ok: false, code: 'INVALID_SOURCE' });
+    await expect(createPart?.listener(event, 123, 2)).resolves.toEqual({
+      ok: false,
+      code: 'INVALID_SOURCE',
+    });
     for (const episodeNumber of [
       0,
       -1,

@@ -201,12 +201,12 @@ describe('TaskStore', () => {
     const unavailableStore = new TaskStore(() => {
       throw new Error('task root offline');
     });
-    await expect(unavailableStore.ensureTaskRootAvailable()).rejects.toMatchObject(
-      {
-        name: 'RootUnavailableError',
-        code: 'ROOT_UNAVAILABLE',
-      },
-    );
+    await expect(
+      unavailableStore.ensureTaskRootAvailable(),
+    ).rejects.toMatchObject({
+      name: 'RootUnavailableError',
+      code: 'ROOT_UNAVAILABLE',
+    });
   });
 
   it('createTask accepts a verified target reference, keeps the original input and dedupes by target canonical URL', async () => {
@@ -266,11 +266,7 @@ describe('TaskStore', () => {
     });
     expect(await readFile(taskFile, 'utf8')).toBe(before);
 
-    const invalidInput = await store.createTask(
-      'not-a-video',
-      now,
-      target,
-    );
+    const invalidInput = await store.createTask('not-a-video', now, target);
     expect(invalidInput).toMatchObject({ ok: false });
   });
 

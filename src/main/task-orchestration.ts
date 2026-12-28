@@ -172,11 +172,7 @@ function isRootUnavailableError(error: unknown): boolean {
 }
 
 function isSafePositiveInteger(value: unknown): value is number {
-  return (
-    typeof value === 'number' &&
-    Number.isSafeInteger(value) &&
-    value > 0
-  );
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
 type ProbePartsValidation =
@@ -200,10 +196,7 @@ function parseProbePartsOutcome(
   }
   if (outcome.mode === 'parts') {
     const videoTitle: unknown = outcome.videoTitle;
-    if (
-      typeof videoTitle !== 'string' ||
-      videoTitle.trim().length === 0
-    ) {
+    if (typeof videoTitle !== 'string' || videoTitle.trim().length === 0) {
       return { ok: false };
     }
     const rawPages: unknown = outcome.pages;

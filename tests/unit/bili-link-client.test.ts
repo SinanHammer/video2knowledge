@@ -871,14 +871,10 @@ describe('bili link client', () => {
 
     it('returns single mode at p=1 for a one-page video', async () => {
       const { http, calls } = createHttp(() =>
-        multiPartBody({}, [
-          { page: 1, cid: 111, part: '正片', duration: 120 },
-        ]),
+        multiPartBody({}, [{ page: 1, cid: 111, part: '正片', duration: 120 }]),
       );
       const client = new BiliLinkClient({ http });
-      await expect(
-        client.inspectVideoParts('BV12345678901'),
-      ).resolves.toEqual({
+      await expect(client.inspectVideoParts('BV12345678901')).resolves.toEqual({
         ok: true,
         mode: 'single',
         bvid: 'BV12345678901',
@@ -898,11 +894,21 @@ describe('bili link client', () => {
       ['empty pages', { pages: [] }],
       ['non-object page entry', { pages: ['bad'] }],
       ['zero page number', { pages: [{ page: 0, cid: 111, duration: 10 }] }],
-      ['negative page number', { pages: [{ page: -1, cid: 111, duration: 10 }] }],
-      ['fractional page number', { pages: [{ page: 1.5, cid: 111, duration: 10 }] }],
+      [
+        'negative page number',
+        { pages: [{ page: -1, cid: 111, duration: 10 }] },
+      ],
+      [
+        'fractional page number',
+        { pages: [{ page: 1.5, cid: 111, duration: 10 }] },
+      ],
       [
         'unsafe page number',
-        { pages: [{ page: Number.MAX_SAFE_INTEGER + 1, cid: 111, duration: 10 }] },
+        {
+          pages: [
+            { page: Number.MAX_SAFE_INTEGER + 1, cid: 111, duration: 10 },
+          ],
+        },
       ],
       [
         'duplicate page number',
@@ -918,14 +924,18 @@ describe('bili link client', () => {
       [
         'unsafe cid',
         {
-          pages: [
-            { page: 1, cid: Number.MAX_SAFE_INTEGER + 1, duration: 10 },
-          ],
+          pages: [{ page: 1, cid: Number.MAX_SAFE_INTEGER + 1, duration: 10 }],
         },
       ],
-      ['string page duration', { pages: [{ page: 1, cid: 111, duration: '10' }] }],
+      [
+        'string page duration',
+        { pages: [{ page: 1, cid: 111, duration: '10' }] },
+      ],
       ['zero page duration', { pages: [{ page: 1, cid: 111, duration: 0 }] }],
-      ['negative page duration', { pages: [{ page: 1, cid: 111, duration: -5 }] }],
+      [
+        'negative page duration',
+        { pages: [{ page: 1, cid: 111, duration: -5 }] },
+      ],
       [
         'missing duration fallback',
         { duration: undefined, pages: [{ page: 1, cid: 111 }] },
@@ -1031,7 +1041,8 @@ describe('bili link client', () => {
         return {
           status: 302,
           body: null,
-          location: 'https://www.bilibili.com/video/BV12345678901?spm_id_from=333',
+          location:
+            'https://www.bilibili.com/video/BV12345678901?spm_id_from=333',
         };
       });
       const client = new BiliLinkClient({ http });
@@ -1117,7 +1128,9 @@ describe('bili link client', () => {
         };
       });
       const missingClient = new BiliLinkClient({ http: missing.http });
-      const result = await missingClient.inspectShortLink('https://b23.tv/abc123');
+      const result = await missingClient.inspectShortLink(
+        'https://b23.tv/abc123',
+      );
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.error.code).toBe('EPISODE_NOT_FOUND');
@@ -1166,7 +1179,9 @@ describe('bili link client', () => {
         };
       });
       const sixClient = new BiliLinkClient({ http: six.http });
-      const sixResult = await sixClient.inspectShortLink('https://b23.tv/start');
+      const sixResult = await sixClient.inspectShortLink(
+        'https://b23.tv/start',
+      );
       expect(sixResult.ok).toBe(false);
       if (!sixResult.ok) {
         expect(sixResult.error.code).toBe('LINK_PARSE_FAILED');

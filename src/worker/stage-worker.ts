@@ -135,8 +135,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
           : 'unknown';
       const metadataJob =
         isRecord(message) && message.kind === 'fetch-metadata';
-      const probePartsJob =
-        isRecord(message) && message.kind === 'probe-parts';
+      const probePartsJob = isRecord(message) && message.kind === 'probe-parts';
       const failure = metadataJob
         ? getDownloadError('METADATA_FETCH_FAILED')!
         : probePartsJob
@@ -230,10 +229,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       } catch (error) {
         finished = true;
         post(
-          failureEvent(
-            jobId,
-            getDownloadError(probePartsFailureCode(error))!,
-          ),
+          failureEvent(jobId, getDownloadError(probePartsFailureCode(error))!),
         );
         exit(0);
         return;
