@@ -12,7 +12,7 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 27（L2：B 站风格布局与品牌色改造）阶段 1 产物已生成，进行中（用户授权一口气开发完成、门禁按默认确认）；执行段 25 已关闭，执行段 26 已完成并提交。
+- 活跃执行段：执行段 27（L2：B 站风格布局与品牌色改造）阶段 1 提交 `a46c3b8`、阶段 2 方案已生成待提交，进行中（用户授权一口气开发完成、门禁按默认确认）；执行段 25 已关闭，执行段 26 已完成并提交。
 
 - 分支：main。
 
@@ -20,11 +20,11 @@
 
 - 当前需求及其目录：执行段 27 需求目录 `.viberigor/changes/bilibili-style-layout/`；上一变更已归档至 `.viberigor/changes/archive/2026-12-27-task-management-metadata/`。
 
-- 当前阶段与步骤：执行段 27 处于阶段 1（需求与分级），S27-1 已完成，`change.yaml`、`proposal.md` 已生成，待提交阶段 1 产物。
+- 当前阶段与步骤：执行段 27 阶段 2 方案已生成（`design.md`），待提交后进入阶段 3。
 
-- 下一步骤：提交阶段 1 产物并进入阶段 2 生成 `design.md`。推送/PR/合并/发布需用户当次明确同意（本次未授权）；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
+- 下一步骤：提交阶段 2 产物并进入阶段 3（写 `bili23-login-ui` 规格变更与 `tasks.md`）。推送/PR/合并/发布需用户当次明确同意（本次未授权）；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
 
-- 下一动作：提交阶段 1 产物，然后生成 `design.md`。
+- 下一动作：提交阶段 2 产物，生成规格变更与 `tasks.md`。
 
 - 本任务起点提交与最近一次提交：执行段 27 起点 `ccc1890`；最近一次提交 `ccc1890`。
 
@@ -1439,4 +1439,5 @@
 
 | 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
 |---|---|---|---|---|---|---|
-| S27-1 | 需求与分级 | 范围、验收、需保留行为澄清清楚并获用户认可；写 `change.yaml`、`proposal.md` 并确认等级 | vr-clarify、vr-spec-propose | 已完成 | 澄清结论已获用户「ok」并落到 `proposal.md`；已生成 `.viberigor/changes/bilibili-style-layout/change.yaml` 与 `proposal.md`，等级 L2（C2/R2），能力 `bili23-login-ui` 新增 1 条需求；用户已授权「一口气开发完成，按默认推荐来」，阶段 1 门禁按默认确认 | 提交阶段 1 产物并进入阶段 2 |
+| S27-1 | 需求与分级 | 范围、验收、需保留行为澄清清楚并获用户认可；写 `change.yaml`、`proposal.md` 并确认等级 | vr-clarify、vr-spec-propose | 已完成 | 澄清结论已获用户「ok」并落到 `proposal.md`；已生成 `.viberigor/changes/bilibili-style-layout/change.yaml` 与 `proposal.md`，等级 L2（C2/R2），能力 `bili23-login-ui` 新增 1 条需求；用户已授权「一口气开发完成，按默认推荐来」，阶段 1 门禁按默认确认；阶段 1 提交 `a46c3b8` | 进入阶段 2 |
+| S27-2 | 方案 | 生成 `design.md`，写清导航栏/登录浮层/品牌色/卡片化方案、兼容、回归与回退 | vr-spec-propose、vr-frontend | 已完成 | 已生成 `.viberigor/changes/bilibili-style-layout/design.md`（D1–D7、影响分析、兼容、回归范围、回退、风险）；L2 无检查点/未决问题；用户授权自动确认，阶段 2 门禁通过 | 提交阶段 2 产物并进入阶段 3 |
