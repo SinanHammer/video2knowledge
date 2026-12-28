@@ -115,7 +115,7 @@
 | 5 展示、任务包与旧数据 | `tests/unit/renderer-task-panel.test.ts` 列表 `task-item-video-title`/详情 `task-detail-video-title`（`视频：<videoTitle>`）、旧任务无新增行、轮询刷新；`tests/unit/evidence-package.test.ts` `source.json` 可选 `videoTitle`/指纹不含该字段/旧包兼容；`tests/unit/package-prompt.test.ts` `- 视频标题：` 条件与旧包逐字不变；回退验证旧代码读取新夹具通过 | 通过 |
 | 6 界面状态 | `tests/unit/renderer-task-panel.test.ts` probing 禁用表单且无取消、selecting 可取消、submitting 禁用且显示「创建中…」、失败 `${code}: ${message}` 保留重试、`ROOT_UNAVAILABLE` 走根目录恢复、标题 HTML 注入按纯文本渲染 | 通过 |
 | 7 边界与安全 | 全量安全边界用例通过；预查/link 请求匿名头无 Cookie 单测；Cookie 扫描 2273 文件 0 匹配；无合集展开/批量/自动创建路径（设计 Non-Goals 与测试断言） | 通过 |
-| 8 规格与文档 | 阶段 5 规格一致性检查 12/12 需求、65/65 场景通过；阶段 6 同步 5 份正式规格、PRD/架构/规则/领域模型并执行过时描述扫描（见阶段 6 提交与本节后续说明） | 通过（阶段 6 同步后复核） |
+| 8 规格与文档 | 阶段 5 规格一致性检查 12/12 需求、65/65 场景通过；阶段 6 同步 5 份正式规格并通过自检脚本（5/5 `OK`、重跑 `already-synced`）、回写 PRD/架构/规则/领域模型/README 并执行过时描述扫描无残留，详见“交付” | 通过 |
 | 9 质量与回归 | lint/typecheck 退出 0；全量 49 文件 706 通过、3 跳过、0 失败；`npm run make` 退出 0；提交信息检查退出 0；上述定向回归全部通过 | 通过 |
 | 10 真实接口核对 | 见 QA：`BV1fE411q7Wz` 15 页与 `BV1LpD3YsETa` 2 页真实匿名 `view` 与 `inspectVideoParts` 解析逐项一致，未打印 Cookie、未改已有任务目录 | 通过 |
 
@@ -129,10 +129,27 @@
 
 变更说明：
 
+- **改了什么**：无显式 `p` 的 BV 号、完整视频 URL 与 `b23.tv` 短链在创建任务前经 `probe-parts` worker 作业匿名预查目标视频自身 `pages[]`（不读/不发 Cookie，失败不建任务、不自动重试）：单 P 直接按 `p=1` 创建，多 P 返回待选择列表（序号、分 P 标题、时长、已有任务标记）由渲染层内联单选，选中后经固定 IPC `tasks:createPart(source, episodeNumber)` 无状态创建/复用，取消不创建；显式 `p`（含短链自身 `p` 优先于重定向 URL `p`）保持直接创建、不提前预查。多 P 新任务 `link` 成功时 `source.title` 取目标页 `part.trim()`（空/缺失/非字符串回退 `data.title`）、`source.videoTitle` 保存视频级 `data.title`，列表/详情在父标题不同于任务标题时展示父视频标题；任务包 `source.json` 可选写入 `videoTitle` 且不参与 `evidenceSha256`，提示词仅在 `videoTitle` 去空白非空且不同于 `title` 时追加 `- 视频标题：` 行，旧任务包与旧任务兼容不迁移。
+- **对使用有什么影响**：输入多 P 视频链接（不带 `p`）时会先看到分 P 列表，需要单选后点「创建任务」才会创建对应分 P 任务；已在任务列表中的分 P 会标「已有任务」，选中后打开已有任务而不改写其文件；多 P 任务名称使用分 P 标题，列表与详情保留并显示父视频标题；旧任务保持原有标题与提示词不变，可选在升级后手动重试 `link` 补 `videoTitle`（保留已有非空 `source.title`）。
+- **升级时要注意什么**：无需迁移存量数据，`task.json` 与任务包 `source.json` 的新字段均为可选，`schemaVersion` 保持 `1`、`PACKAGE_RULES_VERSION` 保持 `1.1.0`；不展开合集、不自动多选或批量创建；无显式 `p` 的创建前预查依赖匿名 `view` 接口可访问，失败会显示链接/网络错误且不创建任务目录。
+
+规格同步报告（阶段 6，能力 `local-task-workspace`、`bili23-download`、`subtitle-evidence-package`、`task-title-and-worker-timeout`、`browser-workspace`）：
+
+- 一、门禁前要用户处理的：无（无阻塞能力、无新建 `TBD` Purpose、无退役能力）。
+- 二、本次同步明细：
+  - `.viberigor/specs/local-task-workspace/spec.md`：结果「合并」。新增需求 1 条：`Multi-part videos require explicit part selection`；修改需求 5 条：`Supported video identifiers are normalized locally`（原 `BV identifier without episode` 场景被有意改写为单 P 预查后 `p=1` 与多 P 待选择两个场景）、`Unsupported or ambiguous inputs are rejected`、`Task scaffold performs no external work`、`Task list displays the parsed video title`、`Task detail shows task name and metadata card`；无删除、无改名。
+  - `.viberigor/specs/bili23-download/spec.md`：结果「合并」。修改需求 2 条：`Link stage persists metadata or fails without partial writes`、`Short stage worker jobs time out with a stable error code`；无新增、删除、改名。
+  - `.viberigor/specs/subtitle-evidence-package/spec.md`：结果「合并」。新增需求 1 条：`Task package and prompt preserve parent video title`；无修改、删除、改名。
+  - `.viberigor/specs/task-title-and-worker-timeout/spec.md`：结果「合并」。修改需求 2 条：`Task list displays video title when available`、`Stage worker jobs are bounded against hangs and fork failures`；无新增、删除、改名。
+  - `.viberigor/specs/browser-workspace/spec.md`：结果「合并」。修改需求 1 条：`Package prompts are composed locally and copied to the clipboard`；无新增、删除、改名。
+  - 自检通过：5 份正式规格均无 `## ADDED/MODIFIED/REMOVED/RENAMED Requirements` 标题、无同名需求重复、每条需求有 SHALL/MUST 与场景；同步脚本重跑均为 `already-synced`。文档回写已完成：PRD 更新 MVP 范围、R1/R2、界面状态与核心流程，R1/R2 来源列追加 `bilibili-part-selection`；`architecture.md` 更新模块表、新建任务数据流、列表/详情父标题、源链接规范化、匿名 `view`/`probe-parts` 规则、`task.json`/`TaskSummary` 字段与合并规则、`source.json`、IPC/preload 契约、实体与兼容约束；`rules/project.md` 更新链接解析/预查、任务 IPC 白名单与任务包规则；`domain-model.md` 更新「目标分 P」并新增「待选择分 P」「视频标题」；`README.md` 更新任务管理、链接解析、提示词与稳定性说明。过时描述扫描（`rg` 覆盖 `.viberigor/artifacts`、`.viberigor/rules`、`.viberigor/specs`、`README.md`、`docs`）未残留「无 `p` 一律直接按第 1 P 创建 / 不联网直接创建 / 默认 `p=1`」等旧口径（`docs/方案-视频知识速览.md` 为立项输入且已表述为「用户确认要哪几集」，未改；`roadmap.md` 仅记录首版历史拆分）。
+
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
-| 正式规格已同步 | | |
-| PR | | |
-| 合并 | | |
-| 发布 | | |
-| 发布后验证 | | |
+| 正式规格已同步 | 已同步 | 5 份正式规格（`local-task-workspace` 新增 1/修改 5、`bili23-download` 修改 2、`subtitle-evidence-package` 新增 1、`task-title-and-worker-timeout` 修改 2、`browser-workspace` 修改 1）；PRD/架构/规则/领域模型/README 已回写并扫描过时描述；提交见阶段 6 提交 |
+| PR | 未做 | 未获用户当次明确同意推送或开 PR；改动以本地 `main` 提交保存 |
+| 合并 | 未做 | 沿用现有 `main` 分支本地提交，无 PR 合并步骤；用户未要求推送、合并 |
+| 发布 | 未做 | 未获用户当次明确同意发布；`npm run make` 仅作构建验证，产物未发布 |
+| 发布后验证 | 未做 | 未发布 |
+
+本任务记下的范围外问题：`I-003` 仍为待提交，留待用户决定提交/暂缓/放弃。

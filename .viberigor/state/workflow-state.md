@@ -12,11 +12,11 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 33（L3：B 站分 P 视频无显式 `p` 时展示分 P 选择列表，并按 Bili23 风格用分 P 标题标识任务、保留视频父标题）阶段 1 提案已获确认并提交 `831dfba`；阶段 2 方案设计已完成 L3 独立工程评审（Q1–Q8 全部采纳并修订）并按用户授权以推荐默认通过方案门禁；阶段 3 规格变更与任务清单已写，按推荐默认通过门禁并提交，进入阶段 4 实现。执行段 32（L1：修复 material 阶段经 WBI `player/wbi/v2` 获取字幕时 Cookie 头未编码导致 HTTP 412/`NETWORK_ERROR`）已完成并关闭（`34de494`）。执行段 31（L3：link 阶段改走应用内 B 站 view 接口并接管 `b23.tv` 短链重定向解析）已完成阶段 1–7 并关闭（任务起点 `0804656`；阶段 1 `cab1edb`、阶段 2/3 `0804656`、阶段 4 `4987906`/`5b7d852`/`18cb362` 与任务 2.1 提交 `669caa9`、阶段 5 修复 `f7d32c5`/`459e711` 与记录 `9f62d1e`/`c6116ba`、阶段 6 `730e527`、阶段 7 归档与基线提交见本次提交）。执行段 30（L1：修复应用窗口/任务栏图标仍显示默认图标）已完成并关闭（提交 `615e9a5`）；执行段 29（L1：使用用户提供的粉色电视图标替换项目默认标识）已完成并关闭（提交 `0af9bf7`）；执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台）已完成阶段 1–7 并关闭（任务起点 `448c3a3`；阶段 1 `603e795`、阶段 2 `80c5eca`、阶段 3 `448c3a3`、阶段 4 `bda1662`/`9eaf8bc`/`f1692c5`/`fb96aa8`/`6fb5730`、阶段 5 `dd6dbf8` 与 `68212e2`、阶段 6 `130a7a4`、阶段 7 归档与基线提交 `e85124b`）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
+- 活跃执行段：执行段 33（L3：B 站分 P 视频无显式 `p` 时展示分 P 选择列表，并按 Bili23 风格用分 P 标题标识任务、保留视频父标题）阶段 1 提案已获确认并提交 `831dfba`；阶段 2 方案设计已完成 L3 独立工程评审（Q1–Q9 全部处理）并按用户授权以推荐默认通过方案门禁；阶段 3 规格变更与任务清单已写，按推荐默认通过门禁并提交；阶段 4 全部任务 1.1–3.3 已实现并提交（`8c078f1`/`ad8511c`/`68fb816`/`64fb43a`/`17a7ff2`、`d49063b`/`9166af9`/`7b9d9dd`/`f7413d7`/`b9abfe3`、`81a79f0`/`ebf24fc`）；阶段 5 全量回归（49 文件 706 通过/3 跳过）、真实匿名 `view` 核对、回退兼容验证、规格一致性与独立代码审查 0 CRITICAL/0 WARNING/2 SUGGESTION 均已修复并记录（`5826bdb`/`dff8dbc`/`7eae7a9`）；阶段 6 已同步 5 份正式规格并回写 PRD/架构/规则/领域模型/README（提交见阶段 6 提交），进入阶段 7 归档与基线更新。执行段 32（L1：修复 material 阶段经 WBI `player/wbi/v2` 获取字幕时 Cookie 头未编码导致 HTTP 412/`NETWORK_ERROR`）已完成并关闭（`34de494`）。执行段 31（L3：link 阶段改走应用内 B 站 view 接口并接管 `b23.tv` 短链重定向解析）已完成阶段 1–7 并关闭（任务起点 `0804656`；阶段 1 `cab1edb`、阶段 2/3 `0804656`、阶段 4 `4987906`/`5b7d852`/`18cb362` 与任务 2.1 提交 `669caa9`、阶段 5 修复 `f7d32c5`/`459e711` 与记录 `9f62d1e`/`c6116ba`、阶段 6 `730e527`、阶段 7 归档与基线提交见本次提交）。执行段 30（L1：修复应用窗口/任务栏图标仍显示默认图标）已完成并关闭（提交 `615e9a5`）；执行段 29（L1：使用用户提供的粉色电视图标替换项目默认标识）已完成并关闭（提交 `0af9bf7`）；执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台）已完成阶段 1–7 并关闭（任务起点 `448c3a3`；阶段 1 `603e795`、阶段 2 `80c5eca`、阶段 3 `448c3a3`、阶段 4 `bda1662`/`9eaf8bc`/`f1692c5`/`fb96aa8`/`6fb5730`、阶段 5 `dd6dbf8` 与 `68212e2`、阶段 6 `130a7a4`、阶段 7 归档与基线提交 `e85124b`）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
 
 - 分支：main。
 
-- 当前阶段与步骤（执行段 33）：阶段 1 需求澄清结论已获用户认可并提交 `831dfba`（`docs: 新增 B 站分 P 选择列表提案`）；阶段 2 `design.md` 已完成 `vr-critique` 独立工程评审（评审者 `ses_d43a29215ffefCf64Kfl8ybkXd` 返回 Q1–Q9；Q1–Q8 均已修订，Q9 采纳删除未用 `uploader?`）并按用户授权「一口气开发完，需要选择按推荐默认」通过方案门禁；阶段 3 已修订 `proposal.md` 能力清单（补 `browser-workspace` 与 `bili23-download` 新短作业超时需求）并写出 5 份能力规格变更与 `tasks.md`，按推荐默认通过阶段 3 门禁。阶段 4–7 进行中。历史执行段 25 阶段 1–7 已全部完成并关闭（阶段 1 `ad6641f`、阶段 2 `880bda7`、阶段 3 `86d51c1`、阶段 4 全部 10 任务完成、阶段 5 审查与修复完成、阶段 6 `81b415c`、阶段 7 归档并关闭）。
+- 当前阶段与步骤（执行段 33）：阶段 1 需求澄清结论已获用户认可并提交 `831dfba`（`docs: 新增 B 站分 P 选择列表提案`）；阶段 2 `design.md` 已完成 `vr-critique` 独立工程评审（评审者 `ses_d43a29215ffefCf64Kfl8ybkXd` 返回 Q1–Q9；Q1–Q8 均已修订，Q9 采纳删除未用 `uploader?`）并按用户授权「一口气开发完，需要选择按推荐默认」通过方案门禁；阶段 3 已修订 `proposal.md` 能力清单（补 `browser-workspace` 与 `bili23-download` 新短作业超时需求）并写出 5 份能力规格变更与 `tasks.md`，按推荐默认通过阶段 3 门禁；阶段 4 任务 1.1–3.3 全部完成并勾选；阶段 5 全量回归、真实匿名 `view` 核对、回退兼容验证、规格一致性与独立代码审查完成，2 条 SUGGESTION 已修复/更正（S1 记录计数、S2 `createLocalTaskPart` 非法 episode 消息）；阶段 6 正式规格同步与文档回写完成；阶段 7 归档与基线更新进行中。历史执行段 25 阶段 1–7 已全部完成并关闭（阶段 1 `ad6641f`、阶段 2 `880bda7`、阶段 3 `86d51c1`、阶段 4 全部 10 任务完成、阶段 5 审查与修复完成、阶段 6 `81b415c`、阶段 7 归档并关闭）。
 
 - 当前需求及其目录：执行段 33 活跃需求目录 `.viberigor/changes/bilibili-part-selection/`（L3，阶段 1 `change.yaml` 与 `proposal.md` 已提交 `831dfba`；阶段 2 `design.md`、阶段 3 `specs/` 与 `tasks.md` 已提交）；执行段 32 为 L1 无需求目录（`34de494`）；执行段 31 需求目录已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`（阶段 1 `cab1edb`、阶段 2/3 `0804656`、阶段 4 全部任务 1.1/1.2/1.3/2.1 完成、阶段 5 记录与独立审查两轮关闭、阶段 6 规格同步 `730e527`、阶段 7 `knowledge.md` 与基线更新）。上一变更已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-subtitle-mismatch/`；执行段 30 为 L1 无需求目录。
 
@@ -24,15 +24,15 @@
 
 - 当前阶段与步骤（执行段 31）：阶段 1–7 全部完成，执行段 31 已关闭。阶段 1 `cab1edb`；阶段 2/3 `0804656`；阶段 4 任务 1.1 `4987906`、1.2 `5b7d852`、1.3 `18cb362`、2.1 `669caa9`（检查点 1/2/3）；阶段 5 规格一致性两轮（W1 补测 `f7d32c5`，独立审查第 1 轮 WARNING 过时文档与 SUGGESTION 初始 URL 端口/userinfo 校验已修复 `459e711`、同步文档 `730e527`，第 2 轮复查无新问题 `c6116ba`），全量回归 49 文件 618 通过/3 跳过/1 基线已知 `task-lock` 失败，`npm run make` 退出 0，提交信息检查退出 0，manifest 13/13 `ok`；阶段 6 规格同步 `730e527`（`bili23-download` 删 1 增 1 改 2、`local-task-workspace` 改 3；PRD R1 来源与约束、README、方案文档更新；`I-002` 回写已修复）；阶段 7 写 `knowledge.md`、归档 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`、更新 `baseline.md`（基于 `c6116ba`，49 文件 622 项 618 通过/3 跳过/1 已知失败）。
 
-- 下一步骤：执行段 33 阶段 4 按 `tasks.md` 检查点 1→2→3 连续实现并记验证证据；阶段 5 全量回归、真实匿名 `view` 接口核对、规格一致性与独立审查；阶段 6 规格与文档同步；阶段 7 归档与基线更新。推送/PR/合并/发布未做，需用户当次明确同意；范围外问题 `I-003` 留待用户决定提交/暂缓/放弃。
+- 下一步骤：执行段 33 阶段 7 写 `knowledge.md`、用 `vr-spec-archive` 核对并归档需求目录到 `.viberigor/changes/archive/2026-12-28-bilibili-part-selection/`、用 `vr-test-baseline` 更新 `baseline.md`、复核 manifest 并关闭执行段 33。推送/PR/合并/发布未做，需用户当次明确同意；范围外问题 `I-003` 留待用户决定提交/暂缓/放弃。
 
-- 下一动作：加载 `vr-implement`，开始任务 1.1–1.5（检查点 1）。
+- 下一动作：加载 `vr-spec-archive` 与 `vr-test-baseline`，完成阶段 7。
 
-- 本任务起点提交与最近一次提交：执行段 33 起点 `34de494`（`fix(external): 编码素材请求的 Cookie 值`）；阶段 1 提案提交 `831dfba`；阶段 2/3 设计与规格提交见本次提交。
+- 本任务起点提交与最近一次提交：执行段 33 起点 `34de494`（`fix(external): 编码素材请求的 Cookie 值`）；阶段 1 提案提交 `831dfba`；阶段 4 提交 `8c078f1`/`ad8511c`/`68fb816`/`64fb43a`/`17a7ff2`/`d49063b`/`9166af9`/`7b9d9dd`/`f7413d7`/`b9abfe3`/`81a79f0`/`ebf24fc`；阶段 5 修复与记录 `5826bdb`/`dff8dbc`/`7eae7a9`；最近一次提交为阶段 6 提交（规格与文档同步）。
 
 - 阻塞与所需输入：无。用户已授权后续门禁与检查点按推荐默认连续推进；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-28 21:00:00 +08:00。
+- 最后更新时间：2026-12-28 22:10:00 +08:00。
 
 
 
@@ -1623,6 +1623,10 @@
 | S33-1 | 需求与分级 | 澄清范围、验收条件与需保留行为并获用户认可；写 `change.yaml`、`proposal.md` 并等待阶段 1 门禁确认 | vr-clarify、vr-spec-propose | 已完成 | 澄清结论已获用户认可；`change.yaml` 与 `proposal.md`（L3 C3/R3，10 条验收条件，4 项能力影响）已提交 `831dfba` | 进入阶段 2 |
 | S33-2 | 方案设计 | 写 `design.md`，完成 L3 工程评审与修订，按用户授权以推荐默认通过方案门禁 | vr-spec-propose、vr-interface-design、vr-security、vr-frontend、vr-critique、vr-module-design | 已完成 | 独立评审 Q1–Q9 已逐条处理：Q1 旧任务重试保留非空标题且 `videoTitle` 不改变指纹；Q2 统一 `createTaskFromTarget` 避免无 p/短链预查直建覆写 `created=false` 任务；Q3 补 `CreateTaskResult`/`TaskApi` 联合类型与 outcome `videoTitle`/短链 BVID 校验；Q4 `probe-parts` 专用 catch 不落 `SUBTITLE_UNREADABLE`；Q5 修正非短链选中不预查导致 link `EPISODE_NOT_FOUND` 的取舍说明；Q6 补 AC8 文档同步与扫描核对；Q7 检查点 1 同步全部 link 夹具且验 typecheck；Q8 回退验证给出夹具/临时 worktree 步骤；Q9 删除未用 `uploader?`；`design.md` 修订完成并通过方案门禁（推荐默认） | 进入阶段 3 |
 | S33-3 | 规格与任务清单 | 修订 `proposal.md` 能力清单，写 5 份 `specs/` 变更与 `tasks.md`，按推荐默认通过阶段 3 门禁 | vr-spec-propose、vr-task-breakdown | 已完成 | `proposal.md` 补 `browser-workspace` 与 `bili23-download` `probe-parts` 超时需求；写出 `local-task-workspace`、`bili23-download`、`subtitle-evidence-package`、`task-title-and-worker-timeout`、`browser-workspace` 规格变更与 3 组 11 个任务（检查点 1–3），阶段 2/3 产物一并提交 | 进入阶段 4 实现 |
+| S33-4 | 实现 | 按 `tasks.md` 检查点 1→2→3 先写失败测试再实现，逐任务记录 `verification.md` 并提交 | vr-implement、vr-verify-done | 已完成 | 任务 1.1–1.5 `8c078f1`/`ad8511c`/`68fb816`/`64fb43a`/`17a7ff2`，任务 2.1–2.5 `d49063b`/`9166af9`/`7b9d9dd`/`f7413d7`/`b9abfe3`，任务 3.1–3.3 `81a79f0`/`ebf24fc`；检查点 1–3 定向测试与 typecheck 通过；`tasks.md` 全部勾选 | 进入阶段 5 |
+| S33-5 | 回归与审查 | 全量回归、真实匿名 `view` 核对、回退兼容验证、规格一致性检查、独立代码审查，修复并记录 `verification.md` | vr-spec-verify、vr-code-review、vr-verify-done | 已完成 | 全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 49 文件 706 通过/3 跳过、lint/typecheck/`npm run make`/提交信息检查退出 0；真实 `view` 核对 `BV1fE411q7Wz` 15 页与 `BV1LpD3YsETa` 2 页逐项一致；回退兼容验证旧代码读新夹具通过；独立规格一致性与代码审查均 0 CRITICAL/0 WARNING/2 SUGGESTION（S1 计数更正、S2 非法 episode 消息修复 `dff8dbc`）；格式修复 `5826bdb`、记录 `7eae7a9`；Cookie 扫描 2273 文件 0 匹配 | 进入阶段 6 |
+| S33-6 | 交付与规格同步 | 同步 5 份正式规格，回写 PRD/架构/规则/领域模型/README 并扫描过时描述，填写变更说明/规格同步报告/交付表 | vr-spec-sync | 已完成 | 5 份正式规格合并（`local-task-workspace` 新增 1/修改 5、`bili23-download` 修改 2、`subtitle-evidence-package` 新增 1、`task-title-and-worker-timeout` 修改 2、`browser-workspace` 修改 1），自检脚本 5/5 `OK`、重跑 `already-synced`；PRD/架构/规则/领域模型/README 已回写，过时描述扫描无残留；`verification.md` 交付与规格同步报告已填；manifest 重记两项哈希并 verify 13/13 `ok`；提交见阶段 6 提交 | 进入阶段 7 |
+| S33-7 | 归档与基线 | 写 `knowledge.md`；按 `vr-spec-archive` 核对并归档需求目录；按 `vr-test-baseline` 更新 `baseline.md`；关闭执行段 33 | vr-spec-archive、vr-test-baseline | 进行中 | 待完成 | 关闭执行段 33 |
 
 ### 事件历史
 

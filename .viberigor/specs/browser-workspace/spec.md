@@ -127,7 +127,7 @@ The preload bridge MUST expose only the browser methods and `browser:state` even
 - **THEN** the settings file is not overwritten and the channel returns `SETTINGS_CORRUPT` or `SETTINGS_TOO_NEW`
 
 ### Requirement: Package prompts are composed locally and copied to the clipboard
-The application MUST render a compact one-row "任务包提示词" bar in the browser panel whenever the local renderer has an active task with a generated package, regardless of whether the active site is a preset entry or a custom entry. The bar MUST show copy progress, one small per-chunk status chip for each evidence chunk (clickable to copy that chunk), and a primary "复制第 N 块" button that always targets the next uncopied chunk in order (1→N). Clicking a chunk chip or the primary button reads the task's `package/` directory (via the trusted `packagePrompt:get` channel) and writes the composed prompt — the complete web-adapted processing rules (including knowledge compilation and report routing), the v0.6 output template, the self-check checklist, the video metadata summary, and that chunk's timestamped subtitle evidence — to the system clipboard (via the trusted `clipboard:write` channel). When all chunks are copied the bar MUST show a completed state, hide the primary button, and offer a "重来" control that clears the session's copied marks. The application MUST NOT inject text into the remote page, operate its DOM, or send anything automatically; pasting and sending remain manual user actions. Copied marks are session state and reset when the active task changes. The section MUST NOT render for remote pages or expose clipboard access to them.
+The application MUST render a compact one-row "任务包提示词" bar in the browser panel whenever the local renderer has an active task with a generated package, regardless of whether the active site is a preset entry or a custom entry. The bar MUST show copy progress, one small per-chunk status chip for each evidence chunk (clickable to copy that chunk), and a primary "复制第 N 块" button that always targets the next uncopied chunk in order (1→N). Clicking a chunk chip or the primary button reads the task's `package/` directory (via the trusted `packagePrompt:get` channel) and writes the composed prompt — the complete web-adapted processing rules (including knowledge compilation and report routing), the v0.6 output template, the self-check checklist, the video metadata summary (including the task title and, when `source.json` carries a non-empty `videoTitle` different from the title, a parent video title line), and that chunk's timestamped subtitle evidence — to the system clipboard (via the trusted `clipboard:write` channel). When all chunks are copied the bar MUST show a completed state, hide the primary button, and offer a "重来" control that clears the session's copied marks. The application MUST NOT inject text into the remote page, operate its DOM, or send anything automatically; pasting and sending remain manual user actions. Copied marks are session state and reset when the active task changes. The section MUST NOT render for remote pages or expose clipboard access to them.
 
 #### Scenario: Compact bar renders for the active task
 - **GIVEN** a task with a package of 5 chunks is open
@@ -140,6 +140,12 @@ The application MUST render a compact one-row "任务包提示词" bar in the br
 - **WHEN** the clipboard write is accepted
 - **THEN** the system clipboard contains the complete web-adapted rules, the output template, the self-check checklist, the source summary, and the full markdown of `CHUNK-001` including cue IDs and timestamps
 - **AND** chip 1 shows a copied mark, the progress shows `已复制 1/5`, and the primary button becomes `复制第 2 块`
+
+#### Scenario: Copied prompt includes parent video title for multi-part package
+- **GIVEN** a package whose `source.json` has a non-empty `videoTitle` different from `title`
+- **WHEN** the user copies a chunk
+- **THEN** the clipboard contains the task title line and the parent video title line from the package source summary
+- **AND** a legacy package without `videoTitle` copies the unchanged prompt summary without an added parent title line
 
 #### Scenario: All chunks copied offers reset
 - **GIVEN** every chunk has been copied in this session
