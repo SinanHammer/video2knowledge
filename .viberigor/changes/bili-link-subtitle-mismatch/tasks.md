@@ -2,7 +2,7 @@
 
 ## 1. 链接解析修复（检查点 CP1）
 
-- [ ] 1.1 共享 BVID 提取与 `parseLink` 合集/多 P/短链匹配
+- [x] 1.1 共享 BVID 提取与 `parseLink` 合集/多 P/短链匹配
   - Files: `src/external/bilibili-video-url.ts`（新增）、`src/external/bili23-client.ts`、`src/shared/download-contracts.ts`、`tests/unit/bili23-client.test.ts`、`tests/unit/download-contracts.test.ts`
   - Steps: 先写失败的测试：
     - 合集夹具（顶层 `title` 为合集名、eps 含多个不同 BVID、目标 BVID 在 `number=11`/`duration=1684`/`title` 为视频标题）：输入 `https://www.bilibili.com/video/BV1QnPszSEq5?p=1` 返回目标 BVID、目标标题、1684、`episodeNumber=1`；

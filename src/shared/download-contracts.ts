@@ -73,8 +73,9 @@ const DOWNLOAD_ERROR_TABLE: Record<string, DownloadErrorInfo> = {
   LINK_PARSE_FAILED: {
     code: 'LINK_PARSE_FAILED',
     needsUser: false,
-    message: '解析视频信息失败，链接可能失效或返回内容异常。',
-    retryAction: '检查网络与 bili23 配置后重试。',
+    message: '解析视频信息失败，链接可能失效、指向合集或返回内容异常。',
+    retryAction:
+      '检查网络与 bili23 配置，使用完整视频链接（含目标 BV 号）后重试。',
   },
   EPISODE_NOT_FOUND: {
     code: 'EPISODE_NOT_FOUND',

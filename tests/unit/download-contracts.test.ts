@@ -170,6 +170,14 @@ describe('download contracts', () => {
     );
   });
 
+  it('guides LINK_PARSE_FAILED retries toward a complete video link (spec: Link stage)', () => {
+    const info = getDownloadError('LINK_PARSE_FAILED');
+    expect(info?.needsUser).toBe(false);
+    expect(info?.message).toContain('合集');
+    expect(info?.retryAction).toContain('完整视频链接');
+    expect(info?.retryAction).toContain('BV');
+  });
+
   it('gives single-line actionable install guidance when bili23 is missing', () => {
     const info = getDownloadError('BILI23_NOT_FOUND');
     expect(info?.needsUser).toBe(false);

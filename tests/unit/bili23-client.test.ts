@@ -307,6 +307,225 @@ describe('bili23 client', () => {
       }
     });
 
+    it('selects a collection target by input BVID instead of global episode number (spec: Collection target is selected by input BVID)', async () => {
+      const collectionJson = JSON.stringify({
+        title: '合集：古墓.风水',
+        uploader: '',
+        category: '知识',
+        episodes: [
+          {
+            number: 1,
+            title: '合集第一集',
+            duration: 2075,
+            bvid: 'BV1QS3TzHEca',
+            cid: 30823288663,
+          },
+          {
+            number: 11,
+            title: '秦始皇真的是暴君吗？',
+            duration: 1684,
+            bvid: 'BV1QnPszSEq5',
+            cid: 36496805631,
+          },
+          {
+            number: 12,
+            title: '合集第十二集',
+            duration: 900,
+            bvid: 'BV1Other000001',
+            cid: 999,
+          },
+        ],
+      });
+      const client = createClient({ env: { FAKE_STDOUT: collectionJson } });
+      const result = await client.parseLink(
+        'https://www.bilibili.com/video/BV1QnPszSEq5?p=1',
+        1,
+      );
+      expect(result).toEqual({
+        ok: true,
+        title: '秦始皇真的是暴君吗？',
+        uploader: '',
+        durationSeconds: 1684,
+        bvid: 'BV1QnPszSEq5',
+        episodeNumber: 1,
+      });
+    });
+
+    it('selects the requested part among multiple episodes with the same input BVID and rejects out-of-range parts (spec: Multi-part video selects the requested part by input BVID)', async () => {
+      const multiPart = createClient({ env: { FAKE_STDOUT: PARSE_JSON } });
+      const second = await multiPart.parseLink(
+        'https://www.bilibili.com/video/BV12345678901?p=2',
+        2,
+      );
+      expect(second).toEqual({
+        ok: true,
+        title: '测试视频',
+        uploader: 'UP主',
+        durationSeconds: 300,
+        bvid: 'BV12345678901',
+        episodeNumber: 2,
+      });
+      const outOfRange = await multiPart.parseLink(
+        'https://www.bilibili.com/video/BV12345678901?p=3',
+        3,
+      );
+      expect(outOfRange.ok).toBe(false);
+      if (!outOfRange.ok) {
+        expect(outOfRange.error.code).toBe('EPISODE_NOT_FOUND');
+      }
+    });
+
+    it('rejects a part number beyond a single matched episode with EPISODE_NOT_FOUND', async () => {
+      const single = JSON.stringify({
+        title: '单 P 视频',
+        uploader: 'UP主',
+        episodes: [
+          {
+            number: 1,
+            title: '正片',
+            duration: 120,
+            bvid: 'BV12345678901',
+            cid: 111,
+          },
+        ],
+      });
+      const client = createClient({ env: { FAKE_STDOUT: single } });
+      const result = await client.parseLink(
+        'https://www.bilibili.com/video/BV12345678901?p=2',
+        2,
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('EPISODE_NOT_FOUND');
+      }
+    });
+
+    it('fails with LINK_PARSE_FAILED when no parsed episode matches the input BVID', async () => {
+      const otherVideo = JSON.stringify({
+        title: '另一个视频',
+        uploader: 'UP主',
+        episodes: [
+          {
+            number: 1,
+            title: '别的视频',
+            duration: 100,
+            bvid: 'BV1QS3TzHEca',
+            cid: 222,
+          },
+        ],
+      });
+      const client = createClient({ env: { FAKE_STDOUT: otherVideo } });
+      const result = await client.parseLink(
+        'https://www.bilibili.com/video/BV1QnPszSEq5?p=1',
+        1,
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('LINK_PARSE_FAILED');
+      }
+    });
+
+    it('fails with LINK_PARSE_FAILED when the matched episode has invalid fields', async () => {
+      const invalid = JSON.stringify({
+        title: '合集',
+        uploader: '',
+        episodes: [
+          {
+            number: 5,
+            title: '',
+            duration: 100,
+            bvid: 'BV1QnPszSEq5',
+            cid: 333,
+          },
+          {
+            number: 6,
+            title: '另一集',
+            duration: 200,
+            bvid: 'BV1Other000001',
+            cid: 444,
+          },
+        ],
+      });
+      const client = createClient({ env: { FAKE_STDOUT: invalid } });
+      const result = await client.parseLink(
+        'https://www.bilibili.com/video/BV1QnPszSEq5?p=1',
+        1,
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('LINK_PARSE_FAILED');
+      }
+    });
+
+    it('fails with LINK_PARSE_FAILED when a short link resolves to a collection with multiple BVIDs (spec: Short link to a collection fails without guessing)', async () => {
+      const collection = JSON.stringify({
+        title: '合集',
+        uploader: '',
+        episodes: [
+          {
+            number: 1,
+            title: '第一集',
+            duration: 2075,
+            bvid: 'BV1QS3TzHEca',
+            cid: 111,
+          },
+          {
+            number: 2,
+            title: '第二集',
+            duration: 1684,
+            bvid: 'BV1QnPszSEq5',
+            cid: 222,
+          },
+        ],
+      });
+      const client = createClient({ env: { FAKE_STDOUT: collection } });
+      const result = await client.parseLink('https://b23.tv/abc123', 1);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('LINK_PARSE_FAILED');
+        expect(result.error.retryAction).toContain('完整视频链接');
+      }
+    });
+
+    it('keeps number-based matching for a short link resolving to a single BVID (spec: Short link to one video keeps existing matching)', async () => {
+      const client = createClient({ env: { FAKE_STDOUT: PARSE_JSON } });
+      const result = await client.parseLink('https://b23.tv/abc123', 2);
+      expect(result).toEqual({
+        ok: true,
+        title: '测试视频',
+        uploader: 'UP主',
+        durationSeconds: 300,
+        bvid: 'BV12345678901',
+        episodeNumber: 2,
+      });
+    });
+
+    it('keeps the top-level title for a non-collection episode even when the episode title differs', async () => {
+      const single = JSON.stringify({
+        title: '顶层视频标题',
+        uploader: 'UP主',
+        episodes: [
+          {
+            number: 1,
+            title: '分 P 标题',
+            duration: 99,
+            bvid: 'BV12345678901',
+            cid: 111,
+          },
+        ],
+      });
+      const client = createClient({ env: { FAKE_STDOUT: single } });
+      const result = await client.parseLink(
+        'https://www.bilibili.com/video/BV12345678901?p=1',
+        1,
+      );
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.title).toBe('顶层视频标题');
+        expect(result.episodeNumber).toBe(1);
+      }
+    });
+
     it('maps non-zero parse exits through the shared table (spec R2: BILI23_OTHER)', async () => {
       const client = createClient({ env: { FAKE_EXIT: '70' } });
       const result = await client.parseLink('https://example.com', 1);

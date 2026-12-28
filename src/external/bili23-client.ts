@@ -12,6 +12,7 @@ import {
   type DownloadErrorInfo,
   type DownloadStageName,
 } from '../shared/download-contracts.js';
+import { extractBilibiliVideoBvid } from './bilibili-video-url.js';
 import {
   fetchWbiKeys as fetchWbiKeysFromNav,
   type WbiKeys,
@@ -252,28 +253,60 @@ export class Bili23Client {
     ) {
       return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
     }
-    const episode = episodes.find(
-      (entry) => isRecord(entry) && entry.number === episodeNumber,
-    );
+    const distinctBvids = new Set<string>();
+    for (const entry of episodes) {
+      if (
+        isRecord(entry) &&
+        typeof entry.bvid === 'string' &&
+        entry.bvid.length > 0
+      ) {
+        distinctBvids.add(entry.bvid);
+      }
+    }
+    const isCollection = distinctBvids.size > 1;
+    const inputBvid = extractBilibiliVideoBvid(source);
+    let episode: unknown;
+    if (inputBvid !== null) {
+      const matches = episodes.filter(
+        (entry) => isRecord(entry) && entry.bvid === inputBvid,
+      );
+      if (matches.length === 0) {
+        return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
+      }
+      if (
+        !Number.isInteger(episodeNumber) ||
+        episodeNumber < 1 ||
+        episodeNumber > matches.length
+      ) {
+        return this.wrap(getDownloadError('EPISODE_NOT_FOUND')!, run);
+      }
+      episode = matches[episodeNumber - 1];
+    } else {
+      if (isCollection) {
+        return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
+      }
+      const matches = episodes.filter(
+        (entry) => isRecord(entry) && entry.number === episodeNumber,
+      );
+      if (matches.length === 0) {
+        return this.wrap(getDownloadError('EPISODE_NOT_FOUND')!, run);
+      }
+      episode = matches[0];
+    }
     if (
       !isRecord(episode) ||
       typeof episode.title !== 'string' ||
+      episode.title.length === 0 ||
       typeof episode.bvid !== 'string' ||
+      episode.bvid.length === 0 ||
       typeof episode.duration !== 'number' ||
       !Number.isFinite(episode.duration)
     ) {
-      if (
-        episodes.some(
-          (entry) => isRecord(entry) && entry.number === episodeNumber,
-        )
-      ) {
-        return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
-      }
-      return this.wrap(getDownloadError('EPISODE_NOT_FOUND')!, run);
+      return this.wrap(getDownloadError('LINK_PARSE_FAILED')!, run);
     }
     return {
       ok: true,
-      title,
+      title: isCollection ? episode.title : title,
       uploader,
       durationSeconds: episode.duration,
       bvid: episode.bvid,
