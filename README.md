@@ -35,8 +35,8 @@
 - 支持重命名、删除任务、刷新视频信息
 
 ### 2. 环境检查与链接解析
-- 调用 `bili23 --version`、`config path`、`parse --json`
-- 配置缺失时自动初始化；解析前刷新 WBI key
+- 环境阶段调用 `bili23 --version`、`config path`，配置缺失时自动初始化
+- `link` 阶段由应用内匿名调用 B 站 `view` 接口解析视频信息；`b23.tv` 短链经应用内 HTTPS 重定向展开，不调用 `bili23 parse`，也不为解析改写 `config.json`
 - 未安装 `bili23` 时，任务详情给出安装与登录指引
 
 ### 3. 应用内登录
@@ -85,7 +85,7 @@
 |------|------|
 | 应用形态 | Electron 45 + TypeScript + Vite 桌面应用 |
 | 架构 | 主进程编排任务，worker 执行外部调用与重活 |
-| 下载与解析 | 环境检查/链接解析用外部 `bili23` 3.0.0 CLI；素材下载由应用内 `src/external` 直接调用 B 站 WBI 接口，本机 `ffmpeg` 合并音视频 |
+| 下载与解析 | 环境检查用外部 `bili23` 3.0.0 CLI；链接解析与短链展开由应用内 `src/external` 匿名调用 B 站 `view` 接口与 HTTPS 重定向；素材下载由应用内 `src/external` 直接调用 B 站 WBI 接口，本机 `ffmpeg` 合并音视频 |
 | 处理层 | 本地证据包（固定 7 文件 `package/`、网页适配版处理规则、模板与自检清单）＋网页 AI 人工粘贴处理 |
 | 交互层 | 应用内置浏览器面板，可打开 DeepSeek、元宝等预设站点或任意 HTTPS 地址（仅人工登录/操作，不自动抓取 DOM、不自动发送） |
 
@@ -110,7 +110,7 @@
 
 | 依赖 | 说明 |
 |------|------|
-| `bili23` CLI | `pip install bili23-downloader`（环境检查与链接解析依赖，需命令行可运行 `bili23 --version`） |
+| `bili23` CLI | `pip install bili23-downloader`（环境检查依赖，需命令行可运行 `bili23 --version`） |
 | FFmpeg | 需在 `PATH` 中，用于合并 DASH 音视频 |
 | 登录 | 优先使用应用内扫码登录，或在外部运行 `bili23 --no-color login qr` |
 

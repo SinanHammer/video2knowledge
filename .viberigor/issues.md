@@ -18,7 +18,8 @@
 
 ## I-002 bili23 3.0.0 parse 单 P 视频抛 AttributeError，link 阶段失败
 
-- 状态：待提交
+- 状态：已修复（bili-link-view-parse）
+- 修复：`link` 阶段与 `b23.tv` 短链探测改由应用内 `src/external/bili-link-client.ts` 匿名调用 B 站 `x/web-interface/view` 并经 HTTPS 重定向展开，不再调用 `bili23 parse`；单 P 视频可正常解析，见 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/verification.md`。
 - 严重程度：中
 - 发现于：2026-12-27，任务管理增删改与 B 站分类元数据，阶段 1，提交 abc8667
 - 位置：`src/external/bili23-client.ts:227`（`parseLink` 调用 `bili23 parse <source> --json`）；外部 bili23 3.0.0 包内 `src/util/parse/episode/video.py:38`（`single_parser` 使用 `Translator.EPISODE_TYPE("USER_UPLOADS")`）

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义通过外部 `bili23` 3.0.0 CLI 驱动 environment/link 阶段、通过应用内媒体模块完成 material 阶段的行为：环境探测与凭据预检、链接解析元数据落盘、目标分 P 下载到独立 attempt 目录、产物差集校验与 SHA-256 清单、退出码到稳定错误码的映射，以及失败可见、会话内重试与凭据信任边界。
+定义通过外部 `bili23` 3.0.0 CLI 驱动 environment 阶段、通过应用内链接客户端完成 link 阶段、通过应用内媒体模块完成 material 阶段的行为：环境探测与凭据预检、链接解析与 `b23.tv` 短链展开的元数据落盘、目标分 P 下载到独立 attempt 目录、产物差集校验与 SHA-256 清单、退出码到稳定错误码的映射，以及失败可见、会话内重试与凭据信任边界。
 
 ## Requirements
 
@@ -29,73 +29,45 @@ The application SHALL run `bili23 --version` and `bili23 --no-color config path`
 - **GIVEN** `bili23 --version` exits 0 but the output does not match `bili23 <semver>`
 - **WHEN** the environment stage runs
 - **THEN** the stage becomes `failed` with code `BILI23_VERSION_UNKNOWN`
-### Requirement: WBI keys are refreshed before parse and for material download
-Before invoking `bili23 parse`, the application SHALL fetch the current WBI keys from `https://api.bilibili.com/x/web-interface/nav` (the nav response may report business code `-101` while still carrying `data.wbi_img`) and persist `img_key` and `sub_key` into bili23's `config.json` resolved by `bili23 --no-color config path`, preserving all other existing fields via an atomic replace. The environment probe and link-stage sync MUST NOT read, modify, or display `cookie.json` content or display config values. The material downloader SHALL also fetch current WBI keys from the same nav endpoint to sign its video-info (`x/web-interface/wbi/view`), playurl (`x/player/wbi/playurl`), and subtitle player-info (`x/player/wbi/v2`) requests, falling back to `img_key`/`sub_key` already stored in `config.json` when nav is unavailable. If the link-stage nav request or config write fails, it MUST continue invoking bili23 without failing the stage on the sync error itself.
-
-#### Scenario: Missing WBI keys are added before parse
-- **GIVEN** `config.json` exists without `img_key` or `sub_key`
-- **WHEN** the link stage (or short-link probe) invokes parse
-- **THEN** the application fetches nav, writes `img_key` and `sub_key` alongside the existing config fields, and then runs `bili23 --no-color parse "<canonicalUrl>" --json`
-
-#### Scenario: Material download signs API requests with WBI keys
-- **GIVEN** the material stage runs for a target episode
-- **WHEN** it requests video info, playurl, and subtitle player info
-- **THEN** all three `api.bilibili.com` URLs contain `wts` and `w_rid` signed with keys obtained from nav (or the `config.json` fallback)
-- **AND** the subtitle player-info request carries `bvid` and the target `cid`
-
-#### Scenario: WBI refresh failure does not block bili23 parse invocation
-- **GIVEN** the nav request fails or returns no `wbi_img`
-- **WHEN** the link stage invokes parse
-- **THEN** the existing `config.json` is left unchanged and bili23 is still invoked so its exit code determines the stage outcome
 ### Requirement: Link stage persists metadata or fails without partial writes
-The application SHALL call `bili23 --no-color parse "<canonicalUrl>" --json` in the link stage. When the input is an HTTPS Bilibili video URL (`www.bilibili.com`, `bilibili.com`, or `m.bilibili.com`, path `/video/<BV...>`) the application MUST extract the input BVID and select the target from the parse result's `episodes` whose `bvid` equals that input BVID, using the requested episode number as a 1-based index within the matching entries; when no episode matches the input BVID it MUST fail with `LINK_PARSE_FAILED`, and when the requested index is out of range (including a single-match video with `p > 1`) it MUST fail with `EPISODE_NOT_FOUND`. For inputs where no BVID can be extracted (such as `b23.tv` short links), a parse result whose episodes contain more than one distinct BVID MUST fail with `LINK_PARSE_FAILED` without guessing; a result with at most one distinct BVID SHALL keep matching episodes by `entry.number`. When the parse result contains multiple distinct BVIDs (a collection), the persisted title MUST be the selected episode's `title`; otherwise it SHALL remain the top-level `title`. On exit 0 with all required episode fields present, it MUST persist title, uploader, duration and the target episode number and bvid into `task.json.source` and mark the stage `succeeded`. It MUST NOT write partial metadata when the parse fails or required fields are missing. `LINK_PARSE_FAILED` guidance MUST tell the user to check network/bili23 configuration and use a complete video link containing the target BVID.
+The application SHALL request `https://api.bilibili.com/x/web-interface/view?bvid=<BVID>` anonymously (no Cookie header, fixed User-Agent/Referer/Accept headers) in the link stage and MUST NOT invoke `bili23 parse`. It MUST require `code === 0`, an object `data`, `data.bvid` strictly equal to the requested BVID, non-empty `data.title`, and a non-empty `data.pages` array of objects; the target page is the entry whose `page` equals the requested episode number and MUST have a numeric `cid`, with finite positive duration from that page (or `data.duration` when page duration is absent) and uploader from `data.owner.name` (empty string when absent). A structurally valid `pages` array without the target page (including `p > 1` on a single-page video) MUST fail with `EPISODE_NOT_FOUND`; missing/malformed pages, identity/title mismatch, invalid target fields, HTTP/API failures map to `LINK_PARSE_FAILED`; network failures map to `NETWORK_ERROR`. On success it MUST persist the target video's own `title`, uploader, duration, BVID and requested episode number and mark the stage `succeeded`, without writing partial metadata on failure. `LINK_PARSE_FAILED` guidance MUST tell the user to check link validity/accessibility or use a complete video link containing the target BVID.
 
 #### Scenario: Metadata persisted on success
-- **GIVEN** the parse result contains episodes with `number`, `title`, `duration`, `bvid` and the target episode exists
+- **GIVEN** the view response has `code=0`, matching `bvid`, title, owner name, and a target page with valid `cid` and duration
 - **WHEN** the link stage runs
 - **THEN** `task.json.source` contains the parsed title, uploader, duration and episode number/bvid
 - **AND** the stage becomes `succeeded`
 
-#### Scenario: Collection target is selected by input BVID
-- **GIVEN** the input is `https://www.bilibili.com/video/BV1QnPszSEq5?p=1`, the parse result's top-level title is a collection name, and its episodes contain multiple distinct BVIDs with the target BVID at a global `number` other than 1 (for example `number=11`, `duration=1684`)
+#### Scenario: Single-page video no longer depends on bili23 parse
+- **GIVEN** `BV1E7wtzaEdq?p=1` has a view response with `pages` containing only page 1, duration 1951, uploader `马克的技术工作坊`
 - **WHEN** the link stage runs
-- **THEN** `task.json.source` records the target BVID, its duration, its episode title, and the requested episode number 1
-- **AND** it does not record the first collection episode's BVID/title or the collection title
+- **THEN** the stage succeeds with `bvid=BV1E7wtzaEdq`, `episodeNumber=1`, `durationSeconds=1951` and that uploader
+- **AND** no `bili23 parse` invocation occurs
 
-#### Scenario: Multi-part video selects the requested part by input BVID
-- **GIVEN** the parse result contains multiple episodes with the input BVID and the requested episode number is 2
+#### Scenario: Collection target uses its own BVID title
+- **GIVEN** the input is `https://www.bilibili.com/video/BV1QnPszSEq5?p=1` and the view response is for `BV1QnPszSEq5` with its own title and page 1 duration 1684
 - **WHEN** the link stage runs
-- **THEN** the second matching episode's duration and BVID are persisted with episode number 2
-- **AND** requesting an episode number beyond the matching entries fails with `EPISODE_NOT_FOUND`
+- **THEN** `task.json.source` records `BV1QnPszSEq5`, its own title, duration 1684, and episode number 1
+- **AND** it does not record another collection episode's BVID/title or a collection name
 
-#### Scenario: Parse result missing the input BVID fails without guessing
-- **GIVEN** the input URL contains a BVID that appears in none of the parsed `episodes`
+#### Scenario: Multi-part video selects page by number
+- **GIVEN** the view response has pages 1, 2, 3 and the requested episode number is 2
 - **WHEN** the link stage runs
-- **THEN** the stage becomes `failed` with code `LINK_PARSE_FAILED`
-- **AND** no metadata is written
+- **THEN** page 2's duration and `cid` are selected and episode number 2 is persisted
+- **AND** requesting an episode number absent from `pages` fails with `EPISODE_NOT_FOUND`
 
-#### Scenario: Short link to a collection fails without guessing
-- **GIVEN** the input cannot yield a BVID (for example a `b23.tv` short link) and the parse result contains episodes with more than one distinct BVID
-- **WHEN** the short-link probe or link stage runs
-- **THEN** it fails with code `LINK_PARSE_FAILED` whose retry guidance instructs using a complete video link
-- **AND** no task is created pointing at an arbitrary collection episode
-
-#### Scenario: Short link to one video keeps existing matching
-- **GIVEN** the input cannot yield a BVID and the parse result contains episodes with at most one distinct BVID
-- **WHEN** the short-link probe or link stage runs
-- **THEN** the episode whose `number` equals the requested episode number is selected and the stage succeeds when fields are valid
-- **AND** if no episode has that number it fails with `EPISODE_NOT_FOUND`
-
-#### Scenario: Parse failure leaves metadata unwritten
-- **GIVEN** the parse call exits non-zero with code 4, or stdout is not valid JSON, or required fields are missing
+#### Scenario: Invalid view response fails without partial metadata
+- **GIVEN** the view response has a BVID mismatch, empty title, missing/empty/malformed `pages`, non-numeric target `cid`, non-positive/missing duration, non-2xx HTTP status, API code other than 0, or invalid JSON
 - **WHEN** the link stage runs
 - **THEN** the stage becomes `failed` with code `LINK_PARSE_FAILED`
-- **AND** `task.json.source` title/uploader/duration are unchanged (no partial metadata)
+- **AND** `task.json.source` title/uploader/duration remain unchanged
 
-#### Scenario: Unrecognized exit code maps to BILI23_OTHER
-- **GIVEN** the parse call exits 70 or another unmapped non-zero code
+#### Scenario: Network failure maps to NETWORK_ERROR
+- **GIVEN** the view request fails to connect or times out
 - **WHEN** the link stage runs
-- **THEN** the stage becomes `failed` with code `BILI23_OTHER`
+- **THEN** the stage becomes `failed` with code `NETWORK_ERROR`
+- **AND** no partial metadata is written
+
 ### Requirement: Material downloader fetches the target episode into an isolated attempt directory
 The application SHALL download the target episode itself through `src/external/bili-material-client.ts` (the `bili23` 3.0.0 CLI `download` command is not used). It SHALL resolve the config directory via `bili23 --no-color config path`, read `cookie.json` only inside the external layer to authenticate `https://api.bilibili.com` requests, and MUST NOT display, log, or export any Cookie value. It SHALL request `x/web-interface/wbi/view` for the canonical BVID, fail with `DOWNLOAD_FAILED` before requesting playurl or downloading when the view response carries a non-empty `bvid` different from the requested BVID, locate the page whose `page` equals the target episode number (`EPISODE_NOT_FOUND` when absent), request `x/player/wbi/playurl` with `qn=80`, `fnval=4048`, `fnver=0`, `fourk=1`, select the highest available DASH video id at most 80 (preferring `avc1`) and the highest audio id, download the streams over HTTPS from `*.bilivideo.com`/`*.hdslb.com`/`*.bilibili.com` hosts with backup-URL failover and no Cookie header, merge them with the local `ffmpeg` binary into `video.mp4` (`FFMPEG_MISSING` when ffmpeg is unavailable), request subtitle tracks from the WBI-signed `x/player/wbi/v2` endpoint with `bvid` and the target `cid`, verify the player response's `data.cid` equals the target `cid` and its `data.bvid` equals the target `bvid` before trusting any tracks, parse each listed track's `body[{from,to,content}]` using the existing HTTPS subtitle host allowlist, and convert available tracks to SRT files named with `ai-`/`human-` and the language code and write `video.nfo`. When `data.cid` or `data.bvid` is missing or mismatched, when a listed track's subtitle body has no valid cues, or when the maximum cue end time (`lastCueEnd`) is outside `[durationSeconds * 0.5 - 60, durationSeconds + 60]` for a finite positive target page duration, the material stage MUST fail with `SUBTITLE_MISMATCH` and MUST NOT write any `.srt` or `video.nfo`; all listed tracks MUST be validated before any subtitle file is written. When the player response has `code=0` and no subtitle tracks, the material stage SHALL still succeed without subtitle files. Missing or rejected credentials MUST fail with `CREDENTIALS_REQUIRED` (`needsUser:true`); authentication error codes `-101`/`-2`/`-111` from the player API map to `CREDENTIALS_REQUIRED`, network failures map to `NETWORK_ERROR`, disk exhaustion to `DISK_FULL`, and other API/content/download failures to `DOWNLOAD_FAILED`. It MUST NOT download other episodes, danmaku, or cover images, and on retry MUST use a new attempt directory without modifying previous attempt directories.
 
@@ -187,15 +159,15 @@ The application MUST verify download results by diffing an attempt-directory sna
 - **WHEN** verification completes
 - **THEN** the stage becomes `failed` with code `ARTIFACT_UNREADABLE` and no `current` artifact is written for it
 ### Requirement: CLI exit codes map to stable error codes and next actions
-The application MUST map CLI exit codes independently of the specific command: 0 success; 3 `DOWNLOAD_CANCELLED`; 4 `LINK_PARSE_FAILED`; 5 `CREDENTIALS_REQUIRED` with `needs_user` and `bili23 --no-color login qr` guidance; 6 `NETWORK_ERROR`; 7 `DISK_FULL`; 8 `FFMPEG_MISSING`; 9 `CONFIG_ERROR`; 70 or any unknown code `BILI23_OTHER`. Each mapping carries a stable machine code, a user message and a retry action, and the application MUST NOT report success for a non-zero exit.
+For remaining `bili23` CLI calls (environment version/config probing), the application MUST map CLI exit codes independently of the specific command: 0 success; 3 `DOWNLOAD_CANCELLED`; 4 `LINK_PARSE_FAILED`; 5 `CREDENTIALS_REQUIRED` with `needs_user` and `bili23 --no-color login qr` guidance; 6 `NETWORK_ERROR`; 7 `DISK_FULL`; 8 `FFMPEG_MISSING`; 9 `CONFIG_ERROR`; 70 or any unknown code `BILI23_OTHER`. Each mapping carries a stable machine code, a user message and a retry action, and the application MUST NOT report success for a non-zero exit.
 
-#### Scenario: Exit 5 waits for login on any command
-- **GIVEN** the parse or download call exits 5
+#### Scenario: Exit 5 waits for login on a remaining CLI call
+- **GIVEN** a remaining `bili23` CLI call exits 5
 - **WHEN** the stage finishes
 - **THEN** the stage becomes `needs_user` with code `CREDENTIALS_REQUIRED` and the login guidance retry action
 
 #### Scenario: Network error maps to NETWORK_ERROR
-- **GIVEN** the call exits 6
+- **GIVEN** a remaining `bili23` CLI call exits 6
 - **WHEN** the stage finishes
 - **THEN** the stage becomes `failed` with code `NETWORK_ERROR` and a retry action
 
@@ -321,3 +293,17 @@ The application SHALL check only for the existence of `bili23`'s `config.json` a
 - **GIVEN** `config.json` exists but `cookie.json` does not
 - **WHEN** the environment probe runs
 - **THEN** the stage becomes `needs_user` with code `CREDENTIALS_MISSING` whose `retryAction` includes `bili23 --no-color login qr`
+
+### Requirement: Material download refreshes WBI keys and falls back to config
+The material downloader SHALL fetch current WBI keys from `https://api.bilibili.com/x/web-interface/nav` (the nav response may report business code `-101` while still carrying `data.wbi_img`) to sign its `x/web-interface/wbi/view`, `x/player/wbi/playurl`, and `x/player/wbi/v2` requests, falling back to `img_key`/`sub_key` already stored in bili23's `config.json` resolved by `bili23 --no-color config path` when nav is unavailable. The environment probe and link stage MUST NOT fetch WBI keys, read, modify, or display `cookie.json` content, or display config values.
+
+#### Scenario: Material download signs API requests with WBI keys
+- **GIVEN** the material stage runs for a target episode
+- **WHEN** it requests video info, playurl, and subtitle player info
+- **THEN** all three `api.bilibili.com` URLs contain `wts` and `w_rid` signed with keys obtained from nav (or the `config.json` fallback)
+- **AND** the subtitle player-info request carries `bvid` and the target `cid`
+
+#### Scenario: Link stage does not touch WBI keys or bili23 config
+- **GIVEN** `config.json` exists without `img_key` or `sub_key`
+- **WHEN** the link stage or short-link probe runs
+- **THEN** the application does not fetch nav WBI keys and does not modify `config.json`

@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Supported video identifiers are normalized locally
-The application SHALL normalize a BV identifier or supported bilibili.com video URL to `https://www.bilibili.com/video/<BVID>?p=<N>` without using network access, and SHALL expand a `b23.tv` short link through a temporary `bili23` parse probe performed before task creation to obtain the same canonical form.
+The application SHALL normalize a BV identifier or supported bilibili.com video URL to `https://www.bilibili.com/video/<BVID>?p=<N>` without using network access, and SHALL expand a `b23.tv` short link through an application-internal HTTPS redirect probe performed before task creation to obtain the same canonical form. Short-link probing MUST NOT send Cookie, MUST follow at most 5 HTTPS redirects only to `b23.tv` or supported bilibili.com hosts, and MUST derive the BVID from the final `/video/<BV...>` URL. The episode number priority MUST be the short link's explicit `p`, then the redirect URL's `p`, then `1`.
 
 #### Scenario: BV identifier without episode
 - **GIVEN** a configured task root
@@ -20,23 +20,23 @@ The application SHALL normalize a BV identifier or supported bilibili.com video 
 - **THEN** the canonical URL is `https://www.bilibili.com/video/BV12345678901?p=2`
 
 #### Scenario: Short link is expanded by the probe
-- **GIVEN** a configured task root and a `bili23` parse probe that returns the target video's `bvid`
+- **GIVEN** a configured task root and an HTTPS `b23.tv` redirect probe that resolves to a Bilibili video URL with BVID and page
 - **WHEN** the user submits `https://b23.tv/<code>?p=2`
 - **THEN** the canonical URL is `https://www.bilibili.com/video/<BVID>?p=2`, where the episode number comes from the short link's `p` query parameter
-- **AND** a short link without `p` resolves to `p=1`
+- **AND** a short link without `p` uses the redirect URL's `p`, or `p=1` when the redirect URL has no `p`
+- **AND** the probe succeeds only after the anonymous view endpoint confirms the video and target page exist
 
-Short links are recognized only with the `https:` scheme; an `http://b23.tv/...` URL is rejected as an unsupported host.
 ### Requirement: Unsupported or ambiguous inputs are rejected
-The application MUST reject empty input, `av` identifiers, unsupported hosts, multiple `p` parameters, and non-positive `p` values with stable machine-readable error codes. A `b23.tv` short link is accepted and resolved by probe; probe failures return stable link or environment error codes and do not create a task.
+The application MUST reject empty input, `av` identifiers, unsupported hosts, multiple `p` parameters, and non-positive `p` values with stable machine-readable error codes. A `b23.tv` short link is accepted and resolved by the application-internal redirect probe; probe failures return stable link, network, or episode error codes and do not create a task.
 
 #### Scenario: Empty input
 - **WHEN** the user submits only whitespace
 - **THEN** the application shows `EMPTY_INPUT` and does not create a task
 
 #### Scenario: Short link probe failure
-- **GIVEN** the `bili23` parse probe fails (exit 4, exit 6, missing CLI, or unusable JSON)
+- **GIVEN** the `b23.tv` redirect or view probe fails (network failure, non-whitelisted or invalid redirect, missing BVID, invalid view response, or absent target page)
 - **WHEN** the user submits a `b23.tv` URL
-- **THEN** the application shows the mapped error code (`LINK_PARSE_FAILED`, `NETWORK_ERROR`, or `BILI23_NOT_FOUND`)
+- **THEN** the application shows the mapped error code (`NETWORK_ERROR` for network/timeout failures, `LINK_PARSE_FAILED` for invalid redirect/view data, or `EPISODE_NOT_FOUND` for an absent target page)
 - **AND** no task directory or task record is created
 
 #### Scenario: Invalid short-link episode parameter
@@ -104,7 +104,7 @@ If a task directory contains invalid JSON or a future schemaVersion, the applica
 - **THEN** the response is `ROOT_UNAVAILABLE` and no task is reported as corrupt or future-version and no file is moved
 
 ### Requirement: Task scaffold performs no external work
-Creating a task MUST NOT itself invoke `bili23`, open remote pages, read Bilibili Cookie, process subtitles, create evidence packages, or start business child processes. Stage execution for environment, link and material is separate orchestration behavior that starts after the creation call has returned.
+Creating a task from a BV identifier or complete bilibili.com URL MUST NOT itself invoke `bili23`, open remote pages, read Bilibili Cookie, process subtitles, create evidence packages, or start business child processes. For a `b23.tv` URL, only the pre-record anonymous HTTPS redirect/view probe runs before creation; stage execution for environment, link and material is separate orchestration behavior that starts after the creation call has returned.
 
 #### Scenario: Creation call performs no external invocation
 - **WHEN** the user creates a valid task from a BV identifier or a bilibili.com URL
@@ -112,7 +112,7 @@ Creating a task MUST NOT itself invoke `bili23`, open remote pages, read Bilibil
 
 #### Scenario: Short link probe precedes the record
 - **WHEN** the user creates a task from a `b23.tv` URL
-- **THEN** the probe runs before any task record or directory exists
+- **THEN** the anonymous HTTPS redirect/view probe runs before any task record or directory exists
 - **AND** a failed probe leaves no task directory or task record
 
 #### Scenario: Creation with an unavailable root returns ROOT_UNAVAILABLE
