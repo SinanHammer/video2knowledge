@@ -24,8 +24,8 @@
 
 1. **按输入 URL 的 BVID 定位目标条目**
    - `parseLink` 从输入 B 站视频 URL 提取 BVID，在 `episodes` 中先按 `bvid` 过滤：
-     - 恰好一个匹配（单 P，或合集里的目标视频）：选该条，不再用 `entry.number === episodeNumber` 与合集全局序号比较；返回的 `episodeNumber` 仍是输入 `p` 值，供后续 material 按目标视频分 P 定位。
-     - 多个同 BV 匹配（多 P，或合集内多 P 目标）：按同 BV 条目顺序取第 `episodeNumber` 项（1-based）；越界返回 `EPISODE_NOT_FOUND`。
+     - 按同 BV 条目顺序取第 `episodeNumber` 项（1-based），不再用 `entry.number === episodeNumber` 与合集全局序号比较；单 P（单条匹配）时 `p=1` 选中该条，`p>1` 越界返回 `EPISODE_NOT_FOUND`；返回的 `episodeNumber` 仍是输入 `p` 值，供后续 material 按目标视频分 P 定位。
+     - 多 P（多个同 BV 匹配）：按同 BV 条目顺序取第 `episodeNumber` 项（1-based）；越界返回 `EPISODE_NOT_FOUND`。
      - 匹配列表为空（解析结果不含输入 BVID）：返回 `LINK_PARSE_FAILED`，不再猜测其他视频。
    - 输入源无法提取 BVID（`b23.tv` 短链探测）时：解析结果只有一个 BV（独立单 P/多 P）仍按既有 `number` 规则匹配，保持短链创建流程；解析结果包含多个不同 BV（短链指向合集视频）时无法确定目标，返回 `LINK_PARSE_FAILED`，不再猜测合集第 1 集。本次不新增短链重定向解析。
    - 选中条目的 `title`/`bvid`/`duration` 字段不合法时返回 `LINK_PARSE_FAILED`。
@@ -55,7 +55,7 @@
 2. 多 P 同 BV 场景：`p=2` 选中该 BV 的第 2 个条目；`p` 超出该 BV 条目数返回 `EPISODE_NOT_FOUND`；解析结果不含输入 BV 返回 `LINK_PARSE_FAILED`；选中条目字段缺损返回 `LINK_PARSE_FAILED`。
 3. 短链探测：单 BV 解析结果仍能探测成功；解析结果含多个 BV 且输入为 `b23.tv` 短链时返回 `LINK_PARSE_FAILED`，不创建指向错误 BV 的任务。
 4. 字幕接口：请求 `https://api.bilibili.com/x/player/wbi/v2` 且带 WBI 签名（`w_rid`、`wts`）、`bvid`、目标 `cid`；不再请求 `/x/player/v2`；`Cookie` 只出现在发往 `api.bilibili.com` 的请求，字幕 CDN 请求无 Cookie。
-5. 身份校验：播放器响应 `data.cid` 或 `data.bvid` 与目标不符/缺失时，material 阶段失败并返回 `SUBTITLE_MISMATCH`，不写入任何 `.srt`。
+5. 身份校验：播放器响应 `data.cid` 或 `data.bvid` 与目标不符/缺失时，material 阶段失败并返回 `SUBTITLE_MISMATCH`，不写入任何 `.srt`；`view` 响应携带与目标不同的 `bvid` 时 material 失败并返回 `DOWNLOAD_FAILED`，不下载或写入字幕。
 6. 时长校验：字幕末条结束时间超出目标时长 60 秒以上，或低于目标时长一半且差距超过 60 秒时，material 阶段失败并返回 `SUBTITLE_MISMATCH`，不写入 `.srt`；覆盖目标时长的正常字幕成功写出 `.srt`。
 7. 字幕失败传播：`SUBTITLE_MISMATCH` 在共享错误表中定义（`needsUser:false`、message、retryAction），任务阶段显示为 `failed` 且带该错误码，自动链停在 material，不进入 subtitle/package，任务包不更新。
 8. 无字幕轨道场景：播放器响应 `code=0` 且 `subtitles=[]` 时 material 仍成功；播放器接口鉴权错误映射 `CREDENTIALS_REQUIRED`、网络失败映射 `NETWORK_ERROR`，不静默假装成功。
@@ -71,8 +71,9 @@
 ### Modified Capabilities
 
 - `bili23-download`:
+  - 修改需求 `WBI keys are refreshed before parse and for material download`（material 的字幕请求也改用 WBI 签名 `x/player/wbi/v2`，三个 B 站 API 请求均带 `wts`/`w_rid`）。
   - 修改需求 `Link stage persists metadata or fails without partial writes`（按输入 BVID 定位目标条目、合集标题语义、短链合集不猜测、失败错误码场景）。
-  - 修改需求 `Material downloader fetches the target episode into an isolated attempt directory`（改用 `x/player/wbi/v2`、响应 `cid`/`bvid` 与字幕时长校验、失败返回 `SUBTITLE_MISMATCH` 并中止而非静默跳过、无字幕轨道仍成功）。
+  - 修改需求 `Material downloader fetches the target episode into an isolated attempt directory`（改用 `x/player/wbi/v2`、响应 `cid`/`bvid` 与字幕时长校验、失败返回 `SUBTITLE_MISMATCH` 并中止而非静默跳过、无字幕轨道仍成功；`view` 返回不同 `bvid` 时失败）。
 
 ## Impact
 
