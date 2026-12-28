@@ -20,7 +20,7 @@
 
 ## 2. 集成检查
 
-- [ ] 2.1 端到端验证新链接解析路径与真实匿名接口冒烟
+- [x] 2.1 端到端验证新链接解析路径与真实匿名接口冒烟
   - Files: `tests/unit/bili-link-client.test.ts`、`tests/unit/stage-worker.test.ts`、`tests/integration/task-orchestration.test.ts`、`tests/integration/external-boundary.test.ts`、`src/external/bili-link-client.ts`
   - Steps: 运行上述文件的定向测试；用真实匿名 `https://api.bilibili.com/x/web-interface/view?bvid=BV1E7wtzaEdq`、`BV1KSKwzJEEV`、`BV1QnPszSEq5` 核对字段（不打印 Cookie），并如网络允许用真实 `b23.tv` 短链核对重定向；扫描源码确认 link/短链探测不再调用 `bili23 parse`。
   - Verify: 定向测试全部通过；真实接口返回的 `bvid/title/owner.name/pages` 与解析结果一致；源码检索无 link 路径 `bili23 parse` 调用。
