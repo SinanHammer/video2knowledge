@@ -219,6 +219,7 @@ describe('renderer task workspace', () => {
     expect(nav?.querySelector('.app-brand-title')?.textContent).toBe(
       'video2knowledge',
     );
+    expect(nav?.querySelector('.app-brand-mark')?.textContent).toBe('');
     const entry = nav?.querySelector<HTMLButtonElement>(
       '[data-testid="login-entry"]',
     );

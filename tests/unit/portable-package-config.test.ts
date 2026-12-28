@@ -40,6 +40,23 @@ describe('portable package identity and icons', () => {
     expect(png.readUInt32BE(20)).toBe(256);
   });
 
+  it('ships the logo source image and renderer brand logo', () => {
+    const cases: [string, number][] = [
+      ['resources/icon-source.png', 512],
+      ['src/renderer/assets/logo.png', 128],
+    ];
+    for (const [relativePath, size] of cases) {
+      const pngPath = join(projectRoot, ...relativePath.split('/'));
+      expect(existsSync(pngPath), relativePath).toBe(true);
+      const png = readFileSync(pngPath);
+      expect([...png.subarray(0, 8)], relativePath).toEqual([
+        137, 80, 78, 71, 13, 10, 26, 10,
+      ]);
+      expect(png.readUInt32BE(16), relativePath).toBe(size);
+      expect(png.readUInt32BE(20), relativePath).toBe(size);
+    }
+  });
+
   it('configures Forge packager icon, product metadata, whitelist ignore and extra resources', async () => {
     const configUrl = new URL('../../forge.config.mjs', import.meta.url).href;
     const imported = (await import(/* @vite-ignore */ configUrl)) as {

@@ -89,9 +89,10 @@ body {
 }
 
 .app-brand-mark {
-  color: var(--color-text);
-  font-size: 16px;
-  line-height: 1;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  background: url('./assets/logo.png') center / contain no-repeat;
 }
 
 .app-brand-title {

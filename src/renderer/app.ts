@@ -86,7 +86,6 @@ export async function renderApplication(
   const brandMark = document.createElement('span');
   brandMark.className = 'app-brand-mark';
   brandMark.setAttribute('aria-hidden', 'true');
-  brandMark.textContent = '▶';
   const brandTitle = document.createElement('span');
   brandTitle.className = 'app-brand-title';
   brandTitle.textContent = 'video2knowledge';

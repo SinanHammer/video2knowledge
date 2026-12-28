@@ -1502,3 +1502,19 @@
 - 2026-12-28 进入阶段 5：规格一致性第 1 轮无 CRITICAL、W1（播放器响应缺 `data`/`data.cid` 返回 `DOWNLOAD_FAILED` 而非 `SUBTITLE_MISMATCH`）；先写失败测试并修复提交 `dd6dbf8`，第 2 轮复核通过。lint/typecheck 退出 0，`npm run make` 退出 0；全量仅基线已知 `task-lock` 计时敏感 1 项失败（596 通过/3 跳过）；提交信息检查退出 0；独立只读子 agent 审查 0 CRITICAL/0 WARNING/2 SUGGESTION（#1 非对象字幕轨过滤不处理为已知限制，#2 补 `viewBvid: null` 兼容测试）；QA 完成真实 CLI `bili23 parse` 核对、真实 `nav`/`view`/`player/wbi/v2` 形状核对（`player/wbi/v2` HTTP 412 风控，真实登录态字幕获取未验证）、问题现场 11 文件快照一致与 Cookie 值扫描 0 匹配；阶段 5 记录完成（`68212e2`）。
 - 2026-12-28 完成阶段 6：同步 `.viberigor/specs/bili23-download/spec.md`（合并 3 条修改需求，自检通过），回写 PRD R1/R4/R11 来源，写变更说明、同步报告与交付状态，提交 `130a7a4` 并进入阶段 7。
 - 2026-12-28 完成阶段 7：写 `knowledge.md`；逐文件 `git mv` 保留历史归档至 `.viberigor/changes/archive/2026-12-28-bili-link-subtitle-mismatch/`（原目录已不存在，7 文件齐全，任务 5/5 勾选，规格已同步）；在 `130a7a4` 复跑 lint/typecheck/make 均退出 0；全量最终运行 48 文件 597 通过/3 跳过（此前两次全量分别出现 `task-management-flow` 与 `task-orchestration` 存量 `waitFor` 超时各 1 次，定向重跑均通过，已记入 baseline 已知失败；`task-lock` R2 单文件 5 次 4 次失败/1 次通过，也已更新失败比例）；更新 `baseline.md`；manifest `record` 重记 `rules/project.md` 与 `architecture.md` 后 verify 13/13 ok；提交信息检查 448c3a3..130a7a4 exit 0；执行段 28 关闭。
+
+## 执行段 29
+
+- 类型：项目标识替换（使用用户提供的粉色电视图标替换默认蓝色播放占位图标）。
+- 需求目录：无（L1 任务，不建需求目录）。
+- 任务等级：L1（C1/R1，仅替换图标/品牌标识资源与 renderer 展示，不改 IPC、数据契约与业务行为）。
+- 起点：`e85124b`（执行期间 README 说明由并行提交 `93c82ea` 更新，并已带上本任务 README 标识行与再生成命令）。
+- 实现：
+  - `resources/icon-source.png`：从用户提供的 1024×1024 图片裁切粉色圆角方块主体、去除浅灰背景并输出 512×512 透明 PNG 作为标识源。
+  - `scripts/generate-icon.mjs`：保留纯 Node 无外部依赖，改为解码 `resources/icon-source.png` 并做预乘 alpha 面积重采样，生成 16/32/48/256 多尺寸 `resources/icon.ico`（256 为 PNG 条目）、256×256 `resources/icon.png` 和 128×128 `src/renderer/assets/logo.png`。
+  - `src/renderer/app.ts`、`styles.css`、`index.html`：导航栏 `.app-brand-mark` 去掉占位字符 `▶`，改以 logo 图片显示；页面加入 logo favicon。
+  - `README.md`：顶部展示项目标识并补充图标再生成命令。
+  - `tests/unit/portable-package-config.test.ts`、`tests/unit/renderer-task-panel.test.ts`：新增源图/界面 logo 尺寸断言与品牌占位字符清空断言。
+- 验证：`node scripts/generate-icon.mjs` 生成 3 个资源；定向 `npm test -- portable-package-config renderer-task-panel` 2 文件 71 通过；`npm run lint`、`npm run typecheck` 退出 0；`npm run make` 退出 0 且构建输出包含 `assets/logo-*.png`；全量 `npm test` 597 通过/1 失败（3 跳过），唯一失败为基线已记录的 `task-lock` 计时敏感用例，定向复跑同项仍失败，与本次改动无关；`manifest.mjs verify` 13/13 ok；`git diff --check` 无输出。
+- 未解决：`task-lock` 存量计时敏感用例仍偶发失败（基线已记录，不属本次范围）；无真实桌面窗口/任务栏图标目视验证（留待用户本地确认）；推送/PR/合并/发布未做（需用户当次明确同意）。
+- 提交：待补记。
