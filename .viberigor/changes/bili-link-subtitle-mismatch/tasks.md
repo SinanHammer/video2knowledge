@@ -50,7 +50,7 @@
 
 ## 4. 文档回写
 
-- [ ] 4.1 同步架构文档与项目规则中的字幕接口描述
+- [x] 4.1 同步架构文档与项目规则中的字幕接口描述
   - Files: `.viberigor/artifacts/project/architecture/architecture.md`、`.viberigor/rules/project.md`
   - Steps: 将 `x/player/v2` 描述改为 WBI 签名 `x/player/wbi/v2` 与响应 `cid`/`bvid` 身份校验、字幕内容/时长校验及 `SUBTITLE_MISMATCH` 失败语义，与 `design.md` 和规格变更一致；不改正式规格（阶段 6 同步）。
   - Verify: `git diff --check` 无输出，人工核对两份文档与 `design.md`/规格变更一致
