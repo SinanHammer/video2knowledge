@@ -473,6 +473,35 @@ describe('bili material client', () => {
     }
   });
 
+  it('rejects a player response whose identity data or cid is missing', async () => {
+    for (const options of [
+      { playerResponse: { code: 0, data: null } },
+      { playerCid: null },
+    ]) {
+      const freshRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'bili-mat-'));
+      const freshOutput = path.join(freshRoot, 'attempt');
+      const { http } = createFakeHttp(options);
+      const client = createClient(http);
+      const result = await client.downloadEpisode({
+        source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        outputDir: freshOutput,
+        episodeNumber: 1,
+      });
+      expect(result.ok, JSON.stringify(options)).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('SUBTITLE_MISMATCH');
+        expect(result.error.needsUser).toBe(false);
+      }
+      await expect(
+        fs.readFile(path.join(freshOutput, 'ai-zh.srt'), 'utf8'),
+      ).rejects.toThrow();
+      await expect(
+        fs.readFile(path.join(freshOutput, 'video.nfo'), 'utf8'),
+      ).rejects.toThrow();
+      await fs.rm(freshRoot, { recursive: true, force: true });
+    }
+  });
+
   it('maps player authentication error codes to CREDENTIALS_REQUIRED', async () => {
     for (const code of [-101, -2, -111]) {
       const { http } = createFakeHttp({ playerCode: code });
@@ -494,7 +523,6 @@ describe('bili material client', () => {
     for (const options of [
       { playerCode: -404 },
       { playerResponse: 'not-an-object' },
-      { playerResponse: { code: 0, data: null } },
       {
         playerResponse: {
           code: 0,

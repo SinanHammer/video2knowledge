@@ -762,10 +762,7 @@ export class BiliMaterialClient {
       return fail('DOWNLOAD_FAILED', `player info code ${String(body.code)}`);
     }
     const data = isRecord(body.data) ? body.data : null;
-    if (!data) {
-      return fail('DOWNLOAD_FAILED', 'player info missing data');
-    }
-    if (data.cid !== input.cid || data.bvid !== input.bvid) {
+    if (!data || data.cid !== input.cid || data.bvid !== input.bvid) {
       return fail('SUBTITLE_MISMATCH', 'player identity mismatch');
     }
     let tracks: Record<string, unknown>[] = [];
