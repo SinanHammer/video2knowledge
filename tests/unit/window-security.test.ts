@@ -66,6 +66,8 @@ class BaseWindowMock {
 }
 
 const appMock = {
+  isPackaged: false,
+  getAppPath: vi.fn(() => process.cwd()),
   quit: vi.fn(),
   exit: vi.fn(),
   requestSingleInstanceLock: vi.fn(() => true),
@@ -123,7 +125,7 @@ describe('secure application window', () => {
     const { APP_DISPLAY_NAME } =
       await import('../../src/shared/app-identity.js');
     const { createApplicationShell } = await import('../../src/main/window.js');
-    const { readFileSync } = await import('node:fs');
+    const { existsSync, readFileSync } = await import('node:fs');
     const { dirname, join } = await import('node:path');
     const { fileURLToPath } = await import('node:url');
 
@@ -132,6 +134,11 @@ describe('secure application window', () => {
     expect(BaseWindowMock.instances[0]?.options).toEqual(
       expect.objectContaining({ title: APP_DISPLAY_NAME }),
     );
+    const iconPath = (
+      BaseWindowMock.instances[0]?.options as { icon?: string } | undefined
+    )?.icon;
+    expect(iconPath).toBe(join(process.cwd(), 'resources', 'icon.ico'));
+    expect(existsSync(iconPath ?? '')).toBe(true);
     const html = readFileSync(
       join(
         dirname(fileURLToPath(import.meta.url)),

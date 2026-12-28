@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BaseWindow, WebContentsView } from 'electron';
 import { APP_DISPLAY_NAME } from '../shared/app-identity.js';
+import { resolveAppIconPath } from './app-resources.js';
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 
@@ -28,6 +29,11 @@ export function createApplicationShell(): BaseWindow {
     height: 800,
     show: false,
     title: APP_DISPLAY_NAME,
+    icon: resolveAppIconPath({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+    }),
   });
   const localView = new WebContentsView({
     webPreferences: {

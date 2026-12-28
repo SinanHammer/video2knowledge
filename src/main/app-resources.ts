@@ -35,6 +35,20 @@ export function resolveProcessingRulesDir({
 }
 
 /**
+ * Packaged builds ship the window icon under `<resources>/icon.ico` (via
+ * Electron Forge `extraResource`); development runs read the repository copy.
+ */
+export function resolveAppIconPath({
+  isPackaged,
+  resourcesPath,
+  appPath,
+}: ProcessingRulesLocation): string {
+  return isPackaged
+    ? path.join(resourcesPath, 'icon.ico')
+    : path.join(appPath, 'resources', 'icon.ico');
+}
+
+/**
  * Verifies that every processing rule file exists and is non-empty. The
  * failure result lists only file names (never absolute paths) so it is safe to
  * log or display.
