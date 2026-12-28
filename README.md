@@ -1,8 +1,9 @@
 # video2knowledge · 视频知识速览
 
 <p align="center">
-  <img width="1024" alt="video2knowledge" src="https://github.com/user-attachments/assets/fc09c784-bb82-4590-9204-c06b6028d73b" />
+  <img width="256" alt="video2knowledge" src="https://github.com/user-attachments/assets/fc09c784-bb82-4590-9204-c06b6028d73b" />
 </p>
+
 
 粘一条 B 站视频链接，即可获得一份**带时间锚点的结构化证据包**；在应用内置浏览器中交给网页 AI 生成可核验的知识笔记，再粘贴回应用完成校验与归档。
 
