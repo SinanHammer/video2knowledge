@@ -12,27 +12,27 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 31（L3：link 阶段改走应用内 B 站 view 接口并接管 `b23.tv` 短链重定向解析）已完成阶段 1–7 并关闭（任务起点 `0804656`；阶段 1 `cab1edb`、阶段 2/3 `0804656`、阶段 4 `4987906`/`5b7d852`/`18cb362` 与任务 2.1 提交 `669caa9`、阶段 5 修复 `f7d32c5`/`459e711` 与记录 `9f62d1e`/`c6116ba`、阶段 6 `730e527`、阶段 7 归档与基线提交见本次提交）。执行段 30（L1：修复应用窗口/任务栏图标仍显示默认图标）已完成并关闭（提交 `615e9a5`）；执行段 29（L1：使用用户提供的粉色电视图标替换项目默认标识）已完成并关闭（提交 `0af9bf7`）；执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台）已完成阶段 1–7 并关闭（任务起点 `448c3a3`；阶段 1 `603e795`、阶段 2 `80c5eca`、阶段 3 `448c3a3`、阶段 4 `bda1662`/`9eaf8bc`/`f1692c5`/`fb96aa8`/`6fb5730`、阶段 5 `dd6dbf8` 与 `68212e2`、阶段 6 `130a7a4`、阶段 7 归档与基线提交 `e85124b`）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
+- 活跃执行段：执行段 32（L1：修复 material 阶段经 WBI `player/wbi/v2` 获取字幕时 Cookie 头未编码导致 HTTP 412/`NETWORK_ERROR`）已完成并关闭（本次提交）。执行段 31（L3：link 阶段改走应用内 B 站 view 接口并接管 `b23.tv` 短链重定向解析）已完成阶段 1–7 并关闭（任务起点 `0804656`；阶段 1 `cab1edb`、阶段 2/3 `0804656`、阶段 4 `4987906`/`5b7d852`/`18cb362` 与任务 2.1 提交 `669caa9`、阶段 5 修复 `f7d32c5`/`459e711` 与记录 `9f62d1e`/`c6116ba`、阶段 6 `730e527`、阶段 7 归档与基线提交见本次提交）。执行段 30（L1：修复应用窗口/任务栏图标仍显示默认图标）已完成并关闭（提交 `615e9a5`）；执行段 29（L1：使用用户提供的粉色电视图标替换项目默认标识）已完成并关闭（提交 `0af9bf7`）；执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台）已完成阶段 1–7 并关闭（任务起点 `448c3a3`；阶段 1 `603e795`、阶段 2 `80c5eca`、阶段 3 `448c3a3`、阶段 4 `bda1662`/`9eaf8bc`/`f1692c5`/`fb96aa8`/`6fb5730`、阶段 5 `dd6dbf8` 与 `68212e2`、阶段 6 `130a7a4`、阶段 7 归档与基线提交 `e85124b`）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
 
 - 分支：main。
 
 - 当前阶段与步骤：阶段 1 门禁已通过并提交 `ad6641f`；阶段 2 方案门禁已通过并提交 `880bda7`；阶段 3 产物已提交 `86d51c1`；阶段 4 全部 10 个任务完成并提交（`46a1f56`…`99debe5`），检查点按用户授权自动确认；阶段 5 规格一致性、六类回归、提交信息检查、独立代码审查、审查意见处理与 QA 证据已写入 `verification.md`（审查记录提交 `040ae90`）；阶段 6 正式规格同步与交付记录已提交 `81b415c`（新建 `bilibili-video-metadata`、合并 `local-task-workspace`；PR/合并/发布/发布后验证未做，用户未授权）；阶段 7 已写 `knowledge.md`、归档需求目录、更新 `baseline.md`、重记 manifest 并提交，执行段 25 关闭。
 
-- 当前需求及其目录：无活跃需求目录；执行段 31 需求目录已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`（阶段 1 `cab1edb`、阶段 2/3 `0804656`、阶段 4 全部任务 1.1/1.2/1.3/2.1 完成、阶段 5 记录与独立审查两轮关闭、阶段 6 规格同步 `730e527`、阶段 7 `knowledge.md` 与基线更新）。上一变更已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-subtitle-mismatch/`；执行段 30 为 L1 无需求目录。
+- 当前需求及其目录：无活跃需求目录；执行段 32 为 L1 无需求目录（执行段 31 需求目录已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`；阶段 1 `cab1edb`、阶段 2/3 `0804656`、阶段 4 全部任务 1.1/1.2/1.3/2.1 完成、阶段 5 记录与独立审查两轮关闭、阶段 6 规格同步 `730e527`、阶段 7 `knowledge.md` 与基线更新）。上一变更已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-subtitle-mismatch/`；执行段 30 为 L1 无需求目录。
 
-- 当前阶段与步骤：执行段 30 已完成（L1：为 `BaseWindow` 显式传入 `resolveAppIconPath()` 返回的 `icon.ico`，开发与打包路径均覆盖，补充解析与窗口选项测试；提交 `615e9a5`）。执行段 29 已完成（L1：图标源图/多尺寸 ICO/PNG、界面导航标识、README 标识与相关测试；`npm run make` 通过；提交 `0af9bf7`）。执行段 28 阶段 1 `603e795`；阶段 2 `80c5eca`；阶段 3 `448c3a3`（任务起点）；阶段 4 全部 5 个任务完成（1.1 `bda1662`、2.1 `9eaf8bc`、2.2 `f1692c5`、3.1 `fb96aa8`、4.1 `6fb5730`）；阶段 5 已完成：规格一致性第 1 轮 W1（缺 `data`/`data.cid` 错误码）已修复 `dd6dbf8`，第 2 轮无 CRITICAL/WARNING；六类回归、提交信息检查、独立只读代码审查（0 CRITICAL/0 WARNING/2 SUGGESTION）、QA/安全证据与 AC 逐条证据已写入 `verification.md`；审查测试补充提交 `68212e2`。阶段 6 已完成（`130a7a4`）：`vr-spec-sync` 把 `bili23-download` 的 3 条修改需求合并进 `.viberigor/specs/bili23-download/spec.md`，自检通过；PRD R1/R4/R11 来源回写；变更说明、规格同步报告、交付状态写入 `verification.md`。阶段 7 已完成：`knowledge.md` 写好并随需求目录归档（`git mv` 逐文件保留历史）；`baseline.md` 更新为基于 `130a7a4` 的 48 文件 597 通过/3 跳过；manifest 重记 `rules/project.md` 与 `architecture.md` 两项哈希并 verify 13/13 `ok`；执行段 28 关闭。
+- 当前阶段与步骤：执行段 32 已完成（L1：修复 `src/external/bili-material-client.ts` 读取 `cookie.json` 构造 Cookie 头时对非法字符（SESSDATA 逗号）做百分号编码，补充回归测试；定向 26 通过，真实 `player/wbi/v2` 冒烟成功，全量 49 文件 620 通过/3 跳过；本次提交）。执行段 31 已关闭（阶段 1 `cab1edb`；阶段 2/3 `0804656`；阶段 4 任务 1.1 `4987906`、1.2 `5b7d852`、1.3 `18cb362`、2.1 `669caa9`；阶段 5 第二轮复查 `c6116ba`；阶段 6 `730e527`；阶段 7 归档与基线提交 `b9b3f44`）。执行段 30 已完成（L1：为 `BaseWindow` 显式传入 `resolveAppIconPath()` 返回的 `icon.ico`，开发与打包路径均覆盖，补充解析与窗口选项测试；提交 `615e9a5`）。执行段 29 已完成（L1：图标源图/多尺寸 ICO/PNG、界面导航标识、README 标识与相关测试；`npm run make` 通过；提交 `0af9bf7`）。执行段 28 阶段 1 `603e795`；阶段 2 `80c5eca`；阶段 3 `448c3a3`（任务起点）；阶段 4 全部 5 个任务完成（1.1 `bda1662`、2.1 `9eaf8bc`、2.2 `f1692c5`、3.1 `fb96aa8`、4.1 `6fb5730`）；阶段 5 已完成：规格一致性第 1 轮 W1（缺 `data`/`data.cid` 错误码）已修复 `dd6dbf8`，第 2 轮无 CRITICAL/WARNING；六类回归、提交信息检查、独立只读代码审查（0 CRITICAL/0 WARNING/2 SUGGESTION）、QA/安全证据与 AC 逐条证据已写入 `verification.md`；审查测试补充提交 `68212e2`。阶段 6 已完成（`130a7a4`）：`vr-spec-sync` 把 `bili23-download` 的 3 条修改需求合并进 `.viberigor/specs/bili23-download/spec.md`，自检通过；PRD R1/R4/R11 来源回写；变更说明、规格同步报告、交付状态写入 `verification.md`。阶段 7 已完成：`knowledge.md` 写好并随需求目录归档（`git mv` 逐文件保留历史）；`baseline.md` 更新为基于 `130a7a4` 的 48 文件 597 通过/3 跳过；manifest 重记 `rules/project.md` 与 `architecture.md` 两项哈希并 verify 13/13 `ok`；执行段 28 关闭。
 
 - 当前阶段与步骤（执行段 31）：阶段 1–7 全部完成，执行段 31 已关闭。阶段 1 `cab1edb`；阶段 2/3 `0804656`；阶段 4 任务 1.1 `4987906`、1.2 `5b7d852`、1.3 `18cb362`、2.1 `669caa9`（检查点 1/2/3）；阶段 5 规格一致性两轮（W1 补测 `f7d32c5`，独立审查第 1 轮 WARNING 过时文档与 SUGGESTION 初始 URL 端口/userinfo 校验已修复 `459e711`、同步文档 `730e527`，第 2 轮复查无新问题 `c6116ba`），全量回归 49 文件 618 通过/3 跳过/1 基线已知 `task-lock` 失败，`npm run make` 退出 0，提交信息检查退出 0，manifest 13/13 `ok`；阶段 6 规格同步 `730e527`（`bili23-download` 删 1 增 1 改 2、`local-task-workspace` 改 3；PRD R1 来源与约束、README、方案文档更新；`I-002` 回写已修复）；阶段 7 写 `knowledge.md`、归档 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`、更新 `baseline.md`（基于 `c6116ba`，49 文件 622 项 618 通过/3 跳过/1 已知失败）。
 
-- 下一步骤：执行段 31 已全部完成；推送/PR/合并/发布未做，需用户当次明确同意；范围外问题 `I-002` 已回写为已修复（`bili-link-view-parse`），`I-003` 留待用户决定提交/暂缓/放弃。后续任务回到阶段 1 开始。
+- 下一步骤：执行段 32 已全部完成；推送/PR/合并/发布未做，需用户当次明确同意；范围外问题 `I-003` 留待用户决定提交/暂缓/放弃。后续任务回到阶段 1 开始。
 
-- 下一动作：无（执行段 31 已关闭）；等待用户指示下一任务或决定是否推送。
+- 下一动作：无（执行段 32 已关闭）；等待用户指示下一任务或决定是否推送。
 
-- 本任务起点提交与最近一次提交：执行段 31 起点 `cc176c5`；阶段 2/3 提交 `0804656`；阶段 4 任务起点 `0804656`；任务 1.1 `4987906`；任务 1.2 `5b7d852`（检查点 2）；任务 1.3 `18cb362`；任务 2.1 `669caa9`（检查点 3）；阶段 5 修复 `f7d32c5`（规格一致性 W1）、`459e711`（独立审查 SUGGESTION）；阶段 6 规格同步与过时文档 `730e527`；阶段 5 验证/审查记录 `9f62d1e`、`c6116ba`；阶段 7 归档与基线提交为本次提交。
+- 本任务起点提交与最近一次提交：执行段 32 起点 `b9b3f44`；执行段 32 提交为本次提交（`fix(external): 编码素材请求的 Cookie 值`）。
 
 - 阻塞与所需输入：无阻塞；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-28 17:35:00 +08:00。
+- 最后更新时间：2026-12-28 18:11:00 +08:00。
 
 
 
@@ -1579,3 +1579,21 @@
 - 2026-12-28 独立代码审查第 1 轮：CRITICAL 0、WARNING 1（存量 README/PRD/方案文档仍写旧 `bili23 parse` 现行行为）、SUGGESTION 1（`probeShortLink` 初始 URL 未校验端口/userinfo）。逐条核实成立：先写失败测试后对初始 URL 复用 `isAllowedRedirectHop` 并补断言（`459e711`），阶段 6 同步更新 README/方案/PRD 与两份正式规格并回写 `I-002`（`730e527`），验证记录与交付节写入并提交 `9f62d1e`；第 2 轮复查 `f7d32c5..9f62d1e` 无新问题，记录提交 `c6116ba`。
 - 2026-12-28 阶段 6：`vr-spec-sync` 合并 `bili23-download`（删除旧 WBI parse 需求、新增 material WBI 需求、修改 link 元数据与 CLI 退出码需求）与 `local-task-workspace`（修改三条短链/输入/脚手架需求）到正式规格，自检通过；更新 PRD R1 来源、MVP 范围与约束依赖、README 与方案文档；`I-002` 回写已修复；`verification.md` 交付说明、同步报告与步骤表填写；提交 `730e527`。PR/合并/发布/发布后验证记为未做，需用户当次明确同意。
 - 2026-12-28 阶段 7：写 `knowledge.md`（模块 external/worker/main/shared，标签与根因/有效方案/验证证据/预防）；核对需求目录自足、`tasks.md` 4/4 完成、两份正式规格均已一致；`git mv` 逐文件归档至 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`；更新 `baseline.md` 基于 `c6116ba`（49 文件 622 项 618 通过、3 跳过、1 已知 `task-lock` 失败，`npm run make`/提交信息/manifest 13/13 通过）；更新摘要并关闭执行段 31；本提交为阶段 7 归档与基线提交。
+
+## 执行段 32
+
+- 类型：缺陷修复（material 阶段下载素材失败 `NETWORK_ERROR`）。
+- 需求目录：无（L1 任务，不建需求目录）。
+- 任务等级：L1（C1/R1，仅修正素材下载读取 `cookie.json` 构造 Cookie 头的编码缺陷并补回归测试，不改公共契约、状态机、IPC 或持久化格式）。
+- 起点：`b9b3f44`（执行段 31 阶段 7 归档提交）。
+- 触发：用户截图显示任务 `20261228T094933-BV1pb8o6yE8f-p1` 下载素材第 2 次尝试失败 `NETWORK_ERROR`；现场 `source/attempt-001/video.mp4` 与 `attempt-002/video.mp4` 均已生成（221,824,806 字节），失败发生在合并后的 `writeSubtitles()`。
+- 复现与根因：使用本机配置/登录态（不打印 Cookie 值）实测 `nav` 200 且已登录、`wbi/view` 与 `playurl` 均 `code=0`，但 `x/player/wbi/v2` 返回 HTTP 412 / `code=-412 request was banned`。原因是 `cookie.json` 中 `SESSDATA` 为 URL 解码后的值，含原始逗号（2 个）且 `%` 为 0；按原值拼接 Cookie 头时 B 站 WBI 播放器接口判定请求非法并返回 412。将 `SESSDATA` 逗号恢复为 `%2C` 后，同一接口返回 HTTP 200 / `code=0`、`data.cid`/`data.bvid` 匹配、7 条 AI 字幕轨，实测 `ai-zh` 字幕 2552 条 cue、末条 5998.39s 符合目标时长 6000s。原实现将 HTTP 412 的请求异常在 `writeSubtitles()` 中捕获为 `NETWORK_ERROR`，界面显示误导性的“网络错误，无法访问 B 站”。
+- 实现：
+  - `src/external/bili-material-client.ts`：新增 `encodeCookieValue()`，按 Cookie 头允许字符集对 `cookie.json` 读出的字段值做百分号编码（覆盖逗号、分号、空白等，保持已有 `%2C` 编码不变），`readCookieHeader()` 用编码后的值拼接 Cookie 头。
+  - `tests/unit/bili-material-client.test.ts`：新增回归用例，分别验证解码态 `SESSDATA` 的逗号被编码为 `%2C` 且已编码值不被二次编码，所有 `api.bilibili.com` 请求均携带正确 Cookie 头。
+- 验证：
+  - 先新增回归用例运行 `npx vitest run tests/unit/bili-material-client.test.ts --testTimeout=30000`，新增用例失败（实际 Cookie 头含原始逗号），实现后同一命令 26 项全部通过。
+  - 真实接口冒烟（临时 vitest 文件运行后删除）：使用真实 `BiliMaterialClient`、真实 `bili23` 配置与 `cookie.json`（仅 `getJson` 走真实 B 站 API，媒体下载与 ffmpeg 用桩），对 `BV1pb8o6yE8f?p=1` 执行 `downloadEpisode()` 返回 `{ ok: true }` 且产出 `.srt` 字幕文件。
+  - `npm run lint` 与 `npm run typecheck` 退出 0；全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 49 文件 620 通过 / 3 跳过；`git diff --check` 无输出；`git status` 显示未跟踪的 `release/` 为本次任务开始前既有构建产物，未纳入提交。
+- 未解决：用户需重启/使用新构建的应用重试目标任务以完成真实素材下载全流程；已生成现场任务目录未被修改；推送/PR/合并/发布未做（需用户当次明确同意）。
+- 提交：本次提交（`fix(external): 编码素材请求的 Cookie 值`）。

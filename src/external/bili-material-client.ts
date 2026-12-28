@@ -124,6 +124,15 @@ function readConfigJson(raw: string): Record<string, unknown> | null {
   }
 }
 
+function encodeCookieValue(value: string): string {
+  // cookie.json values parsed from URLs are already percent-decoded; restore
+  // encoding for characters not allowed in a Cookie header (notably SESSDATA commas).
+  return value.replace(
+    /[^\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]/gu,
+    (char) => encodeURIComponent(char),
+  );
+}
+
 async function readCookieHeader(configPath: string): Promise<string | null> {
   const cookiePath = path.join(path.dirname(configPath), 'cookie.json');
   let raw: string;
@@ -147,7 +156,7 @@ async function readCookieHeader(configPath: string): Promise<string | null> {
     if (typeof value !== 'string' || value.length === 0) {
       return null;
     }
-    parts.push(`${field}=${value}`);
+    parts.push(`${field}=${encodeCookieValue(value)}`);
   }
   return parts.join('; ');
 }

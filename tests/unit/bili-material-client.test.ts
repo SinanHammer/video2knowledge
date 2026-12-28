@@ -291,6 +291,56 @@ describe('bili material client', () => {
     expect(subtitleCall?.headers.Cookie).toBeUndefined();
   });
 
+  it('percent-encodes unsafe SESSDATA characters when building the API Cookie header', async () => {
+    const cases = [
+      {
+        input: 'token,1750000000,abc*binding',
+        expected: 'SESSDATA=token%2C1750000000%2Cabc*binding',
+      },
+      {
+        input: 'token%2C1750000000%2Cabc*binding',
+        expected: 'SESSDATA=token%2C1750000000%2Cabc*binding',
+      },
+    ];
+    for (const { input, expected } of cases) {
+      const freshRoot = await fs.mkdtemp(
+        path.join(os.tmpdir(), 'bili-mat-cookie-'),
+      );
+      const freshConfigDir = path.join(freshRoot, 'config');
+      const freshConfigPath = path.join(freshConfigDir, 'config.json');
+      const freshOutput = path.join(freshRoot, 'attempt');
+      await fs.mkdir(freshConfigDir, { recursive: true });
+      await fs.writeFile(
+        freshConfigPath,
+        JSON.stringify({ user_agent: 'test-agent' }),
+        'utf8',
+      );
+      await fs.writeFile(
+        path.join(freshConfigDir, 'cookie.json'),
+        JSON.stringify({ ...COOKIE, SESSDATA: input }),
+        'utf8',
+      );
+      const { http, jsonCalls } = createFakeHttp();
+      const client = createClient(http, {
+        resolveConfigPath: async () => freshConfigPath,
+      });
+      const result = await client.downloadEpisode({
+        source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        outputDir: freshOutput,
+        episodeNumber: 1,
+      });
+      expect(result, input).toEqual({ ok: true });
+      const apiCalls = jsonCalls.filter((call) =>
+        call.url.startsWith('https://api.bilibili.com/'),
+      );
+      expect(apiCalls.length).toBeGreaterThan(0);
+      for (const call of apiCalls) {
+        expect(call.headers.Cookie).toContain(expected);
+      }
+      await fs.rm(freshRoot, { recursive: true, force: true });
+    }
+  });
+
   it('fails with CREDENTIALS_REQUIRED when cookie.json is missing or incomplete', async () => {
     await fs.rm(path.join(configDir, 'cookie.json'));
     const { http, jsonCalls } = createFakeHttp();
