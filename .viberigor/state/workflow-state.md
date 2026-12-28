@@ -12,25 +12,25 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：无；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
+- 活跃执行段：执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台），阶段 1 进行中（提案待用户确认）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
 
 - 分支：main。
 
 - 当前阶段与步骤：阶段 1 门禁已通过并提交 `ad6641f`；阶段 2 方案门禁已通过并提交 `880bda7`；阶段 3 产物已提交 `86d51c1`；阶段 4 全部 10 个任务完成并提交（`46a1f56`…`99debe5`），检查点按用户授权自动确认；阶段 5 规格一致性、六类回归、提交信息检查、独立代码审查、审查意见处理与 QA 证据已写入 `verification.md`（审查记录提交 `040ae90`）；阶段 6 正式规格同步与交付记录已提交 `81b415c`（新建 `bilibili-video-metadata`、合并 `local-task-workspace`；PR/合并/发布/发布后验证未做，用户未授权）；阶段 7 已写 `knowledge.md`、归档需求目录、更新 `baseline.md`、重记 manifest 并提交，执行段 25 关闭。
 
-- 当前需求及其目录：执行段 27 需求目录已归档至 `.viberigor/changes/archive/2026-12-28-bilibili-style-layout/`；上一变更归档至 `.viberigor/changes/archive/2026-12-27-task-management-metadata/`。
+- 当前需求及其目录：执行段 28 需求目录 `.viberigor/changes/bili-link-subtitle-mismatch/`（进行中）；上一变更已归档至 `.viberigor/changes/archive/2026-12-28-bilibili-style-layout/`。
 
-- 当前阶段与步骤：执行段 27 阶段 1–7 全部完成；阶段 7 已写 `knowledge.md`、用 `git mv` 归档需求目录、基于 `9f5e146` 更新 `baseline.md` 并提交，执行段 27 已关闭。
+- 当前阶段与步骤：执行段 28 阶段 1「需求与分级」进行中：已生成 `change.yaml` 与 `proposal.md`，待用户确认范围、验收条件、L3 定级与待确认取舍；执行段 27 阶段 1–7 全部完成并已关闭。
 
-- 下一步骤：无活跃执行段；按用户新指令回到阶段 1。推送/PR/合并/发布需用户当次明确同意（本次未授权）；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
+- 下一步骤：执行段 28 阶段 1 待用户确认后提交阶段 1 产物并进入阶段 2。推送/PR/合并/发布需用户当次明确同意（本次未授权）；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
 
-- 下一动作：等待用户验收或下一个变更指令。
+- 下一动作：执行段 28 阶段 2 方案设计（`design.md`、工程评审、用户默认推荐确认）。
 
-- 本任务起点提交与最近一次提交：执行段 27 起点 `ccc1890`；阶段 4 任务起点（阶段 3 提交） `94278c4`；最近一次提交 `d285bbe`（阶段 7 归档提交）。
+- 本任务起点提交与最近一次提交：执行段 28 起点 `3ab9e83`；最近一次提交 `3ab9e83`（`docs: 记录 B 站风格布局归档提交`）。
 
-- 阻塞与所需输入：无阻塞；推送/PR/合并/发布需用户当次明确同意。
+- 阻塞与所需输入：无阻塞；阶段 1 门禁需用户确认提案；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-28 10:40:00 +08:00。
+- 最后更新时间：2026-12-28 12:30:59 +08:00。
 
 
 
@@ -1456,3 +1456,38 @@
 - 基线：`baseline.md` 基于 `9f5e146` 更新（全量 48 文件 569 通过、3 跳过、0 失败；lint/typecheck/make 退出 0；提交信息检查 `94278c4..9f5e146` exit 0）。
 - 提交：阶段 7 归档提交 `d285bbe`（`docs: 归档 B 站风格布局变更`），提交信息由本地 hook 检查通过。
 - 执行段 27 关闭。
+
+## 执行段 28
+
+- 类型：缺陷修复（B 站链接解析选错合集目标 + 字幕获取无校验/串台导致证据错配）。
+- 目标范围：修复 `src/external/bili23-client.ts` 的 `parseLink` 合集选错 BV 与合集标题写错；修复 `src/external/bili-material-client.ts` 使用旧 `player/v2`、无 `cid`/时长校验、失败静默的问题；新增共享错误码并同步 `bili23-download` 规格与测试；不修改任务现场目录、不把 Cookie 写入仓库/日志/产物。
+- 需求目录：`.viberigor/changes/bili-link-subtitle-mismatch/`（阶段 1 已创建，待用户确认）。
+- 任务等级：L3（C3/R3，改 external 层核心链路、外部 B 站接口与共享错误契约；待阶段 1 确认）。
+- 起点：`3ab9e83`（`docs: 记录 B 站风格布局归档提交`）。
+- 触发：用户报告任务 `20261228T013816-BV1QnPszSEq5-p1` 实际视频正确但任务源元数据为 `BV1QS3TzHEca`《古墓.风水》且字幕串台为镜头膜视频；用户回复「可以」同意开修复变更。
+- 已核实事实（三问证据）：
+  - 现象：任务实际 `video.mp4`（ffprobe 1683.711667s）与 `video.nfo` 为 `BV1QnPszSEq5`《秦始皇…》（1684s）；`task.json.source` / `package/source.json` 记录 `BV1QS3TzHEca`《古墓.风水》2075s；`ai-zh.srt` 102 cues、末条 `00:03:10,620`，SHA-256 `2c2c2710a52b28d17cf12f9d882b03ba9ad59c4cbed319ebd35e8518f014e0e9`，内容为镜头膜视频；全阶段 `succeeded`，任务包不可信。
+  - 复现：`bili23 --no-color parse "https://www.bilibili.com/video/BV1QnPszSEq5?p=1" --json` 顶层标题「古墓.风水」，展开 12 个不同 BV 的合集分集，目标 `BV1QnPszSEq5` 在 `number=11`（cid 36496805631、duration 1684）；`parseLink` 用 `entry.number === episodeNumber`（p=1）取到第 1 集 `BV1QS3TzHEca`（cid 30823288663、duration 2075）并返回顶层合集标题。
+  - 根因：bili23 3.0.0 的 `number` 是全局显示序号而非 URL `p`；material 使用旧 `x/player/v2` 不校验响应 `cid`/`bvid` 与字幕时长，`writeSubtitles()` 为 `void` 且静默 catch/continue，`downloadEpisode()` 始终成功。公开案例（yt-dlp PR #11708 等）记录旧 `player/v2` 可能返回串台/过期缓存字幕。当前 Cookie 下 `nav` 返回 `code=-101 isLogin=False`、两个 BV 的 `player/v2` 均 0 条字幕轨道，运行当时响应无日志，无法直接复现具体串台 URL，但代码缺陷链确定。
+- 阶段 1 产物：
+  - `.viberigor/changes/bili-link-subtitle-mismatch/change.yaml`（`created: 2026-12-28`）。
+  - `.viberigor/changes/bili-link-subtitle-mismatch/proposal.md`（Type bug / Level L3；What Changes 2 项；Existing Behavior To Preserve；Acceptance Criteria 10 条；Modified `bili23-download` 2 条需求；Impact；待确认取舍：错误码 `SUBTITLE_MISMATCH`、时长区间 `[duration*0.5-60, duration+60]`、短链指向合集返回 `LINK_PARSE_FAILED`、合集标题取目标条目、不改 subtitle/package）。
+- 待用户确认：范围、验收条件、L3 定级与 5 项待确认取舍；确认后再提交阶段 1 产物并进入阶段 2。未授权提交/推送/PR/合并/发布。
+
+### 步骤表
+
+| 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
+|---|---|---|---|---|---|---|
+| S28-1 | 需求与分级 | 明确现象、根因、保留行为、验收条件、等级与待确认取舍；生成 `change.yaml`、`proposal.md` 并获用户确认 | vr-debug、vr-spec-propose | 已完成 | 已生成 `change.yaml` 与 `proposal.md`（L3 C3/R3，10 条 AC，5 项取舍按用户「一口气完成，默认按推荐的来」确认）；`workflow-state.md` 已追加执行段 28；阶段 1 提交见执行记录 | 进入阶段 2 |
+| S28-2 | 方案 | 生成 `design.md`、方案对比与评审；确认解析匹配、标题语义、字幕校验顺序/阈值、错误传播与测试策略 | vr-spec-propose、vr-design-options、vr-critique、vr-official-docs | 待执行 | - | 进入阶段 2 |
+| S28-3 | 规格与任务 | 生成 `bili23-download` 规格变更与可验证 `tasks.md` | vr-spec-propose | 待执行 | - | 进入阶段 4 |
+| S28-4 | 实现与测试 | 先写失败测试再实现两个客户端与错误码；逐任务验证 | vr-implement | 待执行 | - | 进入阶段 5 |
+| S28-5 | 验证与审查 | 规格一致性、全量回归、独立审查、提交信息与验证记录 | vr-spec-verify、vr-code-review、vr-verify-done | 待执行 | - | 进入阶段 6 |
+| S28-6 | 规格同步与交付 | 同步正式规格与变更说明 | vr-spec-sync | 待执行 | - | 进入阶段 7 |
+| S28-7 | 沉淀与归档 | 写 `knowledge.md`、归档需求目录、更新 `baseline.md` 与执行记录 | vr-spec-archive、vr-test-baseline | 待执行 | - | 关闭执行段 28 |
+
+### 事件历史
+
+- 2026-12-28 用户报告任务 `20261228T013816-BV1QnPszSEq5-p1` 视频正确但元数据/字幕错配；核实为 `parseLink` 合集选错 BV + 字幕获取无校验/串台，用户回复「可以」同意开修复变更。
+- 2026-12-28 12:30:59 +08:00 开始执行段 28（L3），完成阶段 1 产物并停在阶段 1 门禁待用户确认。
+- 2026-12-28 用户指示「一口气完成，默认按推荐的来」，阶段 1 门禁按推荐方案确认（`SUBTITLE_MISMATCH`、时长容差 `[duration*0.5-60, duration+60]`、短链合集返回 `LINK_PARSE_FAILED`、合集标题取目标条目、仅 material 校验），提交阶段 1 产物并进入阶段 2。
