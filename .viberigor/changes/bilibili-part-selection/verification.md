@@ -20,28 +20,110 @@
 | 3.1 | `npx vitest run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts --testTimeout=30000`；`npm run typecheck` | 2 文件 99 passed（99）；typecheck exit 0 | 先写失败测试，首次运行“分 P 选择”9 项失败（`probing` 未禁表单、面板未渲染等）；实现后 1 项失败（`refreshList` 后已有任务标记未重绘），在 `renderTasks()` 补 `renderPartPanel()` 后通过。覆盖：probing 禁用表单/按钮且无取消、重复提交忽略、按 `page` 升序单选列表（`part-option-<p>` 同 `name`）、`P<n>`/纯文本分 P 标题/时长、按当前 `tasks[].canonicalUrl` 精确匹配 `part-existing-<p>`、刷新列表保留已选行与 `sourceSnapshot` 且更新已有标记、未选禁用创建、取消不调用 `createPart`、提交中禁用并显示「创建中…」、失败显示 `${code}: ${message}` 保留选择重试、`created=false` 时即使当前打开其他任务也打开返回任务、直接创建成功/失败同样打开返回任务、`ROOT_UNAVAILABLE` 恢复根目录提示并重置 idle、`createPart` 调用参数为原始快照与选中序号。同步 `panelApi`/`withBrowserApi` 与 `renderer-browser-panel.test.ts` 的 `createPart`/`videoTitle` 夹具 |
 | 3.2 | `npx vitest run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts --testTimeout=30000`；`npm run typecheck` | 2 文件 99 passed（99）；typecheck exit 0 | 测试与 3.1 一并先于实现写入（首次运行新增 9 项用例失败，含父标题行缺失）；覆盖：列表主标签为分 P 标题、`videoTitle` 非空且不同于 `task.title` 时追加 `task-item-video-title` 纯文本行（超长截断并保留完整 `title` 属性）、相同/空白/旧任务缺失不新增 DOM；详情 `task-detail-video-title` 显示 `视频：<videoTitle>`，优先 `detail.source.videoTitle` 再回退 `summary.videoTitle`，与任务标题相同或旧任务不显示；轮询刷新摘要后 `summarySignature` 变化触发活动详情重载；HTML 注入样例均作为纯文本渲染；`styles.css` 补充分 P 面板/radio 行/已有标记/父标题紧凑样式，radio 为原生可键盘操作控件 |
 | 3.3 | `npx vitest run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts tests/unit/renderer-login-panel.test.ts --testTimeout=30000`；`npm run typecheck` | 3 文件 107 passed（107）；typecheck exit 0 | 检查点 3 汇总：分 P 选择状态机、父标题展示/样式与全部 renderer 回归测试通过，typecheck 无错误；进入阶段 5 完整回归、真实接口核对、回退兼容、规格一致性检查与独立审查 |
-| 2.2 | `npx vitest run tests/integration --testTimeout=30000`；`npm run typecheck` | 12 文件 191 passed / 3 skipped（194）；typecheck exit 0 | 新增 `task-orchestration.test.ts` 预查/选中创建/link 写入/包校验用例；实现先于测试更新落地（本轮补充测试时已无“先失败”观察，旧无 `p` 用例的期望已按新契约改写）。覆盖：无 `p` BV/完整 URL/短链单 P 自动 `?p=1` 且预查发生在建记录前、多 P 返回 `selection` 不落盘不启链、显式 `p` 不预查、根不可用 `ROOT_UNAVAILABLE` 且不发预查、`NETWORK_ERROR`/`LINK_PARSE_FAILED`/`WORKER_TIMEOUT`/崩溃不重试不落盘、18 种非法 `probe-parts` outcome → `LINK_PARSE_FAILED`、`createLocalTaskPart` 非短链本地创建/短链经 `probe-short-link(episodeSpecified:true)`/非法 episode→`INVALID_EPISODE`/已有任务 `created=false` 不改 `task.json`、link 写 `title`+`videoTitle` 失败不写、旧任务重试保留磁盘非空 `source.title` 只补 `videoTitle`、元数据刷新与重命名保留 `videoTitle`、`verifyPackageIntegrity` 接受缺失/字符串并拒绝非字符串。同步 6 个集成测试 runner 响应 `probe-parts` |
+| 2.2 | `npx vitest run tests/integration --testTimeout=30000`；`npm run typecheck` | 12 文件 191 passed / 3 skipped（194）；typecheck exit 0 | 新增 `task-orchestration.test.ts` 预查/选中创建/link 写入/包校验用例；实现先于测试更新落地（本轮补充测试时已无“先失败”观察，旧无 `p` 用例的期望已按新契约改写）。覆盖：无 `p` BV/完整 URL/短链单 P 自动 `?p=1` 且预查发生在建记录前、多 P 返回 `selection` 不落盘不启链、显式 `p` 不预查、根不可用 `ROOT_UNAVAILABLE` 且不发预查、`NETWORK_ERROR`/`LINK_PARSE_FAILED`/`WORKER_TIMEOUT`/崩溃不重试不落盘、17 种非法 `probe-parts` outcome → `LINK_PARSE_FAILED`、`createLocalTaskPart` 非短链本地创建/短链经 `probe-short-link(episodeSpecified:true)`/非法 episode→`INVALID_EPISODE`/已有任务 `created=false` 不改 `task.json`、link 写 `title`+`videoTitle` 失败不写、旧任务重试保留磁盘非空 `source.title` 只补 `videoTitle`、元数据刷新与重命名保留 `videoTitle`、`verifyPackageIntegrity` 接受缺失/字符串并拒绝非字符串。同步 6 个集成测试 runner 响应 `probe-parts` |
 
 ## 规格一致性
+
+检查时间：2026-12-28　轮次：第 1 轮
+改动范围：a1457e9..5826bdb，共 36 个文件（另含审查修复提交）
+检查方式：按规格一致性检查逐条对照（独立只读子 agent 阅读源码与测试断言，不运行测试）
+
+### 对照汇总
+
+| 承诺来源 | 行数 | 符合 | 有问题 | 不适用 | 未核实 |
+|---|---|---|---|---|---|
+| 任务 | 13 | 13 | 0 | 0 | 0 |
+| 需求（新增、修改） | 12 | 12 | 0 | 0 | 0 |
+| 需求（删除） | 0 | 0 | 不适用 | 无删除小节 | 0 |
+| 需求（改名） | 0 | 0 | 不适用 | 无改名小节 | 0 |
+| 场景 | 65 | 65 | 0 | 0 | 0 |
+| 设计决定 | 16 | 16 | 0 | 0 | 0 |
+| 规格外行为 | — | — | 0 | — | — |
+
+注：需求为新增 2 条（`local-task-workspace` 1、`subtitle-evidence-package` 1）、修改 10 条；场景共 65 个（`local-task-workspace` 33、`bili23-download` 12、`subtitle-evidence-package` 5、`task-title-and-worker-timeout` 8、`browser-workspace` 7）；设计决定按 Decisions 8 条、Compatibility 6 条、Rollback 2 条计 16 条。
+
+### CRITICAL
+
+无
+
+### WARNING
+
+无
+
+### SUGGESTION
+
+- **S1** 任务 2.2 验证记录备注写的非法 `probe-parts` outcome 数量与测试实际不一致
+  - 位置：`.viberigor/changes/bilibili-part-selection/verification.md` 任务 2.2 备注写“18 种非法 `probe-parts` outcome”；`tests/integration/task-orchestration.test.ts` 的 `invalidOutcomes` 实际为 17 项。
+  - 修法：把“18 种”改为“17 种”。
+  - 处理：已改正为“17 种”（仅验证记录计数笔误，不影响任务完成与通过记录）。
+- **S2** 设计决定 D2（`tasks:createPart` 非法 `episodeNumber` 返回 `INVALID_EPISODE`）在编排层错误结果中回退为“未知错误。”
+  - 位置：`src/main/task-orchestration.ts` 的 `createLocalTaskPart` 调用 `createErrorResult('INVALID_EPISODE')`，共享错误表无该码而返回 `message: '未知错误。'`；对外 IPC 在 `src/main/ipc.ts` 已先行拦截并返回“分 P 序号必须是大于 0 的整数。”，端到端行为不受影响。
+  - 修法：在 `createLocalTaskPart` 直接返回与 `ipc.ts` 一致的 `{ ok: false, code: 'INVALID_EPISODE', message: '分 P 序号必须是大于 0 的整数。' }`，并在编排测试断言该消息。
+  - 处理：已修复（提交见下），`task-orchestration` 定向测试通过。
+
+### 未核实
+
+无
+
+### 结论
+
+没有 CRITICAL；WARNING 0 个，SUGGESTION 2 个（均已处理）。本检查未运行测试，验收证据见本文件后续各节。
 
 ## 回归验证
 
 | 类别 | 命令 | 结果 | 新增失败 | 历史遗留 |
 |---|---|---|---|---|
+| 静态检查 | `npm run lint`；`npm run typecheck` | 均退出 0，无输出 | 0 | 0 |
+| 单元与集成全量 | `npm test -- --maxWorkers=1 --testTimeout=30000`（S2 修复后最终运行） | 49 个文件全部通过，706 通过、3 跳过（共 709），退出 0，耗时 98.28s | 0 | 0（基线已知 `tests/unit/task-lock.test.ts` 计时敏感用例本轮通过；此前 2.5 观察到的 `task-orchestration` 并发 `waitFor` 抖动在单文件受负载运行时偶现一次、单测复跑与串行全量均通过，判为既有定时敏感） |
+| 兼容性回归 | 全量测试中 `bili-link-client`、`stage-worker`、`stage-job-runner`、`task-orchestration`、`task-store`、`ipc-security`、`external-boundary`、`evidence-package`、`package-prompt`、`task-prompt-coordinator`、`renderer-task-panel`、`renderer-browser-panel`、`renderer-login-panel`、`subtitle-package-flow` 及既有单测全部通过；`git diff --stat a1457e9..HEAD` | 既有显式 `p` 本地创建、短链优先级/重定向校验、七阶段与产物校验、旧任务包校验/提示词、旧任务读取与展示用例保持通过 | 0 | 0 |
+| 端到端与构建 | `npm run make`；真实匿名 `view` 核对；真实 `BiliLinkClient` 临时 live 冒烟 | `npm run make` 退出 0（vite 构建与 zip 打包成功，产物 `out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.0.zip`）；真实 `view` 与 `inspectVideoParts` 解析一致（见 QA）；live 冒烟 2 项通过后删除临时用例 | 0 | 0 |
+| 回退兼容验证（Rollback） | 当前代码生成含 `videoTitle` 的新 `task.json`/新任务包与无字段旧夹具；临时 worktree 检出任务起点 `a1457e9` 运行只读验证脚本 | 当前代码：新旧夹具 `verifyPackageIntegrity` 均 `{ok:true,cueIds:['T01-000001']}`，新包 `source.json` 含 `videoTitle`、提示词含 `- 视频标题：父视频标题`，旧包无该行；`a1457e9` 旧代码：新旧夹具均校验通过、`TaskStore.listTasks`/`getTask` 读取成功且标题仍为“第一讲”、旧包提示词与当前代码逐字一致，新包提示词被旧代码忽略 `videoTitle`（无该行）；验证后临时 worktree 已移除，脚本与夹具留存在 `C:\Users\ThinkPad\AppData\Local\Temp\opencode\rollback-fixtures` | 0 | 0 |
+| 性能与安全 | 全量测试含 `external-boundary`、`ipc-security`、`bili-link-client` 匿名/Cookie 断言；工作区与 `Temp/opencode` Cookie 字段值扫描 | 安全边界用例通过；从本机 `cookie.json` 读取 4 个字段值（不在输出打印），扫描 2273 个文件匹配数 0；预查/链接请求仅固定匿名头、无 Cookie 单测覆盖 | 0 | 0（无独立性能验收线，本次无新增性能要求；`probe-parts` 沿用 60 秒作业上限、短链 45 秒 deadline、单请求 15 秒超时有测试覆盖） |
+| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range a1457e9..HEAD` | 退出 0，无输出 | 0 | 0 |
+
+没有运行的类别说明：无独立性能基准/验收线，按既有测试套件回归；真实桌面 GUI 路径没有桌面自动化工具，见“未覆盖的范围”。首次 `npm run lint` 发现的纯 Prettier 格式问题与测试 `prefer-const` 已用 `npx eslint . --fix` 修复并单独提交（`5826bdb`），随后重新运行 lint、typecheck、全量测试通过。
 
 ## 审查
 
 | 意见 | 来源 | 处理 |
 |---|---|---|
+| 独立规格一致性检查（范围 `a1457e9..5826bdb`）结论：CRITICAL 0、WARNING 0、SUGGESTION 2（S1 验证记录计数笔误、S2 编排层非法 `INVALID_EPISODE` 消息回退为“未知错误。”），任务 13/13、需求 12/12、场景 65/65、设计决定 16/16 | 独立只读子 agent（新上下文，按 `vr-spec-verify`） | 已处理；详见“规格一致性”一节 |
+| S1：任务 2.2 备注“18 种非法 outcome”与测试实际 17 项不符 | 独立规格一致性检查 / 独立代码审查（两处均提出） | 已核实 `tests/integration/task-orchestration.test.ts` 的 `invalidOutcomes` 为 17 项，已将 `verification.md` 备注与验收条件证据改为 17 种；仅记录笔误，不影响代码与测试 |
+| S2：`createLocalTaskPart` 对非法 `episodeNumber` 调用 `createErrorResult('INVALID_EPISODE')` 返回 `message: '未知错误。'`（经 IPC 端到端路径已被 `ipc.ts` 先行拦截，仅直接调用编排层受影响） | 独立规格一致性检查 / 独立代码审查（两处均提出） | 已核实；`src/main/task-orchestration.ts` 的 `createLocalTaskPart` 改为直接返回与 `ipc.ts` 一致的 `{ ok: false, code: 'INVALID_EPISODE', message: '分 P 序号必须是大于 0 的整数。' }`，`tests/integration/task-orchestration.test.ts` 断言完整结果；定向复跑该用例通过、`npm run lint`/`npm run typecheck` 退出 0、最终全量 49 文件 706 通过/3 跳过；提交见阶段 5 修复提交 |
+| 独立只读代码审查（范围 `a1457e9..5826bdb`）结论：CRITICAL 0、WARNING 0、SUGGESTION 2（S1、S2，同上） | 独立只读子 agent（新上下文，按 `vr-code-review`） | 无 CRITICAL/WARNING 需回退阶段；2 条 SUGGESTION 均已按上两行修复/更正并复跑验证 |
 
 ## QA
 
+- **真实匿名 `view` 接口**：用 `curl.exe`（固定匿名 UA/Referer/Accept，无 Cookie）请求 `https://api.bilibili.com/x/web-interface/view?bvid=<BVID>`，对比临时 live Vitest（调用真实 `BiliLinkClient.inspectVideoParts`，不打印 Cookie，跑完删除）：
+  - `BV1fE411q7Wz`：`code=0`、标题「《葫芦丝零基础入门课堂》免费教程分p观看更新到15次课《桥边姑娘和三吐》」、`pages` 15 项（`page=1`/`part`「葫芦丝入门第一课认识葫芦丝和低音567到中音1的吹奏指法练习」/`duration=1386` 等）；`inspectVideoParts` 返回 `mode:'parts'`、`videoTitle` 相同、15 页逐项 `{episodeNumber,title,durationSeconds}` 与原始 `pages[]` 按 `page` 升序映射完全相等（2 项 live 断言通过）。
+  - `BV1LpD3YsETa`：`code=0`、标题「【教学】b站视频 手机怎么分集分p ?」、`pages` 2 项（`page=1` duration 106、`page=2` duration 31）；`inspectVideoParts` 返回 2 页且逐项相等。
+  - 说明：Node 原生 `fetch` 匿名请求部分 BVID 返回 HTTP 412（风控），改用与客户端一致的 Node `https`/curl 请求头后 HTTP 200/code=0；未打印 Cookie。
+- **现场保护**：预查与真实接口核对均不触碰已有任务目录，未写入 `bili23` 配置或 `cookie.json`；回退验证夹具位于仓库外临时目录。
+- **Cookie 泄漏检查**：从本机 `cookie.json` 读取 `SESSDATA`/`bili_jct`/`DedeUserID`/`DedeUserID__ckMd5` 4 个字段值（未打印），扫描工作区（排除 `.git`/`node_modules`/`out`/`release`）与 `C:\Users\ThinkPad\AppData\Local\Temp\opencode` 共 2273 个文件，匹配数 0。
+- **真实桌面 GUI**：本环境没有桌面 GUI 自动化工具，未做真实桌面窗口逐项走查；分 P 面板/键盘交互由 jsdom 渲染测试覆盖，人工验收由用户在本地执行。
+
 ## 验收条件
+
+对应 `proposal.md` 的验收条件，逐条给出证据。
 
 | 验收条件 | 证据（测试名、命令输出或可观察结果） | 结论 |
 |---|---|---|
+| 1 预查触发与创建结果 | `tests/integration/task-orchestration.test.ts` 无显式 `p` 的 BV/完整 URL/短链预查（多 P 返回 `selection` 不建目录不启链、单 P 直接创建 `?p=1`、显式 `p` 不预查、`source.input` 保留原文）；`tests/unit/canonical-url.test.ts` `analyzeVideoInput` 显式/无显式判定 | 通过 |
+| 2 预查校验与错误 | `tests/unit/bili-link-client.test.ts` 匿名 `view` 全量校验（`code`/`data`/`bvid`/`title`/`pages`/`page` 唯一正整数/`cid`/`duration` 回退/`part` 空回退）与 `NETWORK_ERROR`/`LINK_PARSE_FAILED` 映射；`tests/unit/stage-worker.test.ts` `probe-parts` 专用 catch 不落 `SUBTITLE_UNREADABLE`；编排测试 17 种非法 outcome 映射 `LINK_PARSE_FAILED` 且失败无目录/不重试/不写部分元数据 | 通过 |
+| 3 分 P 列表与交互 | `tests/unit/renderer-task-panel.test.ts` 分 P 选择用例（`part-selection`、按 `page` 升序 radio、`part-existing-<p>` 精确匹配当前 `canonicalUrl` 不额外请求、未选禁用创建、选中调用 `createPart`、取消不调用、`created=false` 打开已有任务且不改文件、无多选/批量控件）；`tests/integration/task-orchestration.test.ts` `createLocalTaskPart` 保留原输入与复用不写盘 | 通过 |
+| 4 标题语义与兼容 | `tests/unit/bili-link-client.test.ts` 多 P `part.trim()`/空回退 `data.title`、单 P `data.title`、`videoTitle` 返回；`tests/integration/task-orchestration.test.ts` link 写入 `source.title`/`source.videoTitle`、失败不写、旧任务重试保留已有非空标题；`EPISODE_NOT_FOUND` 保持；`schemaVersion` 1 | 通过 |
+| 5 展示、任务包与旧数据 | `tests/unit/renderer-task-panel.test.ts` 列表 `task-item-video-title`/详情 `task-detail-video-title`（`视频：<videoTitle>`）、旧任务无新增行、轮询刷新；`tests/unit/evidence-package.test.ts` `source.json` 可选 `videoTitle`/指纹不含该字段/旧包兼容；`tests/unit/package-prompt.test.ts` `- 视频标题：` 条件与旧包逐字不变；回退验证旧代码读取新夹具通过 | 通过 |
+| 6 界面状态 | `tests/unit/renderer-task-panel.test.ts` probing 禁用表单且无取消、selecting 可取消、submitting 禁用且显示「创建中…」、失败 `${code}: ${message}` 保留重试、`ROOT_UNAVAILABLE` 走根目录恢复、标题 HTML 注入按纯文本渲染 | 通过 |
+| 7 边界与安全 | 全量安全边界用例通过；预查/link 请求匿名头无 Cookie 单测；Cookie 扫描 2273 文件 0 匹配；无合集展开/批量/自动创建路径（设计 Non-Goals 与测试断言） | 通过 |
+| 8 规格与文档 | 阶段 5 规格一致性检查 12/12 需求、65/65 场景通过；阶段 6 同步 5 份正式规格、PRD/架构/规则/领域模型并执行过时描述扫描（见阶段 6 提交与本节后续说明） | 通过（阶段 6 同步后复核） |
+| 9 质量与回归 | lint/typecheck 退出 0；全量 49 文件 706 通过、3 跳过、0 失败；`npm run make` 退出 0；提交信息检查退出 0；上述定向回归全部通过 | 通过 |
+| 10 真实接口核对 | 见 QA：`BV1fE411q7Wz` 15 页与 `BV1LpD3YsETa` 2 页真实匿名 `view` 与 `inspectVideoParts` 解析逐项一致，未打印 Cookie、未改已有任务目录 | 通过 |
 
 ## 未覆盖的范围
+
+- 真实桌面 GUI 逐项人工走查未自动化（本环境无桌面 GUI 工具）；由 jsdom 渲染测试、IPC/编排集成测试与 `npm run make` 构建通过覆盖，桌面端实际交互待用户本地确认。
+- 真实 B 站视频的“选择分 P 后完整下载/字幕/任务包”端到端联网链路未执行（会写入本地任务目录）；预查与 link 解析已用真实匿名接口核对，其余由集成测试夹具覆盖。
+- 基线已知 `tests/unit/task-lock.test.ts` 计时敏感用例本轮全量通过；`task-orchestration` 并发 `waitFor` 抖动在单文件受负载运行时再次出现一次，单测复跑通过，未改断言。
 
 ## 交付
 
