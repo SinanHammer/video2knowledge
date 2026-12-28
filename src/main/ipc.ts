@@ -171,6 +171,9 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
         const result =
           await dependencies.taskOrchestration.createLocalTask(source);
         if (result.ok) {
+          if ('selection' in result) {
+            return result;
+          }
           return { ...result, task: toTaskSummary(result.task) };
         }
         if (result.code === 'ROOT_UNAVAILABLE') {

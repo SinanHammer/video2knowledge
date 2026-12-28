@@ -1,4 +1,5 @@
 import type { TaskStageName } from './task-schema.js';
+import type { VideoPartOption } from './task-contracts.js';
 
 export type DownloadStageName = Extract<
   TaskStageName,
@@ -354,6 +355,18 @@ export type Bili23JobRequest =
     }
   | {
       jobId: string;
+      kind: 'probe-parts';
+      sourceType: 'bvid';
+      bvid: string;
+    }
+  | {
+      jobId: string;
+      kind: 'probe-parts';
+      sourceType: 'short-link';
+      source: string;
+    }
+  | {
+      jobId: string;
       kind: 'fetch-metadata';
       bvid: string;
     }
@@ -373,6 +386,19 @@ export type Bili23JobRequest =
 
 export type Bili23JobOutcome =
   | { kind: 'probe-short-link'; bvid: string; episodeNumber: number }
+  | {
+      kind: 'probe-parts';
+      mode: 'parts';
+      bvid: string;
+      videoTitle: string;
+      pages: VideoPartOption[];
+    }
+  | {
+      kind: 'probe-parts';
+      mode: 'single' | 'explicit';
+      bvid: string;
+      episodeNumber: number;
+    }
   | { kind: 'fetch-metadata'; metadata: BiliMetadataPayload }
   | {
       kind: 'run-stage';
@@ -380,6 +406,7 @@ export type Bili23JobOutcome =
       message: string | null;
       metadata: {
         title: string;
+        videoTitle: string;
         uploader: string;
         durationSeconds: number | null;
         bvid: string;

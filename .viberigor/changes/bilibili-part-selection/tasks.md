@@ -8,7 +8,7 @@
   - Files: `src/pipeline/canonical-url.ts`, `tests/unit/canonical-url.test.ts`
   - Steps: 先写覆盖 BV/完整 URL/短链、显式 `p`、`p=1`、重复/非法 `p` 与既有错误码不变的失败测试 → 实现纯本地 `analyzeVideoInput` 返回 `bvid`、`episodeNumber`、`episodeSpecified`（不改变 `canonicalizeVideoInput` 返回形状与行为）→ 运行定向测试
   - Verify: `npm test -- --run tests/unit/canonical-url.test.ts` 通过
-- [ ] 1.2 共享契约新增分 P 选择、`videoTitle` 与预查作业类型
+- [x] 1.2 共享契约新增分 P 选择、`videoTitle` 与预查作业类型
   - Files: `src/shared/task-contracts.ts`, `src/shared/task-schema.ts`, `src/shared/download-contracts.ts`, `src/shared/evidence-contracts.ts`
   - Steps: 新增 `VideoPartOption`/`MultiPartSelection`；`TaskRecord.source.videoTitle?`、`TaskSummary.videoTitle?` 与 `toTaskSummary` 非空透出；`CreateTaskResult` 待选择成功分支；`Bili23JobRequest` `probe-parts`（`bvid`/`short-link` 源）与 `Bili23JobOutcome` `probe-parts`/link `metadata.videoTitle`；`PackageSourceJson.videoTitle?`；保持 `schemaVersion:1` 与 `PACKAGE_RULES_VERSION='1.1.0'`
   - Verify: `npm run typecheck`（随后夹具同步见 1.4）

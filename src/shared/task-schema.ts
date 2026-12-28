@@ -1,3 +1,5 @@
+import type { MultiPartSelection } from './task-contracts.js';
+
 export type TaskStageName =
   | 'environment'
   | 'link'
@@ -69,6 +71,7 @@ export interface TaskRecord {
     bvid: string;
     episodeNumber: number;
     title: string;
+    videoTitle?: string;
     uploader: string;
     durationSeconds: number | null;
   };
@@ -119,6 +122,7 @@ export interface TaskSummary {
   bvid: string;
   episodeNumber: number;
   title: string;
+  videoTitle?: string;
   createdAt: string;
   updatedAt: string;
   currentStage: TaskStageName;
@@ -169,6 +173,10 @@ export function toTaskSummary(task: TaskRecord): TaskSummary {
     updatedAt: task.updatedAt,
     currentStage,
     status: aggregateStatus(task.stages),
+    ...(typeof task.source.videoTitle === 'string' &&
+    task.source.videoTitle.trim().length > 0
+      ? { videoTitle: task.source.videoTitle }
+      : {}),
     ...(typeof task.displayName === 'string' && task.displayName.length > 0
       ? { displayName: task.displayName }
       : {}),
@@ -179,6 +187,11 @@ export function toTaskSummary(task: TaskRecord): TaskSummary {
 }
 
 export type CreateTaskResult =
+  | { ok: true; created: boolean; task: TaskRecord }
+  | { ok: true; selection: MultiPartSelection }
+  | { ok: false; code: string; message: string };
+
+export type TaskStoreCreateResult =
   | { ok: true; created: boolean; task: TaskRecord }
   | { ok: false; code: string; message: string };
 

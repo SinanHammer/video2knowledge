@@ -76,6 +76,7 @@ export interface PackageSourceJson {
   bvid: string;
   episodeNumber: number;
   title: string;
+  videoTitle?: string;
   uploader: string;
   durationSeconds: number | null;
   subtitlePath: string;

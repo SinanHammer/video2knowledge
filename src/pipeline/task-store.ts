@@ -4,8 +4,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { canonicalizeVideoInput } from './canonical-url.js';
 import type {
-  CreateTaskResult,
   SkippedTask,
+  TaskStoreCreateResult,
   TaskListResult,
   TaskRecord,
   TaskStage,
@@ -258,7 +258,10 @@ export class TaskStore {
     };
   }
 
-  async createTask(input: string, now = new Date()): Promise<CreateTaskResult> {
+  async createTask(
+    input: string,
+    now = new Date(),
+  ): Promise<TaskStoreCreateResult> {
     const canonical = canonicalizeVideoInput(input);
     if (!canonical.ok) {
       return {

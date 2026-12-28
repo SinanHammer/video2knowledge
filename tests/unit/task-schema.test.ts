@@ -149,4 +149,23 @@ describe('task schema metadata contract', () => {
     expect('displayName' in summary).toBe(false);
     expect('metadata' in summary).toBe(false);
   });
+
+  it('exposes a non-empty source.videoTitle on summaries', () => {
+    const task = makeTask([], {});
+    task.source.videoTitle = '父视频标题';
+    const summary = toTaskSummary(task);
+
+    expect(summary.videoTitle).toBe('父视频标题');
+    expect('videoTitle' in toTaskSummary(makeTask([], {}))).toBe(false);
+  });
+
+  it('omits empty or blank source.videoTitle from summaries', () => {
+    const empty = makeTask([], {});
+    empty.source.videoTitle = '';
+    const blank = makeTask([], {});
+    blank.source.videoTitle = '   ';
+
+    expect('videoTitle' in toTaskSummary(empty)).toBe(false);
+    expect('videoTitle' in toTaskSummary(blank)).toBe(false);
+  });
 });
