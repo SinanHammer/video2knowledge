@@ -9,6 +9,7 @@
 | 任务 | 运行的命令或检查 | 结果 | 备注 |
 |---|---|---|---|
 | 1.1 | `npx vitest run tests/unit/bili23-client.test.ts tests/unit/download-contracts.test.ts`；`npm run typecheck`；`npm run lint` | 2 文件 45 通过；typecheck/lint 退出 0 | 先写测试并见 5 项失败（合集选错 BV/标题、缺失输入 BV 未失败、非法字段错归 EPISODE_NOT_FOUND、短链多 BV 未失败、LINK_PARSE_FAILED 文案未含合集与完整链接）；实现共享 BVID 提取与按 BVID 匹配后通过。约束类既有 4 项（多 P p=2、短链单 BV number 匹配、越界、非合集顶层标题）先写时通过，备注确认无实现前失败。CP1 按用户授权自动确认。 |
+| 2.1 | `npx vitest run tests/unit/bili-material-client.test.ts tests/unit/download-contracts.test.ts`；`npm run lint`；`npm run typecheck` | 2 文件 29 通过；lint/typecheck 退出 0 | 先写测试并见 9 项失败（7 项旧接口桩/无校验、2 项错误表/文案缺失）；实现共享 BVID 提取、WBI `player/wbi/v2` 请求与 `cid`/`bvid` 身份校验、`view` 可选 `bvid` 校验、错误码映射和 `SUBTITLE_MISMATCH` 后通过；旧接口不再请求，Cookie 仅发 API 主机。 |
 
 ## 规格一致性
 

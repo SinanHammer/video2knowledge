@@ -125,6 +125,12 @@ const DOWNLOAD_ERROR_TABLE: Record<string, DownloadErrorInfo> = {
     message: '下载失败。',
     retryAction: '重试下载阶段。',
   },
+  SUBTITLE_MISMATCH: {
+    code: 'SUBTITLE_MISMATCH',
+    needsUser: false,
+    message: '返回的字幕与目标视频不匹配，已拒绝写入字幕文件。',
+    retryAction: '检查登录状态后重试下载阶段。',
+  },
   ARTIFACTS_MISSING: {
     code: 'ARTIFACTS_MISSING',
     needsUser: false,

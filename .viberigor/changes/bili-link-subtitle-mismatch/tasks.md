@@ -15,7 +15,7 @@
 
 ## 2. 字幕获取修复（检查点 CP2）
 
-- [ ] 2.1 切换 WBI `player/wbi/v2`、响应身份校验与 `SUBTITLE_MISMATCH` 错误码
+- [x] 2.1 切换 WBI `player/wbi/v2`、响应身份校验与 `SUBTITLE_MISMATCH` 错误码
   - Files: `src/external/bili-material-client.ts`、`src/shared/download-contracts.ts`、`tests/unit/bili-material-client.test.ts`、`tests/unit/download-contracts.test.ts`
   - Steps: 先写失败的测试（fake HTTP 改为匹配 `/x/player/wbi/v2?` 并按请求 query 回显 `bvid`/`cid`）：
     - 断言字幕请求为 `https://api.bilibili.com/x/player/wbi/v2` 且带 `wts`、`w_rid`、`bvid`、目标 `cid`，不再出现 `/x/player/v2`；

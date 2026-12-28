@@ -10,6 +10,7 @@ import {
   BiliMediaDownloader,
   isAllowedMediaUrl,
 } from './bili-media-download.js';
+import { extractBilibiliVideoBvid } from './bilibili-video-url.js';
 import {
   encodeWbiParams,
   fetchWbiKeys as fetchWbiKeysFromNav,
@@ -21,7 +22,7 @@ const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36';
 const BILI_VIEW_URL = 'https://api.bilibili.com/x/web-interface/wbi/view';
 const BILI_PLAYURL_URL = 'https://api.bilibili.com/x/player/wbi/playurl';
-const BILI_PLAYER_INFO_URL = 'https://api.bilibili.com/x/player/v2';
+const BILI_PLAYER_INFO_URL = 'https://api.bilibili.com/x/player/wbi/v2';
 const COOKIE_FIELDS = [
   'SESSDATA',
   'bili_jct',
@@ -111,26 +112,6 @@ function sanitizeErrorMessage(error: unknown): string | null {
     return null;
   }
   return cleaned.slice(0, 200);
-}
-
-function parseBvidFromSource(source: string): string | null {
-  try {
-    const parsed = new URL(source);
-    if (parsed.protocol !== 'https:') {
-      return null;
-    }
-    if (
-      parsed.hostname !== 'www.bilibili.com' &&
-      parsed.hostname !== 'bilibili.com' &&
-      parsed.hostname !== 'm.bilibili.com'
-    ) {
-      return null;
-    }
-    const match = /^\/video\/(BV[0-9A-Za-z]+)\/?$/.exec(parsed.pathname);
-    return match?.[1] ?? null;
-  } catch {
-    return null;
-  }
 }
 
 function readConfigJson(raw: string): Record<string, unknown> | null {
@@ -452,7 +433,7 @@ export class BiliMaterialClient {
       typeof config?.user_agent === 'string' && config.user_agent.length > 0
         ? config.user_agent
         : DEFAULT_USER_AGENT;
-    const bvid = parseBvidFromSource(params.source);
+    const bvid = extractBilibiliVideoBvid(params.source);
     if (bvid === null) {
       return fail('DOWNLOAD_FAILED', 'invalid canonical video source');
     }
@@ -496,6 +477,13 @@ export class BiliMaterialClient {
     const viewData = isRecord(viewBody.data) ? viewBody.data : null;
     if (!viewData) {
       return fail('DOWNLOAD_FAILED', 'video info missing data');
+    }
+    if (
+      typeof viewData.bvid === 'string' &&
+      viewData.bvid.length > 0 &&
+      viewData.bvid !== bvid
+    ) {
+      return fail('DOWNLOAD_FAILED', 'video info bvid mismatch');
     }
     const pages = Array.isArray(viewData.pages)
       ? viewData.pages.filter(isRecord)
@@ -623,13 +611,18 @@ export class BiliMaterialClient {
       await fsPromises.rm(finalVideoPath, { force: true });
       await fsPromises.rename(mergedPath, finalVideoPath);
 
-      await this.writeSubtitles({
+      const subtitleOutcome = await this.writeSubtitles({
         bvid,
         cid,
+        keys,
+        durationSeconds,
         apiHeaders,
         userAgent,
         outputDir: params.outputDir,
       });
+      if (!subtitleOutcome.ok) {
+        return subtitleOutcome;
+      }
       await fsPromises.writeFile(
         path.join(params.outputDir, 'video.nfo'),
         buildNfo({
@@ -711,34 +704,55 @@ export class BiliMaterialClient {
   private async writeSubtitles(input: {
     bvid: string;
     cid: number;
+    keys: WbiKeys;
+    durationSeconds: number | null;
     apiHeaders: Record<string, string>;
     userAgent: string;
     outputDir: string;
-  }): Promise<void> {
+  }): Promise<MaterialDownloadOutcome> {
     let response: BiliMaterialHttpResponse;
     try {
       response = await this.http.getJson(
-        `${BILI_PLAYER_INFO_URL}?bvid=${encodeURIComponent(
-          input.bvid,
-        )}&cid=${encodeURIComponent(String(input.cid))}`,
+        `${BILI_PLAYER_INFO_URL}?${encodeWbiParams(
+          { bvid: input.bvid, cid: String(input.cid) },
+          input.keys,
+          this.nowSeconds(),
+        )}`,
         {
           headers: input.apiHeaders,
           ...(this.env ? { env: this.env } : {}),
         },
       );
-    } catch {
-      return;
+    } catch (error) {
+      return fail('NETWORK_ERROR', sanitizeErrorMessage(error));
     }
     const body = response.body;
-    if (!isRecord(body) || body.code !== 0) {
-      return;
+    if (!isRecord(body)) {
+      return fail('DOWNLOAD_FAILED', 'invalid player info response');
+    }
+    if (isAuthErrorCode(body.code)) {
+      return fail('CREDENTIALS_REQUIRED');
+    }
+    if (body.code !== 0) {
+      return fail('DOWNLOAD_FAILED', `player info code ${String(body.code)}`);
     }
     const data = isRecord(body.data) ? body.data : null;
-    const subtitle = data && isRecord(data.subtitle) ? data.subtitle : null;
-    const tracks =
-      subtitle && Array.isArray(subtitle.subtitles)
-        ? subtitle.subtitles.filter(isRecord)
-        : [];
+    if (!data) {
+      return fail('DOWNLOAD_FAILED', 'player info missing data');
+    }
+    if (data.cid !== input.cid || data.bvid !== input.bvid) {
+      return fail('SUBTITLE_MISMATCH', 'player identity mismatch');
+    }
+    let tracks: Record<string, unknown>[] = [];
+    if (data.subtitle !== undefined && data.subtitle !== null) {
+      if (!isRecord(data.subtitle)) {
+        return fail('DOWNLOAD_FAILED', 'invalid subtitle structure');
+      }
+      if (!Array.isArray(data.subtitle.subtitles)) {
+        return fail('DOWNLOAD_FAILED', 'invalid subtitle track list');
+      }
+      tracks = data.subtitle.subtitles.filter(isRecord);
+    }
     const usedNames = new Set<string>();
     for (const track of tracks) {
       const fileName = subtitleFileName(track);
@@ -781,6 +795,7 @@ export class BiliMaterialClient {
       );
       usedNames.add(fileName);
     }
+    return { ok: true };
   }
 
   private defaultRunFfmpeg(input: BiliMaterialFfmpegInput): Promise<void> {

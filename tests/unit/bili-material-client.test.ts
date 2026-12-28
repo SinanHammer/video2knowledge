@@ -16,7 +16,12 @@ const COOKIE = {
 
 interface FakeHttpOptions {
   viewCode?: number;
+  viewBvid?: string | null;
   playCode?: number;
+  playerCode?: number;
+  playerCid?: unknown;
+  playerBvid?: unknown;
+  playerResponse?: unknown;
   episodeNumber?: number;
   videoUrls?: string[];
   audioUrls?: string[];
@@ -49,9 +54,13 @@ function createFakeHttp(options: FakeHttpOptions = {}): {
         throw new Error('network down');
       }
       if (url.includes('/x/web-interface/wbi/view?')) {
+        const requestedBvid = new URL(url).searchParams.get('bvid') ?? '';
+        const viewBvid =
+          options.viewBvid !== undefined ? options.viewBvid : requestedBvid;
         return json({
           code: options.viewCode ?? 0,
           data: {
+            ...(viewBvid !== null ? { bvid: viewBvid } : {}),
             title: '测试视频',
             owner: { name: '测试UP' },
             duration: 100,
@@ -90,10 +99,26 @@ function createFakeHttp(options: FakeHttpOptions = {}): {
           },
         });
       }
-      if (url.includes('/x/player/v2?')) {
+      if (url.includes('/x/player/wbi/v2?')) {
+        if (options.playerResponse !== undefined) {
+          return json(options.playerResponse);
+        }
+        const query = new URL(url).searchParams;
+        const requestedBvid = query.get('bvid') ?? '';
+        const requestedCid = query.get('cid');
+        const playerCid =
+          options.playerCid !== undefined
+            ? options.playerCid
+            : requestedCid === null
+              ? null
+              : Number(requestedCid);
+        const playerBvid =
+          options.playerBvid !== undefined ? options.playerBvid : requestedBvid;
         return json({
-          code: 0,
+          code: options.playerCode ?? 0,
           data: {
+            cid: playerCid,
+            bvid: playerBvid,
             subtitle: {
               subtitles: options.subtitles ?? [
                 {
@@ -225,6 +250,17 @@ describe('bili material client', () => {
     expect(playCall?.url).toContain('cid=222');
     expect(playCall?.url).toContain('qn=80');
     expect(playCall?.url).toContain('w_rid=');
+    const playerCall = jsonCalls.find((call) =>
+      call.url.includes('/x/player/wbi/v2?'),
+    );
+    expect(playerCall).toBeDefined();
+    expect(playerCall?.url).toContain('wts=');
+    expect(playerCall?.url).toContain('w_rid=');
+    expect(playerCall?.url).toContain('bvid=BV12345678901');
+    expect(playerCall?.url).toContain('cid=222');
+    expect(jsonCalls.some((call) => call.url.includes('/x/player/v2?'))).toBe(
+      false,
+    );
 
     expect(downloadCalls).toHaveLength(2);
     for (const call of downloadCalls) {
@@ -371,5 +407,139 @@ describe('bili material client', () => {
     expect(await fs.readFile(path.join(outputDir, 'video.mp4'), 'utf8')).toBe(
       'MERGED-MP4',
     );
+  });
+
+  it('rejects a player response whose cid differs from the target', async () => {
+    const { http } = createFakeHttp({ playerCid: 999 });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('SUBTITLE_MISMATCH');
+      expect(result.error.needsUser).toBe(false);
+    }
+    await expect(
+      fs.readFile(path.join(outputDir, 'ai-zh.srt'), 'utf8'),
+    ).rejects.toThrow();
+    await expect(
+      fs.readFile(path.join(outputDir, 'video.nfo'), 'utf8'),
+    ).rejects.toThrow();
+  });
+
+  it('rejects a player response whose bvid is missing or differs from the target', async () => {
+    for (const playerBvid of [null, 'BV1Other000001']) {
+      const freshRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'bili-mat-'));
+      const freshOutput = path.join(freshRoot, 'attempt');
+      const { http } = createFakeHttp({ playerBvid });
+      const client = createClient(http);
+      const result = await client.downloadEpisode({
+        source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        outputDir: freshOutput,
+        episodeNumber: 1,
+      });
+      expect(result.ok, `playerBvid=${String(playerBvid)}`).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('SUBTITLE_MISMATCH');
+      }
+      await expect(
+        fs.readFile(path.join(freshOutput, 'ai-zh.srt'), 'utf8'),
+      ).rejects.toThrow();
+      await expect(
+        fs.readFile(path.join(freshOutput, 'video.nfo'), 'utf8'),
+      ).rejects.toThrow();
+      await fs.rm(freshRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('maps player authentication error codes to CREDENTIALS_REQUIRED', async () => {
+    for (const code of [-101, -2, -111]) {
+      const { http } = createFakeHttp({ playerCode: code });
+      const client = createClient(http);
+      const result = await client.downloadEpisode({
+        source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        outputDir,
+        episodeNumber: 1,
+      });
+      expect(result.ok, `playerCode=${code}`).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('CREDENTIALS_REQUIRED');
+        expect(result.error.needsUser).toBe(true);
+      }
+    }
+  });
+
+  it('maps other player API error codes and malformed responses to DOWNLOAD_FAILED', async () => {
+    for (const options of [
+      { playerCode: -404 },
+      { playerResponse: 'not-an-object' },
+      { playerResponse: { code: 0, data: null } },
+      {
+        playerResponse: {
+          code: 0,
+          data: {
+            cid: 111,
+            bvid: 'BV12345678901',
+            subtitle: [],
+          },
+        },
+      },
+    ]) {
+      const { http } = createFakeHttp(options);
+      const client = createClient(http);
+      const result = await client.downloadEpisode({
+        source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+        outputDir,
+        episodeNumber: 1,
+      });
+      expect(result.ok, JSON.stringify(options)).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('DOWNLOAD_FAILED');
+      }
+      await expect(
+        fs.readFile(path.join(outputDir, 'ai-zh.srt'), 'utf8'),
+      ).rejects.toThrow();
+    }
+  });
+
+  it('maps player API network failure to NETWORK_ERROR', async () => {
+    const { http } = createFakeHttp({
+      failJsonPart: '/x/player/wbi/v2?',
+    });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('NETWORK_ERROR');
+    }
+    await expect(
+      fs.readFile(path.join(outputDir, 'video.nfo'), 'utf8'),
+    ).rejects.toThrow();
+  });
+
+  it('fails early with DOWNLOAD_FAILED when the view response bvid differs from the target', async () => {
+    const { http, jsonCalls } = createFakeHttp({ viewBvid: 'BV1Other000001' });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('DOWNLOAD_FAILED');
+    }
+    expect(jsonCalls).toHaveLength(1);
+    expect(jsonCalls[0]?.url).toContain('/x/web-interface/wbi/view?');
+    await expect(
+      fs.readFile(path.join(outputDir, 'video.mp4'), 'utf8'),
+    ).rejects.toThrow();
   });
 });

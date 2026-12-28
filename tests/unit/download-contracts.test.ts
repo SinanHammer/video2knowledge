@@ -131,6 +131,7 @@ describe('download contracts', () => {
       'STAGE_NOT_AVAILABLE',
       'STAGE_NOT_RETRYABLE',
       'TASK_NOT_FOUND',
+      'SUBTITLE_MISMATCH',
     ];
     for (const code of entries) {
       const info = getDownloadError(code);
@@ -139,6 +140,15 @@ describe('download contracts', () => {
       expect(info?.retryAction.length, code).toBeGreaterThan(0);
       expect(info?.needsUser, code).toBeTypeOf('boolean');
     }
+  });
+
+  it('defines SUBTITLE_MISMATCH as a non-user retryable material failure', () => {
+    const info = getDownloadError('SUBTITLE_MISMATCH');
+    expect(info?.code).toBe('SUBTITLE_MISMATCH');
+    expect(info?.needsUser).toBe(false);
+    expect(info?.message).toContain('字幕');
+    expect(info?.message).toContain('不匹配');
+    expect(info?.retryAction).toContain('重试下载阶段');
   });
 
   it('classifies artifact file names by extension (spec R4 kinds)', () => {
