@@ -15,7 +15,7 @@
 
 ## 2. 集成检查
 
-- [ ] 2.1 集成检查：全量回归与界面截图
+- [x] 2.1 集成检查：全量回归与界面截图
   - Files: `.viberigor/changes/bilibili-style-layout/verification.md`
   - Steps: 运行全量测试与静态检查；临时构建/启动 Electron 离屏截图脚本，核对导航栏标题与登录入口、点击入口展开/收起登录面板、任务与浏览器卡片、品牌色与无阴影；将命令输出与截图结论记入 `verification.md` 的「任务验证」。
   - Verify: `npm test -- --maxWorkers=1 --testTimeout=30000` 全部通过（已知计时 flaky 复跑确认 0 失败）；`npm run lint`、`npm run typecheck` 退出 0；截图核对验收条件 1–5 的视觉结果可见。
