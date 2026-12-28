@@ -12,25 +12,25 @@
 
 - 项目类型（新项目／历史项目）与目标 Agent：新项目；OpenCode。
 
-- 活跃执行段：执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台），阶段 6 已完成、准备进入阶段 7（任务起点 `448c3a3`）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
+- 活跃执行段：无。执行段 28（L3：修复 B 站链接解析选错合集目标与字幕获取无校验/串台）已完成阶段 1–7 并关闭（任务起点 `448c3a3`；阶段 1 `603e795`、阶段 2 `80c5eca`、阶段 3 `448c3a3`、阶段 4 `bda1662`/`9eaf8bc`/`f1692c5`/`fb96aa8`/`6fb5730`、阶段 5 `dd6dbf8` 与 `68212e2`、阶段 6 `130a7a4`、阶段 7 归档与基线提交为当前收尾提交）；执行段 27（L2：B 站风格布局与品牌色改造）已完成阶段 1–7 并关闭（阶段 1 `a46c3b8`、阶段 2 `4fbd193`、阶段 3 `94278c4`、任务 1.1 `d20aebd`、任务 1.2 `3eef756`、任务 2.1 `345c15e`、阶段 5 `eec68a2`、阶段 6 `9f5e146`、阶段 7 归档提交 `d285bbe`）；执行段 25 已关闭，执行段 26 已完成并提交。
 
 - 分支：main。
 
 - 当前阶段与步骤：阶段 1 门禁已通过并提交 `ad6641f`；阶段 2 方案门禁已通过并提交 `880bda7`；阶段 3 产物已提交 `86d51c1`；阶段 4 全部 10 个任务完成并提交（`46a1f56`…`99debe5`），检查点按用户授权自动确认；阶段 5 规格一致性、六类回归、提交信息检查、独立代码审查、审查意见处理与 QA 证据已写入 `verification.md`（审查记录提交 `040ae90`）；阶段 6 正式规格同步与交付记录已提交 `81b415c`（新建 `bilibili-video-metadata`、合并 `local-task-workspace`；PR/合并/发布/发布后验证未做，用户未授权）；阶段 7 已写 `knowledge.md`、归档需求目录、更新 `baseline.md`、重记 manifest 并提交，执行段 25 关闭。
 
-- 当前需求及其目录：执行段 28 需求目录 `.viberigor/changes/bili-link-subtitle-mismatch/`（进行中）；上一变更已归档至 `.viberigor/changes/archive/2026-12-28-bilibili-style-layout/`。
+- 当前需求及其目录：执行段 28 需求目录已归档至 `.viberigor/changes/archive/2026-12-28-bili-link-subtitle-mismatch/`（目录齐全、`tasks.md` 5/5 勾选、正式规格已同步）；上一变更归档至 `.viberigor/changes/archive/2026-12-28-bilibili-style-layout/`。当前无进行中需求目录。
 
-- 当前阶段与步骤：执行段 28 阶段 1 `603e795`；阶段 2 `80c5eca`；阶段 3 `448c3a3`（任务起点）；阶段 4 全部 5 个任务完成（1.1 `bda1662`、2.1 `9eaf8bc`、2.2 `f1692c5`、3.1 `fb96aa8`、4.1 `6fb5730`）；阶段 5 已完成：规格一致性第 1 轮 W1（缺 `data`/`data.cid` 错误码）已修复 `dd6dbf8`，第 2 轮无 CRITICAL/WARNING；六类回归、提交信息检查、独立只读代码审查（0 CRITICAL/0 WARNING/2 SUGGESTION）、QA/安全证据与 AC 逐条证据已写入 `verification.md`；审查测试补充提交 `68212e2`。阶段 6 已完成：`vr-spec-sync` 把 `bili23-download` 的 3 条修改需求合并进 `.viberigor/specs/bili23-download/spec.md`，自检通过；PRD R1/R4/R11 来源回写；变更说明、规格同步报告、交付状态写入 `verification.md` 并提交（提交号见事件历史下一段）。执行段 27 阶段 1–7 全部完成并已关闭。
+- 当前阶段与步骤：执行段 28 阶段 1 `603e795`；阶段 2 `80c5eca`；阶段 3 `448c3a3`（任务起点）；阶段 4 全部 5 个任务完成（1.1 `bda1662`、2.1 `9eaf8bc`、2.2 `f1692c5`、3.1 `fb96aa8`、4.1 `6fb5730`）；阶段 5 已完成：规格一致性第 1 轮 W1（缺 `data`/`data.cid` 错误码）已修复 `dd6dbf8`，第 2 轮无 CRITICAL/WARNING；六类回归、提交信息检查、独立只读代码审查（0 CRITICAL/0 WARNING/2 SUGGESTION）、QA/安全证据与 AC 逐条证据已写入 `verification.md`；审查测试补充提交 `68212e2`。阶段 6 已完成（`130a7a4`）：`vr-spec-sync` 把 `bili23-download` 的 3 条修改需求合并进 `.viberigor/specs/bili23-download/spec.md`，自检通过；PRD R1/R4/R11 来源回写；变更说明、规格同步报告、交付状态写入 `verification.md`。阶段 7 已完成：`knowledge.md` 写好并随需求目录归档（`git mv` 逐文件保留历史）；`baseline.md` 更新为基于 `130a7a4` 的 48 文件 597 通过/3 跳过；manifest 重记 `rules/project.md` 与 `architecture.md` 两项哈希并 verify 13/13 `ok`；执行段 28 关闭。
 
-- 下一步骤：阶段 7 写 `knowledge.md`、归档需求目录、更新 `baseline.md`、重记 manifest 并关闭执行段 28。推送/PR/合并/发布需用户当次明确同意（本次未授权）；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
+- 下一步骤：无进行中变更；下一任务回到阶段 1。推送/PR/合并/发布需用户当次明确同意（本次未授权，均未做）；范围外问题 `I-002`、`I-003` 留待用户决定提交/暂缓/放弃。
 
-- 下一动作：进入阶段 7，沉淀经验并归档需求目录。
+- 下一动作：等待用户决定后续任务或推送/PR/合并/发布授权。
 
-- 本任务起点提交与最近一次提交：执行段 28 起点 `3ab9e83`；阶段 4 任务起点 `448c3a3`（`docs: 添加 B 站链接与字幕校验规格与任务`）；最近一次提交 `68212e2`（阶段 5 审查测试补充与记录；阶段 6 提交号待记录）。
+- 本任务起点提交与最近一次提交：执行段 28 起点 `3ab9e83`；阶段 4 任务起点 `448c3a3`（`docs: 添加 B 站链接与字幕校验规格与任务`）；最近一次提交 `130a7a4`（`docs: sync bili23 download spec and delivery notes`）；阶段 7 归档与基线提交为当前收尾提交。
 
 - 阻塞与所需输入：无阻塞；用户已授权按推荐方案一口气完成；推送/PR/合并/发布需用户当次明确同意。
 
-- 最后更新时间：2026-12-28 13:15:00 +08:00。
+- 最后更新时间：2026-12-28 13:55:00 +08:00。
 
 
 
@@ -1488,7 +1488,7 @@
 | S28-4 | 实现与测试 | 先写失败测试再实现两个客户端与错误码；逐任务验证 | vr-implement | 已完成 | 已建立 `verification.md`（任务起点 `448c3a3`）；任务 1.1 先失败（5 项）后实现，45 项通过；任务 2.1 先失败（9 项）后实现，29 项通过；任务 2.2 先失败（6 项）后实现，23 项通过；任务 3.1 补齐错误传播与停链断言，全量 48 文件 595 通过 / 3 跳过，lint/typecheck 退出 0；任务 4.1 同步架构与规则字幕接口描述，`git diff --check` 无输出；CP1/CP2 自动确认 | 进入阶段 5 |
 | S28-5 | 验证与审查 | 规格一致性、全量回归、独立审查、提交信息与验证记录 | vr-spec-verify、vr-code-review、vr-verify-done | 已完成 | 规格一致性第 1 轮发现 W1（缺 `data`/`data.cid` 返回 `DOWNLOAD_FAILED`）并修复 `dd6dbf8`，第 2 轮无 CRITICAL/WARNING；lint/typecheck 退出 0，`npm run make` 退出 0；全量 47/48 文件通过（596 通过/3 跳过，仅基线已知 `task-lock` 1 项历史失败）；提交信息检查退出 0；独立审查 0 CRITICAL/0 WARNING/2 SUGGESTION（#1 不处理记已知限制，#2 补 `view` 无 `bvid` 兼容测试）；QA 真实 CLI 事实、真实 `view` 形状、`player/wbi/v2` HTTP 412 未验证、现场快照 11 文件一致、Cookie 扫描 0 匹配均记入 `verification.md` | 进入阶段 6 |
 | S28-6 | 规格同步与交付 | 同步正式规格与变更说明 | vr-spec-sync | 已完成 | `bili23-download` 合并 3 条修改需求（WBI 字幕请求、链接按 BVID 选择与短链合集失败、material 字幕身份/时长校验与错误映射），自检 3/3 精确匹配、无重复/无变更标题、其余 7 条需求与顺序未变；PRD R1/R4/R11 来源回写；变更说明、规格同步报告与交付状态（PR/合并/发布/发布后验证未做，原因未获当次授权）记入 `verification.md` | 进入阶段 7 |
-| S28-7 | 沉淀与归档 | 写 `knowledge.md`、归档需求目录、更新 `baseline.md` 与执行记录 | vr-spec-archive、vr-test-baseline | 待执行 | - | 关闭执行段 28 |
+| S28-7 | 沉淀与归档 | 写 `knowledge.md`、归档需求目录、更新 `baseline.md` 与执行记录 | vr-spec-archive、vr-test-baseline | 已完成 | `knowledge.md` 写入 archive 目录（`modules: [external, worker, shared]`）；需求目录已移至 `.viberigor/changes/archive/2026-12-28-bili-link-subtitle-mismatch/`（7 文件齐全、任务 5/5 勾选、正式规格已同步）；`baseline.md` 基于 `130a7a4` 更新：lint/typecheck/make exit 0、全量 48 文件 597 通过/3 跳过、manifest 13/13 ok、提交信息检查 exit 0；新观察到两项存量 `waitFor` 计时偶发已记入已知失败；执行段 28 关闭 | 无（下一任务回阶段 1） |
 
 ### 事件历史
 
@@ -1500,4 +1500,5 @@
 - 2026-12-28 进入阶段 4，建立 `verification.md`（任务起点 `448c3a3`），开始任务 1.1。
 - 2026-12-28 完成任务 1.1（提交 `bda1662`）与任务 2.1（`9eaf8bc`，WBI `player/wbi/v2`、身份校验、`SUBTITLE_MISMATCH`）；任务 2.2 完成（提交 `f1692c5`，时长/内容/全轨原子校验与失败传播），先写失败测试后实现并验证通过；任务 3.1 完成（提交 `fb96aa8`，补充 worker 与编排错误传播/停链/package 不变断言），目标 3 文件 82 通过、全量 595 通过 / 3 跳过、lint/typecheck 退出 0；任务 4.1 完成（提交 `6fb5730`，同步架构与规则字幕接口描述），阶段 4 全部任务完成。
 - 2026-12-28 进入阶段 5：规格一致性第 1 轮无 CRITICAL、W1（播放器响应缺 `data`/`data.cid` 返回 `DOWNLOAD_FAILED` 而非 `SUBTITLE_MISMATCH`）；先写失败测试并修复提交 `dd6dbf8`，第 2 轮复核通过。lint/typecheck 退出 0，`npm run make` 退出 0；全量仅基线已知 `task-lock` 计时敏感 1 项失败（596 通过/3 跳过）；提交信息检查退出 0；独立只读子 agent 审查 0 CRITICAL/0 WARNING/2 SUGGESTION（#1 非对象字幕轨过滤不处理为已知限制，#2 补 `viewBvid: null` 兼容测试）；QA 完成真实 CLI `bili23 parse` 核对、真实 `nav`/`view`/`player/wbi/v2` 形状核对（`player/wbi/v2` HTTP 412 风控，真实登录态字幕获取未验证）、问题现场 11 文件快照一致与 Cookie 值扫描 0 匹配；阶段 5 记录完成（`68212e2`）。
-- 2026-12-28 完成阶段 6：同步 `.viberigor/specs/bili23-download/spec.md`（合并 3 条修改需求，自检通过），回写 PRD R1/R4/R11 来源，写变更说明、同步报告与交付状态，准备提交并进入阶段 7。
+- 2026-12-28 完成阶段 6：同步 `.viberigor/specs/bili23-download/spec.md`（合并 3 条修改需求，自检通过），回写 PRD R1/R4/R11 来源，写变更说明、同步报告与交付状态，提交 `130a7a4` 并进入阶段 7。
+- 2026-12-28 完成阶段 7：写 `knowledge.md`；逐文件 `git mv` 保留历史归档至 `.viberigor/changes/archive/2026-12-28-bili-link-subtitle-mismatch/`（原目录已不存在，7 文件齐全，任务 5/5 勾选，规格已同步）；在 `130a7a4` 复跑 lint/typecheck/make 均退出 0；全量最终运行 48 文件 597 通过/3 跳过（此前两次全量分别出现 `task-management-flow` 与 `task-orchestration` 存量 `waitFor` 超时各 1 次，定向重跑均通过，已记入 baseline 已知失败；`task-lock` R2 单文件 5 次 4 次失败/1 次通过，也已更新失败比例）；更新 `baseline.md`；manifest `record` 重记 `rules/project.md` 与 `architecture.md` 后 verify 13/13 ok；提交信息检查 448c3a3..130a7a4 exit 0；执行段 28 关闭。

@@ -27,9 +27,9 @@
     ".viberigor/workflow/templates/roadmap-template.md": "sha256:00a7765361a8ac49d09fd9e9c3f6fdaa65858d8197beb68c27019e2da7d44b49",
     ".viberigor/workflow/templates/verification-template.md": "sha256:b1a94f4cb96062c11cbbd68e38527f1d3e6ec6c41d1791f10580b169a51661b7",
     ".viberigor/README.md": "sha256:f555ce9a4fafd875cec13b6c8332816c8f156e82e568d72e7b31fdbd48a5707f",
-    ".viberigor/rules/project.md": "sha256:412109061626f7bb0509fe999fa383da8560a6e5ab92773bb2111a0f1e11f0d2",
+    ".viberigor/rules/project.md": "sha256:983ff2fd14e86d3342eee7de35369c1e4386478f3f37b20a9e6c4a47d26d40da",
     "AGENTS.md#viberigor": "sha256:d9738ac870e32674d16163db04074e0a71a0279dc849fb35ffa8510f36aea712",
-    ".viberigor/artifacts/project/architecture/architecture.md": "sha256:9bcebeeeabc138aa76630e73576dd66085983b65591c03d8e1e1fcc12e0cf85d"
+    ".viberigor/artifacts/project/architecture/architecture.md": "sha256:3ebc7db04e2cc93a0a99ecca413a616ba3e58072582555d75abeb70cc1af1648"
   },
   "version": "1.0.0"
 }
