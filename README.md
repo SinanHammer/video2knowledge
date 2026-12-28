@@ -1,6 +1,9 @@
-<img src="resources/icon.png" alt="video2knowledge 标识" width="72" />
+
 
 # video2knowledge · 视频知识速览
+
+<img width="1024" height="1024" alt="Gemini_Generated_Image_49356699a42ff3d6" src="https://github.com/user-attachments/assets/fc09c784-bb82-4590-9204-c06b6028d73b" />
+
 
 粘一条 B 站视频链接，拿到一份带时间锚点的结构化证据包，在应用内置浏览器里交给网页 AI 生成可核验的知识笔记，再粘贴回应用完成校验与归档。
 
@@ -47,13 +50,8 @@ VIDEO2KNOWLEDGE_PACKAGING=1 npm test -- portable-package   # 真实打包清单�
 
 首次克隆后启用提交信息 hook：`git config core.hooksPath tools/git-hooks`。
 
-当前版本**不包含**：B 站合集/多分 P 批量处理、无字幕视频的 ASR/Whisper 转写、关键帧抽取/OCR、网页 AI 自动上传/发送/抓取、飞书推送、按 UP 主追更、团队协作、Windows 安装器、代码签名、自动更新与崩溃遥测。
 
-## 文档
-
-- [立项方案](docs/方案-视频知识速览.md)
-- 飞书文档：https://my.feishu.cn/wiki/LutNwquNni9Wc2kI6KDck7WNnTh
 
 ## 边界
 
-仅个人学习研究使用。下载的原片与字幕不外发、不二次分发。内置浏览器仅用于人工登录与人工操作，不注入脚本或自动操作网页 DOM。字幕、弹幕、模型输出与网页内容一律作为不可信纯文本处理。
+仅个人学习研究使用。
