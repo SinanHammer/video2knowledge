@@ -3,6 +3,7 @@ import type { Dirent } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { canonicalizeVideoInput } from './canonical-url.js';
+import type { CanonicalVideoReference } from '../shared/task-contracts.js';
 import type {
   SkippedTask,
   TaskStoreCreateResult,
@@ -35,19 +36,39 @@ export type DeleteTaskDirectoryResult =
       message: string;
     };
 
+function hasNonBlankText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isShortLinkInput(input: string): boolean {
+  try {
+    const url = new URL(input.trim());
+    return url.protocol === 'https:' && url.hostname === 'b23.tv';
+  } catch {
+    return false;
+  }
+}
+
 function mergeConcurrentTaskFields(
   incoming: TaskRecord,
   disk: TaskRecord,
 ): TaskRecord {
+  const source: TaskRecord['source'] = {
+    ...incoming.source,
+    title: hasNonBlankText(disk.source.title)
+      ? disk.source.title
+      : incoming.source.title,
+  };
+  if (hasNonBlankText(disk.source.videoTitle)) {
+    source.videoTitle = disk.source.videoTitle;
+  } else if (hasNonBlankText(incoming.source.videoTitle)) {
+    source.videoTitle = incoming.source.videoTitle;
+  } else {
+    delete source.videoTitle;
+  }
   const merged: TaskRecord = {
     ...incoming,
-    source: {
-      ...incoming.source,
-      title:
-        disk.source.title.length > 0
-          ? disk.source.title
-          : incoming.source.title,
-    },
+    source,
   };
   if (typeof disk.displayName === 'string' && disk.displayName.length > 0) {
     merged.displayName = disk.displayName;
@@ -258,17 +279,46 @@ export class TaskStore {
     };
   }
 
+  async ensureTaskRootAvailable(): Promise<void> {
+    let taskRootPath: string;
+    try {
+      taskRootPath = await this.resolveTaskRoot();
+    } catch (error) {
+      throw new RootUnavailableError((error as Error).message);
+    }
+    try {
+      await fs.readdir(taskRootPath);
+    } catch (error) {
+      throw new RootUnavailableError((error as Error).message);
+    }
+  }
+
   async createTask(
     input: string,
     now = new Date(),
+    target?: CanonicalVideoReference,
   ): Promise<TaskStoreCreateResult> {
-    const canonical = canonicalizeVideoInput(input);
-    if (!canonical.ok) {
-      return {
-        ok: false,
-        code: canonical.code,
-        message: canonical.message,
-      };
+    let reference: CanonicalVideoReference;
+    if (target !== undefined) {
+      const canonical = canonicalizeVideoInput(input);
+      if (!canonical.ok && !isShortLinkInput(input)) {
+        return {
+          ok: false,
+          code: canonical.code,
+          message: canonical.message,
+        };
+      }
+      reference = target;
+    } else {
+      const canonical = canonicalizeVideoInput(input);
+      if (!canonical.ok) {
+        return {
+          ok: false,
+          code: canonical.code,
+          message: canonical.message,
+        };
+      }
+      reference = canonical.value;
     }
 
     let listed: Awaited<ReturnType<TaskStore['listTasks']>>;
@@ -282,7 +332,7 @@ export class TaskStore {
       };
     }
     const existing = listed.tasks.find(
-      (task) => task.canonicalUrl === canonical.value.canonicalUrl,
+      (task) => task.canonicalUrl === reference.canonicalUrl,
     );
     if (existing) {
       const stored = await this.getTask(existing.id);
@@ -302,11 +352,7 @@ export class TaskStore {
       };
     }
 
-    let id = createTaskId(
-      canonical.value.bvid,
-      canonical.value.episodeNumber,
-      now,
-    );
+    let id = createTaskId(reference.bvid, reference.episodeNumber, now);
     try {
       await fs.mkdir(path.join(taskRootPath, id), { recursive: false });
     } catch (error) {
@@ -330,12 +376,12 @@ export class TaskStore {
     const task: TaskRecord = {
       schemaVersion: 1,
       id,
-      dedupeKey: canonical.value.canonicalUrl,
+      dedupeKey: reference.canonicalUrl,
       source: {
         input,
-        canonicalUrl: canonical.value.canonicalUrl,
-        bvid: canonical.value.bvid,
-        episodeNumber: canonical.value.episodeNumber,
+        canonicalUrl: reference.canonicalUrl,
+        bvid: reference.bvid,
+        episodeNumber: reference.episodeNumber,
         title: '',
         uploader: '',
         durationSeconds: null,

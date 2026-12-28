@@ -30,7 +30,7 @@
 
 ## 2. main / pipeline / 任务包与提示词（检查点 2）
 
-- [ ] 2.1 TaskStore 只读根检查、带目标引用创建与 `videoTitle` 合并
+- [x] 2.1 TaskStore 只读根检查、带目标引用创建与 `videoTitle` 合并
   - Files: `src/pipeline/task-store.ts`, `tests/integration/task-store.test.ts`
   - Steps: 先写失败测试：只读根检查对可用根成功且不创建/修改任何文件、不可用根抛 `RootUnavailableError`；`createTask(input, now, target)` 以 target 作为规范引用/ID/去重键并写入原始 `input`，`created=false` 不写盘、不修改已有文件，不传 target 行为不变；`mergeConcurrentTaskFields` 磁盘非空 `source.title`/`source.videoTitle` 优先、缺失/空白可补写、不改写旧记录自动字段；实现
   - Verify: `tests/integration/task-store.test.ts` 定向通过

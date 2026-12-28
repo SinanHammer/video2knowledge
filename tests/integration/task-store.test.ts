@@ -186,6 +186,120 @@ describe('TaskStore', () => {
     await expect(readdir(taskRoot)).rejects.toThrow();
   });
 
+  it('checks root availability read-only without creating or modifying files', async () => {
+    const before = await readdir(taskRoot);
+    await expect(store.ensureTaskRootAvailable()).resolves.toBeUndefined();
+    expect(await readdir(taskRoot)).toEqual(before);
+
+    await rm(taskRoot, { recursive: true, force: true });
+    await expect(store.ensureTaskRootAvailable()).rejects.toMatchObject({
+      name: 'RootUnavailableError',
+      code: 'ROOT_UNAVAILABLE',
+    });
+    await expect(readdir(taskRoot)).rejects.toThrow();
+
+    const unavailableStore = new TaskStore(() => {
+      throw new Error('task root offline');
+    });
+    await expect(unavailableStore.ensureTaskRootAvailable()).rejects.toMatchObject(
+      {
+        name: 'RootUnavailableError',
+        code: 'ROOT_UNAVAILABLE',
+      },
+    );
+  });
+
+  it('createTask accepts a verified target reference, keeps the original input and dedupes by target canonical URL', async () => {
+    const now = new Date('2026-12-23T04:00:00.000Z');
+    const target = {
+      canonicalUrl: 'https://www.bilibili.com/video/BV12345678901?p=2',
+      bvid: 'BV12345678901',
+      episodeNumber: 2,
+    };
+    const first = await store.createTask('BV12345678901', now, target);
+    expect(first).toMatchObject({
+      ok: true,
+      created: true,
+      task: {
+        dedupeKey: target.canonicalUrl,
+        source: {
+          input: 'BV12345678901',
+          canonicalUrl: target.canonicalUrl,
+          bvid: 'BV12345678901',
+          episodeNumber: 2,
+        },
+      },
+    });
+    if (!first.ok) {
+      return;
+    }
+    expect(first.task.id).toContain('BV12345678901-p2');
+
+    const taskFile = path.join(taskRoot, first.task.id, 'task.json');
+    const before = await readFile(taskFile, 'utf8');
+    const second = await store.createTask(
+      'https://www.bilibili.com/video/BV12345678901?p=2',
+      new Date('2026-12-23T04:01:00.000Z'),
+      target,
+    );
+    expect(second).toMatchObject({
+      ok: true,
+      created: false,
+      task: { id: first.task.id },
+    });
+    if (!second.ok) {
+      return;
+    }
+    expect(second.task.source.input).toBe('BV12345678901');
+    expect(await readdir(taskRoot)).toEqual([first.task.id]);
+    expect(await readFile(taskFile, 'utf8')).toBe(before);
+
+    const shortLink = await store.createTask(
+      'https://b23.tv/abc123',
+      now,
+      target,
+    );
+    expect(shortLink).toMatchObject({
+      ok: true,
+      created: false,
+      task: { id: first.task.id },
+    });
+    expect(await readFile(taskFile, 'utf8')).toBe(before);
+
+    const invalidInput = await store.createTask(
+      'not-a-video',
+      now,
+      target,
+    );
+    expect(invalidInput).toMatchObject({ ok: false });
+  });
+
+  it('createTask with a target reference writes original input for a new short-link task', async () => {
+    const target = {
+      canonicalUrl: 'https://www.bilibili.com/video/BV12345678902?p=3',
+      bvid: 'BV12345678902',
+      episodeNumber: 3,
+    };
+    const result = await store.createTask(
+      'https://b23.tv/xyz789',
+      new Date('2026-12-23T04:00:00.000Z'),
+      target,
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      created: true,
+      task: {
+        dedupeKey: target.canonicalUrl,
+        source: {
+          input: 'https://b23.tv/xyz789',
+          canonicalUrl: target.canonicalUrl,
+          bvid: 'BV12345678902',
+          episodeNumber: 3,
+        },
+      },
+    });
+  });
+
   it('preserves schemaVersion 1 and passes through unknown extension fields on update', async () => {
     const created = await store.createTask('BV12345678901');
     expect(created.ok).toBe(true);
@@ -387,6 +501,61 @@ describe('TaskStore', () => {
     });
     raw = JSON.parse(await readFile(taskFile, 'utf8')) as typeof raw;
     expect(raw.source.title).toBe('补写标题');
+  });
+
+  it('updateTask merges source.videoTitle with disk non-empty winning and omits empty values', async () => {
+    const created = await store.createTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const id = created.task.id;
+    const stale = created.task;
+    const taskFile = path.join(taskRoot, id, 'task.json');
+    type RawSource = { title: string; videoTitle?: string };
+    const readSource = async (): Promise<RawSource> => {
+      const raw = JSON.parse(await readFile(taskFile, 'utf8')) as {
+        source: RawSource;
+      };
+      return raw.source;
+    };
+
+    await store.updateTask({
+      ...stale,
+      source: { ...stale.source, title: '   ', videoTitle: '父视频标题' },
+    });
+    expect((await readSource()).videoTitle).toBe('父视频标题');
+
+    await store.updateTask({
+      ...stale,
+      source: { ...stale.source, title: '分 P 标题', videoTitle: '   ' },
+    });
+    let source = await readSource();
+    expect(source.videoTitle).toBe('父视频标题');
+    expect(source.title).toBe('分 P 标题');
+
+    await store.updateTask({
+      ...stale,
+      source: { ...stale.source, title: '新标题', videoTitle: '另一个父标题' },
+    });
+    source = await readSource();
+    expect(source.videoTitle).toBe('父视频标题');
+    expect(source.title).toBe('分 P 标题');
+
+    const second = await store.createTask('BV12345678902');
+    expect(second.ok).toBe(true);
+    if (!second.ok) {
+      return;
+    }
+    const secondFile = path.join(taskRoot, second.task.id, 'task.json');
+    await store.updateTask({
+      ...second.task,
+      source: { ...second.task.source, videoTitle: '   ' },
+    });
+    const secondRaw = JSON.parse(await readFile(secondFile, 'utf8')) as {
+      source: RawSource;
+    };
+    expect('videoTitle' in secondRaw.source).toBe(false);
   });
 
   it('deleteTaskDirectory removes nested content and task.json last', async () => {
