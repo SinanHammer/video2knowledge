@@ -11,7 +11,7 @@
   - Steps: 先更新/新增测试断言：`bili23-client` 删除 parse/WBI 同步用例；`stage-worker` 覆盖 `probeShortLink` 与 link 调用新客户端；`task-orchestration` 断言 `episodeSpecified` 透传与采用探测返回的 `episodeNumber`；`external-boundary` 保持探测成功/失败；然后删除 `Bili23Client.parseLink`/`syncWbiKeys`/WBI 依赖，给 `StageWorkerClient` 加 `probeShortLink`，接线 `BiliLinkClient`，更新短链编排 → 运行定向测试、typecheck、lint。
   - Verify: `npx vitest run tests/unit/bili23-client.test.ts tests/unit/stage-worker.test.ts tests/integration/task-orchestration.test.ts tests/integration/external-boundary.test.ts tests/unit/stage-job-runner.test.ts` 通过；`npm run typecheck`、`npm run lint` 退出 0。
   - Depends on: 1.1
-- [ ] 1.3 更新架构与项目规则中的 link/短链/错误文案描述
+- [x] 1.3 更新架构与项目规则中的 link/短链/错误文案描述
   - Files: `.viberigor/artifacts/project/architecture/architecture.md`、`.viberigor/rules/project.md`
   - Steps: 逐处替换 `bili23 parse` 驱动 link、短链由 bili23 parse 展开、link 同步 WBI key 的现行描述，记录应用内匿名 `view` 与 `b23.tv` HTTPS 重定向、错误语义及 material WBI 边界；同步规则中的外部调用约束。
   - Verify: `rg -n "parseLink|bili23 parse|同步 WBI|b23\\.tv.*bili23|WBI key sync" src .viberigor/artifacts/project/architecture/architecture.md .viberigor/rules/project.md .viberigor/specs` 无过时的现行约定；`npm run typecheck`、`npm run lint` 退出 0。
