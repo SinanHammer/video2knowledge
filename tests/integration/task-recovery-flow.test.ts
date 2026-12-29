@@ -812,7 +812,7 @@ describe('task recovery flow', () => {
 
   it('refuses video deletion when material is not succeeded, a stage runs, or the path escapes the attempt dir', async () => {
     const orchestration = recoveryOrchestration();
-    const base = await tasks.createTask('BV12345678901');
+    const base = await tasks.createTask('BV12345678902');
     if (!base.ok) return;
     const notReady = await orchestration.deleteVideo(base.task.id);
     expect(notReady).toMatchObject({ ok: false, code: 'MATERIAL_NOT_READY' });
