@@ -126,8 +126,26 @@
 | 7. 交互状态 | `renderer-task-panel.test.ts`：无可创建禁用、提交中禁用复选框/单建/打开/重试且显示「提交中…」、另一任务合集控件不受旧任务在途锁定、整批失败与异常保留选择、提交期间轮询保留选择、非提交裁剪已有、切换清空与迟到批量/单建隔离、来源任务删除后单建迟到成功列表对账；`ipc-security.test.ts` origin/参数/白名单 | 通过 |
 | 8. 边界与安全 | `bilibili-view-collection.test.ts` 合集解析/降级/缺失 page 缺省与损坏跳过；`bili-metadata-client.test.ts` 无 Cookie 断言与源码不含 cookie 访问；`task-detail-collection-flow.test.ts` 请求仅 `bvid/jobId/kind`、落盘无 `ugc_season`/`SESSDATA`/`cookie`；`ipc-security.test.ts` 固定通道与 preload 精确方法表；渲染测试 HTML 纯文本结果；`app.asar` 扫描 `secret-cookie` 0 匹配；未新增批量重试/取消/删除 | 通过 |
 | 9. 兼容与旧数据 | `task-schema.test.ts` `schemaVersion:1`/深拷贝/可空合集；`task-orchestration.test.ts` 旧形状与失败保留；`task-detail-collection-flow.test.ts` 旧任务缺合集可读取并刷新补取；全量既有分 P/元数据/恢复/管理/脚手架流程全部通过；旧任务不迁移 | 通过 |
-| 10. 规格与文档一致 | 阶段 6 同步正式规格、PRD、架构、规则、领域模型、roadmap、README 与 manifest（见「阶段 6 验证」） | 待阶段 6 |
+| 10. 规格与文档一致 | 阶段 6 同步正式规格、PRD、架构、规则、领域模型、roadmap、README 与 manifest（见「阶段 6 验证」） | 通过 |
 | 11. 质量与回归 | 任务 1.1–4.1 均有实现前失败、实现后通过记录；审查修复后 lint/typecheck/全量 878 通过 3 跳过 0 失败/`npm run make` 退出 0；独立审查 2 WARNING + 2 SUGGESTION 已全部修复复核，见「审查」；提交信息检查退出 0 | 通过 |
+
+## 阶段 6 验证
+
+### 正式规格同步
+
+- `.viberigor/specs/bilibili-video-metadata/spec.md`：合并 3 条 MODIFIED 需求（`Public metadata is fetched anonymously`、`Metadata is cached in task.json and failures preserve cache`、`Legacy task records remain readable without metadata`），4 需求 / 13 场景；保留原格式，未触碰无关需求。
+- `.viberigor/specs/local-task-workspace/spec.md`：新增 2 条需求（`Task detail lists collection episodes and opens or creates collection tasks`、`Batch creation from task detail creates missing collection tasks`），修改 3 条需求（`Task metadata backfill runs without blocking the list`、`Task detail shows task name and metadata card`、`Batch creation from task detail creates missing part tasks`），18 需求 / 93 场景；合并脚本保留原格式与未触碰需求原文，并保留 delta 修改块未重复列出的 2 个既有分 P 场景（`Switching tasks isolates results and late responses`、`Part titles and batch results are rendered as text`）。
+- 自检：正式规格无 `## ADDED/MODIFIED/REMOVED/RENAMED Requirements` 标题、无重复需求、未触碰需求原文与顺序一致，场景计数与 delta 一致；归档前 `vr-spec-archive` 报告已同步。
+
+### 文档同步（D5）
+
+- `.viberigor/artifacts/project/product/prd.md`：MVP「做什么」补合集条目与详情合集区域、元数据补合集缓存；「不做什么」改为新建任务表单不展开/不选择合集、不展开合集内某集自身其他分 P、不做跨任务批量阶段操作；R2 明确分 P 列表只含目标视频 `pages[]` 且不含合集、合集在独立区域（来源补 `task-detail-collection-batch`）；R14 补 `metadata.collection`、详情合集列表展示/标记/打开/单建/批量创建、隐藏与加载/失败/重试、`failed` 旧任务不自动请求（来源补变更名与正式规格链接）；关键界面与流程补合集区域与「详情合集列表」状态、核心流程补合集操作；约束与依赖补 `ugc_season` 解析/降级规则。
+- `.viberigor/artifacts/project/architecture/architecture.md`：模块表补合集列表/操作、`createLocalTaskCollectionEpisodes`、`fetch-metadata` 含 `collection`、`bilibili-view-collection.ts` 与客户端降级；数据流新增「详情合集列表与批量创建」，视频元数据补 `collection` 克隆/失败保留/自动补取与 `failed` 旧任务语义，任务列表与信息卡补合集区域前缀与加载/失败状态；`task.json` 契约补 `collection?: VideoCollection | null` 与 `null`/缺失语义、重复更新行为；IPC 表新增 `tasks:createCollectionEpisodes`，创建/幂等与 preload 白名单补 `createCollectionEpisodes`；匿名 B 站元数据 API 补 `ugc_season` 解析/降级规则、缓存写回与自动补取；测试策略补合集流程用例；兼容约束更新 `canonicalUrl`/合集边界与兼容字段。
+- `.viberigor/artifacts/project/architecture/domain-model.md`：新增 **合集**、**合集条目**、**详情合集列表**、**批量创建合集任务** 术语并区分 **详情分 P 列表**/**批量创建分 P 任务** 与合集；更新 **目标分 P**、**待选择分 P**、**元数据**。
+- `.viberigor/artifacts/project/product/roadmap.md`：「未纳入首版」改为新建任务表单合集展开/选择、自动选择、合集内某集自身其他分 P 展开、并行批量队列及跨任务批量阶段操作；注明任务详情内缺失分 P/合集条目批量创建并进入现有单通道队列已支持。
+- `.viberigor/rules/project.md`：全局约束补合集批量创建例外与新建任务表单不展开合集；匿名元数据规则补 `ugc_season` 解析/降级、`collection` 克隆/失败保留/自动补取；IPC 规则补 `tasks:createCollectionEpisodes`、preload `createCollectionEpisodes`、单条复用 `tasks:createPart` 与每集只按 `page.page` 生成一个任务；`task.json`/`TaskSummary` 兼容字段补 `collection`。
+- `README.md`：任务管理补合集列表/打开/单建/批量创建与新建任务表单边界，元数据信息卡补合集列表，恢复与稳定性补合集缓存/降级与自动补取语义，链接解析补预查不展开合集。
+- manifest：`node .agents/skills/vr-onboard/scripts/manifest.mjs record .viberigor/rules/project.md .viberigor/artifacts/project/architecture/architecture.md` 后 `verify` 退出 0（13 项全部 `ok`，`All managed files match the manifest.`）。
 
 ## 未覆盖的范围
 
@@ -141,4 +159,5 @@
 - 实现提交：`8402969`（1.1）、`f5165fc`（2.1）、`6e785a5`（2.2）、`a42a310`（3.1+3.2）、`37760cd`（4.1）。
 - 阶段 5 审查修复：本文件所在提交（按任务隔离合集在途状态、迟到单建成功列表对账、全损坏缓存按未知补取，新增 3 个渲染测试）。
 - 阶段 5 自动化检查：全量 52 文件 878 通过/3 跳过/0 失败、lint 0、typecheck 0、`npm run make` 成功生成 `video2knowledge-win32-x64-0.1.1.zip`（158,803,434 字节）。
-- 阶段 6 文档同步、阶段 7 经验记录与归档见后续提交及 `.viberigor/state/workflow-state.md` S36-6/S36-7。
+- 阶段 6 文档同步：正式规格（`bilibili-video-metadata`、`local-task-workspace`）、PRD、架构、领域模型、roadmap、项目规则、README 与 manifest 已同步（见「阶段 6 验证」），与本文件所在提交一起提交。
+- 阶段 7 经验记录与归档见后续提交及 `.viberigor/state/workflow-state.md` S36-7。
