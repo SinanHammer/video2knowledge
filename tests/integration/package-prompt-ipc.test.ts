@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
 import { TaskStore } from '../../src/pipeline/task-store.js';
 import { TaskOrchestration } from '../../src/main/task-orchestration.js';
@@ -133,6 +133,13 @@ describe('package prompt and clipboard channels', () => {
   let directory: string;
   let handlers: Map<string, RegisteredHandler['listener']>;
   let clipboardWrites: string[];
+  let editCalls: string[];
+  let settingsStore: SettingsStore;
+  let taskStore: TaskStore;
+  let orchestration: TaskOrchestration;
+  let browserWorkspace: InstanceType<
+    typeof import('../../src/main/browser-workspace.js').BrowserWorkspace
+  >;
 
   beforeEach(async () => {
     directory = await mkdtemp(
@@ -140,14 +147,13 @@ describe('package prompt and clipboard channels', () => {
     );
     handlers = new Map();
     clipboardWrites = [];
-    const settingsStore = new SettingsStore(
-      path.join(directory, 'settings.json'),
-    );
+    editCalls = [];
+    settingsStore = new SettingsStore(path.join(directory, 'settings.json'));
     const taskRoot = path.join(directory, 'tasks');
     await settingsStore.saveTaskRoot(taskRoot);
     await writeTaskFixture(taskRoot);
-    const taskStore = new TaskStore(taskRoot);
-    const orchestration = new TaskOrchestration({
+    taskStore = new TaskStore(taskRoot);
+    orchestration = new TaskOrchestration({
       taskStore,
       runJob: async (request): Promise<Bili23WorkerEvent> => ({
         jobId: request.jobId,
@@ -156,6 +162,37 @@ describe('package prompt and clipboard channels', () => {
         error: getDownloadError('NETWORK_ERROR')!,
         artifacts: [],
       }),
+    });
+    const { BrowserWorkspace } =
+      await import('../../src/main/browser-workspace.js');
+    const fakeView = {
+      webContents: {
+        loadURL: vi.fn(async () => undefined),
+        close: vi.fn(),
+        focus: vi.fn(() => editCalls.push('focus')),
+        paste: vi.fn(() => editCalls.push('paste')),
+        selectAll: vi.fn(() => editCalls.push('selectAll')),
+        delete: vi.fn(() => editCalls.push('delete')),
+        on: vi.fn(),
+        setWindowOpenHandler: vi.fn(),
+        isDestroyed: vi.fn(() => false),
+      },
+      setBounds: vi.fn(),
+      setVisible: vi.fn(),
+    };
+    browserWorkspace = new BrowserWorkspace({
+      settingsStore,
+      parent: { addChildView: vi.fn(), removeChildView: vi.fn() },
+      createWebContentsView: () => fakeView,
+      getSession: () => ({
+        clearStorageData: vi.fn(async () => undefined),
+        clearCache: vi.fn(async () => undefined),
+        flushStorageData: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
+      }),
+      getContentSize: () => ({ width: 1280, height: 800 }),
+      sendState: () => undefined,
     });
     const { registerLocalIpc } = await import('../../src/main/ipc.js');
     registerLocalIpc({
@@ -167,6 +204,7 @@ describe('package prompt and clipboard channels', () => {
       settingsStore,
       taskStore,
       taskOrchestration: orchestration,
+      browserWorkspace,
       chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
       allowedOrigins: [TRUSTED_ORIGIN],
       clipboard: {
@@ -310,5 +348,90 @@ describe('package prompt and clipboard channels', () => {
     await expect(
       handler({ senderFrame: { origin: TRUSTED_ORIGIN } }, 'PROMPT'),
     ).resolves.toMatchObject({ ok: false, code: 'CLIPBOARD_UNAVAILABLE' });
+    const injectHandler = handlersWithoutClipboard.get('browser:injectPrompt')!;
+    await expect(
+      injectHandler(
+        { senderFrame: { origin: TRUSTED_ORIGIN } },
+        'PROMPT',
+        true,
+      ),
+    ).resolves.toMatchObject({ ok: false, code: 'BROWSER_UNAVAILABLE' });
+  });
+
+  it('validates and injects prompt text through the trusted browser channel', async () => {
+    await expect(
+      call('browser:injectPrompt', TRUSTED_ORIGIN, 'PROMPT', false),
+    ).resolves.toMatchObject({ ok: false, code: 'BROWSER_UNAVAILABLE' });
+    expect(clipboardWrites).toHaveLength(0);
+    expect(editCalls).toHaveLength(0);
+
+    await expect(
+      call('browser:injectPrompt', TRUSTED_ORIGIN, 42, false),
+    ).resolves.toMatchObject({ ok: false, code: 'CLIPBOARD_INVALID' });
+    await expect(
+      call('browser:injectPrompt', TRUSTED_ORIGIN, 'x'.repeat(1_000_001), true),
+    ).resolves.toMatchObject({ ok: false, code: 'CLIPBOARD_TOO_LARGE' });
+    expect(clipboardWrites).toHaveLength(0);
+    expect(editCalls).toHaveLength(0);
+
+    await expect(
+      call('browser:open', TRUSTED_ORIGIN, 'deepseek'),
+    ).resolves.toMatchObject({ ok: true });
+    await expect(
+      call('browser:injectPrompt', TRUSTED_ORIGIN, 'PROMPT-1', 'true'),
+    ).resolves.toEqual({ ok: true });
+    expect(clipboardWrites).toEqual(['PROMPT-1']);
+    expect(editCalls).toEqual(['focus', 'paste']);
+
+    editCalls.length = 0;
+    await expect(
+      call('browser:injectPrompt', TRUSTED_ORIGIN, 'PROMPT-2', true),
+    ).resolves.toEqual({ ok: true });
+    expect(clipboardWrites).toEqual(['PROMPT-1', 'PROMPT-2']);
+    expect(editCalls).toEqual(['focus', 'selectAll', 'delete', 'paste']);
+  });
+
+  it('rejects untrusted senders for browser:injectPrompt without clipboard or view actions', async () => {
+    await expect(
+      call('browser:open', TRUSTED_ORIGIN, 'deepseek'),
+    ).resolves.toMatchObject({ ok: true });
+    editCalls.length = 0;
+    await expect(
+      call('browser:injectPrompt', 'https://chat.deepseek.com', 'PROMPT', true),
+    ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
+    expect(clipboardWrites).toHaveLength(0);
+    expect(editCalls).toHaveLength(0);
+  });
+
+  it('returns CLIPBOARD_UNAVAILABLE without view actions when clipboard is missing', async () => {
+    await expect(
+      call('browser:open', TRUSTED_ORIGIN, 'deepseek'),
+    ).resolves.toMatchObject({ ok: true });
+    editCalls.length = 0;
+    const localHandlers = new Map<string, RegisteredHandler['listener']>();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc({
+      ipcMain: {
+        handle: (channel, listener) => {
+          localHandlers.set(channel, listener);
+        },
+      },
+      settingsStore,
+      taskStore,
+      taskOrchestration: orchestration,
+      browserWorkspace,
+      chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
+      allowedOrigins: [TRUSTED_ORIGIN],
+    });
+    const injectHandler = localHandlers.get('browser:injectPrompt')!;
+    await expect(
+      injectHandler(
+        { senderFrame: { origin: TRUSTED_ORIGIN } },
+        'PROMPT',
+        true,
+      ),
+    ).resolves.toMatchObject({ ok: false, code: 'CLIPBOARD_UNAVAILABLE' });
+    expect(clipboardWrites).toHaveLength(0);
+    expect(editCalls).toHaveLength(0);
   });
 });

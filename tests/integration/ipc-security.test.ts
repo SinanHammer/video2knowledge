@@ -86,21 +86,38 @@ async function register(
   const { BrowserWorkspace } =
     await import('../../src/main/browser-workspace.js');
   const sentStates: unknown[] = [];
+  const views: Array<{
+    webContents: {
+      focus: ReturnType<typeof vi.fn>;
+      paste: ReturnType<typeof vi.fn>;
+      selectAll: ReturnType<typeof vi.fn>;
+      delete: ReturnType<typeof vi.fn>;
+      isDestroyed: ReturnType<typeof vi.fn>;
+    };
+  }> = [];
   const browserWorkspace = new BrowserWorkspace({
     settingsStore,
     parent: { addChildView: vi.fn(), removeChildView: vi.fn() },
-    createWebContentsView: (viewOptions) => ({
-      webContents: {
+    createWebContentsView: (viewOptions) => {
+      const webContents = {
         loadURL: vi.fn(async () => undefined),
         close: vi.fn(),
+        focus: vi.fn(),
+        paste: vi.fn(),
+        selectAll: vi.fn(),
+        delete: vi.fn(),
         on: vi.fn(),
         setWindowOpenHandler: vi.fn(),
         isDestroyed: vi.fn(() => false),
         options: viewOptions,
-      },
-      setBounds: vi.fn(),
-      setVisible: vi.fn(),
-    }),
+      };
+      views.push({ webContents });
+      return {
+        webContents,
+        setBounds: vi.fn(),
+        setVisible: vi.fn(),
+      };
+    },
     getSession: () => ({
       clearStorageData: vi.fn(async () => undefined),
       clearCache: vi.fn(async () => undefined),
@@ -111,6 +128,7 @@ async function register(
     getContentSize: () => ({ width: 1280, height: 800 }),
     sendState: (state) => sentStates.push(state),
   });
+  const clipboard = { writeText: vi.fn() };
 
   const { createBili23LoginRunner } =
     await import('../../src/main/bili23-login-runner.js');
@@ -127,6 +145,8 @@ async function register(
     settingsStore,
     taskStore,
     browserWorkspace,
+    views,
+    clipboard,
     sentStates,
     orchestration,
     jobRequests,
@@ -137,6 +157,7 @@ async function register(
       taskOrchestration: orchestration,
       ...(options.withBrowser === false ? {} : { browserWorkspace }),
       ...(options.withLogin === false ? {} : { biliLoginRunner }),
+      clipboard,
       chooseDirectory: async () => ({ canceled: true, filePaths: [] }),
       allowedOrigins: ['app://video2knowledge'],
     },
@@ -169,6 +190,7 @@ describe('local IPC security', () => {
       'bili:loginStop',
       'browser:clearProfile',
       'browser:getState',
+      'browser:injectPrompt',
       'browser:open',
       'browser:openCustom',
       'browser:removeEntry',
@@ -233,6 +255,7 @@ describe('local IPC security', () => {
       'getPackagePrompt',
       'getSettings',
       'getTask',
+      'injectPrompt',
       'listTasks',
       'onBrowserStateChanged',
       'openBrowser',
@@ -267,6 +290,12 @@ describe('local IPC security', () => {
     expect(invoke).toHaveBeenCalledWith('tasks:refreshMetadata', 't1');
     await api.createPart('BV12345678901', 2);
     expect(invoke).toHaveBeenCalledWith('tasks:createPart', 'BV12345678901', 2);
+    await api.injectPrompt('# 提示词', true);
+    expect(invoke).toHaveBeenCalledWith(
+      'browser:injectPrompt',
+      '# 提示词',
+      true,
+    );
     expect(api).not.toHaveProperty('ipcRenderer');
   });
 
@@ -302,6 +331,7 @@ describe('local IPC security', () => {
       'packagePrompt:get',
       'clipboard:write',
       'browser:getState',
+      'browser:injectPrompt',
       'browser:open',
       'browser:openCustom',
       'browser:clearProfile',
@@ -347,10 +377,11 @@ describe('local IPC security', () => {
     await api.archiveFutureVersion();
     await api.getPackagePrompt('t1', 1);
     await api.copyToClipboard('# 提示词');
+    await api.injectPrompt('# 提示词', false);
     for (const [channel] of invoke.mock.calls) {
       expect(allowed.has(channel)).toBe(true);
     }
-    expect(invoke).toHaveBeenCalledTimes(30);
+    expect(invoke).toHaveBeenCalledTimes(31);
   });
 
   it('rejects login channels from a remote sender and reports unavailable without a runner', async () => {
@@ -395,6 +426,7 @@ describe('local IPC security', () => {
       ['browser:open', ['deepseek']],
       ['browser:openCustom', [{ url: 'https://example.com/', remember: true }]],
       ['browser:clearProfile', ['chat.deepseek.com']],
+      ['browser:injectPrompt', ['text', true]],
       ['browser:removeEntry', ['custom-chatglm-cn']],
       ['browser:setBounds', [{ x: 0, y: 0, width: 100, height: 100 }]],
       ['browser:setVisible', [true]],
@@ -412,6 +444,37 @@ describe('local IPC security', () => {
     expect(setup.sentStates).toHaveLength(0);
     const settings = await setup.settingsStore.load();
     expect(settings.ok && settings.value.browserEntries).toHaveLength(2);
+  });
+
+  it('rejects browser:injectPrompt from a remote sender without clipboard or view actions', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const local = { senderFrame: { origin: 'app://video2knowledge' } };
+    const open = setup.handlers.find(
+      (candidate) => candidate.channel === 'browser:open',
+    );
+    await expect(open?.listener(local, 'deepseek')).resolves.toMatchObject({
+      ok: true,
+    });
+    const view = setup.views[0];
+    expect(view).toBeDefined();
+    const inject = setup.handlers.find(
+      (candidate) => candidate.channel === 'browser:injectPrompt',
+    );
+    expect(inject).toBeDefined();
+    await expect(
+      (inject as RegisteredHandler).listener(
+        { senderFrame: { origin: 'https://chat.deepseek.com' } },
+        'PROMPT',
+        true,
+      ),
+    ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
+    expect(setup.clipboard.writeText).not.toHaveBeenCalled();
+    expect(view?.webContents.focus).not.toHaveBeenCalled();
+    expect(view?.webContents.selectAll).not.toHaveBeenCalled();
+    expect(view?.webContents.delete).not.toHaveBeenCalled();
+    expect(view?.webContents.paste).not.toHaveBeenCalled();
   });
 
   it('exposes browser state events only through the allowlisted channel and returns an unsubscribe', async () => {

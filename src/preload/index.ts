@@ -52,6 +52,8 @@ export function createPreloadApi(ipc: IpcRendererLike) {
     getPackagePrompt: (taskId: string, chunkIndex: number) =>
       ipc.invoke('packagePrompt:get', taskId, chunkIndex),
     copyToClipboard: (text: string) => ipc.invoke('clipboard:write', text),
+    injectPrompt: (text: string, clear: boolean) =>
+      ipc.invoke('browser:injectPrompt', text, clear),
     getBrowserState: () => ipc.invoke('browser:getState'),
     openBrowser: (entryId: string) => ipc.invoke('browser:open', entryId),
     openCustomBrowser: (input: {

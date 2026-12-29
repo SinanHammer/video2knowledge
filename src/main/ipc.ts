@@ -598,6 +598,46 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
     ),
   );
 
+  dependencies.ipcMain.handle(
+    'browser:injectPrompt',
+    (event, text: unknown, clear: unknown) =>
+      trusted(
+        event,
+        async (rawText, rawClear) => {
+          if (!browser) {
+            return unavailable();
+          }
+          if (typeof rawText !== 'string') {
+            return {
+              ok: false,
+              code: 'CLIPBOARD_INVALID',
+              message: '剪贴板内容无效。',
+            };
+          }
+          if (Buffer.byteLength(rawText, 'utf8') > MAX_CLIPBOARD_BYTES) {
+            return {
+              ok: false,
+              code: 'CLIPBOARD_TOO_LARGE',
+              message: '剪贴板内容超过大小上限。',
+            };
+          }
+          const clipboard = dependencies.clipboard;
+          if (!clipboard) {
+            return {
+              ok: false,
+              code: 'CLIPBOARD_UNAVAILABLE',
+              message: '剪贴板不可用。',
+            };
+          }
+          return browser.injectPrompt(rawText, rawClear === true, (value) =>
+            clipboard.writeText(value),
+          );
+        },
+        text,
+        clear,
+      ),
+  );
+
   dependencies.ipcMain.handle('browser:getState', (event) =>
     trusted(event, async () => (browser ? browser.getState() : unavailable())),
   );
