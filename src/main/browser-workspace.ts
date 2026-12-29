@@ -17,6 +17,9 @@ export interface BrowserWebContentsLike {
   close(): void;
   destroy?(): void;
   focus?(): void;
+  paste?(): void;
+  selectAll?(): void;
+  delete?(): void;
   isDestroyed?(): boolean;
   getTitle?(): string;
   canGoBack?(): boolean;
@@ -592,32 +595,93 @@ export class BrowserWorkspace {
       };
     }
     const hostname = normalized.hostname;
-    const partitionKey = toPartitionKey(hostname);
-    let session: BrowserSessionLike;
-    try {
-      session = this.getSession(partitionKey);
-      await session.clearStorageData();
-      await session.clearCache();
-      session.flushStorageData();
-    } catch {
-      return {
-        ok: false,
-        code: 'PROFILE_CLEAR_FAILED',
-        message: '清除站点档案失败。',
-      };
-    }
-    this.configureSessionPermissions(session);
-    const active = this.active;
-    if (active && active.hostname === hostname) {
-      active.view.webContents.loadURL('about:blank').catch(() => undefined);
-      this.closeCurrentView();
-      this.sendState({
-        entries: this.latestEntries ?? [],
-        active: null,
-        lastError: null,
-      });
-    }
-    return { ok: true, hostname };
+    return this.enqueue(async () => {
+      const partitionKey = toPartitionKey(hostname);
+      let session: BrowserSessionLike;
+      try {
+        session = this.getSession(partitionKey);
+        await session.clearStorageData();
+        await session.clearCache();
+        session.flushStorageData();
+      } catch {
+        return {
+          ok: false,
+          code: 'PROFILE_CLEAR_FAILED',
+          message: '清除站点档案失败。',
+        };
+      }
+      this.configureSessionPermissions(session);
+      const active = this.active;
+      if (active && active.hostname === hostname) {
+        active.view.webContents.loadURL('about:blank').catch(() => undefined);
+        this.closeCurrentView();
+        this.sendState({
+          entries: this.latestEntries ?? [],
+          active: null,
+          lastError: null,
+        });
+      }
+      return { ok: true, hostname };
+    });
+  }
+
+  async injectPrompt(
+    text: string,
+    clear: boolean,
+    writeClipboard: (text: string) => void,
+  ): Promise<{ ok: true } | { ok: false; code: string; message: string }> {
+    return this.enqueue(async () => {
+      const active = this.active;
+      if (!active || active.view.webContents.isDestroyed?.() === true) {
+        return {
+          ok: false as const,
+          code: 'BROWSER_UNAVAILABLE',
+          message: '当前没有可注入的浏览器页面。',
+        };
+      }
+      const webContents = active.view.webContents;
+      const focus = webContents.focus;
+      const paste = webContents.paste;
+      const selectAll = webContents.selectAll;
+      const deleteSelection = webContents.delete;
+      if (
+        typeof focus !== 'function' ||
+        typeof paste !== 'function' ||
+        (clear &&
+          (typeof selectAll !== 'function' ||
+            typeof deleteSelection !== 'function'))
+      ) {
+        return {
+          ok: false as const,
+          code: 'BROWSER_UNAVAILABLE',
+          message: '浏览器视图不支持注入。',
+        };
+      }
+      try {
+        writeClipboard(text);
+      } catch {
+        return {
+          ok: false as const,
+          code: 'CLIPBOARD_UNAVAILABLE',
+          message: '剪贴板不可用。',
+        };
+      }
+      try {
+        focus.call(webContents);
+        if (clear) {
+          selectAll?.call(webContents);
+          deleteSelection?.call(webContents);
+        }
+        paste.call(webContents);
+      } catch {
+        return {
+          ok: false as const,
+          code: 'BROWSER_UNAVAILABLE',
+          message: '注入到网页输入框失败。',
+        };
+      }
+      return { ok: true as const };
+    });
   }
 
   async setBounds(bounds: Rect): Promise<{ ok: true }> {

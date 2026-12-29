@@ -15,6 +15,9 @@ class FakeWebContents {
   close = vi.fn();
   destroy = vi.fn();
   focus = vi.fn();
+  paste = vi.fn();
+  selectAll = vi.fn();
+  delete = vi.fn();
   getTitle = vi.fn(() => '');
   canGoBack = vi.fn(() => false);
   canGoForward = vi.fn(() => false);
@@ -803,6 +806,187 @@ describe('BrowserWorkspace', () => {
     expect(view.webContents.close).toHaveBeenCalledTimes(1);
     const state = await h.workspace.getState();
     expect(state.ok && state.state.active).toBeNull();
+  });
+
+  it('injects into the active view writing the clipboard first and clearing only when requested', async () => {
+    const h = track(await setup());
+    await h.workspace.openEntry('deepseek');
+    const view = h.views[0] as FakeView;
+    const written: string[] = [];
+    const writeClipboard = vi.fn((text: string) => {
+      written.push(text);
+    });
+
+    const appended = await h.workspace.injectPrompt(
+      'PROMPT-1',
+      false,
+      writeClipboard,
+    );
+    expect(appended).toEqual({ ok: true });
+    expect(written).toEqual(['PROMPT-1']);
+    expect(view.webContents.focus).toHaveBeenCalledTimes(1);
+    expect(view.webContents.paste).toHaveBeenCalledTimes(1);
+    expect(view.webContents.selectAll).not.toHaveBeenCalled();
+    expect(view.webContents.delete).not.toHaveBeenCalled();
+    const appendOrder = [
+      writeClipboard.mock.invocationCallOrder[0],
+      view.webContents.focus.mock.invocationCallOrder[0],
+      view.webContents.paste.mock.invocationCallOrder[0],
+    ];
+    expect(appendOrder).toEqual(
+      [...appendOrder].sort((a, b) => (a ?? 0) - (b ?? 0)),
+    );
+
+    const cleared = await h.workspace.injectPrompt(
+      'PROMPT-2',
+      true,
+      writeClipboard,
+    );
+    expect(cleared).toEqual({ ok: true });
+    expect(written).toEqual(['PROMPT-1', 'PROMPT-2']);
+    const clearOrder = [
+      writeClipboard.mock.invocationCallOrder[1],
+      view.webContents.focus.mock.invocationCallOrder[1],
+      view.webContents.selectAll.mock.invocationCallOrder[0],
+      view.webContents.delete.mock.invocationCallOrder[0],
+      view.webContents.paste.mock.invocationCallOrder[1],
+    ];
+    expect(clearOrder).toEqual(
+      [...clearOrder].sort((a, b) => (a ?? 0) - (b ?? 0)),
+    );
+  });
+
+  it('returns BROWSER_UNAVAILABLE without clipboard or edit calls when no view is injectable', async () => {
+    const h = track(await setup());
+    const writeClipboard = vi.fn();
+    await expect(
+      h.workspace.injectPrompt('PROMPT', false, writeClipboard),
+    ).resolves.toMatchObject({ ok: false, code: 'BROWSER_UNAVAILABLE' });
+    expect(writeClipboard).not.toHaveBeenCalled();
+
+    await h.workspace.openEntry('deepseek');
+    const view = h.views[0] as FakeView;
+    view.webContents.isDestroyed.mockReturnValue(true);
+    await expect(
+      h.workspace.injectPrompt('PROMPT', true, writeClipboard),
+    ).resolves.toMatchObject({ ok: false, code: 'BROWSER_UNAVAILABLE' });
+    expect(writeClipboard).not.toHaveBeenCalled();
+    expect(view.webContents.focus).not.toHaveBeenCalled();
+    expect(view.webContents.paste).not.toHaveBeenCalled();
+
+    view.webContents.isDestroyed.mockReturnValue(false);
+    const webContents = view.webContents as unknown as Record<string, unknown>;
+    const saved = {
+      focus: webContents.focus,
+      paste: webContents.paste,
+      selectAll: webContents.selectAll,
+      delete: webContents.delete,
+    };
+    for (const [method, clear] of [
+      ['focus', false],
+      ['paste', false],
+      ['selectAll', true],
+      ['delete', true],
+    ] as const) {
+      webContents[method] = undefined;
+      await expect(
+        h.workspace.injectPrompt('PROMPT', clear, writeClipboard),
+      ).resolves.toMatchObject({ ok: false, code: 'BROWSER_UNAVAILABLE' });
+      webContents[method] = saved[method];
+    }
+    expect(writeClipboard).not.toHaveBeenCalled();
+    expect(view.webContents.focus).not.toHaveBeenCalled();
+    expect(view.webContents.paste).not.toHaveBeenCalled();
+    expect(view.webContents.selectAll).not.toHaveBeenCalled();
+    expect(view.webContents.delete).not.toHaveBeenCalled();
+
+    // Clear-only edit methods are not required for a plain append.
+    webContents.selectAll = undefined;
+    webContents.delete = undefined;
+    await expect(
+      h.workspace.injectPrompt('PROMPT', false, writeClipboard),
+    ).resolves.toEqual({ ok: true });
+    expect(writeClipboard).toHaveBeenCalledWith('PROMPT');
+    expect(view.webContents.paste).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps clipboard and edit command failures without touching later commands', async () => {
+    const h = track(await setup());
+    await h.workspace.openEntry('deepseek');
+    const view = h.views[0] as FakeView;
+    const failingClipboard = vi.fn(() => {
+      throw new Error('clipboard secret');
+    });
+
+    const clipboardResult = await h.workspace.injectPrompt(
+      'PROMPT',
+      true,
+      failingClipboard,
+    );
+    expect(clipboardResult).toEqual({
+      ok: false,
+      code: 'CLIPBOARD_UNAVAILABLE',
+      message: expect.any(String),
+    });
+    expect(JSON.stringify(clipboardResult)).not.toContain('clipboard secret');
+    expect(view.webContents.focus).not.toHaveBeenCalled();
+    expect(view.webContents.selectAll).not.toHaveBeenCalled();
+    expect(view.webContents.delete).not.toHaveBeenCalled();
+    expect(view.webContents.paste).not.toHaveBeenCalled();
+
+    const writeClipboard = vi.fn();
+    view.webContents.paste.mockImplementationOnce(() => {
+      throw new Error('paste secret');
+    });
+    const editResult = await h.workspace.injectPrompt(
+      'PROMPT',
+      false,
+      writeClipboard,
+    );
+    expect(writeClipboard).toHaveBeenCalledWith('PROMPT');
+    expect(view.webContents.focus).toHaveBeenCalledTimes(1);
+    expect(editResult).toEqual({
+      ok: false,
+      code: 'BROWSER_UNAVAILABLE',
+      message: expect.any(String),
+    });
+    expect(JSON.stringify(editResult)).not.toContain('paste secret');
+  });
+
+  it('serializes injection behind clearProfile and does not touch the cleared view', async () => {
+    const h = track(await setup());
+    await h.workspace.openEntry('deepseek');
+    const view = h.views[0] as FakeView;
+    const session = h.sessionFor('persist:v1:chat.deepseek.com');
+    let releaseClear: () => void = () => undefined;
+    session.clearStorageData.mockImplementationOnce(
+      () =>
+        new Promise<undefined>((resolve) => {
+          releaseClear = () => resolve(undefined);
+        }),
+    );
+
+    const clearing = h.workspace.clearProfile('chat.deepseek.com');
+    const writeClipboard = vi.fn();
+    const injecting = h.workspace.injectPrompt('LATE', false, writeClipboard);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(writeClipboard).not.toHaveBeenCalled();
+    expect(view.webContents.paste).not.toHaveBeenCalled();
+
+    releaseClear();
+    await expect(clearing).resolves.toEqual({
+      ok: true,
+      hostname: 'chat.deepseek.com',
+    });
+    await expect(injecting).resolves.toMatchObject({
+      ok: false,
+      code: 'BROWSER_UNAVAILABLE',
+    });
+    expect(writeClipboard).not.toHaveBeenCalled();
+    expect(view.webContents.focus).not.toHaveBeenCalled();
+    expect(view.webContents.paste).not.toHaveBeenCalled();
+    expect(view.webContents.close).toHaveBeenCalledTimes(1);
   });
 
   it('reuses the same partition key after a restart and isolates two hostnames', async () => {

@@ -4,7 +4,7 @@
 
 ## 1. main 工作区与 IPC/preload 安全边界（检查点 1）
 
-- [ ] 1.1 BrowserWorkspace 增加受信注入与 `clearProfile` 队列串行
+- [x] 1.1 BrowserWorkspace 增加受信注入与 `clearProfile` 队列串行
   - Files: `src/main/browser-workspace.ts`, `tests/unit/browser-workspace.test.ts`
   - Steps: 先写失败测试：`FakeWebContents` 增加 `paste/selectAll/delete` 记录调用顺序；有活跃视图时 `injectPrompt(text, false, writeClipboard)` 先调用 `writeClipboard(text)`，再 `focus`→`paste` 且不调用 `selectAll/delete`；`clear=true` 时顺序为 `writeClipboard`→`focus`→`selectAll`→`delete`→`paste`；无活跃视图、视图 `isDestroyed()` 为真、缺少 `focus/paste/selectAll/delete` 任一所需方法（`clear=false` 时清理方法不要求）时返回 `BROWSER_UNAVAILABLE` 且不写剪贴板、不调用视图命令；`writeClipboard` 抛错返回 `CLIPBOARD_UNAVAILABLE` 且不 `focus/paste`；编辑命令抛错返回 `BROWSER_UNAVAILABLE`；`clearProfile` 进行中排队的 `injectPrompt` 等其完成后再取活跃视图，档案清除后当前视图关闭则返回 `BROWSER_UNAVAILABLE` 且不写剪贴板/不粘贴；既有 `clearProfile` 行为、错误码、view 创建选项/隔离/导航拒绝测试保持通过。实现 `BrowserWebContentsLike` 扩展、`BrowserWorkspace.injectPrompt`（经 `enqueue`）和 `clearProfile` 主体包入 `enqueue`。
   - Verify: `npm test -- --run tests/unit/browser-workspace.test.ts` 通过；`npm run typecheck` 通过
