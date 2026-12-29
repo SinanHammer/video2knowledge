@@ -36,7 +36,7 @@
 
 - 阻塞与所需输入：无硬阻塞。推送/PR/合并/发布需用户当次明确同意；范围外问题 `I-003`、存量审查 #3 与真实桌面窗口人工 QA 待用户决定/执行。
 
-- 最后更新时间：2026-12-30 00:10:39 +08:00。
+- 最后更新时间：2026-12-30 00:27:00 +08:00。
 
 
 
@@ -1776,6 +1776,7 @@
   - 先新增 2 项测试运行 `npm test -- --run tests/unit/renderer-task-panel.test.ts -t "select-all"`，实现前 2 项失败；实现后同一命令 2 项通过。
   - `npm test -- --run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts` 2 文件 168 项通过。
   - `npm run lint` 与 `npm run typecheck` 退出 0；全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 52 文件 880 通过/3 跳过/0 失败。
+  - 后续用户询问打包产物后重跑 `npm run make`：首次因运行中的 `out\video2knowledge-win32-x64\video2knowledge.exe` 锁定输出目录失败，经用户同意关闭应用后重跑成功；产物 `out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.1.zip`（158,803,677 字节，2026-12-30 00:26:24），`.vite/renderer/main_window/assets` 构建产物已含 `detail-collection-select-all`。
   - `git diff --check` 无输出。
 - 未解决：推送/PR/合并/发布未做（需用户当次明确同意）；真实桌面窗口人工目视复核未执行。
 - 提交：本次提交（`feat: 合集分区列表增加全选切换按钮`）。
