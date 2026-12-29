@@ -1,6 +1,6 @@
 {
   "name": "video2knowledge",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "将单条 B 站视频转换为可核验的本地浏览器任务包和知识笔记。",
   "main": ".vite/build/main.cjs",
   "private": true,

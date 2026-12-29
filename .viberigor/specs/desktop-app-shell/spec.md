@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Local application shell starts
-The application SHALL start a local Electron shell that presents the settings and task panels without loading any remote HTTP or HTTPS page, SHALL show the product display name `video2knowledge · 视频知识速览` in the main window title and the local renderer page `<title>`, and MUST produce a portable Windows zip that keeps the ASCII names `video2knowledge-win32-x64-0.1.0.zip` and `video2knowledge.exe` while carrying the display name in the executable product metadata.
+The application SHALL start a local Electron shell that presents the settings and task panels without loading any remote HTTP or HTTPS page, SHALL show the product display name `video2knowledge · 视频知识速览` in the main window title and the local renderer page `<title>`, and MUST produce a portable Windows zip that keeps the ASCII names `video2knowledge-win32-x64-0.1.1.zip` and `video2knowledge.exe` while carrying the display name in the executable product metadata.
 
 #### Scenario: Development start opens local shell
 - **GIVEN** the developer runs `npm start`
