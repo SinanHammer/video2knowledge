@@ -6,6 +6,10 @@ import type {
   TaskVideoMetadata,
 } from '../../src/renderer/task-panel.js';
 import type { MultiPartSelection } from '../../src/shared/task-contracts.js';
+import type {
+  BatchCreatePartsResult,
+  TaskSummary as SharedTaskSummary,
+} from '../../src/shared/task-schema.js';
 
 // Every legacy task-panel mock is completed with the browser preload API and
 // the retry channel so `renderApplication` can always render both panels.
@@ -756,25 +760,7 @@ function panelApi(
     createParts?: (
       bvid: string,
       episodeNumbers: number[],
-    ) => Promise<
-      | {
-          ok: true;
-          results: Array<
-            | {
-                episodeNumber: number;
-                status: 'created' | 'reused';
-                task: PanelTaskSummary;
-              }
-            | {
-                episodeNumber: number;
-                status: 'failed';
-                code: string;
-                message: string;
-              }
-          >;
-        }
-      | { ok: false; code: string; message?: string }
-    >;
+    ) => Promise<BatchCreatePartsResult>;
     chooseTaskRoot?: () => Promise<{ ok: boolean; code?: string }>;
   } = {},
 ) {
@@ -826,25 +812,7 @@ function panelApi(
           async (
             _bvid: string,
             _episodeNumbers: number[],
-          ): Promise<
-            | {
-                ok: true;
-                results: Array<
-                  | {
-                      episodeNumber: number;
-                      status: 'created' | 'reused';
-                      task: PanelTaskSummary;
-                    }
-                  | {
-                      episodeNumber: number;
-                      status: 'failed';
-                      code: string;
-                      message: string;
-                    }
-                >;
-              }
-            | { ok: false; code: string; message?: string }
-          > => ({ ok: true, results: [] }),
+          ): Promise<BatchCreatePartsResult> => ({ ok: true, results: [] }),
         ),
     listTasks: vi.fn(
       async (): Promise<{
@@ -4366,21 +4334,7 @@ describe('task panel detail metadata', () => {
 
 describe('task panel detail parts', () => {
   const MULTI_BVID = 'BV1pGCHzdErG';
-  type DetailBatchItem =
-    | {
-        episodeNumber: number;
-        status: 'created' | 'reused';
-        task: PanelTaskSummary;
-      }
-    | {
-        episodeNumber: number;
-        status: 'failed';
-        code: string;
-        message: string;
-      };
-  type DetailBatchResult =
-    | { ok: true; results: DetailBatchItem[] }
-    | { ok: false; code: string; message: string };
+  type DetailBatchResult = BatchCreatePartsResult;
 
   beforeEach(() => {
     document.body.innerHTML = '<main id="panel"></main>';
@@ -4512,15 +4466,19 @@ describe('task panel detail parts', () => {
     episode: number,
     title: string,
     id = `part-task-${episode}`,
-  ): PanelTaskSummary {
-    return taskSummary({
+  ): SharedTaskSummary {
+    return {
       id,
+      canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=${episode}`,
       bvid: MULTI_BVID,
       episodeNumber: episode,
       title,
-      canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=${episode}`,
+      createdAt: '2026-12-24T00:00:00.000Z',
+      updatedAt: '2026-12-24T00:00:00.000Z',
+      currentStage: 'environment',
+      status: 'pending',
       metadata: taskMetadata(),
-    });
+    };
   }
 
   function activePartTask(detail: PanelDetail): PanelTaskSummary {
@@ -4679,6 +4637,41 @@ describe('task panel detail parts', () => {
       p3.querySelector('[data-testid="detail-part-create-3"]')?.textContent,
     ).toBe('创建任务');
     expect(card(container).textContent).not.toContain('ugc_season');
+  });
+
+  it('ignores metadata pages with non-positive durations when building the part list', async () => {
+    const detail = multiDetail({
+      metadata: multiMetadata([
+        { episodeNumber: 1, title: '零时长', durationSeconds: 0 },
+        { episodeNumber: 2, title: '第二讲', durationSeconds: 130 },
+        { episodeNumber: 3, title: '第三讲', durationSeconds: 60 },
+      ]),
+    });
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          title: '第二讲',
+          canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=2`,
+          metadata: detail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    const container = await openDetail(detail, api);
+    const rows = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        '[data-testid="detail-parts-list"] > li',
+      ),
+    );
+    expect(rows.map((row) => row.dataset.testid)).toEqual([
+      'detail-part-2',
+      'detail-part-3',
+    ]);
+    expect(partRow(container, 1)).toBeNull();
   });
 
   it('hides the part area for single-page tasks while keeping metadata and stages', async () => {

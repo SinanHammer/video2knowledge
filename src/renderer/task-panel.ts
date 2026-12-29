@@ -3,6 +3,8 @@ import type {
   VideoPartOption,
 } from '../shared/task-contracts.js';
 import type {
+  BatchCreatePartResult,
+  BatchCreatePartsResult,
   TaskAggregateStatus,
   TaskSummary as SharedTaskSummary,
   TaskVideoMetadata,
@@ -81,23 +83,6 @@ export interface RetryOptions {
   subtitleLanguage?: string;
 }
 
-export type TaskBatchCreatePartResult =
-  | {
-      episodeNumber: number;
-      status: 'created' | 'reused';
-      task: TaskSummary;
-    }
-  | {
-      episodeNumber: number;
-      status: 'failed';
-      code: string;
-      message?: string;
-    };
-
-export type TaskBatchCreatePartsResult =
-  | { ok: true; results: TaskBatchCreatePartResult[] }
-  | { ok: false; code: string; message?: string };
-
 export interface TaskApi {
   createTask(
     source: string,
@@ -116,7 +101,7 @@ export interface TaskApi {
   createParts(
     bvid: string,
     episodeNumbers: number[],
-  ): Promise<TaskBatchCreatePartsResult>;
+  ): Promise<BatchCreatePartsResult>;
   listTasks(): Promise<
     | {
         ok?: true;
@@ -261,7 +246,7 @@ function extractValidPages(
     if (
       typeof candidate.durationSeconds !== 'number' ||
       !Number.isFinite(candidate.durationSeconds) ||
-      candidate.durationSeconds < 0
+      candidate.durationSeconds <= 0
     ) {
       continue;
     }
@@ -483,7 +468,7 @@ export function renderTaskPanel(
     epoch: number;
   } | null = null;
   let batchRequestToken = 0;
-  let batchResults: TaskBatchCreatePartResult[] = [];
+  let batchResults: BatchCreatePartResult[] = [];
   let batchResultsTaskId: string | null = null;
   let expandedDescriptionTaskId: string | null = null;
   let activeSummarySignature = '';
