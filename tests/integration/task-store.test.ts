@@ -296,6 +296,76 @@ describe('TaskStore', () => {
     });
   });
 
+  it('serializes concurrent createTask calls for the same canonical URL into one task', async () => {
+    const now = new Date('2026-12-23T04:00:00.000Z');
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => store.createTask('BV12345678901', now)),
+    );
+
+    expect(results.every((result) => result.ok)).toBe(true);
+    const created = results.filter((result) => result.ok && result.created);
+    const reused = results.filter((result) => result.ok && !result.created);
+    expect(created).toHaveLength(1);
+    expect(reused).toHaveLength(4);
+    const ids = new Set(
+      results.map((result) => (result.ok ? result.task.id : 'failed')),
+    );
+    expect(ids.size).toBe(1);
+    expect(await readdir(taskRoot)).toHaveLength(1);
+  });
+
+  it('allows concurrent creation of different canonical URLs', async () => {
+    const now = new Date('2026-12-23T04:00:00.000Z');
+    const results = await Promise.all([
+      store.createTask('BV12345678901', now),
+      store.createTask('BV12345678902', now),
+      store.createTask('BV12345678903', now),
+    ]);
+
+    expect(results.map((result) => result.ok && result.created)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect((await readdir(taskRoot)).length).toBe(3);
+  });
+
+  it('removes the newly created directory and returns failure when writing task.json fails', async () => {
+    const now = new Date('2026-12-23T04:00:00.000Z');
+    const originalRename = fsPromises.rename.bind(fsPromises);
+    let failOnce = true;
+    const renameSpy = vi
+      .spyOn(fsPromises, 'rename')
+      .mockImplementation(async (from, to) => {
+        if (
+          failOnce &&
+          String(to).replace(/\\/g, '/').endsWith('/task.json')
+        ) {
+          failOnce = false;
+          throw new Error('simulated task write failure');
+        }
+        return originalRename(from, to);
+      });
+
+    const failed = await store.createTask('BV12345678901', now);
+
+    expect(failed).toMatchObject({
+      ok: false,
+      code: 'TASK_DIRECTORY_FAILED',
+    });
+    if (!failed.ok) {
+      expect(failed.message).toContain('simulated task write failure');
+    }
+    expect(renameSpy).toHaveBeenCalled();
+    expect(await readdir(taskRoot)).toEqual([]);
+    expect((await store.listTasks()).skipped).toEqual([]);
+
+    const retried = await store.createTask('BV12345678901', now);
+    expect(retried).toMatchObject({ ok: true, created: true });
+    expect(await readdir(taskRoot)).toHaveLength(1);
+    renameSpy.mockRestore();
+  });
+
   it('preserves schemaVersion 1 and passes through unknown extension fields on update', async () => {
     const created = await store.createTask('BV12345678901');
     expect(created.ok).toBe(true);

@@ -11,7 +11,7 @@
 
 ## 2. store / main / IPC / preload（检查点 2）
 
-- [ ] 2.1 TaskStore 创建串行化与失败清理
+- [x] 2.1 TaskStore 创建串行化与失败清理
   - Files: `src/pipeline/task-store.ts`、`tests/integration/task-store.test.ts`、`.viberigor/changes/task-detail-part-batch/verification.md`
   - Steps: 先写失败测试：同一规范 URL 的多个并发 `createTask` 只产生一个任务目录和 `created:true`，其余返回同一任务 `created:false`，已有文件与 `source.input` 保持不变；不同 URL 并发仍各自成功；写 `task.json` 失败（用可注入写失败或 mock/权限制造成一次失败后恢复）返回失败、删除本次新建目录、`listTasks` 不出现 `skipped corrupt`，之后重试成功。实现实例级创建队列把查重→建目录→写盘串行，仅对本次新建目录在写失败时尽力清理，错误码保持 `ROOT_UNAVAILABLE`/`TASK_DIRECTORY_FAILED`，原有顺序创建行为不变。记录定向测试结果并提交（检查点 2 子恢复点）。
   - Verify: `npm test -- --run tests/integration/task-store.test.ts` 通过；`npm run typecheck` 通过。

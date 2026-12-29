@@ -157,6 +157,7 @@ async function readTaskFile(
 export class TaskStore {
   private readonly provider: string | (() => string | Promise<string>);
   private readonly writeQueues = new Map<string, Promise<void>>();
+  private createQueue: Promise<void> = Promise.resolve();
 
   constructor(taskRootPath: string | (() => string | Promise<string>)) {
     this.provider = taskRootPath;
@@ -166,6 +167,15 @@ export class TaskStore {
     return typeof this.provider === 'function'
       ? await this.provider()
       : this.provider;
+  }
+
+  private enqueueCreate<T>(operation: () => Promise<T>): Promise<T> {
+    const run = this.createQueue.then(operation);
+    this.createQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   }
 
   private enqueueWrite<T>(
@@ -321,111 +331,130 @@ export class TaskStore {
       reference = canonical.value;
     }
 
-    let listed: Awaited<ReturnType<TaskStore['listTasks']>>;
-    try {
-      listed = await this.listTasks();
-    } catch (error) {
-      return {
-        ok: false,
-        code: 'ROOT_UNAVAILABLE',
-        message: (error as Error).message,
-      };
-    }
-    const existing = listed.tasks.find(
-      (task) => task.canonicalUrl === reference.canonicalUrl,
-    );
-    if (existing) {
-      const stored = await this.getTask(existing.id);
-      if (stored) {
-        return { ok: true, created: false, task: stored };
-      }
-    }
-
-    let taskRootPath: string;
-    try {
-      taskRootPath = await this.resolveTaskRoot();
-    } catch (error) {
-      return {
-        ok: false,
-        code: 'ROOT_UNAVAILABLE',
-        message: (error as Error).message,
-      };
-    }
-
-    let id = createTaskId(reference.bvid, reference.episodeNumber, now);
-    try {
-      await fs.mkdir(path.join(taskRootPath, id), { recursive: false });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-        // createTask keeps the original exception message (D7); the IPC layer
-        // normalizes it to the shared ROOT_UNAVAILABLE text.
+    return this.enqueueCreate(async () => {
+      let listed: Awaited<ReturnType<TaskStore['listTasks']>>;
+      try {
+        listed = await this.listTasks();
+      } catch (error) {
         return {
           ok: false,
-          code:
-            (error as NodeJS.ErrnoException).code === 'ENOENT'
-              ? 'ROOT_UNAVAILABLE'
-              : 'TASK_DIRECTORY_FAILED',
+          code: 'ROOT_UNAVAILABLE',
           message: (error as Error).message,
         };
       }
-      id = `${id}-${randomUUID().slice(0, 6)}`;
-      await fs.mkdir(path.join(taskRootPath, id), { recursive: true });
-    }
+      const existing = listed.tasks.find(
+        (task) => task.canonicalUrl === reference.canonicalUrl,
+      );
+      if (existing) {
+        const stored = await this.getTask(existing.id);
+        if (stored) {
+          return { ok: true, created: false, task: stored };
+        }
+      }
 
-    const timestamp = now.toISOString();
-    const task: TaskRecord = {
-      schemaVersion: 1,
-      id,
-      dedupeKey: reference.canonicalUrl,
-      source: {
-        input,
-        canonicalUrl: reference.canonicalUrl,
-        bvid: reference.bvid,
-        episodeNumber: reference.episodeNumber,
-        title: '',
-        uploader: '',
-        durationSeconds: null,
-      },
-      paths: {
-        root: id,
-        source: null,
-        package: null,
-        notes: null,
-        result: null,
-        video: null,
-        subtitle: null,
-        finalNote: null,
-      },
-      subtitle: {
-        path: null,
-        language: null,
-        subtitleType: null,
-        cueCount: 0,
-        coveredSeconds: 0,
-      },
-      package: {
-        revision: 0,
-        evidenceSha256: null,
-        generatedAt: null,
-      },
-      stages: initialStages(),
-      artifacts: [],
-      browser: {
-        entryId: null,
-        partitionKey: null,
-        lastOpenedAt: null,
-      },
-      result: {
-        status: 'empty',
-        userResultPath: null,
-        validation: null,
-      },
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
+      let taskRootPath: string;
+      try {
+        taskRootPath = await this.resolveTaskRoot();
+      } catch (error) {
+        return {
+          ok: false,
+          code: 'ROOT_UNAVAILABLE',
+          message: (error as Error).message,
+        };
+      }
 
-    await this.enqueueWrite(task.id, () => this.writeTask(task));
-    return { ok: true, created: true, task };
+      let id = createTaskId(reference.bvid, reference.episodeNumber, now);
+      try {
+        await fs.mkdir(path.join(taskRootPath, id), { recursive: false });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+          // createTask keeps the original exception message (D7); the IPC layer
+          // normalizes it to the shared ROOT_UNAVAILABLE text.
+          return {
+            ok: false,
+            code:
+              (error as NodeJS.ErrnoException).code === 'ENOENT'
+                ? 'ROOT_UNAVAILABLE'
+                : 'TASK_DIRECTORY_FAILED',
+            message: (error as Error).message,
+          };
+        }
+        id = `${id}-${randomUUID().slice(0, 6)}`;
+        await fs.mkdir(path.join(taskRootPath, id), { recursive: true });
+      }
+
+      const timestamp = now.toISOString();
+      const task: TaskRecord = {
+        schemaVersion: 1,
+        id,
+        dedupeKey: reference.canonicalUrl,
+        source: {
+          input,
+          canonicalUrl: reference.canonicalUrl,
+          bvid: reference.bvid,
+          episodeNumber: reference.episodeNumber,
+          title: '',
+          uploader: '',
+          durationSeconds: null,
+        },
+        paths: {
+          root: id,
+          source: null,
+          package: null,
+          notes: null,
+          result: null,
+          video: null,
+          subtitle: null,
+          finalNote: null,
+        },
+        subtitle: {
+          path: null,
+          language: null,
+          subtitleType: null,
+          cueCount: 0,
+          coveredSeconds: 0,
+        },
+        package: {
+          revision: 0,
+          evidenceSha256: null,
+          generatedAt: null,
+        },
+        stages: initialStages(),
+        artifacts: [],
+        browser: {
+          entryId: null,
+          partitionKey: null,
+          lastOpenedAt: null,
+        },
+        result: {
+          status: 'empty',
+          userResultPath: null,
+          validation: null,
+        },
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+
+      try {
+        await this.enqueueWrite(task.id, () => this.writeTask(task));
+      } catch (error) {
+        try {
+          await fs.rm(path.join(taskRootPath, task.id), {
+            recursive: true,
+            force: true,
+          });
+        } catch {
+          // Best effort: the original write failure is reported below.
+        }
+        const code = (error as NodeJS.ErrnoException).code;
+        return {
+          ok: false,
+          code: code === 'ENOENT' ? 'ROOT_UNAVAILABLE' : 'TASK_DIRECTORY_FAILED',
+          message: (error as Error).message,
+        };
+      }
+      return { ok: true, created: true, task };
+    });
   }
 
   async getTaskRootPath(): Promise<string> {
