@@ -36,3 +36,26 @@ export interface MultiPartSelection {
   videoTitle: string;
   pages: VideoPartOption[];
 }
+
+export interface VideoCollectionEpisode {
+  bvid: string;
+  page: number;
+  title: string;
+  durationSeconds: number;
+}
+
+export interface VideoCollectionSection {
+  title: string;
+  episodes: VideoCollectionEpisode[];
+}
+
+export interface VideoCollection {
+  id: number;
+  title: string;
+  sections: VideoCollectionSection[];
+}
+
+export interface CollectionEpisodeTarget {
+  bvid: string;
+  page: number;
+}

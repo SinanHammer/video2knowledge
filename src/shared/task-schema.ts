@@ -1,4 +1,8 @@
-import type { MultiPartSelection, VideoPartOption } from './task-contracts.js';
+import type {
+  MultiPartSelection,
+  VideoCollection,
+  VideoPartOption,
+} from './task-contracts.js';
 
 export type TaskStageName =
   | 'environment'
@@ -57,6 +61,7 @@ export interface TaskVideoMetadata {
   stats: { views: number; likes: number; danmaku: number } | null;
   description: string | null;
   pages?: VideoPartOption[];
+  collection?: VideoCollection | null;
 }
 
 export type TaskAggregateStatus =
@@ -151,6 +156,17 @@ function aggregateStatus(stages: TaskStage[]): TaskAggregateStatus {
   return 'pending';
 }
 
+function cloneCollection(collection: VideoCollection): VideoCollection {
+  return {
+    id: collection.id,
+    title: collection.title,
+    sections: collection.sections.map((section) => ({
+      title: section.title,
+      episodes: section.episodes.map((episode) => ({ ...episode })),
+    })),
+  };
+}
+
 function cloneMetadata(metadata: TaskVideoMetadata): TaskVideoMetadata {
   return {
     ...metadata,
@@ -158,6 +174,13 @@ function cloneMetadata(metadata: TaskVideoMetadata): TaskVideoMetadata {
     stats: metadata.stats ? { ...metadata.stats } : null,
     ...(metadata.pages
       ? { pages: metadata.pages.map((page) => ({ ...page })) }
+      : {}),
+    ...(metadata.collection !== undefined
+      ? {
+          collection: metadata.collection
+            ? cloneCollection(metadata.collection)
+            : null,
+        }
       : {}),
   };
 }
@@ -214,6 +237,25 @@ export type BatchCreatePartResult =
 
 export type BatchCreatePartsResult =
   | { ok: true; results: BatchCreatePartResult[] }
+  | { ok: false; code: string; message: string };
+
+export type BatchCreateCollectionEpisodeResult =
+  | {
+      bvid: string;
+      page: number;
+      status: 'created' | 'reused';
+      task: TaskSummary;
+    }
+  | {
+      bvid: string;
+      page: number;
+      status: 'failed';
+      code: string;
+      message: string;
+    };
+
+export type BatchCreateCollectionEpisodesResult =
+  | { ok: true; results: BatchCreateCollectionEpisodeResult[] }
   | { ok: false; code: string; message: string };
 
 export type SkippedTaskReason = 'corrupt' | 'future-version';

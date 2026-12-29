@@ -6,6 +6,7 @@ import {
 } from '../shared/download-contracts.js';
 import { requestJson } from './bili-login-client.js';
 import { parseBilibiliViewParts } from './bilibili-view-parts.js';
+import { parseBilibiliViewCollection } from './bilibili-view-collection.js';
 
 const BILI_WEB_ORIGIN = 'https://www.bilibili.com/';
 const DEFAULT_USER_AGENT =
@@ -140,6 +141,7 @@ function parseView(
     stats: parseStats(data.stat),
     description: descriptionString(data.desc),
     pages: parts.pages,
+    collection: parseBilibiliViewCollection(body, bvid),
   };
 }
 

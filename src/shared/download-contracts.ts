@@ -1,5 +1,5 @@
 import type { TaskStageName } from './task-schema.js';
-import type { VideoPartOption } from './task-contracts.js';
+import type { VideoCollection, VideoPartOption } from './task-contracts.js';
 
 export type DownloadStageName = Extract<
   TaskStageName,
@@ -343,6 +343,7 @@ export interface BiliMetadataPayload {
   stats: { views: number; likes: number; danmaku: number } | null;
   description: string | null;
   pages: VideoPartOption[];
+  collection: VideoCollection | null;
 }
 
 export type Bili23JobRequest =

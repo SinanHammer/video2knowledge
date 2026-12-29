@@ -104,6 +104,7 @@ describe('bili metadata client', () => {
         stats: { views: 100, likes: 10, danmaku: 5 },
         description: '这是简介',
         pages: [{ episodeNumber: 1, title: '正片', durationSeconds: 120 }],
+        collection: null,
       },
     });
     expect(calls.map((call) => call.url)).toEqual([
@@ -205,6 +206,7 @@ describe('bili metadata client', () => {
           { episodeNumber: 2, title: '  多 P 视频  ', durationSeconds: 600 },
           { episodeNumber: 3, title: '  多 P 视频  ', durationSeconds: 300 },
         ],
+        collection: null,
       },
     });
     if (!result.ok) {
@@ -214,6 +216,84 @@ describe('bili metadata client', () => {
       1, 2, 3,
     ]);
     expect(calls).toHaveLength(2);
+  });
+
+  it('normalizes ugc_season into the metadata collection and degrades malformed seasons', async () => {
+    const { http, calls } = createHttp({
+      view: validView({
+        ugc_season: {
+          id: 77,
+          title: ' 连载合集 ',
+          sections: [
+            {
+              title: '第一季',
+              episodes: [
+                {
+                  bvid: 'BV1CQt365EzW',
+                  title: ' 第一集 ',
+                  page: { page: 1, duration: 100 },
+                  arc: { title: '第一集', duration: 100 },
+                },
+                {
+                  bvid: 'BV1kybV6DE47',
+                  title: '第二集',
+                  page: { page: 2, duration: 200 },
+                  arc: { title: '第二集', duration: 200 },
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    });
+    const result = await new BiliMetadataClient({ http }).fetchVideoMetadata(
+      'BV1KSKwzJEEV',
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      metadata: {
+        collection: {
+          id: 77,
+          title: '连载合集',
+          sections: [
+            {
+              title: '第一季',
+              episodes: [
+                {
+                  bvid: 'BV1CQt365EzW',
+                  page: 1,
+                  title: '第一集',
+                  durationSeconds: 100,
+                },
+                {
+                  bvid: 'BV1kybV6DE47',
+                  page: 2,
+                  title: '第二集',
+                  durationSeconds: 200,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(calls).toHaveLength(2);
+
+    const malformed = createHttp({
+      view: validView({
+        ugc_season: { id: 'bad', title: '合集', sections: 'nope' },
+      }),
+    });
+    const degraded = await new BiliMetadataClient({
+      http: malformed.http,
+    }).fetchVideoMetadata('BV1KSKwzJEEV');
+    expect(degraded).toMatchObject({
+      ok: true,
+      metadata: {
+        pages: [{ episodeNumber: 1, title: '正片', durationSeconds: 120 }],
+        collection: null,
+      },
+    });
   });
 
   it.each([

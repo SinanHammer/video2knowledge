@@ -164,6 +164,52 @@ describe('task schema metadata contract', () => {
     expect('pages' in (withoutPages.metadata ?? {})).toBe(false);
   });
 
+  it('deep clones cached collection and preserves null and absent states', () => {
+    const collection = {
+      id: 1,
+      title: '合集',
+      sections: [
+        {
+          title: '第一季',
+          episodes: [
+            {
+              bvid: 'BV1CQt365EzW',
+              page: 1,
+              title: '第一集',
+              durationSeconds: 100,
+            },
+          ],
+        },
+      ],
+    };
+    const withCollection: TaskVideoMetadata = { ...metadata, collection };
+    const summary = toTaskSummary(makeTask([], { metadata: withCollection }));
+    expect(summary.metadata?.collection).toEqual(collection);
+    expect(summary.metadata?.collection).not.toBe(collection);
+    expect(summary.metadata?.collection?.sections).not.toBe(
+      collection.sections,
+    );
+    expect(summary.metadata?.collection?.sections[0]).not.toBe(
+      collection.sections[0],
+    );
+    expect(summary.metadata?.collection?.sections[0]?.episodes[0]).not.toBe(
+      collection.sections[0]?.episodes[0],
+    );
+    collection.sections[0]!.episodes[0]!.title = '被篡改';
+    expect(summary.metadata?.collection?.sections[0]?.episodes[0]?.title).toBe(
+      '第一集',
+    );
+
+    const nullCollection = toTaskSummary(
+      makeTask([], { metadata: { ...metadata, collection: null } }),
+    );
+    expect(nullCollection.metadata?.collection).toBeNull();
+    expect('collection' in (nullCollection.metadata ?? {})).toBe(true);
+
+    const absent = toTaskSummary(makeTask([], { metadata }));
+    expect('collection' in (absent.metadata ?? {})).toBe(false);
+  });
+
   it('omits empty displayName and missing metadata from summaries', () => {
     const legacy = makeTask([], { displayName: '' });
     const summary = toTaskSummary(legacy);

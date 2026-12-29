@@ -57,6 +57,7 @@ function metadataPayload(): BiliMetadataPayload {
     stats: { views: 100, likes: 10, danmaku: 5 },
     description: '这是简介',
     pages: PAGES.map((page) => ({ ...page })),
+    collection: null,
     ugc_season: {
       id: 1,
       title: '不应展开的合集',
