@@ -66,7 +66,10 @@
 - `local-task-workspace`:
   - 修改需求 `Task detail shows task name and metadata card`（信息卡内增加分 P 列表区域及加载/失败/重试状态，保留既有元数据字段和操作）。
   - 修改需求 `Multi-part videos require explicit part selection`（将「不提供多选、不批量创建」限定为新建任务创建前的分 P 预查列表；任务详情分 P 列表按本次需求支持多选与批量创建）。
-  - 修改需求 `Task metadata backfill runs without blocking the list`（缺少分 P 数据的旧任务可在打开详情/刷新信息时补取，失败不影响列表与阶段流程）。
+  - 修改需求 `Task metadata backfill runs without blocking the list`（缺少分 P 数据的旧任务可在打开详情/刷新信息时补取，加载/失败/重试状态明确，同任务手动刷新复用正在执行或排队的请求，失败不影响列表与阶段流程）。
+  - 修改需求 `Identical canonical URL reuses the task`（并发创建串行化；复用不写盘、不改 `source.input`、不入队处理链）。
+  - 修改需求 `Task creation writes the initial seven-stage record`（写 `task.json` 失败时清理本次新建目录，不留损坏任务）。
+  - 修改需求 `Task list displays the parsed video title`（元数据补取不抢占多 P 任务由 `link` 写入的分 P标题）。
   - 新增需求 `Task detail lists video parts and opens or creates part tasks`（分 P 列表内容、排序、当前/已有任务标记、打开已有任务与创建单个新分 P 的语义）。
   - 新增需求 `Batch creation from task detail creates missing part tasks`（多选批量创建、已有任务复用、自动排队、逐项结果、部分失败与幂等重试）。
 - `bilibili-video-metadata`:
