@@ -164,6 +164,7 @@ describe('project skeleton local task flow', () => {
       ),
     ).toBe(true);
 
+    const jobsBeforeDuplicate = context.jobs.length;
     const duplicate = await context.call(
       'tasks:create',
       'https://www.bilibili.com/video/BV12345678901?p=1',
@@ -174,6 +175,7 @@ describe('project skeleton local task flow', () => {
     }
     expect((duplicate.task as Record<string, unknown>).id).toBe(firstTask.id);
     await context.orchestration.settle();
+    expect(context.jobs).toHaveLength(jobsBeforeDuplicate);
 
     await context.call('tasks:create', 'BV12345678902');
     await context.orchestration.settle();

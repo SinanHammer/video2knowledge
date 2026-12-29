@@ -23,7 +23,7 @@
   - Verify: `npm test -- --run tests/integration/task-orchestration.test.ts` 通过；`npm run typecheck` 通过。
   - Depends on: 1.1
 
-- [ ] 2.3 所有创建入口复用不排队不改写，短链显式 `p` 复用保持原记录
+- [x] 2.3 所有创建入口复用不排队不改写，短链显式 `p` 复用保持原记录
   - Files: `src/main/task-orchestration.ts`、`tests/integration/task-orchestration.test.ts`、`tests/integration/local-scaffold-flow.test.ts`、`.viberigor/changes/task-detail-part-batch/verification.md`
   - Steps: 先写失败测试：`createTaskFromTarget`（新表单表单/分 P 创建）与 `createLocalTask` 显式 `p`、短链显式 `p`、`createLocalTaskPart` 在 `created:false` 时返回已有任务但不调用 `startChainWhenIdle`；短链显式 `p` 复用时改用 `createTaskFromTarget(trimmed, normalized.value)` 语义，已有任务 `source.input`/`task.json` 字节不变、不写盘、不入队；新建时仍保存原始短链输入并启动链，非短链显式 `p` 新建仍按规范 URL 启动。更新既有期望复用入队的断言为新语义，记录定向与 `local-scaffold-flow` 结果并提交（检查点 2 子恢复点）。
   - Verify: `npm test -- --run tests/integration/task-orchestration.test.ts tests/integration/local-scaffold-flow.test.ts` 通过；`npm run typecheck` 通过。

@@ -1250,7 +1250,9 @@ export class TaskOrchestration {
     if (!result.ok) {
       return result;
     }
-    this.startChainWhenIdle(result.task.id, 0, false);
+    if (result.created) {
+      this.startChainWhenIdle(result.task.id, 0, false);
+    }
     return {
       ...result,
       task: structuredClone(result.task),
@@ -1341,19 +1343,7 @@ export class TaskOrchestration {
           message: normalized.message,
         };
       }
-      const result = await this.deps.taskStore.createTask(
-        normalized.value.canonicalUrl,
-      );
-      if (!result.ok) {
-        return result;
-      }
-      result.task.source.input = trimmed;
-      await this.deps.taskStore.updateTask(result.task);
-      this.startChainWhenIdle(result.task.id, 0, false);
-      return {
-        ...result,
-        task: structuredClone(result.task),
-      };
+      return this.createTaskFromTarget(trimmed, normalized.value);
     }
 
     const analyzed = analyzeVideoInput(input);
@@ -1369,7 +1359,9 @@ export class TaskOrchestration {
       if (!result.ok) {
         return result;
       }
-      this.startChainWhenIdle(result.task.id, 0, false);
+      if (result.created) {
+        this.startChainWhenIdle(result.task.id, 0, false);
+      }
       return {
         ...result,
         task: structuredClone(result.task),

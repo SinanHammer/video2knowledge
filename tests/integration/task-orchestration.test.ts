@@ -1551,6 +1551,155 @@ describe('task orchestration', () => {
       await orchestration.settle();
     });
 
+    it('does not queue or rewrite a reused part task from createLocalTaskPart', async () => {
+      const seeded = await tasks.createTask(
+        'https://www.bilibili.com/video/BV12345678901?p=2',
+      );
+      if (!seeded.ok) {
+        return;
+      }
+      const taskFile = path.join(taskRoot, seeded.task.id, 'task.json');
+      const before = await fs.readFile(taskFile, 'utf8');
+      const requests: Bili23JobRequest[] = [];
+      const updateSpy = vi.spyOn(tasks, 'updateTask');
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        return eventFor(request);
+      });
+
+      const reused = await orchestration.createLocalTaskPart(
+        'BV12345678901',
+        2,
+      );
+      expect(reused).toMatchObject({
+        ok: true,
+        created: false,
+        task: { id: seeded.task.id },
+      });
+      await tick(10);
+      await orchestration.settle();
+
+      expect(requests).toEqual([]);
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(await fs.readFile(taskFile, 'utf8')).toBe(before);
+    });
+
+    it('does not queue or rewrite a reused task from createLocalTask with explicit p', async () => {
+      const input = 'https://www.bilibili.com/video/BV12345678902?p=2';
+      const seeded = await tasks.createTask(input);
+      if (!seeded.ok) {
+        return;
+      }
+      const taskFile = path.join(taskRoot, seeded.task.id, 'task.json');
+      const before = await fs.readFile(taskFile, 'utf8');
+      const requests: Bili23JobRequest[] = [];
+      const updateSpy = vi.spyOn(tasks, 'updateTask');
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        return eventFor(request);
+      });
+
+      const reused = await orchestration.createLocalTask(input);
+      expect(reused).toMatchObject({
+        ok: true,
+        created: false,
+        task: { id: seeded.task.id },
+      });
+      await tick(10);
+      await orchestration.settle();
+
+      expect(requests).toEqual([]);
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(await fs.readFile(taskFile, 'utf8')).toBe(before);
+    });
+
+    it('does not queue or rewrite a reused task from the form target-creation path', async () => {
+      const seeded = await tasks.createTask(
+        'https://www.bilibili.com/video/BV12345678903?p=1',
+      );
+      if (!seeded.ok) {
+        return;
+      }
+      const taskFile = path.join(taskRoot, seeded.task.id, 'task.json');
+      const before = await fs.readFile(taskFile, 'utf8');
+      const requests: Bili23JobRequest[] = [];
+      const updateSpy = vi.spyOn(tasks, 'updateTask');
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        const probeParts = probePartsSingleEvent(request);
+        if (probeParts) {
+          return probeParts;
+        }
+        return eventFor(request);
+      });
+
+      const reused = await createDirectTask(orchestration, 'BV12345678903');
+      expect(reused).toMatchObject({
+        ok: true,
+        created: false,
+        task: { id: seeded.task.id },
+      });
+      await tick(10);
+      await orchestration.settle();
+
+      expect(requests).toEqual([
+        expect.objectContaining({
+          kind: 'probe-parts',
+          bvid: 'BV12345678903',
+        }),
+      ]);
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(await fs.readFile(taskFile, 'utf8')).toBe(before);
+    });
+
+    it('keeps an existing short-link part task record unchanged and unqueued on reuse', async () => {
+      const originalInput =
+        'https://www.bilibili.com/video/BV98765432109?p=2';
+      const seeded = await tasks.createTask(originalInput);
+      if (!seeded.ok) {
+        return;
+      }
+      const taskFile = path.join(taskRoot, seeded.task.id, 'task.json');
+      const before = await fs.readFile(taskFile, 'utf8');
+      const requests: Bili23JobRequest[] = [];
+      const updateSpy = vi.spyOn(tasks, 'updateTask');
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        if (request.kind === 'probe-short-link') {
+          return probeDone('BV98765432109', 2);
+        }
+        return eventFor(request);
+      });
+
+      const reused = await createDirectTask(
+        orchestration,
+        'https://b23.tv/second?p=2',
+      );
+      expect(reused).toMatchObject({
+        ok: true,
+        created: false,
+        task: {
+          id: seeded.task.id,
+          source: { input: originalInput },
+        },
+      });
+      await tick(10);
+      await orchestration.settle();
+
+      expect(requests).toEqual([
+        expect.objectContaining({
+          kind: 'probe-short-link',
+          source: 'https://b23.tv/second?p=2',
+          episodeSpecified: true,
+        }),
+      ]);
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(await fs.readFile(taskFile, 'utf8')).toBe(before);
+      expect((await tasks.getTask(seeded.task.id))?.source.input).toBe(
+        originalInput,
+      );
+    });
+
     it('resolves short-link part creation through probe-short-link with episodeSpecified true', async () => {
       const requests: Bili23JobRequest[] = [];
       const orchestration = createOrchestration(async (request) => {
