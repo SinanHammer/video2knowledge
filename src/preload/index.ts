@@ -28,6 +28,8 @@ export function createPreloadApi(ipc: IpcRendererLike) {
     createTask: (source: string) => ipc.invoke('tasks:create', source),
     createPart: (source: string, episodeNumber: number) =>
       ipc.invoke('tasks:createPart', source, episodeNumber),
+    createParts: (bvid: string, episodeNumbers: number[]) =>
+      ipc.invoke('tasks:createParts', bvid, episodeNumbers),
     listTasks: () => ipc.invoke('tasks:list'),
     getTask: (taskId: string) => ipc.invoke('tasks:get', taskId),
     retryTask: (

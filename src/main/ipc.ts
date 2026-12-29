@@ -48,6 +48,10 @@ export interface IpcDependencies {
 }
 
 const MAX_CLIPBOARD_BYTES = 1_000_000;
+const BVID_PATTERN = /^BV[0-9A-Za-z]+$/;
+const INVALID_BATCH_BVID_MESSAGE = '输入不是有效的 BV 号或视频 URL。';
+const INVALID_BATCH_EPISODE_MESSAGE =
+  '分 P 序号必须是大于 0 的整数且不能重复。';
 
 function isTrusted(event: IpcEvent, allowedOrigins: string[]): boolean {
   return (
@@ -234,6 +238,89 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
           }),
         source,
         episodeNumber,
+      ),
+  );
+
+  dependencies.ipcMain.handle(
+    'tasks:createParts',
+    (event, bvid: unknown, episodeNumbers: unknown) =>
+      trusted(
+        event,
+        (rawBvid, rawEpisodes) =>
+          withRootGuard(async () => {
+            if (typeof rawBvid !== 'string' || !BVID_PATTERN.test(rawBvid)) {
+              return {
+                ok: false,
+                code: 'INVALID_BVID',
+                message: INVALID_BATCH_BVID_MESSAGE,
+              };
+            }
+            if (
+              !Array.isArray(rawEpisodes) ||
+              rawEpisodes.length === 0 ||
+              rawEpisodes.some(
+                (episode) =>
+                  typeof episode !== 'number' ||
+                  !Number.isSafeInteger(episode) ||
+                  episode < 1,
+              ) ||
+              new Set(rawEpisodes).size !== rawEpisodes.length
+            ) {
+              return {
+                ok: false,
+                code: 'INVALID_EPISODE',
+                message: INVALID_BATCH_EPISODE_MESSAGE,
+              };
+            }
+            const episodes = rawEpisodes as number[];
+            const load = await dependencies.settingsStore.load();
+            if (!load.ok) {
+              if (load.status === 'root-unavailable') {
+                return rootUnavailable();
+              }
+              return { ok: false, code: settingsErrorCode(load.status) };
+            }
+            const result =
+              await dependencies.taskOrchestration.createLocalTaskParts(
+                rawBvid,
+                episodes,
+              );
+            if (!result.ok) {
+              if (
+                result.code === 'ROOT_UNAVAILABLE' ||
+                result.code === 'TASK_DIRECTORY_FAILED'
+              ) {
+                return rootUnavailable();
+              }
+              return result;
+            }
+            const rootMessage = rootUnavailable().message;
+            return {
+              ok: true,
+              results: result.results.map((entry) => {
+                if (entry.status === 'failed') {
+                  if (
+                    entry.code === 'ROOT_UNAVAILABLE' ||
+                    entry.code === 'TASK_DIRECTORY_FAILED'
+                  ) {
+                    return {
+                      episodeNumber: entry.episodeNumber,
+                      status: 'failed' as const,
+                      code: 'ROOT_UNAVAILABLE',
+                      message: rootMessage,
+                    };
+                  }
+                  return entry;
+                }
+                return {
+                  ...entry,
+                  task: toTaskSummary(entry.task),
+                };
+              }),
+            };
+          }),
+        bvid,
+        episodeNumbers,
       ),
   );
 

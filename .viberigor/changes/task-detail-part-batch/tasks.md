@@ -29,7 +29,7 @@
   - Verify: `npm test -- --run tests/integration/task-orchestration.test.ts tests/integration/local-scaffold-flow.test.ts` 通过；`npm run typecheck` 通过。
   - Depends on: 2.1
 
-- [ ] 2.4 批量创建 `createLocalTaskParts` 与固定 `tasks:createParts` IPC/preload
+- [x] 2.4 批量创建 `createLocalTaskParts` 与固定 `tasks:createParts` IPC/preload
   - Files: `src/main/task-orchestration.ts`、`src/main/ipc.ts`、`src/preload/index.ts`、`tests/integration/task-orchestration.test.ts`、`tests/integration/ipc-security.test.ts`、`tests/integration/task-management-flow.test.ts`（如需 IPC 流程夹具）、`.viberigor/changes/task-detail-part-batch/verification.md`
   - Steps: 先写失败测试：编排 `createLocalTaskParts(bvid, episodes)` 校验 BVID/非空/无重复正安全整数，开始前根目录不可用不创建任何任务；按升序逐项以规范 `?p=N` URL 调用 `createTask`，返回逐项 `created`/`reused`/`failed`、单项失败继续其余、成功任务只新建时入单通道队列且复用不入队；并发/重复提交同一分 P 幂等、已有任务文件不变；中途根目录不可用后续项返回 `ROOT_UNAVAILABLE` 且保留已成功任务。IPC 新增固定 `tasks:createParts`：受信 origin、参数校验（非字符串 BVID/非数组/空数组/非法或重复/越界项）、`settingsStore.load`、`ROOT_UNAVAILABLE`/`TASK_DIRECTORY_FAILED` 归一与逐项摘要转换；preload 新增窄方法 `createParts(bvid, episodeNumbers)`；更新 `ipc-security.test.ts` 的通道白名单与 preload 固定键列表，不暴露通用 invoke。记录定向测试与 `npm run typecheck` 结果并提交（检查点 2 完成恢复点）。
   - Verify: `npm test -- --run tests/integration/task-store.test.ts tests/integration/task-orchestration.test.ts tests/integration/task-management-flow.test.ts tests/integration/local-scaffold-flow.test.ts tests/integration/ipc-security.test.ts` 通过；`npm run typecheck` 通过。

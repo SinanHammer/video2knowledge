@@ -1782,6 +1782,484 @@ describe('task orchestration', () => {
     });
   });
 
+  describe('batch part creation', () => {
+    it('creates missing parts in ascending order, reuses existing parts and queues only new tasks', async () => {
+      const seeded = await tasks.createTask(
+        'https://www.bilibili.com/video/BV12345678901?p=1',
+      );
+      if (!seeded.ok) {
+        throw new Error('failed to seed P1 task');
+      }
+      const p1File = path.join(taskRoot, seeded.task.id, 'task.json');
+      const p1Before = await fs.readFile(p1File, 'utf8');
+      const requests: Bili23JobRequest[] = [];
+      let active = 0;
+      let maxActive = 0;
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        if (request.kind === 'run-stage') {
+          active += 1;
+          maxActive = Math.max(maxActive, active);
+          await tick(1);
+          active -= 1;
+        }
+        return eventFor(request);
+      });
+
+      const result = await orchestration.createLocalTaskParts(
+        'BV12345678901',
+        [5, 1, 2],
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) {
+        return;
+      }
+      expect(result.results.map((entry) => entry.episodeNumber)).toEqual([
+        1, 2, 5,
+      ]);
+      expect(result.results.map((entry) => entry.status)).toEqual([
+        'reused',
+        'created',
+        'created',
+      ]);
+      const reused = result.results[0]!;
+      expect(reused.status).not.toBe('failed');
+      if (reused.status === 'failed') {
+        return;
+      }
+      expect(reused.task.id).toBe(seeded.task.id);
+      const createdIds: string[] = [];
+      for (const entry of result.results) {
+        expect(entry.status).not.toBe('failed');
+        if (entry.status === 'failed') {
+          return;
+        }
+        const canonicalUrl = `https://www.bilibili.com/video/BV12345678901?p=${entry.episodeNumber}`;
+        expect(entry.task.dedupeKey).toBe(canonicalUrl);
+        expect(entry.task.source.canonicalUrl).toBe(canonicalUrl);
+        expect(entry.task.source.episodeNumber).toBe(entry.episodeNumber);
+        if (entry.status === 'created') {
+          expect(entry.task.source.input).toBe(canonicalUrl);
+          createdIds.push(entry.task.id);
+        }
+      }
+      expect(createdIds).toHaveLength(2);
+
+      await orchestration.settle();
+      expect(maxActive).toBe(1);
+      const envJobs = requests.filter(
+        (request) =>
+          request.kind === 'run-stage' && request.stage === 'environment',
+      );
+      expect(
+        envJobs.map((request) =>
+          request.kind === 'run-stage' ? request.canonicalUrl : '',
+        ),
+      ).toEqual([
+        'https://www.bilibili.com/video/BV12345678901?p=2',
+        'https://www.bilibili.com/video/BV12345678901?p=5',
+      ]);
+      expect(await fs.readFile(p1File, 'utf8')).toBe(p1Before);
+      const listed = await tasks.listTasks();
+      expect(listed.tasks.map((task) => task.canonicalUrl).sort()).toEqual([
+        'https://www.bilibili.com/video/BV12345678901?p=1',
+        'https://www.bilibili.com/video/BV12345678901?p=2',
+        'https://www.bilibili.com/video/BV12345678901?p=5',
+      ]);
+    });
+
+    it('rejects invalid bvid and episode lists before touching the store or queue', async () => {
+      const createSpy = vi.spyOn(tasks, 'createTask');
+      let jobCalls = 0;
+      const orchestration = createOrchestration(async () => {
+        jobCalls += 1;
+        throw new Error('must not run');
+      });
+      const invalidBvids: unknown[] = [
+        '',
+        '   ',
+        'bad',
+        'BV!',
+        'BV12345678901?p=1',
+        'https://www.bilibili.com/video/BV12345678901',
+        123,
+        null,
+        undefined,
+      ];
+      for (const bvid of invalidBvids) {
+        await expect(
+          orchestration.createLocalTaskParts(bvid as string, [1]),
+        ).resolves.toMatchObject({ ok: false, code: 'INVALID_BVID' });
+      }
+      const invalidEpisodes: unknown[] = [
+        [],
+        [2, 2],
+        [1, 2, 1],
+        [0],
+        [-1],
+        [1.5],
+        [Number.NaN],
+        [Number.POSITIVE_INFINITY],
+        [Number.MAX_SAFE_INTEGER + 1],
+        ['2'],
+        null,
+        undefined,
+        2,
+      ];
+      for (const episodes of invalidEpisodes) {
+        await expect(
+          orchestration.createLocalTaskParts(
+            'BV12345678901',
+            episodes as number[],
+          ),
+        ).resolves.toMatchObject({ ok: false, code: 'INVALID_EPISODE' });
+      }
+      expect(createSpy).not.toHaveBeenCalled();
+      expect(jobCalls).toBe(0);
+      expect(await fs.readdir(taskRoot)).toEqual([]);
+    });
+
+    it('returns ROOT_UNAVAILABLE before creating any part when the task root is unavailable', async () => {
+      await fs.rm(taskRoot, { recursive: true, force: true });
+      const createSpy = vi.spyOn(tasks, 'createTask');
+      let jobCalls = 0;
+      const orchestration = createOrchestration(async () => {
+        jobCalls += 1;
+        throw new Error('must not run');
+      });
+      const expected = {
+        ok: false,
+        code: 'ROOT_UNAVAILABLE',
+        message: getDownloadError('ROOT_UNAVAILABLE')!.message,
+      };
+
+      await expect(
+        orchestration.createLocalTaskParts('BV12345678901', [1, 2]),
+      ).resolves.toEqual(expected);
+      expect(createSpy).not.toHaveBeenCalled();
+      expect(jobCalls).toBe(0);
+      await expect(fs.stat(taskRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('isolates per-part failures, preserves created tasks and retries only failed parts', async () => {
+      const requests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        return eventFor(request);
+      });
+      const originalCreate = tasks.createTask.bind(tasks);
+      const createSpy = vi
+        .spyOn(tasks, 'createTask')
+        .mockImplementation(async (input, now, target) => {
+          if (target?.episodeNumber === 3) {
+            return {
+              ok: false,
+              code: 'TASK_DIRECTORY_FAILED',
+              message: 'write failed',
+            };
+          }
+          if (target?.episodeNumber === 4) {
+            throw new Error('disk exploded');
+          }
+          return originalCreate(input, now, target);
+        });
+
+      const first = await orchestration.createLocalTaskParts(
+        'BV12345678901',
+        [5, 3, 2, 4],
+      );
+      expect(first.ok).toBe(true);
+      if (!first.ok) {
+        return;
+      }
+      expect(
+        first.results.map((entry) => [entry.episodeNumber, entry.status]),
+      ).toEqual([
+        [2, 'created'],
+        [3, 'failed'],
+        [4, 'failed'],
+        [5, 'created'],
+      ]);
+      expect(first.results[1]).toMatchObject({
+        episodeNumber: 3,
+        status: 'failed',
+        code: 'TASK_DIRECTORY_FAILED',
+        message: 'write failed',
+      });
+      expect(first.results[2]).toMatchObject({
+        episodeNumber: 4,
+        status: 'failed',
+        code: 'TASK_DIRECTORY_FAILED',
+        message: 'disk exploded',
+      });
+      const created2 = first.results[0]!;
+      const created5 = first.results[3]!;
+      if (created2.status === 'failed' || created5.status === 'failed') {
+        return;
+      }
+      await tick(10);
+      await orchestration.settle();
+      expect(
+        requests.some(
+          (request) =>
+            request.kind === 'run-stage' &&
+            request.canonicalUrl.includes('?p=3'),
+        ),
+      ).toBe(false);
+      expect(
+        requests.some(
+          (request) =>
+            request.kind === 'run-stage' &&
+            request.canonicalUrl.includes('?p=4'),
+        ),
+      ).toBe(false);
+      const listed = await tasks.listTasks();
+      expect(listed.tasks.map((task) => task.canonicalUrl).sort()).toEqual([
+        'https://www.bilibili.com/video/BV12345678901?p=2',
+        'https://www.bilibili.com/video/BV12345678901?p=5',
+      ]);
+
+      createSpy.mockRestore();
+      const requestsBeforeRetry = requests.length;
+      const retry = await orchestration.createLocalTaskParts(
+        'BV12345678901',
+        [2, 3, 4, 5],
+      );
+      expect(retry.ok).toBe(true);
+      if (!retry.ok) {
+        return;
+      }
+      expect(
+        retry.results.map((entry) => [entry.episodeNumber, entry.status]),
+      ).toEqual([
+        [2, 'reused'],
+        [3, 'created'],
+        [4, 'created'],
+        [5, 'reused'],
+      ]);
+      const [retry2, , , retry5] = retry.results;
+      if (
+        retry2?.status === 'failed' ||
+        retry5?.status === 'failed'
+      ) {
+        return;
+      }
+      if (retry2 && retry5) {
+        expect(retry2.task.id).toBe(created2.task.id);
+        expect(retry5.task.id).toBe(created5.task.id);
+      }
+      await orchestration.settle();
+      const retryEnvJobs = requests
+        .slice(requestsBeforeRetry)
+        .filter(
+          (request) =>
+            request.kind === 'run-stage' && request.stage === 'environment',
+        )
+        .map((request) =>
+          request.kind === 'run-stage' ? request.canonicalUrl : '',
+        );
+      expect(retryEnvJobs).toEqual([
+        'https://www.bilibili.com/video/BV12345678901?p=3',
+        'https://www.bilibili.com/video/BV12345678901?p=4',
+      ]);
+      const listedAfterRetry = await tasks.listTasks();
+      expect(listedAfterRetry.tasks).toHaveLength(4);
+    });
+
+    it('marks remaining parts ROOT_UNAVAILABLE when the root is lost midway and keeps earlier successes', async () => {
+      const requests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        return eventFor(request);
+      });
+      const originalCreate = tasks.createTask.bind(tasks);
+      let rootLost = false;
+      const createSpy = vi
+        .spyOn(tasks, 'createTask')
+        .mockImplementation(async (input, now, target) => {
+          if (rootLost) {
+            return {
+              ok: false,
+              code: 'ROOT_UNAVAILABLE',
+              message: 'root offline',
+            };
+          }
+          const result = await originalCreate(input, now, target);
+          if (target?.episodeNumber === 2) {
+            rootLost = true;
+          }
+          return result;
+        });
+
+      const result = await orchestration.createLocalTaskParts(
+        'BV12345678901',
+        [2, 3, 5],
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) {
+        return;
+      }
+      expect(
+        result.results.map((entry) => [entry.episodeNumber, entry.status]),
+      ).toEqual([
+        [2, 'created'],
+        [3, 'failed'],
+        [5, 'failed'],
+      ]);
+      expect(result.results[1]).toMatchObject({
+        episodeNumber: 3,
+        status: 'failed',
+        code: 'ROOT_UNAVAILABLE',
+        message: 'root offline',
+      });
+      expect(result.results[2]).toMatchObject({
+        episodeNumber: 5,
+        status: 'failed',
+        code: 'ROOT_UNAVAILABLE',
+        message: 'root offline',
+      });
+      const created = result.results[0]!;
+      if (created.status === 'failed') {
+        return;
+      }
+      await tick(10);
+      await orchestration.settle();
+      const listed = await tasks.listTasks();
+      expect(listed.tasks.map((task) => task.canonicalUrl)).toEqual([
+        'https://www.bilibili.com/video/BV12345678901?p=2',
+      ]);
+      expect(
+        await fs.readFile(path.join(taskRoot, created.task.id, 'task.json'), 'utf8'),
+      ).toContain('BV12345678901');
+      expect(
+        requests.some(
+          (request) =>
+            request.kind === 'run-stage' &&
+            (request.canonicalUrl.includes('?p=3') ||
+              request.canonicalUrl.includes('?p=5')),
+        ),
+      ).toBe(false);
+      createSpy.mockRestore();
+    });
+
+    it('reuses parts on repeated batch submission without rewriting task files or queueing again', async () => {
+      const requests: Bili23JobRequest[] = [];
+      const updateSpy = vi.spyOn(tasks, 'updateTask');
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        return eventFor(request);
+      });
+      const first = await orchestration.createLocalTaskParts(
+        'BV12345678901',
+        [2, 3],
+      );
+      expect(first.ok).toBe(true);
+      if (!first.ok) {
+        return;
+      }
+      await orchestration.settle();
+      const firstTasks = first.results.map((entry) => {
+        if (entry.status === 'failed') {
+          throw new Error('unexpected failure');
+        }
+        return entry.task;
+      });
+      const taskFiles = firstTasks.map((task) =>
+        path.join(taskRoot, task.id, 'task.json'),
+      );
+      const before = await Promise.all(
+        taskFiles.map((file) => fs.readFile(file, 'utf8')),
+      );
+      const requestCount = requests.length;
+      updateSpy.mockClear();
+
+      const second = await orchestration.createLocalTaskParts(
+        'BV12345678901',
+        [3, 2],
+      );
+      expect(second.ok).toBe(true);
+      if (!second.ok) {
+        return;
+      }
+      expect(
+        second.results.map((entry) => [entry.episodeNumber, entry.status]),
+      ).toEqual([
+        [2, 'reused'],
+        [3, 'reused'],
+      ]);
+      const secondTasks = second.results.map((entry) => {
+        if (entry.status === 'failed') {
+          throw new Error('unexpected failure');
+        }
+        return entry.task;
+      });
+      expect(secondTasks.map((task) => task.id)).toEqual(
+        firstTasks.map((task) => task.id),
+      );
+      await tick(10);
+      await orchestration.settle();
+      expect(requests).toHaveLength(requestCount);
+      expect(updateSpy).not.toHaveBeenCalled();
+      for (const [index, file] of taskFiles.entries()) {
+        expect(await fs.readFile(file, 'utf8')).toBe(before[index]);
+      }
+      expect((await tasks.listTasks()).tasks).toHaveLength(2);
+    });
+
+    it('keeps concurrent single and batch submissions for the same parts idempotent', async () => {
+      const requests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        return eventFor(request);
+      });
+      const startSpy = vi.spyOn(
+        orchestration as unknown as {
+          startChainWhenIdle: (...args: unknown[]) => void;
+        },
+        'startChainWhenIdle',
+      );
+      const [single, batchA, batchB] = await Promise.all([
+        orchestration.createLocalTaskPart('BV12345678901', 2),
+        orchestration.createLocalTaskParts('BV12345678901', [2, 3]),
+        orchestration.createLocalTaskParts('BV12345678901', [2, 3]),
+      ]);
+      expect(single.ok).toBe(true);
+      expect(batchA.ok).toBe(true);
+      expect(batchB.ok).toBe(true);
+      if (!single.ok || !batchA.ok || !batchB.ok) {
+        return;
+      }
+      const entries: Array<[number, string, string]> = [
+        [2, single.created ? 'created' : 'reused', single.task.id],
+      ];
+      for (const batch of [batchA, batchB]) {
+        for (const entry of batch.results) {
+          if (entry.status !== 'failed') {
+            entries.push([entry.episodeNumber, entry.status, entry.task.id]);
+          }
+        }
+      }
+      const p2 = entries.filter(([episode]) => episode === 2);
+      expect(p2).toHaveLength(3);
+      expect(p2.filter(([, status]) => status === 'created')).toHaveLength(1);
+      expect(p2.filter(([, status]) => status === 'reused')).toHaveLength(2);
+      expect(new Set(p2.map(([, , id]) => id)).size).toBe(1);
+      const p3 = entries.filter(([episode]) => episode === 3);
+      expect(p3).toHaveLength(2);
+      expect(p3.filter(([, status]) => status === 'created')).toHaveLength(1);
+      expect(p3.filter(([, status]) => status === 'reused')).toHaveLength(1);
+      expect(new Set(p3.map(([, , id]) => id)).size).toBe(1);
+      await orchestration.settle();
+      expect((await tasks.listTasks()).tasks).toHaveLength(2);
+      expect(startSpy).toHaveBeenCalledTimes(2);
+      const envJobs = requests.filter(
+        (request) =>
+          request.kind === 'run-stage' && request.stage === 'environment',
+      );
+      expect(envJobs).toHaveLength(2);
+    });
+  });
+
   describe('link titles and package compatibility', () => {
     it('writes source.title and source.videoTitle on link success', async () => {
       const orchestration = createOrchestration(async (request) => {

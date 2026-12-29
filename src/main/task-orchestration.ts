@@ -86,6 +86,23 @@ export interface TaskOrchestrationDeps {
 export type OrchestrationResult =
   { ok: true; task: TaskRecord } | { ok: false; code: string; message: string };
 
+export type BatchCreatePartOutcome =
+  | {
+      episodeNumber: number;
+      status: 'created' | 'reused';
+      task: TaskRecord;
+    }
+  | {
+      episodeNumber: number;
+      status: 'failed';
+      code: string;
+      message: string;
+    };
+
+export type BatchCreatePartsOutcome =
+  | { ok: true; results: BatchCreatePartOutcome[] }
+  | { ok: false; code: string; message: string };
+
 export type TaskDeleteResult =
   { ok: true } | { ok: false; code: string; message: string };
 
@@ -1461,6 +1478,102 @@ export class TaskOrchestration {
       };
     }
     return this.createTaskFromTarget(source, canonical.value);
+  }
+
+  async createLocalTaskParts(
+    bvid: string,
+    episodeNumbers: number[],
+  ): Promise<BatchCreatePartsOutcome> {
+    if (typeof bvid !== 'string' || !BVID_PATTERN.test(bvid)) {
+      return {
+        ok: false,
+        code: 'INVALID_BVID',
+        message: '输入不是有效的 BV 号或视频 URL。',
+      };
+    }
+    if (
+      !Array.isArray(episodeNumbers) ||
+      episodeNumbers.length === 0 ||
+      episodeNumbers.some((episode) => !isSafePositiveInteger(episode))
+    ) {
+      return {
+        ok: false,
+        code: 'INVALID_EPISODE',
+        message: '分 P 序号必须是大于 0 的整数且不能重复。',
+      };
+    }
+    const sorted = [...episodeNumbers].sort((left, right) => left - right);
+    if (
+      sorted.some(
+        (episode, index) => index > 0 && episode === sorted[index - 1],
+      )
+    ) {
+      return {
+        ok: false,
+        code: 'INVALID_EPISODE',
+        message: '分 P 序号必须是大于 0 的整数且不能重复。',
+      };
+    }
+    const rootFailure = await this.rootUnavailableFailure();
+    if (rootFailure) {
+      return rootFailure;
+    }
+    const results: BatchCreatePartOutcome[] = [];
+    for (const episodeNumber of sorted) {
+      const canonicalUrl = `https://www.bilibili.com/video/${encodeURIComponent(bvid)}?p=${episodeNumber}`;
+      const target: CanonicalVideoReference = {
+        canonicalUrl,
+        bvid,
+        episodeNumber,
+      };
+      let result: TaskStoreCreateResult;
+      try {
+        result = await this.deps.taskStore.createTask(
+          canonicalUrl,
+          new Date(),
+          target,
+        );
+      } catch (error) {
+        if (isRootUnavailableError(error)) {
+          const info = getDownloadError('ROOT_UNAVAILABLE')!;
+          results.push({
+            episodeNumber,
+            status: 'failed',
+            code: info.code,
+            message: info.message,
+          });
+        } else {
+          results.push({
+            episodeNumber,
+            status: 'failed',
+            code: 'TASK_DIRECTORY_FAILED',
+            message:
+              error instanceof Error && error.message.length > 0
+                ? error.message
+                : '任务目录写入失败。',
+          });
+        }
+        continue;
+      }
+      if (!result.ok) {
+        results.push({
+          episodeNumber,
+          status: 'failed',
+          code: result.code,
+          message: result.message,
+        });
+        continue;
+      }
+      if (result.created) {
+        this.startChainWhenIdle(result.task.id, 0, false);
+      }
+      results.push({
+        episodeNumber,
+        status: result.created ? 'created' : 'reused',
+        task: structuredClone(result.task),
+      });
+    }
+    return { ok: true, results };
   }
 
   private shortLinkEpisode(
