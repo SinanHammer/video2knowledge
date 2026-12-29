@@ -154,4 +154,10 @@
 
 1. **正式规格同步**：`vr-spec-sync` 已将变更规格合并到 `.viberigor/specs/local-task-workspace/spec.md`（新增 2 条、整块替换 6 条）与 `.viberigor/specs/bilibili-video-metadata/spec.md`（整块替换 3 条）；自检确认无 delta 标题、16+4 条需求无重复、SHALL/MUST 与场景结构完整、变更块与正式规格一致、未触及需求块字节不变、无缺失场景。
 2. **项目文档回写**：`prd.md`（R2/R14、MVP、不做什么、关键界面/流程/状态、风险与假设）、`architecture.md`（模块职责与对外提供、数据流、`task.json`/`TaskSummary` 数据格式、`tasks:createParts` 与错误码、匿名元数据 `pages` 校验与缓存、测试策略、兼容约束、瞬态 rename 重试）、`rules/project.md`（元数据 `pages`/缓存与合并顺序、创建 IPC/错误码/逐项结果、复用不写盘不入队、创建串行化/写失败清理/瞬态 rename 重试）、`domain-model.md`（详情分 P 列表、批量创建分 P 任务）、`roadmap.md`（未纳入首版措辞）、`README.md`（功能列表）均已同步。
-3. **校验**：`node .agents/skills/vr-onboard/scripts/manifest.mjs verify`、`D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 24c29c7..HEAD` 结果见阶段 6 提交后记录；阶段 6 仅改文档，未改代码，沿用 `c93c46b` 全量回归结果。
+3. **校验与提交**：阶段 6 提交 `cc3ee11`（`docs: 同步任务详情分 P 批量创建规格与文档`，10 文件）；`manifest.mjs verify` 13/13 `ok`（重记规则与架构两项哈希）；`D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 24c29c7..cc3ee11` 退出 0。阶段 6 仅改文档，未改代码，沿用 `c93c46b` 全量回归结果。
+
+## 阶段 7 验证
+
+1. **经验记录**：`knowledge.md` 已写（共用 `view` 分 P 解析与 `metadata.pages`、详情自动补取与同任务刷新合并、`tasks:createParts` 幂等批量、`TaskStore.createTask` 串行与写失败清理、Windows 瞬态 rename 重试与队列链吞错根因、渲染层状态隔离）。
+2. **归档**：需求目录已 `git mv` 至 `.viberigor/changes/archive/2026-12-29-task-detail-part-batch/`（含 `knowledge.md`）；正式规格与文档同步在 `cc3ee11` 已完成，无未合并规格。
+3. **基线刷新**：`.viberigor/artifacts/project/context/baseline.md` 基于 `cc3ee11`（业务代码与 `c93c46b` 一致）刷新：`npm test -- --maxWorkers=1 --testTimeout=30000` 50 文件全部通过、812 项 809 通过/3 跳过/0 失败（86.28s；首次全量出现 1 次已知 `task-lock` 偶发失败，定向 14 通过后第二次全量通过）；`npm run lint`、`npm run typecheck`、`npm run make` 均退出 0；已知失败、安全边界、性能与覆盖缺口已更新。
