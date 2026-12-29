@@ -278,7 +278,11 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
               if (load.status === 'root-unavailable') {
                 return rootUnavailable();
               }
-              return { ok: false, code: settingsErrorCode(load.status) };
+              return {
+                ok: false,
+                code: settingsErrorCode(load.status),
+                message: load.message,
+              };
             }
             const result =
               await dependencies.taskOrchestration.createLocalTaskParts(

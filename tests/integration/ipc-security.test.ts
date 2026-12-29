@@ -987,7 +987,11 @@ describe('local IPC security', () => {
     await rm(path.join(setup.directory, 'settings.json'), { force: true });
     await expect(
       createParts?.listener(event, 'BV12345678901', [2]),
-    ).resolves.toEqual({ ok: false, code: 'SETTINGS_MISSING' });
+    ).resolves.toEqual({
+      ok: false,
+      code: 'SETTINGS_MISSING',
+      message: '尚未选择任务根目录。',
+    });
     await setup.settingsStore.saveTaskRoot(path.join(setup.directory, 'tasks'));
     await rm(path.join(setup.directory, 'tasks'), {
       recursive: true,
