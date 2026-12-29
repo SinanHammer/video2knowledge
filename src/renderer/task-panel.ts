@@ -371,6 +371,9 @@ function extractCollectionState(
       sections.push({ title: section.title.trim(), episodes });
     }
   }
+  if (sections.length === 0) {
+    return { kind: 'unknown' };
+  }
   return {
     kind: 'ready',
     collection: {
@@ -632,18 +635,16 @@ export function renderTaskPanel(
   let batchRequestToken = 0;
   let batchResults: BatchCreatePartResult[] = [];
   let batchResultsTaskId: string | null = null;
-  let singleCollectionAction: {
-    taskId: string;
-    key: string;
-    token: number;
-  } | null = null;
+  const singleCollectionActions = new Map<
+    string,
+    { key: string; token: number }
+  >();
   let singleCollectionRequestToken = 0;
   const selectedCollectionKeys = new Set<string>();
-  let collectionSubmission: {
-    taskId: string;
-    token: number;
-    epoch: number;
-  } | null = null;
+  const collectionSubmissions = new Map<
+    string,
+    { token: number; epoch: number }
+  >();
   let collectionRequestToken = 0;
   let collectionResults: BatchCreateCollectionEpisodeResult[] = [];
   let collectionResultsTaskId: string | null = null;
@@ -698,10 +699,10 @@ export function renderTaskPanel(
     batchRequestToken += 1;
     batchResults = [];
     batchResultsTaskId = null;
-    singleCollectionAction = null;
+    singleCollectionActions.clear();
     singleCollectionRequestToken += 1;
     selectedCollectionKeys.clear();
-    collectionSubmission = null;
+    collectionSubmissions.clear();
     collectionRequestToken += 1;
     collectionResults = [];
     collectionResultsTaskId = null;
@@ -1096,8 +1097,10 @@ export function renderTaskPanel(
     return singlePartAction !== null || batchSubmission !== null;
   }
 
-  function collectionOperationInFlight(): boolean {
-    return singleCollectionAction !== null || collectionSubmission !== null;
+  function collectionOperationInFlight(taskId: string): boolean {
+    return (
+      singleCollectionActions.has(taskId) || collectionSubmissions.has(taskId)
+    );
   }
 
   function clearPartSelectionAndResults(): void {
@@ -1122,12 +1125,10 @@ export function renderTaskPanel(
       batchResults = [];
       batchResultsTaskId = null;
     }
-    if (singleCollectionAction?.taskId === taskId) {
-      singleCollectionAction = null;
+    if (singleCollectionActions.delete(taskId)) {
       singleCollectionRequestToken += 1;
     }
-    if (collectionSubmission?.taskId === taskId) {
-      collectionSubmission = null;
+    if (collectionSubmissions.delete(taskId)) {
       collectionRequestToken += 1;
     }
     if (collectionResultsTaskId === taskId) {
@@ -1795,7 +1796,7 @@ export function renderTaskPanel(
     if (selectedCollectionKeys.size === 0) {
       return false;
     }
-    if (collectionSubmission?.taskId === taskId) {
+    if (collectionSubmissions.has(taskId)) {
       return false;
     }
     const creatableKeys = new Set<string>();
@@ -2186,11 +2187,12 @@ export function renderTaskPanel(
       retry.className = 'detail-collection-retry';
       retry.textContent = '重试';
       retry.disabled =
-        collectionOperationInFlight() || metadataRefreshingTaskId === taskId;
+        collectionOperationInFlight(taskId) ||
+        metadataRefreshingTaskId === taskId;
       retry.addEventListener('click', () => {
         if (
           metadataRefreshingTaskId === taskId ||
-          collectionOperationInFlight()
+          collectionOperationInFlight(taskId)
         ) {
           return;
         }
@@ -2203,7 +2205,7 @@ export function renderTaskPanel(
     const collection = collectionArea.state.collection;
     const currentCanonicalUrl = detailCurrentCanonicalUrl(detail, summary);
     pruneCollectionSelectionForDetail(taskId, collection, currentCanonicalUrl);
-    const anyPending = collectionOperationInFlight();
+    const anyPending = collectionOperationInFlight(taskId);
     const checkboxByKey = new Map<string, HTMLInputElement[]>();
     const creatableTargets = (): Array<{
       key: string;
@@ -2274,8 +2276,8 @@ export function renderTaskPanel(
     const refreshBatchBar = (): void => {
       const selectedTargets = collectSelectedTargets();
       const creatableCount = creatableTargets().length;
-      const inFlight = collectionOperationInFlight();
-      const submittingHere = collectionSubmission?.taskId === taskId;
+      const inFlight = collectionOperationInFlight(taskId);
+      const submittingHere = collectionSubmissions.has(taskId);
       selectedCount.textContent = `已选 ${selectedCollectionKeys.size} 项`;
       batchSubmit.textContent = submittingHere
         ? '提交中…'
@@ -2284,7 +2286,11 @@ export function renderTaskPanel(
         inFlight || creatableCount === 0 || selectedTargets.length === 0;
     };
     batchSubmit.addEventListener('click', () => {
-      if (closed || activeTaskId !== taskId || collectionOperationInFlight()) {
+      if (
+        closed ||
+        activeTaskId !== taskId ||
+        collectionOperationInFlight(taskId)
+      ) {
         return;
       }
       const targets = collectSelectedTargets();
@@ -2359,7 +2365,7 @@ export function renderTaskPanel(
             if (
               closed ||
               activeTaskId !== taskId ||
-              collectionOperationInFlight()
+              collectionOperationInFlight(taskId)
             ) {
               checkbox.checked = selectedCollectionKeys.has(episode.key);
               return;
@@ -2403,7 +2409,7 @@ export function renderTaskPanel(
           open.textContent = '打开任务';
           open.disabled = anyPending;
           open.addEventListener('click', () => {
-            if (collectionOperationInFlight()) {
+            if (collectionOperationInFlight(taskId)) {
               return;
             }
             openTask(existing.id);
@@ -2419,8 +2425,7 @@ export function renderTaskPanel(
           actions.append(create);
         } else {
           const creating =
-            singleCollectionAction?.taskId === taskId &&
-            singleCollectionAction.key === episode.key;
+            singleCollectionActions.get(taskId)?.key === episode.key;
           const create = document.createElement('button');
           create.type = 'button';
           create.dataset.testid = `detail-collection-create-${episode.bvid}-p${pageToken}`;
@@ -2428,7 +2433,10 @@ export function renderTaskPanel(
           create.textContent = creating ? '创建中…' : '创建任务';
           create.disabled = anyPending;
           create.addEventListener('click', () => {
-            if (collectionOperationInFlight() || activeTaskId !== taskId) {
+            if (
+              collectionOperationInFlight(taskId) ||
+              activeTaskId !== taskId
+            ) {
               return;
             }
             startSingleCollectionCreate(taskId, episode);
@@ -2506,7 +2514,7 @@ export function renderTaskPanel(
   ): void {
     if (
       closed ||
-      collectionOperationInFlight() ||
+      collectionOperationInFlight(taskId) ||
       !episode.valid ||
       episode.page === null ||
       !episode.canonicalUrl ||
@@ -2516,21 +2524,27 @@ export function renderTaskPanel(
     }
     const epoch = stateEpoch;
     const token = (singleCollectionRequestToken += 1);
-    singleCollectionAction = { taskId, key: episode.key, token };
+    singleCollectionActions.set(taskId, { key: episode.key, token });
     errorRegion.textContent = '';
     rerenderCurrentDetail(taskId);
     void api
       .createPart(episode.canonicalUrl, episode.page)
       .then((result) => {
-        if (closed || singleCollectionAction?.token !== token) {
+        if (closed) {
           return;
         }
-        singleCollectionAction = null;
-        const sameTask =
-          activeTaskId === taskId &&
-          stateEpoch === epoch &&
-          !deletedTaskIds.has(taskId);
+        const matches = singleCollectionActions.get(taskId)?.token === token;
+        if (matches) {
+          singleCollectionActions.delete(taskId);
+        }
         if (!result.ok) {
+          if (!matches) {
+            return;
+          }
+          const sameTask =
+            activeTaskId === taskId &&
+            stateEpoch === epoch &&
+            !deletedTaskIds.has(taskId);
           if (sameTask) {
             errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
             if (result.code === 'ROOT_UNAVAILABLE') {
@@ -2542,8 +2556,16 @@ export function renderTaskPanel(
           }
           return;
         }
+        // A succeeded create is already persisted even when this view's token
+        // was invalidated (for example by deleting or switching the source
+        // task), so always reconcile the list and never drop the new task.
         upsertTaskSummary(result.task);
         renderTasks();
+        const sameTask =
+          matches &&
+          activeTaskId === taskId &&
+          stateEpoch === epoch &&
+          !deletedTaskIds.has(taskId);
         if (sameTask) {
           if (activeTaskId === result.task.id) {
             void loadDetail(result.task.id);
@@ -2556,10 +2578,16 @@ export function renderTaskPanel(
         void refreshList();
       })
       .catch((error) => {
-        if (closed || singleCollectionAction?.token !== token) {
+        if (closed) {
           return;
         }
-        singleCollectionAction = null;
+        const matches = singleCollectionActions.get(taskId)?.token === token;
+        if (matches) {
+          singleCollectionActions.delete(taskId);
+        }
+        if (!matches) {
+          return;
+        }
         const sameTask =
           activeTaskId === taskId &&
           stateEpoch === epoch &&
@@ -2577,7 +2605,7 @@ export function renderTaskPanel(
     taskId: string,
     targets: Array<{ key: string; bvid: string; page: number }>,
   ): void {
-    if (closed || collectionOperationInFlight()) {
+    if (closed || collectionOperationInFlight(taskId)) {
       return;
     }
     const seen = new Set<string>();
@@ -2602,7 +2630,7 @@ export function renderTaskPanel(
     }
     const token = (collectionRequestToken += 1);
     const epoch = stateEpoch;
-    collectionSubmission = { taskId, token, epoch };
+    collectionSubmissions.set(taskId, { token, epoch });
     errorRegion.textContent = '';
     rerenderCurrentDetail(taskId);
     void api
@@ -2611,9 +2639,9 @@ export function renderTaskPanel(
         if (closed) {
           return;
         }
-        const matches = collectionSubmission?.token === token;
+        const matches = collectionSubmissions.get(taskId)?.token === token;
         if (matches) {
-          collectionSubmission = null;
+          collectionSubmissions.delete(taskId);
         }
         const sameTask =
           matches &&
@@ -2713,9 +2741,9 @@ export function renderTaskPanel(
         if (closed) {
           return;
         }
-        const matches = collectionSubmission?.token === token;
+        const matches = collectionSubmissions.get(taskId)?.token === token;
         if (matches) {
-          collectionSubmission = null;
+          collectionSubmissions.delete(taskId);
         }
         const sameTask =
           matches &&

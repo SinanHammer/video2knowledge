@@ -7472,6 +7472,69 @@ describe('task panel detail collection', () => {
     expect(api.refreshTaskMetadata).toHaveBeenCalledTimes(1);
   });
 
+  it('auto fetches once when a cached collection has no valid sections', async () => {
+    const damagedCollection = {
+      id: 12345,
+      title: '损坏合集',
+      sections: [
+        {
+          title: '损坏分区',
+          episodes: [{ bvid: 'bad', page: 1, title: '', durationSeconds: 0 }],
+        },
+      ],
+    };
+    const detail = collectionDetail(
+      taskMetadata({
+        pages: [{ episodeNumber: 1, title: '单 P', durationSeconds: 120 }],
+        collection: damagedCollection as unknown as NonNullable<
+          TaskVideoMetadata['collection']
+        >,
+      }),
+    );
+    const refreshed = collectionDetail(
+      taskMetadata({
+        pages: [{ episodeNumber: 1, title: '单 P', durationSeconds: 120 }],
+        collection: sampleCollection(),
+      }),
+    );
+    type RefreshResult = { ok: true; task: PanelDetail };
+    let resolveRefresh: ((value: RefreshResult) => void) | undefined;
+    const pending = new Promise<RefreshResult>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    let currentDetail = detail;
+    const api = panelApi(detail, { refreshTaskMetadata: () => pending });
+    api.listTasks.mockResolvedValue({
+      tasks: [collectionTaskSummary(detail)],
+      skipped: [],
+    });
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: currentDetail,
+    }));
+    const container = await openDetail(detail, api);
+    await vi.waitFor(() =>
+      expect(api.refreshTaskMetadata).toHaveBeenCalledWith('t1'),
+    );
+    expect(api.refreshTaskMetadata).toHaveBeenCalledTimes(1);
+    expect(
+      container.querySelector('[data-testid="detail-collection-loading"]')
+        ?.textContent,
+    ).toBe('正在获取合集信息…');
+
+    currentDetail = refreshed;
+    resolveRefresh?.({ ok: true, task: refreshed });
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector(
+          `[data-testid="detail-collection-episode-${EP4_BVID}-p3"]`,
+        ),
+      ).not.toBeNull(),
+    );
+    expect(collectionSection(container)).not.toBeNull();
+    expect(api.refreshTaskMetadata).toHaveBeenCalledTimes(1);
+  });
+
   it('auto fetches once when both pages and collection are missing, then hides null collection', async () => {
     const detail = collectionDetail(
       taskMetadata({ pages: undefined, collection: undefined }),
@@ -8485,6 +8548,86 @@ describe('task panel detail collection', () => {
     ).toBe('已选 0 项');
   });
 
+  it('keeps another task collection controls usable while a batch is pending on the previous task', async () => {
+    const detail = collectionDetail();
+    const secondDetail = collectionDetail(undefined, {
+      source: {
+        bvid: EP1_BVID,
+        episodeNumber: 1,
+        durationSeconds: 65,
+        title: '第一集',
+      },
+    });
+    const secondSummary = taskSummary({
+      id: 't2',
+      bvid: EP1_BVID,
+      episodeNumber: 1,
+      title: '第一集',
+      canonicalUrl: `https://www.bilibili.com/video/${EP1_BVID}?p=1`,
+      metadata: secondDetail.metadata,
+    });
+    type BatchResult = BatchCreateCollectionEpisodesResult;
+    let resolveBatch: ((value: BatchResult) => void) | undefined;
+    const pending = new Promise<BatchResult>((resolve) => {
+      resolveBatch = resolve;
+    });
+    const created = collectionEpisodeTask('new-ep3', EP3_BVID, 1, '第三集');
+    let currentTasks = [collectionTaskSummary(detail), secondSummary];
+    const api = panelApi(detail);
+    api.listTasks.mockImplementation(async () => ({
+      tasks: currentTasks,
+      skipped: [],
+    }));
+    api.getTask.mockImplementation(async (taskId: string) => ({
+      ok: true as const,
+      task: taskId === 't2' ? secondDetail : detail,
+    }));
+    api.createCollectionEpisodes.mockImplementationOnce(() => pending);
+    const container = await openDetail(detail, api);
+    const box = collectionCheckbox(container, EP3_BVID, 1)!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    collectionButton(container, 'detail-collection-batch-submit')?.click();
+    expect(
+      collectionButton(container, 'detail-collection-batch-submit')
+        ?.textContent,
+    ).toBe('提交中…');
+    container
+      .querySelectorAll<HTMLButtonElement>('[data-testid="task-item"]')[1]
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-detail-name"]')
+          ?.textContent,
+      ).toBe('第一集'),
+    );
+    expect(collectionCheckbox(container, EP3_BVID, 1)?.disabled).toBe(false);
+    expect(
+      collectionButton(container, `detail-collection-create-${EP3_BVID}-p1`)
+        ?.disabled,
+    ).toBe(false);
+    expect(
+      collectionButton(container, 'detail-collection-batch-submit')
+        ?.textContent,
+    ).toBe('批量创建（0）');
+
+    const listCallsBefore = api.listTasks.mock.calls.length;
+    currentTasks = [collectionTaskSummary(detail), secondSummary, created];
+    resolveBatch?.({
+      ok: true,
+      results: [{ bvid: EP3_BVID, page: 1, status: 'created', task: created }],
+    });
+    await vi.waitFor(() =>
+      expect(api.listTasks.mock.calls.length).toBeGreaterThan(listCallsBefore),
+    );
+    expect(
+      container.querySelector('[data-testid="task-detail-name"]')?.textContent,
+    ).toBe('第一集');
+    expect(
+      container.querySelector('[data-testid="detail-collection-results"]'),
+    ).toBeNull();
+  });
+
   it('keeps batch selection across polling rebuilds during submission without pruning', async () => {
     vi.useFakeTimers();
     const detail = runningDetail(collectionDetail());
@@ -8769,6 +8912,73 @@ describe('task panel detail collection', () => {
     expect(
       container.querySelector('[data-testid="task-detail-name"]')?.textContent,
     ).toBe('另一个任务');
+    expect(
+      container.querySelector('[data-testid="task-error"]')?.textContent ?? '',
+    ).toBe('');
+  });
+
+  it('reconciles the list when single collection creation succeeds after the source task is deleted', async () => {
+    const detail = collectionDetail();
+    type CreatePartResult = Awaited<
+      ReturnType<ReturnType<typeof panelApi>['createPart']>
+    >;
+    let resolveCreate: ((value: CreatePartResult) => void) | undefined;
+    const pending = new Promise<CreatePartResult>((resolve) => {
+      resolveCreate = resolve;
+    });
+    const created = taskSummary({
+      id: 'new-ep4',
+      bvid: EP4_BVID,
+      episodeNumber: 3,
+      canonicalUrl: `https://www.bilibili.com/video/${EP4_BVID}?p=3`,
+      title: '第四集',
+    });
+    let currentTasks = [collectionTaskSummary(detail)];
+    const api = panelApi(detail);
+    api.listTasks.mockImplementation(async () => ({
+      tasks: currentTasks,
+      skipped: [],
+    }));
+    api.getTask.mockResolvedValue({ ok: true as const, task: detail });
+    api.deleteTask.mockResolvedValueOnce({ ok: true as const });
+    api.createPart.mockImplementationOnce(() => pending);
+    const container = await openDetail(detail, api);
+    collectionButton(
+      container,
+      `detail-collection-create-${EP4_BVID}-p3`,
+    )?.click();
+    expect(api.createPart).toHaveBeenCalledWith(
+      `https://www.bilibili.com/video/${EP4_BVID}?p=3`,
+      3,
+    );
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-delete"]')
+      ?.click();
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-delete-confirm"]')
+      ?.click();
+    await vi.waitFor(() => expect(api.deleteTask).toHaveBeenCalledWith('t1'));
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-detail-name"]'),
+      ).toBeNull(),
+    );
+
+    currentTasks = [created];
+    const listCallsBefore = api.listTasks.mock.calls.length;
+    resolveCreate?.({ ok: true, created: true, task: created });
+    await vi.waitFor(() =>
+      expect(api.listTasks.mock.calls.length).toBeGreaterThan(listCallsBefore),
+    );
+    await vi.waitFor(() =>
+      expect(
+        Array.from(
+          container.querySelectorAll<HTMLButtonElement>(
+            '[data-testid="task-item"]',
+          ),
+        ).map((button) => button.textContent),
+      ).toContain('第四集'),
+    );
     expect(
       container.querySelector('[data-testid="task-error"]')?.textContent ?? '',
     ).toBe('');
