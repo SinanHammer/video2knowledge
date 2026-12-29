@@ -17,7 +17,7 @@
   - Verify: `npm test -- --run tests/integration/task-store.test.ts` 通过；`npm run typecheck` 通过。
   - Depends on: 1.1
 
-- [ ] 2.2 元数据 `pages` 校验/保留、单 P 标题回填与同任务刷新合并
+- [x] 2.2 元数据 `pages` 校验/保留、单 P 标题回填与同任务刷新合并
   - Files: `src/main/task-orchestration.ts`、`tests/integration/task-orchestration.test.ts`、`.viberigor/changes/task-detail-part-batch/verification.md`
   - Steps: 先写失败测试：`isMetadataPayload` 拒绝缺/非法 `pages`，`buildSuccessMetadata` 写入克隆 `pages`，`buildFailedMetadata` 保留旧 `pages` 且首次失败省略；元数据成功只在 `pages.length===1` 且 `source.title` 空白时回填标题，多 P 补取不写 `source.title`，补取先于/晚于 `link` 均得到分 P 标题与父标题；同任务刷新在途时第二次 `refreshMetadata` 等待并复用同一 `OrchestrationResult`，不发送第二个 `fetch-metadata`；已有待执行后台项先移除并把手动项插到队首，有待执行手动项时挂接复用，失败后再次点击发起新请求，后台项已有 metadata 时提前返回最新任务。实现 `isMetadataPayload`/构建/克隆、标题规则、队列等待者结构与移除/合并顺序，并更新既有等待用例语义；记录定向测试结果并提交（检查点 2 子恢复点）。
   - Verify: `npm test -- --run tests/integration/task-orchestration.test.ts` 通过；`npm run typecheck` 通过。

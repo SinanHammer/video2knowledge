@@ -92,7 +92,7 @@ export type TaskDeleteResult =
 interface MetadataQueueItem {
   taskId: string;
   kind: 'background' | 'manual';
-  resolve?: (result: OrchestrationResult) => void;
+  waiters: Array<(result: OrchestrationResult) => void>;
 }
 
 export type ResultOperationResult =
@@ -264,6 +264,40 @@ function normalizeDisplayName(
   return { ok: true, value: normalized };
 }
 
+function isValidMetadataPages(value: unknown): value is VideoPartOption[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    return false;
+  }
+  let previous = 0;
+  for (const rawPage of value) {
+    if (!isRecord(rawPage)) {
+      return false;
+    }
+    const episodeNumber = rawPage.episodeNumber;
+    const title = rawPage.title;
+    const durationSeconds = rawPage.durationSeconds;
+    if (
+      !isSafePositiveInteger(episodeNumber) ||
+      episodeNumber <= previous ||
+      typeof title !== 'string' ||
+      title.trim().length === 0 ||
+      typeof durationSeconds !== 'number' ||
+      !Number.isFinite(durationSeconds) ||
+      durationSeconds <= 0
+    ) {
+      return false;
+    }
+    previous = episodeNumber;
+  }
+  return true;
+}
+
+function cloneMetadataPages(
+  pages: VideoPartOption[],
+): VideoPartOption[] {
+  return pages.map((page) => ({ ...page }));
+}
+
 function isMetadataPayload(value: unknown): value is BiliMetadataPayload {
   if (!isRecord(value)) {
     return false;
@@ -280,7 +314,8 @@ function isMetadataPayload(value: unknown): value is BiliMetadataPayload {
     !value.tags.every((tag) => typeof tag === 'string') ||
     !(value.uploader === null || typeof value.uploader === 'string') ||
     !(value.publishedAt === null || typeof value.publishedAt === 'string') ||
-    !(value.description === null || typeof value.description === 'string')
+    !(value.description === null || typeof value.description === 'string') ||
+    !isValidMetadataPages(value.pages)
   ) {
     return false;
   }
@@ -325,6 +360,7 @@ function buildSuccessMetadata(
     durationSeconds: payload.durationSeconds,
     stats: payload.stats ? { ...payload.stats } : null,
     description: payload.description,
+    pages: cloneMetadataPages(payload.pages),
   };
 }
 
@@ -337,6 +373,9 @@ function buildFailedMetadata(
       ...previous,
       tags: [...previous.tags],
       stats: previous.stats ? { ...previous.stats } : null,
+      ...(previous.pages
+        ? { pages: cloneMetadataPages(previous.pages) }
+        : {}),
       status: 'failed',
       lastAttemptAt: now,
       errorCode: 'METADATA_FETCH_FAILED',
@@ -476,7 +515,10 @@ export class TaskOrchestration {
   private readonly metadataQueue: MetadataQueueItem[] = [];
   private metadataRunning = false;
   private metadataDrainPromise: Promise<void> | null = null;
-  private readonly metadataInFlight = new Set<string>();
+  private readonly metadataInFlight = new Map<
+    string,
+    Promise<OrchestrationResult>
+  >();
   private readonly metadataAttemptedIds = new Set<string>();
 
   constructor(deps: TaskOrchestrationDeps) {
@@ -910,8 +952,22 @@ export class TaskOrchestration {
       return errorResult('TASK_NOT_FOUND');
     }
     this.removePendingBackgroundMetadata(taskId);
+    const inFlight = this.metadataInFlight.get(taskId);
+    if (inFlight) {
+      return inFlight;
+    }
+    const queued = this.metadataQueue.find((item) => item.taskId === taskId);
+    if (queued) {
+      return new Promise<OrchestrationResult>((resolve) => {
+        queued.waiters.push(resolve);
+      });
+    }
     return new Promise<OrchestrationResult>((resolve) => {
-      this.metadataQueue.unshift({ taskId, kind: 'manual', resolve });
+      this.metadataQueue.unshift({
+        taskId,
+        kind: 'manual',
+        waiters: [resolve],
+      });
       this.startMetadataDrain();
     });
   }
@@ -960,7 +1016,7 @@ export class TaskOrchestration {
     if (this.metadataQueue.some((item) => item.taskId === taskId)) {
       return;
     }
-    this.metadataQueue.push({ taskId, kind: 'background' });
+    this.metadataQueue.push({ taskId, kind: 'background', waiters: [] });
     this.startMetadataDrain();
   }
 
@@ -985,7 +1041,11 @@ export class TaskOrchestration {
   private async drainMetadataQueue(): Promise<void> {
     while (this.metadataQueue.length > 0) {
       const item = this.metadataQueue.shift()!;
-      this.metadataInFlight.add(item.taskId);
+      let resolveInFlight!: (result: OrchestrationResult) => void;
+      const inFlightResult = new Promise<OrchestrationResult>((resolve) => {
+        resolveInFlight = resolve;
+      });
+      this.metadataInFlight.set(item.taskId, inFlightResult);
       let result: OrchestrationResult;
       try {
         result = await this.executeMetadataItem(item);
@@ -996,7 +1056,10 @@ export class TaskOrchestration {
       } finally {
         this.metadataInFlight.delete(item.taskId);
       }
-      item.resolve?.(result);
+      resolveInFlight(result);
+      for (const resolve of item.waiters) {
+        resolve(result);
+      }
     }
   }
 
@@ -1073,6 +1136,7 @@ export class TaskOrchestration {
           (currentTask) => {
             currentTask.metadata = buildSuccessMetadata(payload, now);
             if (
+              payload.pages.length === 1 &&
               currentTask.source.title.trim().length === 0 &&
               payload.title.trim().length > 0
             ) {
