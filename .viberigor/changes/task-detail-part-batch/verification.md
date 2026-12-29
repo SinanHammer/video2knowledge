@@ -115,13 +115,12 @@
 | 7. 交互状态 | `renderer-task-panel.test.ts`：`keeps batch button disabled when there are no creatable parts`、`keeps selections while submitting across polling rebuilds without pruning`、`removes a selected part from selection when a list refresh makes it existing outside submission`、`clears selection and results on task switch and isolates a late batch success`、`ignores a late batch failure after switching tasks`；`ipc-security.test.ts`：`guards tasks:createParts by origin and arguments and returns ordered per-part summaries`（参数边界、origin 校验、settings 失败消息） | 通过 |
 | 8. 边界与安全 | `bili-metadata-client.test.ts`：`keeps the client source free of cookie access and auth headers` 与无 Cookie 请求头断言；`bili-link-client.test.ts` 重定向/短链请求无 Cookie 断言；`task-detail-parts-flow.test.ts` 断言元数据请求不含 `cookie`/`ugc_season`；`external-boundary.test.ts` 源码边界检查；`ipc-security.test.ts` 固定通道白名单与无通用 invoke；渲染测试 HTML 纯文本结果用例；`out/video2knowledge-win32-x64/resources/app.asar` 扫描 `secret-cookie` 0 匹配；未新增批量重试/取消/删除操作 | 通过 |
 | 9. 兼容与旧数据 | `task-schema.test.ts` `schemaVersion:1`/未知字段/`pages` 深拷贝用例；`task-store.test.ts` 既有读写与并发/清理用例；`task-orchestration.test.ts` `does not backfill source.title or source.videoTitle from multi-part metadata`、`clones pages when writing success metadata and when preserving them on failure`；`task-detail-parts-flow.test.ts` 旧任务无 `pages` 可读取并补取；`task-recovery-flow.test.ts`/`task-management-flow.test.ts`/`local-scaffold-flow.test.ts` 31 通过；旧任务不迁移 | 通过 |
-| 10. 规格与文档一致 | 阶段 5 结束时阶段 6 文档同步尚未执行；提案、设计、两份规格变更与 `tasks.md` 已列明同步清单（正式规格、PRD、架构、项目规则、领域模型、roadmap） | 待阶段 6 完成后更新证据 |
+| 10. 规格与文档一致 | 阶段 6 已同步正式规格 `.viberigor/specs/local-task-workspace/spec.md`（新增 2 条、整块替换 6 条）与 `.viberigor/specs/bilibili-video-metadata/spec.md`（整块替换 3 条）；回写 `prd.md`（R2/R14、MVP、不做什么、关键界面/流程/状态与风险）、`architecture.md`（模块、数据流、`task.json`/`TaskSummary`、IPC `tasks:createParts` 与错误码、匿名元数据 `pages`、测试策略、兼容约束）、`rules/project.md`（元数据 `pages`/缓存、创建 IPC 与错误码、复用不写盘不入队、创建串行化与瞬态 rename 重试）、`domain-model.md`（详情分 P 列表、批量创建分 P 任务）、`roadmap.md`（未纳入首版措辞）、`README.md`（功能列表）；见「阶段 6 验证」 | 通过 |
 | 11. 质量与回归 | 任务 1.1–4.1 均有实现前失败、实现后通过记录；`c93c46b`：`npm run lint` 退出 0、`npm run typecheck` 退出 0、全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 50 文件 809 通过/3 跳过/0 失败、`npm run make` 退出 0；独立审查第 1/2 轮 0 CRITICAL/0 WARNING，SUGGESTION 均已处理；见「回归验证」「审查」「阶段 5 验证」 | 通过 |
 
 ## 未覆盖的范围
 
 - 真实浏览器/桌面 GUI 与真实 B 站账号联调：当前环境无浏览器自动化或桌面 GUI 工具，且不应访问真实 Cookie/账号；由用户在本地按「QA」人工复核步骤补测（可观察分 P 列表、失败重试、打开/创建/批量与队列行为）。
-- 验收条件 10（规格与文档一致）：留待阶段 6 执行并在本文件回填证据；阶段 5 结束时尚未同步正式规格/PRD/架构/规则/领域模型/roadmap。
 - 非 Windows 平台的瞬态 rename 重试行为：`7c45c55` 针对 Windows `EPERM/EBUSY/EACCES` 锁竞争修复，并在当前 Windows 环境通过 mock 用例、定向连跑 30 次 0 失败与最终全量回归；未在 Linux/macOS 文件系统上实测。
 - 存量问题 `TaskStore.createTask` `EEXIST` 分支二次 `mkdir` 异常逃出（审查 #3）：不在本任务范围，待用户决定是否记为范围外问题或另开任务。
 - 范围外问题 `I-003`：仍待用户决定提交/暂缓/放弃，未提交到问题跟踪系统。
@@ -133,7 +132,7 @@
 
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
-| 正式规格已同步 | 待阶段 6 | 阶段 5 结束时尚未同步；清单见 `proposal.md` 验收条件 10 与 `tasks.md` |
+| 正式规格已同步 | 已完成（阶段 6） | `.viberigor/specs/local-task-workspace/spec.md`（新增 `Task detail lists video parts and opens or creates part tasks`、`Batch creation from task detail creates missing part tasks`，修改 6 条）与 `.viberigor/specs/bilibili-video-metadata/spec.md`（修改 3 条）；PRD/架构/项目规则/领域模型/roadmap/README 同步见验收条件 10 |
 | PR | 未创建 | 需用户明确同意；当前在 `main` 分支 |
 | 合并 | 未执行 | 未推送 |
 | 发布 | 未执行 | — |
@@ -150,3 +149,9 @@
 5. **`378d2c4` 审查修复**：复用共享批量结果类型并拒绝 `durationSeconds <= 0`；新增零时长过滤用例先失败（保留 0 时长 P1）后通过（1 passed / 95 skipped）；渲染测试 2 文件 142 通过。
 6. **`c93c46b` 审查修复**：`tasks:createParts` 的 settings 失败返回补齐 `message`；`ipc-security.test.ts` 与 `task-detail-parts-flow.test.ts` 2 文件 24 通过；`npm run lint`、`npm run typecheck` 退出 0。
 7. **最终回归（`c93c46b`）**：`npm test -- --maxWorkers=1 --testTimeout=30000` 50 文件 809 通过 / 3 跳过 / 0 失败（90.86s）；定向集成 6 文件 179 通过；兼容性 4 文件 31 通过；安全/锁 3 文件 48 通过；`npm run lint`、`npm run typecheck`、`npm run make`、`manifest.mjs verify`、提交信息检查（`24c29c7..c93c46b`）均退出 0。此前 `d9bf8f0` 全量曾出现 1 次 `task-lock` 已知计时敏感失败（`expected 'corrupt' to be 'occupied'`），定向重跑 14 通过，最终全量通过。
+
+## 阶段 6 验证
+
+1. **正式规格同步**：`vr-spec-sync` 已将变更规格合并到 `.viberigor/specs/local-task-workspace/spec.md`（新增 2 条、整块替换 6 条）与 `.viberigor/specs/bilibili-video-metadata/spec.md`（整块替换 3 条）；自检确认无 delta 标题、16+4 条需求无重复、SHALL/MUST 与场景结构完整、变更块与正式规格一致、未触及需求块字节不变、无缺失场景。
+2. **项目文档回写**：`prd.md`（R2/R14、MVP、不做什么、关键界面/流程/状态、风险与假设）、`architecture.md`（模块职责与对外提供、数据流、`task.json`/`TaskSummary` 数据格式、`tasks:createParts` 与错误码、匿名元数据 `pages` 校验与缓存、测试策略、兼容约束、瞬态 rename 重试）、`rules/project.md`（元数据 `pages`/缓存与合并顺序、创建 IPC/错误码/逐项结果、复用不写盘不入队、创建串行化/写失败清理/瞬态 rename 重试）、`domain-model.md`（详情分 P 列表、批量创建分 P 任务）、`roadmap.md`（未纳入首版措辞）、`README.md`（功能列表）均已同步。
+3. **校验**：`node .agents/skills/vr-onboard/scripts/manifest.mjs verify`、`D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 24c29c7..HEAD` 结果见阶段 6 提交后记录；阶段 6 仅改文档，未改代码，沿用 `c93c46b` 全量回归结果。
