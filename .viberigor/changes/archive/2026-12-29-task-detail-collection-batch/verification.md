@@ -156,8 +156,27 @@
 
 ## 交付
 
+变更说明：任务详情「视频信息」卡在分 P 区域之后展示当前视频所属整个 B 站合集（保留所有分区标题与接口顺序，每集按该集 `page.page` 列一条、不展开该集自身其他分 P），标记当前集、已有任务集与可创建集；可打开已有合集任务、创建单个缺失集，或勾选多个缺失集批量创建独立任务并自动进入现有单通道队列，逐项显示创建/复用/失败结果且部分失败只重试失败项；合集数据复用匿名 `view` 接口并缓存为 `metadata.collection`，无合集或仅 1 集隐藏区域，未知时显示加载/失败与重试，失败不阻塞七阶段流程；新增固定 IPC `tasks:createCollectionEpisodes` 与 preload 窄方法 `createCollectionEpisodes`；保持新建任务表单单选分 P 不展开合集、`schemaVersion: 1`、旧任务不迁移与匿名请求无 Cookie。
+
 - 实现提交：`8402969`（1.1）、`f5165fc`（2.1）、`6e785a5`（2.2）、`a42a310`（3.1+3.2）、`37760cd`（4.1）。
-- 阶段 5 审查修复：本文件所在提交（按任务隔离合集在途状态、迟到单建成功列表对账、全损坏缓存按未知补取，新增 3 个渲染测试）。
+- 阶段 5 审查修复：`946b8db`（按任务隔离合集在途状态、迟到单建成功列表对账、全损坏缓存按未知补取，新增 3 个渲染测试）。
 - 阶段 5 自动化检查：全量 52 文件 878 通过/3 跳过/0 失败、lint 0、typecheck 0、`npm run make` 成功生成 `video2knowledge-win32-x64-0.1.1.zip`（158,803,434 字节）。
-- 阶段 6 文档同步：正式规格（`bilibili-video-metadata`、`local-task-workspace`）、PRD、架构、领域模型、roadmap、项目规则、README 与 manifest 已同步（见「阶段 6 验证」），与本文件所在提交一起提交。
-- 阶段 7 经验记录与归档见后续提交及 `.viberigor/state/workflow-state.md` S36-7。
+- 阶段 6 文档同步：`17f9db1`（正式规格 `bilibili-video-metadata`、`local-task-workspace`，PRD、架构、领域模型、roadmap、项目规则、README 与 manifest，见「阶段 6 验证」）。
+- 阶段 7：写 `knowledge.md`，需求目录归档至 `.viberigor/changes/archive/2026-12-29-task-detail-collection-batch/`，基于 `17f9db1` 刷新 `baseline.md`，关闭执行段 36（本文件所在提交）。
+
+| 步骤 | 状态 | 链接或说明 |
+|---|---|---|
+| 正式规格已同步 | 已完成（阶段 6） | `.viberigor/specs/bilibili-video-metadata/spec.md`（4 需求/13 场景）、`.viberigor/specs/local-task-workspace/spec.md`（18 需求/93 场景）；PRD/架构/领域模型/roadmap/项目规则/README 同步见「阶段 6 验证」 |
+| PR | 未创建 | 需用户明确同意；当前在 `main` 分支 |
+| 合并 | 未执行 | 未推送 |
+| 发布 | 未执行 | — |
+| 发布后验证 | 未执行 | — |
+
+本任务记下的范围外问题：无新增（`I-003` 为既有待用户决定条目；审查 #3 存量待用户决定是否记为范围外问题）。
+
+## 阶段 7 验证
+
+1. **经验记录**：`knowledge.md` 已写（共用匿名 `view` 合集解析与降级、`metadata.collection` 可选可空缓存与失败保留、共用抓取与自动补取状态机、`tasks:createCollectionEpisodes` 固定批量与单通道队列复用、渲染层按任务隔离在途状态与迟到对账、全损坏缓存按未知补取）。
+2. **归档**：需求目录已 `git mv` 至 `.viberigor/changes/archive/2026-12-29-task-detail-collection-batch/`（含 `knowledge.md`）；正式规格与文档同步在 `17f9db1` 已完成，无未合并规格差异。
+3. **基线刷新**：`.viberigor/artifacts/project/context/baseline.md` 基于 `17f9db1`（业务代码与 `946b8db` 一致）刷新：`npm test -- --maxWorkers=1 --testTimeout=30000` 52 文件全部通过，881 项中 878 通过、3 跳过、0 失败（84.36s）；`npm run lint`、`npm run typecheck`、`npm run make` 均退出 0；已知失败、安全边界、性能与覆盖缺口已更新。
+4. **校验与提交**：`node .agents/skills/vr-onboard/scripts/manifest.mjs verify` 13/13 `ok`；`D:\Git\bin\sh.exe tools/check-commit-msg.sh --range b394011..HEAD` 退出 0；阶段 7 提交由本地 hook 检查。
