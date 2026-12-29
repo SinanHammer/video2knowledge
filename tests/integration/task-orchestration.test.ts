@@ -95,6 +95,24 @@ function metadataPayload(
   };
 }
 
+const COLLECTION_FIXTURE = {
+  id: 7,
+  title: '连载合集',
+  sections: [
+    {
+      title: '第一季',
+      episodes: [
+        {
+          bvid: 'BV1CQt365EzW',
+          page: 1,
+          title: '第一集',
+          durationSeconds: 100,
+        },
+      ],
+    },
+  ],
+};
+
 function metadataDone(
   overrides: Partial<BiliMetadataPayload> = {},
 ): Bili23WorkerEvent {
@@ -2941,6 +2959,246 @@ describe('task orchestration', () => {
         pages: payloadPages,
       });
     });
+
+    it('clones collection when writing success metadata and preserves it on failure', async () => {
+      const task = await createStoredTask();
+      const payloadCollection = {
+        id: 7,
+        title: '连载合集',
+        sections: [
+          {
+            title: '第一季',
+            episodes: [
+              {
+                bvid: 'BV1CQt365EzW',
+                page: 1,
+                title: '第一集',
+                durationSeconds: 100,
+              },
+            ],
+          },
+        ],
+      };
+      let calls = 0;
+      const orchestration = createOrchestration(async (request) => {
+        if (request.kind !== 'fetch-metadata') {
+          return failure('WORKER_CRASHED');
+        }
+        calls += 1;
+        return calls === 1
+          ? metadataDone({ collection: payloadCollection })
+          : failure('NETWORK_ERROR');
+      });
+      const originalPatch = tasks.patchTask.bind(tasks);
+      const captured: Array<TaskVideoMetadata['collection'] | undefined> = [];
+      vi.spyOn(tasks, 'patchTask').mockImplementation((taskId, mutator) =>
+        originalPatch(taskId, (current) => {
+          const next = mutator(current) ?? current;
+          captured.push(next.metadata?.collection);
+          return next;
+        }),
+      );
+
+      await expect(
+        orchestration.refreshMetadata(task.id),
+      ).resolves.toMatchObject({ ok: true });
+      expect(captured[0]).toEqual(payloadCollection);
+      expect(captured[0]).not.toBe(payloadCollection);
+      expect(captured[0]?.sections[0]).not.toBe(payloadCollection.sections[0]);
+      expect(captured[0]?.sections[0]?.episodes[0]).not.toBe(
+        payloadCollection.sections[0]?.episodes[0],
+      );
+
+      await tick(5);
+      await expect(
+        orchestration.refreshMetadata(task.id),
+      ).resolves.toMatchObject({
+        ok: false,
+        code: 'METADATA_FETCH_FAILED',
+      });
+      expect(captured[1]).toEqual(payloadCollection);
+      expect(captured[1]).not.toBe(payloadCollection);
+      expect(captured[1]).not.toBe(captured[0]);
+      const stored = await tasks.getTask(task.id);
+      expect(stored?.metadata).toMatchObject({
+        status: 'failed',
+        collection: payloadCollection,
+      });
+    });
+
+    it('writes collection null for no-collection metadata and omits it on first failure', async () => {
+      const noCollection = await createStoredTask();
+      const orchestration = createOrchestration(async (request) =>
+        request.kind === 'fetch-metadata'
+          ? metadataDone()
+          : failure('WORKER_CRASHED'),
+      );
+      await expect(
+        orchestration.refreshMetadata(noCollection.id),
+      ).resolves.toMatchObject({ ok: true });
+      const storedOk = await tasks.getTask(noCollection.id);
+      expect(storedOk?.metadata?.collection).toBeNull();
+      expect('collection' in (storedOk?.metadata ?? {})).toBe(true);
+
+      const failedTask = await createStoredTask('BV12345678902');
+      const failing = createOrchestration(async (request) =>
+        request.kind === 'fetch-metadata'
+          ? failure('NETWORK_ERROR')
+          : failure('WORKER_CRASHED'),
+      );
+      await expect(
+        failing.refreshMetadata(failedTask.id),
+      ).resolves.toMatchObject({ ok: false, code: 'METADATA_FETCH_FAILED' });
+      const storedFailed = await tasks.getTask(failedTask.id);
+      expect(storedFailed?.metadata?.status).toBe('failed');
+      expect('collection' in (storedFailed?.metadata ?? {})).toBe(false);
+    });
+
+    it.each([
+      ['missing collection', { collection: undefined }],
+      ['non-object collection', { collection: 'bad' }],
+      ['zero collection id', { collection: { ...COLLECTION_FIXTURE, id: 0 } }],
+      [
+        'blank collection title',
+        { collection: { ...COLLECTION_FIXTURE, title: '  ' } },
+      ],
+      [
+        'non-array sections',
+        { collection: { ...COLLECTION_FIXTURE, sections: 'bad' } },
+      ],
+      [
+        'empty sections',
+        { collection: { ...COLLECTION_FIXTURE, sections: [] } },
+      ],
+      [
+        'non-object section',
+        { collection: { ...COLLECTION_FIXTURE, sections: ['bad'] } },
+      ],
+      [
+        'blank section title',
+        {
+          collection: {
+            ...COLLECTION_FIXTURE,
+            sections: [{ ...COLLECTION_FIXTURE.sections[0], title: ' ' }],
+          },
+        },
+      ],
+      [
+        'empty section episodes',
+        {
+          collection: {
+            ...COLLECTION_FIXTURE,
+            sections: [{ ...COLLECTION_FIXTURE.sections[0], episodes: [] }],
+          },
+        },
+      ],
+      [
+        'invalid episode bvid',
+        {
+          collection: {
+            ...COLLECTION_FIXTURE,
+            sections: [
+              {
+                ...COLLECTION_FIXTURE.sections[0]!,
+                episodes: [
+                  {
+                    ...COLLECTION_FIXTURE.sections[0]!.episodes[0]!,
+                    bvid: 'bad',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      [
+        'invalid episode page',
+        {
+          collection: {
+            ...COLLECTION_FIXTURE,
+            sections: [
+              {
+                ...COLLECTION_FIXTURE.sections[0]!,
+                episodes: [
+                  {
+                    ...COLLECTION_FIXTURE.sections[0]!.episodes[0]!,
+                    page: 0,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      [
+        'blank episode title',
+        {
+          collection: {
+            ...COLLECTION_FIXTURE,
+            sections: [
+              {
+                ...COLLECTION_FIXTURE.sections[0]!,
+                episodes: [
+                  {
+                    ...COLLECTION_FIXTURE.sections[0]!.episodes[0]!,
+                    title: '  ',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      [
+        'zero episode duration',
+        {
+          collection: {
+            ...COLLECTION_FIXTURE,
+            sections: [
+              {
+                ...COLLECTION_FIXTURE.sections[0]!,
+                episodes: [
+                  {
+                    ...COLLECTION_FIXTURE.sections[0]!.episodes[0]!,
+                    durationSeconds: 0,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    ])(
+      'treats metadata payload with %s as METADATA_FETCH_FAILED',
+      async (_label, collectionOverride) => {
+        const task = await createStoredTask();
+        const metadata: Record<string, unknown> = {
+          ...metadataPayload(),
+          ...collectionOverride,
+        };
+        if (collectionOverride.collection === undefined) {
+          delete metadata.collection;
+        }
+        let fetchCount = 0;
+        const orchestration = createOrchestration(async (request) => {
+          if (request.kind === 'fetch-metadata') {
+            fetchCount += 1;
+            return metadataDoneWithRawPayload(metadata);
+          }
+          return failure('WORKER_CRASHED');
+        });
+        await expect(
+          orchestration.refreshMetadata(task.id),
+        ).resolves.toMatchObject({
+          ok: false,
+          code: 'METADATA_FETCH_FAILED',
+        });
+        expect(fetchCount).toBe(1);
+        const stored = await tasks.getTask(task.id);
+        expect(stored?.metadata?.status).toBe('failed');
+        expect('collection' in (stored?.metadata ?? {})).toBe(false);
+      },
+    );
 
     it.each([
       ['missing pages', { pages: undefined }],

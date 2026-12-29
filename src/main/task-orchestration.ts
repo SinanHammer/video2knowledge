@@ -45,6 +45,7 @@ import type {
 import type {
   CanonicalVideoReference,
   MultiPartSelection,
+  VideoCollection,
   VideoPartOption,
 } from '../shared/task-contracts.js';
 import type {
@@ -313,6 +314,64 @@ function cloneMetadataPages(pages: VideoPartOption[]): VideoPartOption[] {
   return pages.map((page) => ({ ...page }));
 }
 
+function isValidVideoCollection(value: unknown): value is VideoCollection {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (!isSafePositiveInteger(value.id)) {
+    return false;
+  }
+  if (typeof value.title !== 'string' || value.title.trim().length === 0) {
+    return false;
+  }
+  if (!Array.isArray(value.sections) || value.sections.length === 0) {
+    return false;
+  }
+  for (const section of value.sections) {
+    if (!isRecord(section)) {
+      return false;
+    }
+    if (
+      typeof section.title !== 'string' ||
+      section.title.trim().length === 0
+    ) {
+      return false;
+    }
+    if (!Array.isArray(section.episodes) || section.episodes.length === 0) {
+      return false;
+    }
+    for (const episode of section.episodes) {
+      if (!isRecord(episode)) {
+        return false;
+      }
+      if (
+        typeof episode.bvid !== 'string' ||
+        !BVID_PATTERN.test(episode.bvid) ||
+        !isSafePositiveInteger(episode.page) ||
+        typeof episode.title !== 'string' ||
+        episode.title.trim().length === 0 ||
+        typeof episode.durationSeconds !== 'number' ||
+        !Number.isFinite(episode.durationSeconds) ||
+        episode.durationSeconds <= 0
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function cloneVideoCollection(collection: VideoCollection): VideoCollection {
+  return {
+    id: collection.id,
+    title: collection.title,
+    sections: collection.sections.map((section) => ({
+      title: section.title,
+      episodes: section.episodes.map((episode) => ({ ...episode })),
+    })),
+  };
+}
+
 function isMetadataPayload(value: unknown): value is BiliMetadataPayload {
   if (!isRecord(value)) {
     return false;
@@ -330,7 +389,8 @@ function isMetadataPayload(value: unknown): value is BiliMetadataPayload {
     !(value.uploader === null || typeof value.uploader === 'string') ||
     !(value.publishedAt === null || typeof value.publishedAt === 'string') ||
     !(value.description === null || typeof value.description === 'string') ||
-    !isValidMetadataPages(value.pages)
+    !isValidMetadataPages(value.pages) ||
+    !(value.collection === null || isValidVideoCollection(value.collection))
   ) {
     return false;
   }
@@ -376,6 +436,9 @@ function buildSuccessMetadata(
     stats: payload.stats ? { ...payload.stats } : null,
     description: payload.description,
     pages: cloneMetadataPages(payload.pages),
+    collection: payload.collection
+      ? cloneVideoCollection(payload.collection)
+      : null,
   };
 }
 
@@ -384,7 +447,7 @@ function buildFailedMetadata(
   now: string,
 ): TaskVideoMetadata {
   if (previous) {
-    return {
+    const failed: TaskVideoMetadata = {
       ...previous,
       tags: [...previous.tags],
       stats: previous.stats ? { ...previous.stats } : null,
@@ -393,6 +456,14 @@ function buildFailedMetadata(
       lastAttemptAt: now,
       errorCode: 'METADATA_FETCH_FAILED',
     };
+    if (previous.collection === undefined) {
+      delete failed.collection;
+    } else {
+      failed.collection = previous.collection
+        ? cloneVideoCollection(previous.collection)
+        : null;
+    }
+    return failed;
   }
   return {
     status: 'failed',

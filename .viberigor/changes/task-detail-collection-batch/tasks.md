@@ -11,7 +11,7 @@
 
 ## 2. main / IPC / preload（检查点 2）
 
-- [ ] 2.1 元数据 `collection` 校验/构建/保留与深拷贝
+- [x] 2.1 元数据 `collection` 校验/构建/保留与深拷贝
   - Files: `src/main/task-orchestration.ts`、`tests/integration/task-orchestration.test.ts`、`.viberigor/changes/task-detail-collection-batch/verification.md`
   - Steps: 先写失败测试：`isMetadataPayload` 要求 `collection` 存在且为 `null` 或合法合集（`id` 正安全整数、`title` 非空、`sections` 与分区/`episodes` 非空、每项 `bvid` 合法、`page` 正安全整数、标题非空、时长正有限），非法/缺失拒绝；`buildSuccessMetadata` 写入深拷贝合集或 `null`；`buildFailedMetadata` 保留旧合集（含 `null`）并深拷贝，首次失败省略；并发 `patchTask`/`updateTask` 保留 `collection`；旧任务无 `collection` 读取与刷新写回保留未知字段。实现 `isValidVideoCollection`/克隆辅助、`isMetadataPayload`、`buildSuccessMetadata`、`buildFailedMetadata`。记录定向测试与 `npm run typecheck` 结果并提交（检查点 2 子恢复点）。
   - Verify: `npm test -- --run tests/integration/task-orchestration.test.ts tests/unit/task-schema.test.ts` 通过；`npm run typecheck` 通过。
