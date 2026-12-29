@@ -79,6 +79,7 @@ function withBrowserApi<T extends Record<string, unknown>>(api: T) {
       code: 'PACKAGE_UNREADABLE',
     })),
     copyToClipboard: vi.fn(async () => ({ ok: true as const })),
+    injectPrompt: vi.fn(async () => ({ ok: true as const })),
     ...api,
   };
 }

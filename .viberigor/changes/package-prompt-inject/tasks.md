@@ -16,7 +16,7 @@
 
 ## 2. renderer 注入控件、状态机与样式（检查点 2）
 
-- [ ] 2.1 提示词栏一键注入/停止/重新注入 UI、顺序状态机、取消与样式
+- [x] 2.1 提示词栏一键注入/停止/重新注入 UI、顺序状态机、取消与样式
   - Files: `src/renderer/browser-panel.ts`, `src/renderer/styles.css`, `tests/unit/renderer-browser-panel.test.ts`, `tests/unit/renderer-task-panel.test.ts`（仅 fake API 夹具补齐 `injectPrompt` 如需）, `tests/unit/renderer-login-panel.test.ts`（仅夹具如需）
   - Steps: 先写失败测试：`BrowserPanelApi` fake 增加可控 `injectPrompt`；有分块时有 `一键注入` 按钮与聚焦提示，无任务/无分块/加载中隐藏，既有复制控件/`复制第 N 块`/`重来`/✓/占位/错误/切换任务用例保持通过；点击后按 1→N 调用 `getPackagePrompt` 与 `injectPrompt`（首块立即、后续在 fake timer 约 1000ms 后推进，未到时间不提前调用且块间不并发），首次全部 `clear=false`，进度 `注入中 k/N`、逐块 ✓、完成后 `注入完成 全部 N 块 ✓` 并变 `重新一键注入` 且提示切换为清空警告；运行中按钮禁用、复制控件禁用且 `copyPromptChunk` 不生效；点击 `停止注入` 清定时器、使在途结果失效、未完成块不标记、释放复制控件；读取/注入失败显示稳定错误码并停止、已成功块保留标记；重新注入首块 `clear=true`、后续 `false`，读取首块失败时不清空；任务切换（含切回旧任务）取消并清空 `copiedChunks`/`injectedTasks` 与瞬时状态，卸载 `__browserPanelCleanup` 取消定时器且不再发起 IPC；运行中 `browser:state` 活动视图目标（url/partitionKey）变化或 active 变 null 取消剩余分块并保留已完成标记，同一视图 loading/title 变化不取消。实现提示词栏注入/停止按钮、聚焦/清空提示、`package-prompt-inject`/`package-prompt-stop`/`package-prompt-inject-hint` 节点、会话状态机、1000ms 定时推进与取消、`applyState` 目标变化取消、任务切换重置、错误处理，并在 `styles.css` 补紧凑样式与 `[hidden]` 规则。
   - Verify: `npm test -- --run tests/unit/renderer-browser-panel.test.ts tests/unit/renderer-task-panel.test.ts tests/unit/renderer-login-panel.test.ts` 通过；`npm run lint` 通过；`npm run typecheck` 通过

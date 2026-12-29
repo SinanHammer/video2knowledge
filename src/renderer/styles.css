@@ -1237,6 +1237,36 @@ ul {
   border-color: transparent;
 }
 
+.package-prompt-inject,
+.package-prompt-stop {
+  padding: 1px 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.package-prompt-stop {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.package-prompt-inject:disabled,
+.package-prompt-stop:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.package-prompt-inject-hint {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-muted);
+}
+
+.package-prompt-inject-hint[hidden] {
+  display: none;
+}
+
 .package-prompt-error {
   margin: 2px 0 0;
   font-size: 12px;

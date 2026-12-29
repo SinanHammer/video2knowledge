@@ -41,6 +41,7 @@ interface ApiOverrides {
   onBrowserStateChanged?: BrowserPanelApi['onBrowserStateChanged'];
   getPackagePrompt?: BrowserPanelApi['getPackagePrompt'];
   copyToClipboard?: BrowserPanelApi['copyToClipboard'];
+  injectPrompt?: BrowserPanelApi['injectPrompt'];
 }
 
 function createApi(overrides: ApiOverrides = {}) {
@@ -70,6 +71,7 @@ function createApi(overrides: ApiOverrides = {}) {
     setBrowserBounds: BrowserPanelApi['setBrowserBounds'];
     setBrowserVisible: BrowserPanelApi['setBrowserVisible'];
     onBrowserStateChanged: BrowserPanelApi['onBrowserStateChanged'];
+    injectPrompt: BrowserPanelApi['injectPrompt'];
   } = {
     getSettings:
       overrides.getSettings ??
@@ -151,6 +153,8 @@ function createApi(overrides: ApiOverrides = {}) {
       })),
     copyToClipboard:
       overrides.copyToClipboard ?? vi.fn(async () => ({ ok: true as const })),
+    injectPrompt:
+      overrides.injectPrompt ?? vi.fn(async () => ({ ok: true as const })),
   };
   return { api, browserListeners };
 }
@@ -782,6 +786,10 @@ describe('package prompt section', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    const holder = window as unknown as { __browserPanelCleanup?: () => void };
+    holder.__browserPanelCleanup?.();
+    delete holder.__browserPanelCleanup;
     vi.unstubAllGlobals();
   });
 
@@ -789,7 +797,7 @@ describe('package prompt section', () => {
     coordinator: TaskPromptCoordinator,
     overrides: ApiOverrides = {},
   ) {
-    const { api } = createApi(overrides);
+    const { api, browserListeners } = createApi(overrides);
     const { renderBrowserPanel } =
       await import('../../src/renderer/browser-panel.js');
     renderBrowserPanel(
@@ -799,7 +807,39 @@ describe('package prompt section', () => {
       undefined,
       coordinator,
     );
-    return api;
+    return { api, browserListeners };
+  }
+
+  function promptButton(testId: string): HTMLButtonElement | null {
+    return document.querySelector<HTMLButtonElement>(
+      `[data-testid="${testId}"]`,
+    );
+  }
+
+  function promptText(testId: string): string {
+    return (
+      document.querySelector(`[data-testid="${testId}"]`)?.textContent ?? ''
+    );
+  }
+
+  function promptChips(): HTMLButtonElement[] {
+    return [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="package-prompt-chunk"]',
+      ),
+    ];
+  }
+
+  function browserState(active: BrowserState['active']): BrowserState {
+    return {
+      entries: structuredClone(defaultEntries),
+      active,
+      lastError: null,
+    };
+  }
+
+  async function settle(): Promise<void> {
+    await vi.advanceTimersByTimeAsync(0);
   }
 
   it('shows a placeholder without an active task', async () => {
@@ -1000,6 +1040,679 @@ describe('package prompt section', () => {
       expect(
         document.querySelectorAll('[data-testid="package-prompt-chunk"]'),
       ).toHaveLength(0),
+    );
+  });
+
+  it('shows the inject button and focus hint only when chunks exist', async () => {
+    const coordinator = createTaskPromptCoordinator();
+    await renderWithCoordinator(coordinator);
+    expect(promptButton('package-prompt-inject')?.hidden).toBe(true);
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(true);
+    expect(
+      document.querySelector<HTMLElement>(
+        '[data-testid="package-prompt-inject-hint"]',
+      )?.hidden,
+    ).toBe(true);
+
+    coordinator.set('task-a', 0);
+    expect(promptButton('package-prompt-inject')?.hidden).toBe(true);
+    expect(
+      document.querySelector<HTMLElement>(
+        '[data-testid="package-prompt-inject-hint"]',
+      )?.hidden,
+    ).toBe(true);
+
+    coordinator.set('task-a', 2);
+    expect(promptButton('package-prompt-inject')?.hidden).toBe(false);
+    expect(promptButton('package-prompt-inject')?.textContent).toBe('一键注入');
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(true);
+    const hint = document.querySelector<HTMLElement>(
+      '[data-testid="package-prompt-inject-hint"]',
+    );
+    expect(hint?.hidden).toBe(false);
+    expect(hint?.textContent).toContain('注入前请先在网页输入框中点一下聚焦');
+    expect(hint?.textContent).toContain('不会自动发送');
+  });
+
+  it('injects all chunks in order with 1000ms gaps and finishes', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    const taskId = 'task-inject';
+    coordinator.set(taskId, 3);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 3,
+      }),
+    );
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(1);
+    expect(getPackagePrompt).toHaveBeenLastCalledWith(taskId, 1);
+    expect(injectPrompt).toHaveBeenCalledTimes(1);
+    expect(injectPrompt).toHaveBeenLastCalledWith('PROMPT-1', false);
+    expect(promptText('package-prompt-hint')).toContain('注入中 1/3');
+    expect(promptChips().map((chip) => chip.dataset.copied)).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    expect(promptButton('package-prompt-inject')?.disabled).toBe(true);
+    expect(promptButton('package-prompt-inject')?.textContent).toBe('注入中…');
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(false);
+    expect(promptText('package-prompt-inject-hint')).toContain(
+      '重新注入会先清空网页输入框当前内容',
+    );
+
+    await vi.advanceTimersByTimeAsync(999);
+    expect(getPackagePrompt).toHaveBeenCalledTimes(1);
+    expect(injectPrompt).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(2);
+    expect(getPackagePrompt).toHaveBeenLastCalledWith(taskId, 2);
+    expect(injectPrompt).toHaveBeenLastCalledWith('PROMPT-2', false);
+    expect(promptText('package-prompt-hint')).toContain('注入中 2/3');
+    expect(promptChips().map((chip) => chip.dataset.copied)).toEqual([
+      'true',
+      'true',
+      'false',
+    ]);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(getPackagePrompt).toHaveBeenLastCalledWith(taskId, 3);
+    expect(injectPrompt).toHaveBeenLastCalledWith('PROMPT-3', false);
+    expect(promptText('package-prompt-hint')).toContain('注入完成 全部 3 块 ✓');
+    expect(promptChips().map((chip) => chip.dataset.copied)).toEqual([
+      'true',
+      'true',
+      'true',
+    ]);
+    expect(promptButton('package-prompt-inject')?.disabled).toBe(false);
+    expect(promptButton('package-prompt-inject')?.textContent).toBe(
+      '重新一键注入',
+    );
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(true);
+    expect(promptButton('package-prompt-reset')?.hidden).toBe(false);
+  });
+
+  it('re-injects with clear only on the first chunk', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    const taskId = 'task-reinject';
+    coordinator.set(taskId, 2);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 2,
+      }),
+    );
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(promptText('package-prompt-hint')).toContain('注入完成 全部 2 块 ✓');
+    expect(injectPrompt).toHaveBeenNthCalledWith(1, 'PROMPT-1', false);
+    expect(injectPrompt).toHaveBeenNthCalledWith(2, 'PROMPT-2', false);
+
+    injectPrompt.mockClear();
+    getPackagePrompt.mockClear();
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    expect(injectPrompt).toHaveBeenNthCalledWith(1, 'PROMPT-1', true);
+    expect(promptText('package-prompt-hint')).toContain('注入中 1/2');
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(injectPrompt).toHaveBeenNthCalledWith(2, 'PROMPT-2', false);
+    expect(promptText('package-prompt-hint')).toContain('注入完成 全部 2 块 ✓');
+  });
+
+  it('does not clear when re-injection fails to read the first chunk', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-read-fail', 1);
+    const getPackagePrompt = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true as const,
+        prompt: 'PROMPT-1',
+        chunkId: 'CHUNK-001',
+        chunkCount: 1,
+      })
+      .mockResolvedValueOnce({
+        ok: false as const,
+        code: 'PACKAGE_UNREADABLE',
+        message: '任务包缺失或损坏，请重新生成任务包。',
+      });
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    expect(promptText('package-prompt-hint')).toContain('注入完成 全部 1 块 ✓');
+    injectPrompt.mockClear();
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    expect(injectPrompt).not.toHaveBeenCalled();
+    expect(promptText('package-prompt-error')).toContain('PACKAGE_UNREADABLE');
+    expect(promptChips()[0]?.dataset.copied).toBe('false');
+    expect(promptButton('package-prompt-inject')?.textContent).toBe(
+      '重新一键注入',
+    );
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(true);
+  });
+
+  it('disables copy controls and ignores copy actions while injecting', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-busy', 2);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 2,
+      }),
+    );
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    const copyToClipboard = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+      copyToClipboard,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(1);
+    expect(promptChips().every((chip) => chip.disabled)).toBe(true);
+    expect(promptButton('package-prompt-next')?.disabled).toBe(true);
+    expect(promptButton('package-prompt-reset')?.disabled).toBe(true);
+
+    const chip = promptChips()[0];
+    if (chip) {
+      chip.disabled = false;
+      chip.click();
+    }
+    promptButton('package-prompt-next')?.click();
+    promptButton('package-prompt-reset')?.click();
+    await settle();
+    expect(copyToClipboard).not.toHaveBeenCalled();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(1);
+    expect(promptChips()[0]?.dataset.copied).toBe('true');
+  });
+
+  it('stops injection, ignores an in-flight result, and keeps completed marks', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-stop', 3);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 3,
+      }),
+    );
+    let callCount = 0;
+    let releaseSecond: (value: { ok: true }) => void = () => undefined;
+    const injectPrompt = vi.fn(
+      (_text: string, _clear: boolean): Promise<{ ok: true }> => {
+        callCount += 1;
+        if (callCount === 2) {
+          return new Promise<{ ok: true }>((resolve) => {
+            releaseSecond = resolve;
+          });
+        }
+        return Promise.resolve({ ok: true as const });
+      },
+    );
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(injectPrompt).toHaveBeenCalledTimes(2);
+    expect(promptText('package-prompt-hint')).toContain('注入中 1/3');
+
+    promptButton('package-prompt-stop')?.click();
+    expect(promptText('package-prompt-hint')).toContain('已复制 1/3');
+    expect(promptChips().map((chip) => chip.dataset.copied)).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    expect(promptButton('package-prompt-inject')?.textContent).toBe(
+      '重新一键注入',
+    );
+    expect(promptButton('package-prompt-inject')?.disabled).toBe(false);
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(true);
+    expect(promptChips().every((chip) => !chip.disabled)).toBe(true);
+
+    releaseSecond({ ok: true });
+    await settle();
+    expect(promptChips().map((chip) => chip.dataset.copied)).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    expect(promptText('package-prompt-hint')).toContain('已复制 1/3');
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(2);
+    expect(injectPrompt).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops on a browser inject failure and shows the stable error', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-inject-fail', 2);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 2,
+      }),
+    );
+    const injectPrompt = vi.fn(async () => ({
+      ok: false as const,
+      code: 'BROWSER_UNAVAILABLE',
+      message: '当前没有可注入的浏览器页面。',
+    }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    expect(promptText('package-prompt-error')).toBe(
+      'BROWSER_UNAVAILABLE: 当前没有可注入的浏览器页面。',
+    );
+    expect(promptText('package-prompt-hint')).toContain('已复制 0/2');
+    expect(promptChips().every((chip) => chip.dataset.copied === 'false')).toBe(
+      true,
+    );
+    expect(promptChips().every((chip) => !chip.disabled)).toBe(true);
+    expect(promptButton('package-prompt-inject')?.textContent).toBe(
+      '重新一键注入',
+    );
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(1);
+    expect(injectPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops on a chunk read failure after marking earlier chunks', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-read-mid', 3);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => {
+        if (chunkIndex === 2) {
+          return {
+            ok: false as const,
+            code: 'PACKAGE_UNREADABLE',
+            message: '任务包缺失或损坏，请重新生成任务包。',
+          };
+        }
+        return {
+          ok: true as const,
+          prompt: `PROMPT-${chunkIndex}`,
+          chunkId: `CHUNK-00${chunkIndex}`,
+          chunkCount: 3,
+        };
+      },
+    );
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(promptText('package-prompt-error')).toContain('PACKAGE_UNREADABLE');
+    expect(promptChips().map((chip) => chip.dataset.copied)).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(2);
+    expect(injectPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops and reports a thrown inject call', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-inject-throw', 1);
+    const getPackagePrompt = vi.fn(async () => ({
+      ok: true as const,
+      prompt: 'PROMPT-1',
+      chunkId: 'CHUNK-001',
+      chunkCount: 1,
+    }));
+    const injectPrompt = vi.fn(async () => {
+      throw new Error('boom');
+    });
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    expect(promptText('package-prompt-error')).toBe(
+      '注入到网页输入框失败: boom',
+    );
+    expect(promptChips()[0]?.dataset.copied).toBe('false');
+    expect(promptButton('package-prompt-inject')?.textContent).toBe(
+      '重新一键注入',
+    );
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(true);
+  });
+
+  it('cancels injection and resets marks when the active task changes', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-a', 2);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 2,
+      }),
+    );
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    expect(promptChips()[0]?.dataset.copied).toBe('true');
+
+    coordinator.set('task-b', 2);
+    expect(promptText('package-prompt-hint')).toContain('已复制 0/2');
+    expect(promptChips().every((chip) => chip.dataset.copied === 'false')).toBe(
+      true,
+    );
+    expect(promptButton('package-prompt-inject')?.textContent).toBe('一键注入');
+    expect(promptText('package-prompt-inject-hint')).toContain(
+      '注入前请先在网页输入框中点一下聚焦',
+    );
+    const callsAfterSwitch = getPackagePrompt.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(getPackagePrompt.mock.calls.length).toBe(callsAfterSwitch);
+    expect(injectPrompt).toHaveBeenCalledTimes(1);
+
+    coordinator.set('task-a', 2);
+    expect(promptChips().every((chip) => chip.dataset.copied === 'false')).toBe(
+      true,
+    );
+    expect(promptButton('package-prompt-inject')?.textContent).toBe('一键注入');
+    expect(promptText('package-prompt-inject-hint')).toContain(
+      '注入前请先在网页输入框中点一下聚焦',
+    );
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    const callsBeforeNull = getPackagePrompt.mock.calls.length;
+    coordinator.set(null, null);
+    expect(
+      document.querySelectorAll('[data-testid="package-prompt-chunk"]'),
+    ).toHaveLength(0);
+    expect(promptButton('package-prompt-inject')?.hidden).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(getPackagePrompt.mock.calls.length).toBe(callsBeforeNull);
+  });
+
+  it('cancels the pending timer when the panel is unloaded', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-unload-timer', 2);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 2,
+      }),
+    );
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    const holder = window as unknown as { __browserPanelCleanup?: () => void };
+    holder.__browserPanelCleanup?.();
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(1);
+    expect(injectPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores an in-flight inject result after the panel is unloaded', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-unload-flight', 3);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 3,
+      }),
+    );
+    let callCount = 0;
+    let releaseSecond: (value: { ok: true }) => void = () => undefined;
+    const injectPrompt = vi.fn(
+      (_text: string, _clear: boolean): Promise<{ ok: true }> => {
+        callCount += 1;
+        if (callCount === 2) {
+          return new Promise<{ ok: true }>((resolve) => {
+            releaseSecond = resolve;
+          });
+        }
+        return Promise.resolve({ ok: true as const });
+      },
+    );
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(injectPrompt).toHaveBeenCalledTimes(2);
+    const holder = window as unknown as { __browserPanelCleanup?: () => void };
+    holder.__browserPanelCleanup?.();
+    releaseSecond({ ok: true });
+    await settle();
+    expect(promptChips()[1]?.dataset.copied).toBe('false');
+    await vi.advanceTimersByTimeAsync(3000);
+    await settle();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(2);
+    expect(injectPrompt).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps injecting when the same view reports loading or title updates', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-same-view', 2);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 2,
+      }),
+    );
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    const { browserListeners } = await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+    await settle();
+    const notify = browserListeners[0];
+    expect(notify).toBeDefined();
+    notify?.(browserState(activeState()));
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(1);
+    notify?.(browserState(activeState({ loading: true, title: '新标题' })));
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(false);
+    expect(promptButton('package-prompt-inject')?.textContent).toBe('注入中…');
+    expect(promptText('package-prompt-hint')).toContain('注入中 1/2');
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(getPackagePrompt).toHaveBeenLastCalledWith('task-same-view', 2);
+    expect(injectPrompt).toHaveBeenCalledTimes(2);
+    expect(promptText('package-prompt-hint')).toContain('注入完成 全部 2 块 ✓');
+  });
+
+  it.each<[string, BrowserState['active']]>([
+    ['url', activeState({ url: 'https://chat.deepseek.com/next' })],
+    ['partitionKey', activeState({ partitionKey: 'persist:v1:other.example' })],
+    ['closed', null],
+  ])(
+    'cancels remaining chunks when the active browser target changes (%s)',
+    async (_label, nextActive) => {
+      vi.useFakeTimers();
+      const coordinator = createTaskPromptCoordinator();
+      coordinator.set('task-target', 3);
+      const getPackagePrompt = vi.fn(
+        async (_taskId: string, chunkIndex: number) => ({
+          ok: true as const,
+          prompt: `PROMPT-${chunkIndex}`,
+          chunkId: `CHUNK-00${chunkIndex}`,
+          chunkCount: 3,
+        }),
+      );
+      const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+      const { browserListeners } = await renderWithCoordinator(coordinator, {
+        getPackagePrompt,
+        injectPrompt,
+      });
+      await settle();
+      const notify = browserListeners[0];
+      expect(notify).toBeDefined();
+      notify?.(browserState(activeState()));
+
+      promptButton('package-prompt-inject')?.click();
+      await settle();
+      expect(promptChips()[0]?.dataset.copied).toBe('true');
+      notify?.(browserState(nextActive));
+      expect(promptButton('package-prompt-stop')?.hidden).toBe(true);
+      expect(promptButton('package-prompt-inject')?.textContent).toBe(
+        '重新一键注入',
+      );
+      expect(promptButton('package-prompt-inject')?.disabled).toBe(false);
+      expect(promptChips().map((chip) => chip.dataset.copied)).toEqual([
+        'true',
+        'false',
+        'false',
+      ]);
+      expect(promptChips().every((chip) => !chip.disabled)).toBe(true);
+      expect(promptText('package-prompt-hint')).toContain('已复制 1/3');
+      await vi.advanceTimersByTimeAsync(2000);
+      await settle();
+      expect(getPackagePrompt).toHaveBeenCalledTimes(1);
+      expect(injectPrompt).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('clears the transient completion hint on copy or reset while keeping re-inject available', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-transient', 2);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 2,
+      }),
+    );
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    const copyToClipboard = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+      copyToClipboard,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(promptText('package-prompt-hint')).toContain('注入完成 全部 2 块 ✓');
+
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="package-prompt-chunk"][data-chunk-index="1"]',
+      )
+      ?.click();
+    await settle();
+    expect(copyToClipboard).toHaveBeenCalledWith('PROMPT-1');
+    expect(promptText('package-prompt-hint')).not.toContain('注入完成');
+    expect(promptText('package-prompt-hint')).toContain('全部 2 块已复制 ✓');
+    expect(promptButton('package-prompt-inject')?.textContent).toBe(
+      '重新一键注入',
+    );
+
+    promptButton('package-prompt-reset')?.click();
+    await settle();
+    expect(promptText('package-prompt-hint')).toContain('已复制 0/2');
+    expect(promptChips().every((chip) => chip.dataset.copied === 'false')).toBe(
+      true,
+    );
+    expect(promptButton('package-prompt-inject')?.textContent).toBe(
+      '重新一键注入',
+    );
+    expect(promptText('package-prompt-inject-hint')).toContain(
+      '重新注入会先清空网页输入框当前内容',
     );
   });
 });
