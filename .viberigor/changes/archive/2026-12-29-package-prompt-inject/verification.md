@@ -55,12 +55,12 @@
 | 类别 | 命令 | 结果 | 新增失败 | 历史遗留 |
 |---|---|---|---|---|
 | 静态检查 | `npm run lint`；`npm run typecheck` | lint 退出 0；typecheck 退出 0 | 0 | 无 |
-| 单元测试 | `npm test -- --maxWorkers=1 --testTimeout=30000`；`npx vitest run tests/unit/task-lock.test.ts --testTimeout=30000` | 审查修复后全量：49 文件中 48 通过、1 失败；737 项中 733 通过、1 失败、3 跳过（128.65s）。单文件复跑：14 项中 13 通过、1 失败 | 0（新增/修改 28 项用例全部通过；含任务验证 1.1/1.2/2.1 及审查修复补充的 3 项；审查修复前全量 734 项 730 通过/1 失败/3 跳过） | 1：`tests/unit/task-lock.test.ts` · `re-reads a corrupt lock once so a lock completed by a concurrent writer is not deleted (R2)`，断言 `expected 'corrupt' to be 'occupied'`，与 `baseline.md` 已知计时敏感条目一致，本任务未改动该测试与 `src/main/task-lock.ts` |
+| 单元测试 | `npm test -- --maxWorkers=1 --testTimeout=30000`；`npx vitest run tests/unit/task-lock.test.ts --testTimeout=30000` | 审查修复后全量：49 文件中 48 通过、1 失败；737 项中 733 通过、1 失败、3 跳过（128.65s）。单文件复跑：14 项中 13 通过、1 失败。阶段 7 于 `31cb66c` 最终复跑：49 文件全部通过，737 项中 734 通过、3 跳过、0 失败（96.65s），`task-lock` 本轮通过 | 0（新增/修改 28 项用例全部通过；含任务验证 1.1/1.2/2.1 及审查修复补充的 3 项；审查修复前全量 734 项 730 通过/1 失败/3 跳过） | 1 次偶发：`tests/unit/task-lock.test.ts` · `re-reads a corrupt lock once so a lock completed by a concurrent writer is not deleted (R2)`，断言 `expected 'corrupt' to be 'occupied'`，与 `baseline.md` 已知计时敏感条目一致，本任务未改动该测试与 `src/main/task-lock.ts`；最终复跑通过 |
 | 集成测试 | `npm test -- --maxWorkers=1 --testTimeout=30000` | `package-prompt-ipc`、`ipc-security`、`external-boundary`、`task-management-flow` 等集成文件全部通过（含于全量 48 个通过文件） | 0 | 无 |
 | 兼容性回归 | 全量测试中既有复制/提示词/浏览器面板/任务面板用例；`git diff 2de9658..HEAD --name-status` | 既有 `renderer-browser-panel`（46 项，含保留的复制/重来/错误/占位/切换任务用例）、`BrowserWorkspace`（37 项）及 `renderer-task-panel`/`renderer-login-panel` 全量通过；改动文件仅 12 个源码/测试/流程文件，无任务包/设置/任务持久化格式或既有 IPC 通道签名改动 | 0 | 无 |
 | 端到端 | `npm run make`；`tests/integration/task-management-flow.test.ts` 等含于全量回归 | 审查修复后 `npm run make` 退出 0，Vite main/preload/renderer 构建与 win32/x64 zip 打包成功，产物位于 `out/make`；无真实桌面窗口自动化工具，真实站点人工 QA 见“QA”与“未覆盖的范围” | 0 | 无 |
 | 性能与安全 | 全量回归中的 `ipc-security`、`browser-workspace`、`renderer-browser-panel`、`package-prompt-ipc`、`external-boundary`；`rg -n "executeJavaScript\|insertCSS\|executeInMainWorld\|preload" src/main/browser-workspace.ts src/main/ipc.ts src/preload/index.ts src/renderer/browser-panel.ts` | 31 通道固定白名单、preload 精确方法表（31 次 invoke）、远端 sender `UNTRUSTED_SENDER` 且不写剪贴板/不操作视图、1 MB 上限、无活动/销毁视图 `BROWSER_UNAVAILABLE`、`clear` 仅严格 `true`、远端视图仍 `contextIsolation/sandbox/nodeIntegration` 且无 preload；改动源码无 `executeJavaScript`/`insertCSS`/`executeInMainWorld`/`preload` 匹配（`rg` 无输出，退出 1）；序列固定 1000ms 间隔无新增高开销操作 | 0 | 无 |
-| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 2de9658..11a7762` | 退出 0（检查 `f8c3309`/`9feb5a8`/`6e7c970`/`11a7762`） | 0 | 无 |
+| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 2de9658..11a7762`；`--range 2de9658..31cb66c` | 均退出 0（检查 `f8c3309`/`9feb5a8`/`6e7c970`/`11a7762`/`31cb66c`） | 0 | 无 |
 
 ## 审查
 
@@ -90,7 +90,7 @@
 | AC5 注入期间显示进度与「停止注入」，停止后不再处理后续，未完成块不标记 | `stops injection, ignores an in-flight result, and keeps completed marks`、`disables copy controls and ignores copy actions while injecting` | 通过（自动化） |
 | AC6 无活动浏览器/视图关闭/读取失败/剪贴板失败时停止并展示稳定错误码与消息 | `stops on a browser inject failure and shows the stable error`、`stops on a chunk read failure after marking earlier chunks`、`stops and reports a thrown inject call`、`returns BROWSER_UNAVAILABLE without clipboard or edit calls when no view is injectable`、`maps clipboard and edit command failures without touching later commands`、`returns CLIPBOARD_UNAVAILABLE without view actions when clipboard is missing`、`rejects invalid, oversized clipboard payloads and missing clipboard` | 通过（自动化） |
 | AC7 新 IPC 仅受信本地 origin，非受信 `UNTRUSTED_SENDER` 且无副作用，远端无 preload、无脚本/DOM 操作 | `rejects untrusted senders for browser:injectPrompt without clipboard or view actions`、`ipc-security.test.ts` 固定通道白名单 31 项/preload 精确方法表/远端 sender 拒绝、`external-boundary.test.ts` 通过；`rg` 检查改动源码无 `executeJavaScript`/`insertCSS`/`executeInMainWorld`/`preload` | 通过（自动化） |
-| AC8 既有功能保持通过，新增测试与 lint/typecheck/test/make 通过；真实应用人工验证并记录 | 审查修复后全量回归 733 passed/1 已知 `task-lock` 历史失败（新增失败 0）；`npm run lint`/`npm run typecheck`/`npm run make` 退出 0；提交信息检查 `2de9658..11a7762` 退出 0（阶段 6/7 提交由本地 hook 检查）；真实应用人工站点注入验证未执行（见“QA”与“未覆盖的范围”） | 自动化部分通过；人工 QA 未执行，待有界面环境补验 |
+| AC8 既有功能保持通过，新增测试与 lint/typecheck/test/make 通过；真实应用人工验证并记录 | 审查修复后全量回归 733 passed/1 已知 `task-lock` 历史失败（新增失败 0），阶段 7 于 `31cb66c` 最终复跑 49 文件全部通过、734 通过/3 跳过；`npm run lint`/`npm run typecheck`/`npm run make` 退出 0；提交信息检查 `2de9658..11a7762` 退出 0（阶段 6/7 提交由本地 hook 检查）；真实应用人工站点注入验证未执行（见“QA”与“未覆盖的范围”） | 自动化部分通过；人工 QA 未执行，待有界面环境补验 |
 
 ## 未覆盖的范围
 
@@ -108,7 +108,7 @@
 
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
-| 正式规格已同步 | 已完成 | `.viberigor/specs/browser-workspace/spec.md`（修改需求 1 条、新增场景 7 个、修改场景 1 个） |
+| 正式规格已同步 | 已完成 | `.viberigor/specs/browser-workspace/spec.md`（修改需求 1 条、新增场景 7 个、修改场景 1 个），随文档回写提交 `31cb66c` |
 | PR | 未做 | 用户未明确同意推送/开 PR；本任务提交保留在本地 `main` 分支 |
 | 合并 | 未做 | 未推送/未开 PR |
 | 发布 | 未做 | 用户未明确同意发布；未打包发版（仅本地 `npm run make` 验证构建） |
