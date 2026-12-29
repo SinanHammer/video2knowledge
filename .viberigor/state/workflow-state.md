@@ -1657,6 +1657,7 @@
 |---|---|---|---|---|---|---|
 | S34-1 | 需求与分级 | 澄清范围、验收条件与需保留行为；写 `change.yaml`、`proposal.md`，等待阶段 1 门禁确认 | vr-clarify、vr-spec-propose | 已完成 | 用户已授权按推荐默认连续推进，阶段 1 提案通过门禁并提交 `41ff4c4`；`change.yaml` 与 `proposal.md` 已写 | 进入阶段 2 方案 |
 | S34-2 | 方案 | 写 `design.md`（直接修改点、接口影响、存量状态、技术决策 D1–D5、兼容、回归、回退、检查点、风险），并做 L3 独立工程评审与修订 | vr-spec-propose、vr-critique | 已完成 | `design.md` 已写；L3 独立工程评审 1 必须解决 + 3 建议解决 + 2 已查无：Q1（`injectedTasks` 与切换任务重置口径冲突）→ D4 明确任务切换清空 `copiedChunks`/`injectedTasks` 并纳入回归；Q2（`clearProfile` 未入 `enqueue`）→ Context/Impact/D1 改为把 `clearProfile` 包入 `enqueue` 并补串行测试，说明 `closeActiveView` 同步语义；Q4（重新注入清空警告缺失）→ D3/UI 聚焦提示在重新注入态切换为清空警告；Q5/Q7（测试缺口与运行中站点切换/关闭未取消）→ D4 增加 `applyState` 活动视图目标变化取消、回归补切回旧任务与站点切换/关闭用例；按用户授权以推荐默认通过门禁并提交 | 进入阶段 3 规格变更与任务清单 |
+| S34-3 | 规格与任务 | 写 `browser-workspace` 规格变更（修改任务包提示词需求与场景）与 `tasks.md`（1.1 workspace 注入/队列串行、1.2 IPC/preload 安全、2.1 renderer 注入 UI/状态机/样式），按任务拆解检查覆盖、依赖与检查点边界 | vr-spec-propose、vr-task-breakdown | 已完成 | `specs/browser-workspace/spec.md` 与 `tasks.md` 已写；8 条验收条件与新增/既有场景逐条落到 1.1/1.2/2.1；检查点 1 落在 1.2、检查点 2 落在 2.1；3 个任务均为先写失败测试再实现、单次提交可审；按用户授权以推荐默认通过门禁并提交 | 进入阶段 4 按任务实施 |
 
 ### 事件历史
 
@@ -1664,3 +1665,4 @@
 - 2026-12-29 开始执行段 34（L3），写出阶段 1 提案 `.viberigor/changes/package-prompt-inject/proposal.md`。
 - 2026-12-29 用户授权「一口气开发完，选择使用推荐默认的」；阶段 1 提案按推荐默认通过门禁并提交。
 - 2026-12-29 写出阶段 2 `design.md` 并交全新上下文子 agent 做 L3 独立工程评审；逐条核对修订评审发现（任务切换重置、`clearProfile` 串行、重新注入清空提示、浏览器目标变化取消与测试缺口）后以推荐默认通过门禁并提交。
+- 2026-12-29 写出阶段 3 规格变更 `.viberigor/changes/package-prompt-inject/specs/browser-workspace/spec.md` 与 `tasks.md`，按任务拆解核对覆盖与检查点边界；以推荐默认通过门禁并提交，进入阶段 4。
