@@ -55,6 +55,7 @@ function createApi(overrides: ApiOverrides = {}) {
     createTask: () => Promise<never>;
     createPart: () => Promise<never>;
     createParts: () => Promise<never>;
+    createCollectionEpisodes: () => Promise<never>;
     listTasks: () => Promise<{ tasks: []; skipped: [] }>;
     getTask: () => Promise<never>;
     retryTask: () => Promise<never>;
@@ -91,6 +92,7 @@ function createApi(overrides: ApiOverrides = {}) {
     createTask: noopTask,
     createPart: noopTask,
     createParts: noopTask,
+    createCollectionEpisodes: noopTask,
     listTasks: async () => ({ tasks: [] as [], skipped: [] as [] }),
     getTask: noopTask,
     retryTask: noopTask,

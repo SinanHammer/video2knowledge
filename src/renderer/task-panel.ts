@@ -1,8 +1,12 @@
 import type {
+  CollectionEpisodeTarget,
   MultiPartSelection,
+  VideoCollection,
   VideoPartOption,
 } from '../shared/task-contracts.js';
 import type {
+  BatchCreateCollectionEpisodeResult,
+  BatchCreateCollectionEpisodesResult,
   BatchCreatePartResult,
   BatchCreatePartsResult,
   TaskAggregateStatus,
@@ -102,6 +106,9 @@ export interface TaskApi {
     bvid: string,
     episodeNumbers: number[],
   ): Promise<BatchCreatePartsResult>;
+  createCollectionEpisodes(
+    episodes: CollectionEpisodeTarget[],
+  ): Promise<BatchCreateCollectionEpisodesResult>;
   listTasks(): Promise<
     | {
         ok?: true;
@@ -210,14 +217,169 @@ const BVID_PATTERN = /^BV[0-9A-Za-z]+$/;
 const PART_LOADING_TEXT = '正在获取分 P…';
 const PART_FAILED_TEXT = '分 P 信息获取失败，可点击重试';
 const PART_INVALID_BVID_TEXT = '缺少有效的 BV 号，无法创建分 P 任务。';
+const COLLECTION_LOADING_TEXT = '正在获取合集信息…';
+const COLLECTION_FAILED_TEXT = '合集信息获取失败，可点击重试';
 
-type PartFetchStatus = 'loading' | 'failed';
+type DetailFetchStatus = 'loading' | 'failed';
 type PartAreaStatus = 'hidden' | 'list' | 'loading' | 'failed';
+type CollectionAreaStatus = 'hidden' | 'list' | 'loading' | 'failed';
 
 interface PartAreaModel {
   pages: VideoPartOption[];
   status: PartAreaStatus;
   autoFetch: boolean;
+}
+
+interface CollectionEpisodeView {
+  bvid: string;
+  page: number | null;
+  pageLabel: string;
+  title: string;
+  durationSeconds: number;
+  valid: boolean;
+  key: string;
+  canonicalUrl: string | null;
+}
+
+interface CollectionSectionView {
+  title: string;
+  episodes: CollectionEpisodeView[];
+}
+
+interface CollectionView {
+  id: number;
+  title: string;
+  sections: CollectionSectionView[];
+  totalEpisodes: number;
+}
+
+type CollectionReadState =
+  | { kind: 'unknown' }
+  | { kind: 'none' }
+  | { kind: 'ready'; collection: CollectionView };
+
+interface CollectionAreaModel {
+  state: CollectionReadState;
+  status: CollectionAreaStatus;
+}
+
+interface DetailAreaModels {
+  partArea: PartAreaModel;
+  collectionArea: CollectionAreaModel;
+  autoFetch: boolean;
+}
+
+function extractCollectionState(
+  metadata: TaskVideoMetadata | undefined,
+): CollectionReadState {
+  if (!metadata || !('collection' in metadata)) {
+    return { kind: 'unknown' };
+  }
+  const raw = metadata.collection as unknown;
+  if (raw === null) {
+    return { kind: 'none' };
+  }
+  if (raw === undefined || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { kind: 'unknown' };
+  }
+  const candidate = raw as Partial<VideoCollection>;
+  if (
+    typeof candidate.id !== 'number' ||
+    !Number.isSafeInteger(candidate.id) ||
+    candidate.id <= 0
+  ) {
+    return { kind: 'unknown' };
+  }
+  if (
+    typeof candidate.title !== 'string' ||
+    candidate.title.trim().length === 0
+  ) {
+    return { kind: 'unknown' };
+  }
+  if (!Array.isArray(candidate.sections) || candidate.sections.length === 0) {
+    return { kind: 'unknown' };
+  }
+  const sections: CollectionSectionView[] = [];
+  let totalEpisodes = 0;
+  for (const rawSection of candidate.sections) {
+    if (
+      !rawSection ||
+      typeof rawSection !== 'object' ||
+      Array.isArray(rawSection)
+    ) {
+      continue;
+    }
+    const section = rawSection as unknown as Record<string, unknown>;
+    if (
+      typeof section.title !== 'string' ||
+      section.title.trim().length === 0 ||
+      !Array.isArray(section.episodes)
+    ) {
+      continue;
+    }
+    const episodes: CollectionEpisodeView[] = [];
+    for (const rawEpisode of section.episodes) {
+      if (
+        !rawEpisode ||
+        typeof rawEpisode !== 'object' ||
+        Array.isArray(rawEpisode)
+      ) {
+        continue;
+      }
+      const episode = rawEpisode as Record<string, unknown>;
+      const bvid = typeof episode.bvid === 'string' ? episode.bvid.trim() : '';
+      if (!BVID_PATTERN.test(bvid)) {
+        continue;
+      }
+      const title =
+        typeof episode.title === 'string' ? episode.title.trim() : '';
+      if (!title) {
+        continue;
+      }
+      const durationSeconds = episode.durationSeconds;
+      if (
+        typeof durationSeconds !== 'number' ||
+        !Number.isFinite(durationSeconds) ||
+        durationSeconds <= 0
+      ) {
+        continue;
+      }
+      const rawPage = episode.page;
+      const pageValid =
+        typeof rawPage === 'number' &&
+        Number.isSafeInteger(rawPage) &&
+        rawPage > 0;
+      const page = pageValid ? rawPage : null;
+      const pageLabel = pageValid
+        ? String(page)
+        : rawPage === undefined || rawPage === null
+          ? '?'
+          : String(rawPage);
+      episodes.push({
+        bvid,
+        page,
+        pageLabel,
+        title,
+        durationSeconds,
+        valid: pageValid,
+        key: `${bvid}?p=${pageLabel}`,
+        canonicalUrl: page !== null ? canonicalPartUrl(bvid, page) : null,
+      });
+      totalEpisodes += 1;
+    }
+    if (episodes.length > 0) {
+      sections.push({ title: section.title.trim(), episodes });
+    }
+  }
+  return {
+    kind: 'ready',
+    collection: {
+      id: candidate.id,
+      title: candidate.title.trim(),
+      sections,
+      totalEpisodes,
+    },
+  };
 }
 
 function extractValidPages(
@@ -454,7 +616,7 @@ export function renderTaskPanel(
   let metadataPendingIds = new Set<string>();
   let metadataPollingPaused = false;
   let metadataRefreshingTaskId: string | null = null;
-  const partFetchByTaskId = new Map<string, PartFetchStatus>();
+  const detailFetchByTaskId = new Map<string, DetailFetchStatus>();
   let singlePartAction: {
     taskId: string;
     episodeNumber: number;
@@ -470,6 +632,21 @@ export function renderTaskPanel(
   let batchRequestToken = 0;
   let batchResults: BatchCreatePartResult[] = [];
   let batchResultsTaskId: string | null = null;
+  let singleCollectionAction: {
+    taskId: string;
+    key: string;
+    token: number;
+  } | null = null;
+  let singleCollectionRequestToken = 0;
+  const selectedCollectionKeys = new Set<string>();
+  let collectionSubmission: {
+    taskId: string;
+    token: number;
+    epoch: number;
+  } | null = null;
+  let collectionRequestToken = 0;
+  let collectionResults: BatchCreateCollectionEpisodeResult[] = [];
+  let collectionResultsTaskId: string | null = null;
   let expandedDescriptionTaskId: string | null = null;
   let activeSummarySignature = '';
   let currentDetail: {
@@ -521,6 +698,13 @@ export function renderTaskPanel(
     batchRequestToken += 1;
     batchResults = [];
     batchResultsTaskId = null;
+    singleCollectionAction = null;
+    singleCollectionRequestToken += 1;
+    selectedCollectionKeys.clear();
+    collectionSubmission = null;
+    collectionRequestToken += 1;
+    collectionResults = [];
+    collectionResultsTaskId = null;
     if (pollTimer !== null) {
       clearInterval(pollTimer);
       pollTimer = null;
@@ -912,14 +1096,24 @@ export function renderTaskPanel(
     return singlePartAction !== null || batchSubmission !== null;
   }
 
+  function collectionOperationInFlight(): boolean {
+    return singleCollectionAction !== null || collectionSubmission !== null;
+  }
+
   function clearPartSelectionAndResults(): void {
     selectedPartEpisodes.clear();
     batchResults = [];
     batchResultsTaskId = null;
   }
 
+  function clearCollectionSelectionAndResults(): void {
+    selectedCollectionKeys.clear();
+    collectionResults = [];
+    collectionResultsTaskId = null;
+  }
+
   function forgetTaskPartState(taskId: string): void {
-    partFetchByTaskId.delete(taskId);
+    detailFetchByTaskId.delete(taskId);
     if (singlePartAction?.taskId === taskId) {
       singlePartAction = null;
       singlePartRequestToken += 1;
@@ -927,6 +1121,18 @@ export function renderTaskPanel(
     if (batchResultsTaskId === taskId) {
       batchResults = [];
       batchResultsTaskId = null;
+    }
+    if (singleCollectionAction?.taskId === taskId) {
+      singleCollectionAction = null;
+      singleCollectionRequestToken += 1;
+    }
+    if (collectionSubmission?.taskId === taskId) {
+      collectionSubmission = null;
+      collectionRequestToken += 1;
+    }
+    if (collectionResultsTaskId === taskId) {
+      collectionResults = [];
+      collectionResultsTaskId = null;
     }
   }
 
@@ -940,6 +1146,7 @@ export function renderTaskPanel(
     stopPolling();
     expandedDescriptionTaskId = null;
     clearPartSelectionAndResults();
+    clearCollectionSelectionAndResults();
     if (taskId !== null) {
       forgetTaskPartState(taskId);
     }
@@ -1343,6 +1550,7 @@ export function renderTaskPanel(
     detail: TaskDetail,
     summary: TaskSummary | undefined,
     partArea: PartAreaModel,
+    collectionArea: CollectionAreaModel,
   ): HTMLElement {
     const card = document.createElement('section');
     card.dataset.testid = 'task-metadata-card';
@@ -1492,29 +1700,147 @@ export function renderTaskPanel(
     if (parts) {
       card.append(parts);
     }
+    const collection = buildDetailCollection(
+      taskId,
+      detail,
+      summary,
+      collectionArea,
+    );
+    if (collection) {
+      card.append(collection);
+    }
     return card;
   }
 
-  function resolvePartArea(taskId: string, detail: TaskDetail): PartAreaModel {
+  function detailCurrentCanonicalUrl(
+    detail: TaskDetail,
+    summary: TaskSummary | undefined,
+  ): string | null {
+    const rawBvid = nonEmpty(detail.source?.bvid) || nonEmpty(summary?.bvid);
+    const validBvid = BVID_PATTERN.test(rawBvid) ? rawBvid : '';
+    const episode =
+      typeof detail.source?.episodeNumber === 'number'
+        ? detail.source.episodeNumber
+        : typeof summary?.episodeNumber === 'number'
+          ? summary.episodeNumber
+          : null;
+    if (!validBvid || episode === null) {
+      return null;
+    }
+    return canonicalPartUrl(validBvid, episode);
+  }
+
+  function resolveDetailAreas(
+    taskId: string,
+    detail: TaskDetail,
+  ): DetailAreaModels {
     const pages = extractValidPages(detail.metadata);
-    if (pages.length === 1) {
-      partFetchByTaskId.delete(taskId);
-      return { pages, status: 'hidden', autoFetch: false };
+    const collectionState = extractCollectionState(detail.metadata);
+    const pagesKnown = pages.length > 0;
+    const collectionKnown = collectionState.kind !== 'unknown';
+    const needsFetch = !pagesKnown || !collectionKnown;
+    const partKnownStatus: PartAreaStatus =
+      pages.length > 1 ? 'list' : 'hidden';
+    const collectionKnownStatus: CollectionAreaStatus =
+      collectionState.kind === 'ready' &&
+      collectionState.collection.totalEpisodes > 1
+        ? 'list'
+        : 'hidden';
+    if (!needsFetch) {
+      detailFetchByTaskId.delete(taskId);
+      return {
+        partArea: { pages, status: partKnownStatus, autoFetch: false },
+        collectionArea: {
+          state: collectionState,
+          status: collectionKnownStatus,
+        },
+        autoFetch: false,
+      };
     }
-    if (pages.length > 1) {
-      partFetchByTaskId.delete(taskId);
-      return { pages, status: 'list', autoFetch: false };
-    }
-    const fetchStatus = partFetchByTaskId.get(taskId);
+    const fetchStatus = detailFetchByTaskId.get(taskId);
+    let unknownStatus: 'loading' | 'failed';
+    let autoFetch = false;
     if (fetchStatus === 'loading') {
-      return { pages, status: 'loading', autoFetch: false };
+      unknownStatus = 'loading';
+    } else if (
+      detail.metadata?.status === 'failed' ||
+      fetchStatus === 'failed'
+    ) {
+      detailFetchByTaskId.set(taskId, 'failed');
+      unknownStatus = 'failed';
+    } else {
+      detailFetchByTaskId.set(taskId, 'loading');
+      unknownStatus = 'loading';
+      autoFetch = true;
     }
-    if (detail.metadata?.status === 'failed' || fetchStatus === 'failed') {
-      partFetchByTaskId.set(taskId, 'failed');
-      return { pages, status: 'failed', autoFetch: false };
+    return {
+      partArea: {
+        pages,
+        status: pagesKnown ? partKnownStatus : unknownStatus,
+        autoFetch: false,
+      },
+      collectionArea: {
+        state: collectionState,
+        status: collectionKnown ? collectionKnownStatus : unknownStatus,
+      },
+      autoFetch,
+    };
+  }
+
+  function pruneCollectionSelectionForDetail(
+    taskId: string,
+    collection: CollectionView,
+    currentCanonicalUrl: string | null,
+  ): boolean {
+    if (selectedCollectionKeys.size === 0) {
+      return false;
     }
-    partFetchByTaskId.set(taskId, 'loading');
-    return { pages, status: 'loading', autoFetch: true };
+    if (collectionSubmission?.taskId === taskId) {
+      return false;
+    }
+    const creatableKeys = new Set<string>();
+    for (const section of collection.sections) {
+      for (const episode of section.episodes) {
+        if (!episode.valid || !episode.canonicalUrl) {
+          continue;
+        }
+        if (
+          currentCanonicalUrl !== null &&
+          episode.canonicalUrl === currentCanonicalUrl
+        ) {
+          continue;
+        }
+        if (tasks.some((task) => task.canonicalUrl === episode.canonicalUrl)) {
+          continue;
+        }
+        creatableKeys.add(episode.key);
+      }
+    }
+    let changed = false;
+    for (const key of [...selectedCollectionKeys]) {
+      if (!creatableKeys.has(key)) {
+        selectedCollectionKeys.delete(key);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function pruneSelectedCollectionForActiveTask(): boolean {
+    if (activeTaskId === null || currentDetail?.taskId !== activeTaskId) {
+      return false;
+    }
+    const detail = currentDetail.detail;
+    const summary = tasks.find((task) => task.id === activeTaskId);
+    const collectionState = extractCollectionState(detail.metadata);
+    if (collectionState.kind !== 'ready') {
+      return false;
+    }
+    return pruneCollectionSelectionForDetail(
+      activeTaskId,
+      collectionState.collection,
+      detailCurrentCanonicalUrl(detail, summary),
+    );
   }
 
   function pruneSelectionForDetail(
@@ -1826,6 +2152,336 @@ export function renderTaskPanel(
     return section;
   }
 
+  function buildDetailCollection(
+    taskId: string,
+    detail: TaskDetail,
+    summary: TaskSummary | undefined,
+    collectionArea: CollectionAreaModel,
+  ): HTMLElement | null {
+    if (collectionArea.status === 'hidden') {
+      return null;
+    }
+    const section = document.createElement('section');
+    section.dataset.testid = 'detail-collection';
+    section.className = 'detail-collection';
+    if (collectionArea.status === 'loading') {
+      const loading = document.createElement('p');
+      loading.dataset.testid = 'detail-collection-loading';
+      loading.className = 'detail-collection-state';
+      loading.textContent = COLLECTION_LOADING_TEXT;
+      section.append(loading);
+      return section;
+    }
+    if (
+      collectionArea.status === 'failed' ||
+      collectionArea.state.kind !== 'ready'
+    ) {
+      const error = document.createElement('p');
+      error.dataset.testid = 'detail-collection-error';
+      error.className = 'detail-collection-state detail-collection-error';
+      error.textContent = COLLECTION_FAILED_TEXT;
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.dataset.testid = 'detail-collection-retry';
+      retry.className = 'detail-collection-retry';
+      retry.textContent = '重试';
+      retry.disabled =
+        collectionOperationInFlight() || metadataRefreshingTaskId === taskId;
+      retry.addEventListener('click', () => {
+        if (
+          metadataRefreshingTaskId === taskId ||
+          collectionOperationInFlight()
+        ) {
+          return;
+        }
+        beginManualRefresh(taskId);
+      });
+      section.append(error, retry);
+      return section;
+    }
+
+    const collection = collectionArea.state.collection;
+    const currentCanonicalUrl = detailCurrentCanonicalUrl(detail, summary);
+    pruneCollectionSelectionForDetail(taskId, collection, currentCanonicalUrl);
+    const anyPending = collectionOperationInFlight();
+    const checkboxByKey = new Map<string, HTMLInputElement[]>();
+    const creatableTargets = (): Array<{
+      key: string;
+      bvid: string;
+      page: number;
+    }> => {
+      const seen = new Set<string>();
+      const targets: Array<{ key: string; bvid: string; page: number }> = [];
+      for (const collectionSection of collection.sections) {
+        for (const episode of collectionSection.episodes) {
+          if (
+            !episode.valid ||
+            episode.page === null ||
+            !episode.canonicalUrl
+          ) {
+            continue;
+          }
+          if (
+            currentCanonicalUrl !== null &&
+            episode.canonicalUrl === currentCanonicalUrl
+          ) {
+            continue;
+          }
+          if (
+            tasks.some((task) => task.canonicalUrl === episode.canonicalUrl)
+          ) {
+            continue;
+          }
+          if (seen.has(episode.key)) {
+            continue;
+          }
+          seen.add(episode.key);
+          targets.push({
+            key: episode.key,
+            bvid: episode.bvid,
+            page: episode.page,
+          });
+        }
+      }
+      return targets;
+    };
+    const collectSelectedTargets = (): Array<{
+      key: string;
+      bvid: string;
+      page: number;
+    }> =>
+      creatableTargets().filter((target) =>
+        selectedCollectionKeys.has(target.key),
+      );
+
+    const heading = document.createElement('h4');
+    heading.dataset.testid = 'detail-collection-title';
+    heading.className = 'detail-collection-title';
+    heading.textContent = collection.title;
+    heading.title = collection.title;
+    section.append(heading);
+
+    const batchBar = document.createElement('div');
+    batchBar.dataset.testid = 'detail-collection-batch';
+    batchBar.className = 'detail-collection-batch';
+    const selectedCount = document.createElement('span');
+    selectedCount.dataset.testid = 'detail-collection-selected-count';
+    selectedCount.className = 'detail-collection-selected';
+    const batchSubmit = document.createElement('button');
+    batchSubmit.type = 'button';
+    batchSubmit.dataset.testid = 'detail-collection-batch-submit';
+    batchSubmit.className = 'detail-collection-batch-submit';
+    const refreshBatchBar = (): void => {
+      const selectedTargets = collectSelectedTargets();
+      const creatableCount = creatableTargets().length;
+      const inFlight = collectionOperationInFlight();
+      const submittingHere = collectionSubmission?.taskId === taskId;
+      selectedCount.textContent = `已选 ${selectedCollectionKeys.size} 项`;
+      batchSubmit.textContent = submittingHere
+        ? '提交中…'
+        : `批量创建（${selectedCollectionKeys.size}）`;
+      batchSubmit.disabled =
+        inFlight || creatableCount === 0 || selectedTargets.length === 0;
+    };
+    batchSubmit.addEventListener('click', () => {
+      if (closed || activeTaskId !== taskId || collectionOperationInFlight()) {
+        return;
+      }
+      const targets = collectSelectedTargets();
+      if (targets.length === 0) {
+        return;
+      }
+      startCollectionBatchCreate(taskId, targets);
+    });
+
+    const sectionsWrap = document.createElement('div');
+    sectionsWrap.className = 'detail-collection-sections';
+    collection.sections.forEach((collectionSection, sectionIndex) => {
+      const sectionNode = document.createElement('div');
+      sectionNode.dataset.testid = `detail-collection-section-${sectionIndex}`;
+      sectionNode.className = 'detail-collection-section';
+      const sectionTitle = document.createElement('h5');
+      sectionTitle.dataset.testid = 'detail-collection-section-title';
+      sectionTitle.className = 'detail-collection-section-title';
+      sectionTitle.textContent = collectionSection.title;
+      sectionTitle.title = collectionSection.title;
+      sectionNode.append(sectionTitle);
+      const list = document.createElement('ul');
+      list.className = 'detail-collection-list';
+      collectionSection.episodes.forEach((episode, episodeIndex) => {
+        const item = document.createElement('li');
+        const pageToken = episode.pageLabel;
+        item.dataset.testid = `detail-collection-episode-${episode.bvid}-p${pageToken}`;
+        item.className = 'detail-collection-episode';
+        const main = document.createElement('div');
+        main.className = 'detail-collection-main';
+        const isCurrent =
+          currentCanonicalUrl !== null &&
+          episode.canonicalUrl === currentCanonicalUrl;
+        const existing =
+          isCurrent || !episode.canonicalUrl
+            ? undefined
+            : tasks.find((task) => task.canonicalUrl === episode.canonicalUrl);
+        const creatable =
+          episode.valid &&
+          episode.page !== null &&
+          episode.canonicalUrl !== null &&
+          !isCurrent &&
+          !existing;
+        const bvidNode = document.createElement('span');
+        bvidNode.className = 'detail-collection-episode-bvid';
+        bvidNode.textContent = episode.bvid;
+        const titleNode = document.createElement('span');
+        titleNode.dataset.testid = `detail-collection-episode-title-${episode.bvid}-p${pageToken}`;
+        titleNode.className = 'detail-collection-episode-title';
+        titleNode.textContent = episode.title;
+        titleNode.title = episode.title;
+        const durationNode = document.createElement('span');
+        durationNode.className = 'detail-collection-episode-duration';
+        durationNode.textContent = formatDuration(episode.durationSeconds);
+        if (creatable) {
+          const checkboxId = `${idPrefix}-collection-check-${episode.bvid}-p${pageToken}-${sectionIndex}-${episodeIndex}`;
+          const selectLabel = document.createElement('label');
+          selectLabel.className = 'detail-collection-select';
+          selectLabel.htmlFor = checkboxId;
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.className = 'detail-collection-checkbox';
+          checkbox.id = checkboxId;
+          checkbox.dataset.testid = `detail-collection-checkbox-${episode.bvid}-p${pageToken}`;
+          checkbox.checked = selectedCollectionKeys.has(episode.key);
+          checkbox.disabled = anyPending;
+          checkbox.setAttribute(
+            'aria-label',
+            `选择 ${episode.bvid} P${pageToken}`,
+          );
+          checkbox.addEventListener('change', () => {
+            if (
+              closed ||
+              activeTaskId !== taskId ||
+              collectionOperationInFlight()
+            ) {
+              checkbox.checked = selectedCollectionKeys.has(episode.key);
+              return;
+            }
+            if (checkbox.checked) {
+              selectedCollectionKeys.add(episode.key);
+            } else {
+              selectedCollectionKeys.delete(episode.key);
+            }
+            for (const node of checkboxByKey.get(episode.key) ?? []) {
+              node.checked = selectedCollectionKeys.has(episode.key);
+            }
+            refreshBatchBar();
+          });
+          const existingBoxes = checkboxByKey.get(episode.key) ?? [];
+          existingBoxes.push(checkbox);
+          checkboxByKey.set(episode.key, existingBoxes);
+          selectLabel.append(checkbox);
+          main.append(selectLabel, bvidNode, titleNode, durationNode);
+        } else {
+          main.append(bvidNode, titleNode, durationNode);
+        }
+        const actions = document.createElement('div');
+        actions.className = 'detail-collection-actions';
+        if (isCurrent) {
+          const current = document.createElement('span');
+          current.dataset.testid = `detail-collection-current-${episode.bvid}-p${pageToken}`;
+          current.className =
+            'detail-collection-badge detail-collection-badge-current';
+          current.textContent = '当前';
+          actions.append(current);
+        } else if (existing) {
+          const badge = document.createElement('span');
+          badge.dataset.testid = `detail-collection-existing-${episode.bvid}-p${pageToken}`;
+          badge.className = 'detail-collection-badge';
+          badge.textContent = '已有任务';
+          const open = document.createElement('button');
+          open.type = 'button';
+          open.dataset.testid = `detail-collection-open-${episode.bvid}-p${pageToken}`;
+          open.className = 'detail-collection-action';
+          open.textContent = '打开任务';
+          open.disabled = anyPending;
+          open.addEventListener('click', () => {
+            if (collectionOperationInFlight()) {
+              return;
+            }
+            openTask(existing.id);
+          });
+          actions.append(badge, open);
+        } else if (!creatable) {
+          const create = document.createElement('button');
+          create.type = 'button';
+          create.dataset.testid = `detail-collection-create-${episode.bvid}-p${pageToken}`;
+          create.className = 'detail-collection-action';
+          create.textContent = '创建任务';
+          create.disabled = true;
+          actions.append(create);
+        } else {
+          const creating =
+            singleCollectionAction?.taskId === taskId &&
+            singleCollectionAction.key === episode.key;
+          const create = document.createElement('button');
+          create.type = 'button';
+          create.dataset.testid = `detail-collection-create-${episode.bvid}-p${pageToken}`;
+          create.className = 'detail-collection-action';
+          create.textContent = creating ? '创建中…' : '创建任务';
+          create.disabled = anyPending;
+          create.addEventListener('click', () => {
+            if (collectionOperationInFlight() || activeTaskId !== taskId) {
+              return;
+            }
+            startSingleCollectionCreate(taskId, episode);
+          });
+          actions.append(create);
+        }
+        item.append(main, actions);
+        list.append(item);
+      });
+      sectionNode.append(list);
+      sectionsWrap.append(sectionNode);
+    });
+
+    batchBar.append(selectedCount, batchSubmit);
+    section.append(sectionsWrap, batchBar);
+    refreshBatchBar();
+
+    if (collectionResultsTaskId === taskId && collectionResults.length > 0) {
+      const results = document.createElement('ul');
+      results.dataset.testid = 'detail-collection-results';
+      results.className = 'detail-collection-results';
+      for (const item of collectionResults) {
+        const entry = document.createElement('li');
+        entry.dataset.testid = `detail-collection-result-${item.bvid}-p${item.page}`;
+        entry.dataset.status = item.status;
+        entry.className =
+          item.status === 'failed'
+            ? 'detail-collection-result detail-collection-result-failed'
+            : 'detail-collection-result';
+        if (item.status === 'failed') {
+          const message = typeof item.message === 'string' ? item.message : '';
+          entry.textContent = `${item.bvid} P${item.page} 创建失败: ${item.code}${message ? ` ${message}` : ''}`;
+        } else if (item.status === 'created') {
+          entry.textContent = `${item.bvid} P${item.page} 已创建`;
+        } else {
+          entry.textContent = `${item.bvid} P${item.page} 已复用已有任务`;
+        }
+        results.append(entry);
+      }
+      section.append(results);
+    }
+    return section;
+  }
+
+  function upsertTaskSummary(task: TaskSummary): void {
+    const index = tasks.findIndex((entry) => entry.id === task.id);
+    if (index >= 0) {
+      tasks[index] = task;
+    } else {
+      tasks.unshift(task);
+    }
+  }
+
   function rerenderCurrentDetail(taskId: string | null = activeTaskId): void {
     if (closed || taskId === null || activeTaskId !== taskId) {
       return;
@@ -1839,9 +2495,242 @@ export function renderTaskPanel(
   function beginManualRefresh(taskId: string): void {
     metadataRefreshingTaskId = taskId;
     metadataPollingPaused = false;
-    partFetchByTaskId.set(taskId, 'loading');
+    detailFetchByTaskId.set(taskId, 'loading');
     rerenderCurrentDetail(taskId);
     void callRefreshMetadata(taskId);
+  }
+
+  function startSingleCollectionCreate(
+    taskId: string,
+    episode: CollectionEpisodeView,
+  ): void {
+    if (
+      closed ||
+      collectionOperationInFlight() ||
+      !episode.valid ||
+      episode.page === null ||
+      !episode.canonicalUrl ||
+      !BVID_PATTERN.test(episode.bvid)
+    ) {
+      return;
+    }
+    const epoch = stateEpoch;
+    const token = (singleCollectionRequestToken += 1);
+    singleCollectionAction = { taskId, key: episode.key, token };
+    errorRegion.textContent = '';
+    rerenderCurrentDetail(taskId);
+    void api
+      .createPart(episode.canonicalUrl, episode.page)
+      .then((result) => {
+        if (closed || singleCollectionAction?.token !== token) {
+          return;
+        }
+        singleCollectionAction = null;
+        const sameTask =
+          activeTaskId === taskId &&
+          stateEpoch === epoch &&
+          !deletedTaskIds.has(taskId);
+        if (!result.ok) {
+          if (sameTask) {
+            errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+            if (result.code === 'ROOT_UNAVAILABLE') {
+              showRootUnavailable(result.message);
+            }
+            rerenderCurrentDetail(taskId);
+          } else {
+            rerenderCurrentDetail();
+          }
+          return;
+        }
+        upsertTaskSummary(result.task);
+        renderTasks();
+        if (sameTask) {
+          if (activeTaskId === result.task.id) {
+            void loadDetail(result.task.id);
+          } else {
+            openTask(result.task.id);
+          }
+        } else {
+          rerenderCurrentDetail();
+        }
+        void refreshList();
+      })
+      .catch((error) => {
+        if (closed || singleCollectionAction?.token !== token) {
+          return;
+        }
+        singleCollectionAction = null;
+        const sameTask =
+          activeTaskId === taskId &&
+          stateEpoch === epoch &&
+          !deletedTaskIds.has(taskId);
+        if (sameTask) {
+          errorRegion.textContent = `创建任务失败: ${(error as Error).message}`;
+          rerenderCurrentDetail(taskId);
+        } else {
+          rerenderCurrentDetail();
+        }
+      });
+  }
+
+  function startCollectionBatchCreate(
+    taskId: string,
+    targets: Array<{ key: string; bvid: string; page: number }>,
+  ): void {
+    if (closed || collectionOperationInFlight()) {
+      return;
+    }
+    const seen = new Set<string>();
+    const apiTargets: CollectionEpisodeTarget[] = [];
+    for (const target of targets) {
+      if (
+        !BVID_PATTERN.test(target.bvid) ||
+        !Number.isSafeInteger(target.page) ||
+        target.page <= 0
+      ) {
+        continue;
+      }
+      const key = `${target.bvid}?p=${target.page}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      apiTargets.push({ bvid: target.bvid, page: target.page });
+    }
+    if (apiTargets.length === 0) {
+      return;
+    }
+    const token = (collectionRequestToken += 1);
+    const epoch = stateEpoch;
+    collectionSubmission = { taskId, token, epoch };
+    errorRegion.textContent = '';
+    rerenderCurrentDetail(taskId);
+    void api
+      .createCollectionEpisodes(apiTargets)
+      .then((result) => {
+        if (closed) {
+          return;
+        }
+        const matches = collectionSubmission?.token === token;
+        if (matches) {
+          collectionSubmission = null;
+        }
+        const sameTask =
+          matches &&
+          activeTaskId === taskId &&
+          stateEpoch === epoch &&
+          !deletedTaskIds.has(taskId) &&
+          currentDetail?.taskId === taskId;
+        if (!result.ok) {
+          if (sameTask) {
+            errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+            if (result.code === 'ROOT_UNAVAILABLE') {
+              showRootUnavailable(result.message);
+            }
+            rerenderCurrentDetail(taskId);
+          } else if (matches) {
+            rerenderCurrentDetail();
+            void refreshList();
+          }
+          return;
+        }
+        if (sameTask) {
+          collectionResults = result.results;
+          collectionResultsTaskId = taskId;
+          for (const item of result.results) {
+            const key = `${item.bvid}?p=${item.page}`;
+            if (item.status === 'failed') {
+              selectedCollectionKeys.add(key);
+            } else {
+              selectedCollectionKeys.delete(key);
+            }
+          }
+          let listChanged = false;
+          for (const item of result.results) {
+            if (item.status !== 'failed') {
+              const existingIndex = tasks.findIndex(
+                (task) => task.id === item.task.id,
+              );
+              if (existingIndex >= 0) {
+                tasks[existingIndex] = item.task;
+              } else {
+                tasks.unshift(item.task);
+                listChanged = true;
+              }
+            }
+          }
+          if (listChanged) {
+            renderTasks();
+          }
+          const rootFailure = result.results.find(
+            (item) =>
+              item.status === 'failed' && item.code === 'ROOT_UNAVAILABLE',
+          );
+          let rootFailureMessage: string | undefined;
+          let hasRootFailure = false;
+          if (rootFailure && rootFailure.status === 'failed') {
+            hasRootFailure = true;
+            rootFailureMessage = rootFailure.message;
+            showRootUnavailable(rootFailure.message);
+          }
+          rerenderCurrentDetail(taskId);
+          void refreshList().then(() => {
+            if (closed) {
+              return;
+            }
+            if (
+              activeTaskId === taskId &&
+              currentDetail?.taskId === taskId &&
+              stateEpoch === epoch &&
+              !deletedTaskIds.has(taskId)
+            ) {
+              if (hasRootFailure) {
+                showRootUnavailable(rootFailureMessage);
+              }
+              rerenderCurrentDetail(taskId);
+            }
+          });
+          return;
+        }
+        if (matches) {
+          rerenderCurrentDetail();
+        }
+        void refreshList().then(() => {
+          if (closed) {
+            return;
+          }
+          if (
+            activeTaskId === taskId &&
+            currentDetail?.taskId === taskId &&
+            stateEpoch === epoch &&
+            !deletedTaskIds.has(taskId)
+          ) {
+            rerenderCurrentDetail(taskId);
+          }
+        });
+      })
+      .catch((error) => {
+        if (closed) {
+          return;
+        }
+        const matches = collectionSubmission?.token === token;
+        if (matches) {
+          collectionSubmission = null;
+        }
+        const sameTask =
+          matches &&
+          activeTaskId === taskId &&
+          stateEpoch === epoch &&
+          !deletedTaskIds.has(taskId) &&
+          currentDetail?.taskId === taskId;
+        if (sameTask) {
+          errorRegion.textContent = `批量创建失败: ${(error as Error).message}`;
+          rerenderCurrentDetail(taskId);
+        } else if (matches) {
+          rerenderCurrentDetail();
+          void refreshList();
+        }
+      });
   }
 
   function startSinglePartCreate(
@@ -2072,7 +2961,7 @@ export function renderTaskPanel(
           deletedTaskIds.has(taskId) ||
           (!result.ok && result.code === 'TASK_NOT_FOUND');
         if (deleted) {
-          partFetchByTaskId.delete(taskId);
+          detailFetchByTaskId.delete(taskId);
           if (!deletedTaskIds.has(taskId)) {
             removeTaskAfterDelete(taskId);
           }
@@ -2081,7 +2970,7 @@ export function renderTaskPanel(
         }
         // Keep the part area in a failed state unless the reloaded detail
         // carries valid pages, which the render path will prefer and clear.
-        partFetchByTaskId.set(taskId, 'failed');
+        detailFetchByTaskId.set(taskId, 'failed');
         if (!result.ok && result.code === 'ROOT_UNAVAILABLE') {
           if (activeTaskId === taskId) {
             showRootUnavailable(result.message);
@@ -2116,11 +3005,11 @@ export function renderTaskPanel(
           metadataRefreshingTaskId = null;
         }
         if (deletedTaskIds.has(taskId)) {
-          partFetchByTaskId.delete(taskId);
+          detailFetchByTaskId.delete(taskId);
           void refreshList();
           return;
         }
-        partFetchByTaskId.set(taskId, 'failed');
+        detailFetchByTaskId.set(taskId, 'failed');
         if (automatic) {
           if (activeTaskId === taskId) {
             rerenderCurrentDetail(taskId);
@@ -2170,8 +3059,17 @@ export function renderTaskPanel(
       detailVideoTitleLine.textContent = `视频：${parentTitle}`;
       detailVideoTitleLine.title = parentTitle;
     }
-    const partArea = resolvePartArea(taskId, detail);
-    const metadataCard = buildMetadataCard(taskId, detail, summary, partArea);
+    const { partArea, collectionArea, autoFetch } = resolveDetailAreas(
+      taskId,
+      detail,
+    );
+    const metadataCard = buildMetadataCard(
+      taskId,
+      detail,
+      summary,
+      partArea,
+      collectionArea,
+    );
     const heading = document.createElement('h2');
     heading.textContent = '任务阶段';
     const stages = document.createElement('ul');
@@ -2376,7 +3274,7 @@ export function renderTaskPanel(
       ...extraNodes,
     );
     schedulePolling(detail.stages);
-    if (partArea.autoFetch) {
+    if (autoFetch) {
       callRefreshMetadata(taskId, { automatic: true });
     }
   }
@@ -2668,6 +3566,7 @@ export function renderTaskPanel(
     if (activeTaskId !== taskId) {
       expandedDescriptionTaskId = null;
       clearPartSelectionAndResults();
+      clearCollectionSelectionAndResults();
     }
     resetActionState();
     activeTaskId = taskId;
@@ -2929,14 +3828,22 @@ export function renderTaskPanel(
       renderTasks();
       if (activeTaskId !== null) {
         let rerenderParts = pruneSelectedPartsForActiveTask();
-        if (
-          !rerenderParts &&
-          currentDetail?.taskId === activeTaskId &&
-          extractValidPages(currentDetail.detail.metadata).length > 1
-        ) {
-          rerenderParts = true;
+        const collectionPruned = pruneSelectedCollectionForActiveTask();
+        if (!rerenderParts && currentDetail?.taskId === activeTaskId) {
+          if (extractValidPages(currentDetail.detail.metadata).length > 1) {
+            rerenderParts = true;
+          }
+          const collectionState = extractCollectionState(
+            currentDetail.detail.metadata,
+          );
+          if (
+            collectionState.kind === 'ready' &&
+            collectionState.collection.totalEpisodes > 1
+          ) {
+            rerenderParts = true;
+          }
         }
-        if (rerenderParts) {
+        if (rerenderParts || collectionPruned) {
           rerenderCurrentDetail(activeTaskId);
         }
         const summary = tasks.find((task) => task.id === activeTaskId);

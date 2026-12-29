@@ -25,13 +25,13 @@
 
 ## 3. renderer 合集区域与样式（检查点 3）
 
-- [ ] 3.1 合集自动补取状态机、列表展示与单建/打开已有
+- [x] 3.1 合集自动补取状态机、列表展示与单建/打开已有
   - Files: `src/renderer/task-panel.ts`、`src/renderer/styles.css`、`tests/unit/renderer-task-panel.test.ts`、`.viberigor/changes/task-detail-collection-batch/verification.md`
   - Steps: 先写失败测试：默认 `taskMetadata()` 夹具补 `collection: null` 以保持既有打开详情用例不触发自动补取；无有效 `pages` 或旧任务有 `pages` 但缺 `collection` 且元数据非 `failed` 时打开详情只发一次刷新并显示对应加载文案（「正在获取分 P…」/「正在获取合集信息…」），轮询重建不重复请求；成功写回后渲染列表或隐藏，`collection: null`/单集隐藏且不重复自动请求；失败（落盘 `failed`、IPC/根目录错误、成功仍缺数据）显示固定失败提示与「重试」，切任务/重建不自动重试，用户点重试/刷新信息回到 loading；已有 `pages`/`collection` 在刷新失败时保留显示；合集区域在分 P 区域之后，显示合集标题、分区标题、BV/标题/时长、当前/已有/可创建状态，标题纯文本+`title`，单 P/无合集/单集隐藏；打开已有合集任务直接打开不调用创建；单行创建调用 `createPart(canonicalUrl, page)`，成功（含 `created:false`）打开任务，失败留在当前并在 `errorRegion` 显示错误、恢复控件，`ROOT_UNAVAILABLE` 使用根目录恢复入口，非法条目禁用。实现统一 `resolveDetailAreas`、合集读取校验、状态机、列表与操作、样式。记录定向测试、lint/typecheck 结果并提交（检查点 3 子恢复点）。
   - Verify: `npm test -- --run tests/unit/renderer-task-panel.test.ts` 通过；`npm run lint`、`npm run typecheck` 通过。
   - Depends on: 2.1
 
-- [ ] 3.2 合集多选批量创建、逐项结果与轮询/切换隔离
+- [x] 3.2 合集多选批量创建、逐项结果与轮询/切换隔离
   - Files: `src/renderer/task-panel.ts`、`src/renderer/styles.css`、`tests/unit/renderer-task-panel.test.ts`、`tests/unit/renderer-browser-panel.test.ts`（`createCollectionEpisodes` 夹具）、`.viberigor/changes/task-detail-collection-batch/verification.md`
   - Steps: 先写失败测试：`TaskApi.createCollectionEpisodes` 类型与 mock；可创建合集行复选框、已选数量、批量按钮禁用规则（未选/无可用/提交中），提交显示「提交中…」并禁用合集复选框、单建、打开已有、重试与批量按钮；调用 `createCollectionEpisodes(selectedTargets)`，按规范 URL 键去重，逐项展示「<BVID> P<page> 已创建/已复用已有任务/创建失败: code message」，从选择移除 `created`/`reused`、保留 `failed` 供重试，成功后无条件 `refreshList()` 对账并刷新当前详情（新条目变已有任务），整批失败在 `errorRegion` 显示并保留选择/结果；提交期间轮询重建保留选择且不裁剪，非提交时变已有/当前则移出；切换任务清空选择/结果，迟到成功仍刷新全局列表但不覆盖当前任务详情，迟到失败不影响当前；`ROOT_UNAVAILABLE` 使用根目录恢复入口；合集/分区/条目标题/结果含 HTML 时按纯文本渲染；完成窄侧栏限高滚动、标题省略/悬浮与操作区换行样式。记录定向测试、lint/typecheck 并提交（检查点 3 完成恢复点）。
   - Verify: `npm test -- --run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts` 通过；`npm run lint`、`npm run typecheck` 通过。
