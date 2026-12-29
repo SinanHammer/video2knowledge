@@ -281,6 +281,7 @@
   - `results:validateAndComplete(taskId, markdown) -> ValidationResult`
   - `packagePrompt:get(taskId, chunkIndex) -> { ok: true; prompt; chunkId; chunkCount } | { ok: false; code; message }`（只读任务包，错误码 `INVALID_TASK_ID`、`INVALID_CHUNK`、`TASK_NOT_FOUND`、`CHUNK_OUT_OF_RANGE`、`PACKAGE_UNREADABLE`、`ROOT_UNAVAILABLE`）
   - `clipboard:write(text) -> { ok: true } | { ok: false; code; message }`（主进程写系统剪贴板，错误码 `CLIPBOARD_INVALID`、`CLIPBOARD_TOO_LARGE`、`CLIPBOARD_UNAVAILABLE`、`UNTRUSTED_SENDER`）
+  - `browser:injectPrompt(text, clear) -> { ok: true } | { ok: false; code; message }`（仅本地受信 origin；preload 窄方法 `injectPrompt`。先检查浏览器工作区，再校验 `text` 为字符串且 ≤1,000,000 UTF-8 字节与剪贴板依赖（错误码 `CLIPBOARD_INVALID`、`CLIPBOARD_TOO_LARGE`、`CLIPBOARD_UNAVAILABLE`），再在浏览器工作区队列中取当时活跃远端视图，按其当前状态检查未销毁且具备所需编辑方法（否则 `BROWSER_UNAVAILABLE`，不写剪贴板），先写系统剪贴板再 `focus()`、仅 `clear === true` 时 `selectAll()` + `delete()`、最后 `paste()`；工作区把注入与打开/删除入口、清除站点档案队列串行。仅使用 Electron 编辑命令，不执行页面脚本、不读写 DOM、不按 Enter 或自动发送；远端页面不获得该 preload 方法）
 - 主进程按 Electron 安全文档校验 IPC `senderFrame` 的本地 origin，只接受自身打包页面 origin；事件只发给已注册的本地 renderer。
 - `browser:openCustom` 只接受 HTTPS URL；解析后的 hostname 成为 `persist:v1:<hostname>` partition key；拒绝 `file:`、非 HTTPS 和无法解析的 URL；`browser:open`/`browser:openCustom` 不携带 `taskId`，无任务时也可打开预设或自定义入口。
 - `tasks:create` 按 `dedupeKey` 幂等：已有任务返回 `created: false` 并打开已有任务（不新建目录、不改已有任务文件），只有不存在时才创建目录和任务；界面可据此显示“继续已有任务”而非重复下载。无显式 `p` 的多 P 视频先返回待选列表且不创建目录/记录，用户单选后经 `tasks:createPart` 创建；`tasks:createPart` 参数校验后由服务端重新解析 `source` 推导 BVID（短链经 `probe-short-link` 重新校验），沿用 origin 校验、设置装载与 root guard。
