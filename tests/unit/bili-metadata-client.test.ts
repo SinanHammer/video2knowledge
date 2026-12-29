@@ -23,9 +23,7 @@ function validView(dataOverrides: Record<string, unknown> = {}): unknown {
       duration: 120,
       owner: { name: '测试UP' },
       stat: { view: 100, like: 10, danmaku: 5 },
-      pages: [
-        { page: 1, cid: 30000000001, part: '正片', duration: 120 },
-      ],
+      pages: [{ page: 1, cid: 30000000001, part: '正片', duration: 120 }],
       ...dataOverrides,
     },
   };
@@ -105,9 +103,7 @@ describe('bili metadata client', () => {
         durationSeconds: 120,
         stats: { views: 100, likes: 10, danmaku: 5 },
         description: '这是简介',
-        pages: [
-          { episodeNumber: 1, title: '正片', durationSeconds: 120 },
-        ],
+        pages: [{ episodeNumber: 1, title: '正片', durationSeconds: 120 }],
       },
     });
     expect(calls.map((call) => call.url)).toEqual([
@@ -226,17 +222,25 @@ describe('bili metadata client', () => {
     ['non-array pages', { pages: 'not-array' }],
     ['empty pages', { pages: [] }],
     ['non-object page entry', { pages: ['bad'] }],
-    ['duplicate page number', { pages: [
-      { page: 1, cid: 111, duration: 10 },
-      { page: 1, cid: 222, duration: 20 },
-    ] }],
+    [
+      'duplicate page number',
+      {
+        pages: [
+          { page: 1, cid: 111, duration: 10 },
+          { page: 1, cid: 222, duration: 20 },
+        ],
+      },
+    ],
     ['zero page number', { pages: [{ page: 0, cid: 111, duration: 10 }] }],
     ['string cid', { pages: [{ page: 1, cid: '111', duration: 10 }] }],
     ['zero cid', { pages: [{ page: 1, cid: 0, duration: 10 }] }],
-    ['zero page duration with zero fallback', {
-      duration: 0,
-      pages: [{ page: 1, cid: 111, duration: 0 }],
-    }],
+    [
+      'zero page duration with zero fallback',
+      {
+        duration: 0,
+        pages: [{ page: 1, cid: 111, duration: 0 }],
+      },
+    ],
     ['blank title', { title: '   ' }],
   ])(
     'returns METADATA_FETCH_FAILED for invalid view payload: %s',

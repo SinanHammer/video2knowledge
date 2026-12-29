@@ -449,7 +449,8 @@ export class TaskStore {
         const code = (error as NodeJS.ErrnoException).code;
         return {
           ok: false,
-          code: code === 'ENOENT' ? 'ROOT_UNAVAILABLE' : 'TASK_DIRECTORY_FAILED',
+          code:
+            code === 'ENOENT' ? 'ROOT_UNAVAILABLE' : 'TASK_DIRECTORY_FAILED',
           message: (error as Error).message,
         };
       }

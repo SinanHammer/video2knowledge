@@ -337,10 +337,7 @@ describe('TaskStore', () => {
     const renameSpy = vi
       .spyOn(fsPromises, 'rename')
       .mockImplementation(async (from, to) => {
-        if (
-          failOnce &&
-          String(to).replace(/\\/g, '/').endsWith('/task.json')
-        ) {
+        if (failOnce && String(to).replace(/\\/g, '/').endsWith('/task.json')) {
           failOnce = false;
           throw new Error('simulated task write failure');
         }

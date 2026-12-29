@@ -1653,8 +1653,7 @@ describe('task orchestration', () => {
     });
 
     it('keeps an existing short-link part task record unchanged and unqueued on reuse', async () => {
-      const originalInput =
-        'https://www.bilibili.com/video/BV98765432109?p=2';
+      const originalInput = 'https://www.bilibili.com/video/BV98765432109?p=2';
       const seeded = await tasks.createTask(originalInput);
       if (!seeded.ok) {
         return;
@@ -2038,10 +2037,7 @@ describe('task orchestration', () => {
         [5, 'reused'],
       ]);
       const [retry2, , , retry5] = retry.results;
-      if (
-        retry2?.status === 'failed' ||
-        retry5?.status === 'failed'
-      ) {
+      if (retry2?.status === 'failed' || retry5?.status === 'failed') {
         return;
       }
       if (retry2 && retry5) {
@@ -2129,7 +2125,10 @@ describe('task orchestration', () => {
         'https://www.bilibili.com/video/BV12345678901?p=2',
       ]);
       expect(
-        await fs.readFile(path.join(taskRoot, created.task.id, 'task.json'), 'utf8'),
+        await fs.readFile(
+          path.join(taskRoot, created.task.id, 'task.json'),
+          'utf8',
+        ),
       ).toContain('BV12345678901');
       expect(
         requests.some(
@@ -2967,7 +2966,9 @@ describe('task orchestration', () => {
       ],
       [
         'non-positive episode number',
-        { pages: [{ episodeNumber: 0, title: '第一讲', durationSeconds: 100 }] },
+        {
+          pages: [{ episodeNumber: 0, title: '第一讲', durationSeconds: 100 }],
+        },
       ],
       [
         'non-integer episode number',
@@ -2992,9 +2993,7 @@ describe('task orchestration', () => {
       [
         'negative page duration',
         {
-          pages: [
-            { episodeNumber: 1, title: '第一讲', durationSeconds: -1 },
-          ],
+          pages: [{ episodeNumber: 1, title: '第一讲', durationSeconds: -1 }],
         },
       ],
       [
@@ -3623,7 +3622,9 @@ describe('task orchestration', () => {
         return originalGetTask(taskId);
       });
 
-      orchestration.scheduleMetadataBackfill([{ id: b.id, metadata: undefined }]);
+      orchestration.scheduleMetadataBackfill([
+        { id: b.id, metadata: undefined },
+      ]);
       await gateEntered;
       const manual = orchestration.refreshMetadata(b.id);
       await tick(10);

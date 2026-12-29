@@ -309,9 +309,7 @@ function isValidMetadataPages(value: unknown): value is VideoPartOption[] {
   return true;
 }
 
-function cloneMetadataPages(
-  pages: VideoPartOption[],
-): VideoPartOption[] {
+function cloneMetadataPages(pages: VideoPartOption[]): VideoPartOption[] {
   return pages.map((page) => ({ ...page }));
 }
 
@@ -390,9 +388,7 @@ function buildFailedMetadata(
       ...previous,
       tags: [...previous.tags],
       stats: previous.stats ? { ...previous.stats } : null,
-      ...(previous.pages
-        ? { pages: cloneMetadataPages(previous.pages) }
-        : {}),
+      ...(previous.pages ? { pages: cloneMetadataPages(previous.pages) } : {}),
       status: 'failed',
       lastAttemptAt: now,
       errorCode: 'METADATA_FETCH_FAILED',

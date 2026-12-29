@@ -293,9 +293,11 @@ describe('local IPC security', () => {
     await api.createPart('BV12345678901', 2);
     expect(invoke).toHaveBeenCalledWith('tasks:createPart', 'BV12345678901', 2);
     await api.createParts('BV12345678901', [2, 5]);
-    expect(invoke).toHaveBeenCalledWith('tasks:createParts', 'BV12345678901', [
-      2, 5,
-    ]);
+    expect(invoke).toHaveBeenCalledWith(
+      'tasks:createParts',
+      'BV12345678901',
+      [2, 5],
+    );
     await api.injectPrompt('# 提示词', true);
     expect(invoke).toHaveBeenCalledWith(
       'browser:injectPrompt',
@@ -975,7 +977,11 @@ describe('local IPC security', () => {
     });
     await expect(
       createParts?.listener(event, 'BV12345678901', [2, 3]),
-    ).resolves.toEqual({ ok: false, code: 'INVALID_BVID', message: 'bad bvid' });
+    ).resolves.toEqual({
+      ok: false,
+      code: 'INVALID_BVID',
+      message: 'bad bvid',
+    });
     spy.mockRestore();
 
     await rm(path.join(setup.directory, 'settings.json'), { force: true });

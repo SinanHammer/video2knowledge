@@ -65,9 +65,7 @@ describe('download contracts', () => {
         durationSeconds: 120,
         stats: { views: 1, likes: 2, danmaku: 3 },
         description: '简介',
-        pages: [
-          { episodeNumber: 1, title: '正片', durationSeconds: 120 },
-        ],
+        pages: [{ episodeNumber: 1, title: '正片', durationSeconds: 120 }],
       },
     };
     expect(request.kind).toBe('fetch-metadata');
