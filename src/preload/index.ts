@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { BrowserState } from '../shared/browser-schema.js';
+import type { CollectionEpisodeTarget } from '../shared/task-contracts.js';
 
 const BROWSER_STATE_CHANNEL = 'browser:state';
 
@@ -30,6 +31,8 @@ export function createPreloadApi(ipc: IpcRendererLike) {
       ipc.invoke('tasks:createPart', source, episodeNumber),
     createParts: (bvid: string, episodeNumbers: number[]) =>
       ipc.invoke('tasks:createParts', bvid, episodeNumbers),
+    createCollectionEpisodes: (episodes: CollectionEpisodeTarget[]) =>
+      ipc.invoke('tasks:createCollectionEpisodes', episodes),
     listTasks: () => ipc.invoke('tasks:list'),
     getTask: (taskId: string) => ipc.invoke('tasks:get', taskId),
     retryTask: (

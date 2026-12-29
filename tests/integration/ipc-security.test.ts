@@ -206,6 +206,7 @@ describe('local IPC security', () => {
       'settings:repairCorrupt',
       'tasks:cancelStage',
       'tasks:create',
+      'tasks:createCollectionEpisodes',
       'tasks:createPart',
       'tasks:createParts',
       'tasks:delete',
@@ -247,6 +248,7 @@ describe('local IPC security', () => {
       'chooseTaskRoot',
       'clearBrowserProfile',
       'copyToClipboard',
+      'createCollectionEpisodes',
       'createPart',
       'createParts',
       'createTask',
@@ -292,6 +294,10 @@ describe('local IPC security', () => {
     expect(invoke).toHaveBeenCalledWith('tasks:refreshMetadata', 't1');
     await api.createPart('BV12345678901', 2);
     expect(invoke).toHaveBeenCalledWith('tasks:createPart', 'BV12345678901', 2);
+    await api.createCollectionEpisodes([{ bvid: 'BV12345678901', page: 2 }]);
+    expect(invoke).toHaveBeenCalledWith('tasks:createCollectionEpisodes', [
+      { bvid: 'BV12345678901', page: 2 },
+    ]);
     await api.createParts('BV12345678901', [2, 5]);
     expect(invoke).toHaveBeenCalledWith(
       'tasks:createParts',
@@ -325,6 +331,7 @@ describe('local IPC security', () => {
       'settings:repairCorrupt',
       'settings:archiveFutureVersion',
       'tasks:create',
+      'tasks:createCollectionEpisodes',
       'tasks:createPart',
       'tasks:createParts',
       'tasks:list',
@@ -355,6 +362,7 @@ describe('local IPC security', () => {
     ]);
     await api.createTask('BV12345678901');
     await api.createPart('BV12345678901', 2);
+    await api.createCollectionEpisodes([{ bvid: 'BV12345678901', page: 2 }]);
     await api.createParts('BV12345678901', [2]);
     await api.listTasks();
     await api.getTask('t1');
@@ -391,7 +399,7 @@ describe('local IPC security', () => {
     for (const [channel] of invoke.mock.calls) {
       expect(allowed.has(channel)).toBe(true);
     }
-    expect(invoke).toHaveBeenCalledTimes(32);
+    expect(invoke).toHaveBeenCalledTimes(33);
   });
 
   it('rejects login channels from a remote sender and reports unavailable without a runner', async () => {
@@ -999,6 +1007,256 @@ describe('local IPC security', () => {
     });
     await expect(
       createParts?.listener(event, 'BV12345678901', [2]),
+    ).resolves.toEqual(rootFailure);
+  });
+
+  it('guards tasks:createCollectionEpisodes by origin and arguments and returns ordered per-episode summaries', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const event = { senderFrame: { origin: 'app://video2knowledge' } };
+    const remote = { senderFrame: { origin: 'https://chat.deepseek.com' } };
+    const createEpisodes = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:createCollectionEpisodes',
+    );
+    expect(createEpisodes).toBeDefined();
+
+    await expect(
+      createEpisodes?.listener(remote, [{ bvid: 'BV1CQt365EzW', page: 1 }]),
+    ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
+    for (const targets of ['bad', 2, null, undefined, {}, []]) {
+      await expect(
+        createEpisodes?.listener(event, targets),
+      ).resolves.toMatchObject({ ok: false, code: 'INVALID_BVID' });
+    }
+    for (const entry of [
+      null,
+      123,
+      'x',
+      [],
+      {},
+      { page: 1 },
+      { bvid: 'bad', page: 1 },
+      { bvid: 'BV1CQt365EzW?p=1', page: 1 },
+      { bvid: 123, page: 1 },
+    ]) {
+      await expect(
+        createEpisodes?.listener(event, [entry]),
+      ).resolves.toMatchObject({ ok: false, code: 'INVALID_BVID' });
+    }
+    for (const page of [
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.MAX_SAFE_INTEGER + 1,
+      '2',
+      undefined,
+      null,
+    ]) {
+      await expect(
+        createEpisodes?.listener(event, [{ bvid: 'BV1CQt365EzW', page }]),
+      ).resolves.toMatchObject({ ok: false, code: 'INVALID_EPISODE' });
+    }
+    expect(setup.jobRequests).toHaveLength(0);
+    expect((await setup.taskStore.listTasks()).tasks).toEqual([]);
+
+    const seeded = await setup.taskStore.createTask(
+      'https://www.bilibili.com/video/BV1kybV6DE47?p=2',
+    );
+    expect(seeded.ok).toBe(true);
+    if (!seeded.ok) {
+      return;
+    }
+    const seededFile = path.join(
+      setup.directory,
+      'tasks',
+      seeded.task.id,
+      'task.json',
+    );
+    const seededBefore = await readFile(seededFile, 'utf8');
+
+    const response = (await createEpisodes?.listener(event, [
+      { bvid: 'BV1CQt365EzW', page: 1 },
+      { bvid: 'BV1kybV6DE47', page: 2 },
+      { bvid: 'BV1CQt365EzW', page: 1 },
+      { bvid: 'BV1pb8o6yE8f', page: 3 },
+    ])) as { ok?: boolean; results?: Array<Record<string, unknown>> } | null;
+    expect(response?.ok).toBe(true);
+    const results = response?.results ?? [];
+    expect(
+      results.map((entry) => [entry.bvid, entry.page, entry.status]),
+    ).toEqual([
+      ['BV1CQt365EzW', 1, 'created'],
+      ['BV1kybV6DE47', 2, 'reused'],
+      ['BV1pb8o6yE8f', 3, 'created'],
+    ]);
+    expect(results[1]).toMatchObject({
+      bvid: 'BV1kybV6DE47',
+      page: 2,
+      status: 'reused',
+      task: {
+        id: seeded.task.id,
+        canonicalUrl: 'https://www.bilibili.com/video/BV1kybV6DE47?p=2',
+        bvid: 'BV1kybV6DE47',
+        episodeNumber: 2,
+      },
+    });
+    for (const entry of results) {
+      const task = entry.task as Record<string, unknown>;
+      expect(task).not.toHaveProperty('source');
+      expect(task).not.toHaveProperty('stages');
+    }
+    const created1 = results[0]?.task as { id: string };
+    const stored1 = await setup.taskStore.getTask(created1.id);
+    expect(stored1?.source.input).toBe(
+      'https://www.bilibili.com/video/BV1CQt365EzW?p=1',
+    );
+    await setup.orchestration.settle();
+    expect(
+      setup.jobRequests
+        .map((request) => (request as { canonicalUrl?: string }).canonicalUrl)
+        .sort(),
+    ).toEqual([
+      'https://www.bilibili.com/video/BV1CQt365EzW?p=1',
+      'https://www.bilibili.com/video/BV1pb8o6yE8f?p=3',
+    ]);
+    expect(await readFile(seededFile, 'utf8')).toBe(seededBefore);
+
+    const { getDownloadError } =
+      await import('../../src/shared/download-contracts.js');
+    const rootMessage = getDownloadError('ROOT_UNAVAILABLE')!.message;
+    const rootFailure = {
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+      message: rootMessage,
+    };
+    const spy = vi
+      .spyOn(setup.orchestration, 'createLocalTaskCollectionEpisodes')
+      .mockResolvedValueOnce({
+        ok: true,
+        results: [
+          {
+            bvid: 'BV1CQt365EzW',
+            page: 1,
+            status: 'created',
+            task: seeded.task,
+          },
+          {
+            bvid: 'BV1kybV6DE47',
+            page: 2,
+            status: 'failed',
+            code: 'TASK_DIRECTORY_FAILED',
+            message: 'directory failed',
+          },
+          {
+            bvid: 'BV1pb8o6yE8f',
+            page: 3,
+            status: 'failed',
+            code: 'ROOT_UNAVAILABLE',
+            message: 'raw enoent',
+          },
+          {
+            bvid: 'BV1Other000001',
+            page: 4,
+            status: 'failed',
+            code: 'INVALID_EPISODE',
+            message: 'kept',
+          },
+        ],
+      });
+    const normalized = await createEpisodes?.listener(event, [
+      { bvid: 'BV1CQt365EzW', page: 1 },
+    ]);
+    expect(normalized).toEqual({
+      ok: true,
+      results: [
+        {
+          bvid: 'BV1CQt365EzW',
+          page: 1,
+          status: 'created',
+          task: expect.objectContaining({
+            id: seeded.task.id,
+            canonicalUrl: 'https://www.bilibili.com/video/BV1kybV6DE47?p=2',
+            bvid: 'BV1kybV6DE47',
+            episodeNumber: 2,
+          }),
+        },
+        {
+          bvid: 'BV1kybV6DE47',
+          page: 2,
+          status: 'failed',
+          code: 'ROOT_UNAVAILABLE',
+          message: rootMessage,
+        },
+        {
+          bvid: 'BV1pb8o6yE8f',
+          page: 3,
+          status: 'failed',
+          code: 'ROOT_UNAVAILABLE',
+          message: rootMessage,
+        },
+        {
+          bvid: 'BV1Other000001',
+          page: 4,
+          status: 'failed',
+          code: 'INVALID_EPISODE',
+          message: 'kept',
+        },
+      ],
+    });
+    const normalizedResults = normalized as {
+      results: Array<{ task?: Record<string, unknown> }>;
+    };
+    expect(normalizedResults.results[0]?.task).not.toHaveProperty('source');
+    expect(normalizedResults.results[0]?.task).not.toHaveProperty('stages');
+
+    spy.mockResolvedValueOnce({
+      ok: false,
+      code: 'TASK_DIRECTORY_FAILED',
+      message: 'top failure',
+    });
+    await expect(
+      createEpisodes?.listener(event, [{ bvid: 'BV1CQt365EzW', page: 1 }]),
+    ).resolves.toEqual(rootFailure);
+    spy.mockResolvedValueOnce({
+      ok: false,
+      code: 'ROOT_UNAVAILABLE',
+      message: 'raw top',
+    });
+    await expect(
+      createEpisodes?.listener(event, [{ bvid: 'BV1CQt365EzW', page: 1 }]),
+    ).resolves.toEqual(rootFailure);
+    spy.mockResolvedValueOnce({
+      ok: false,
+      code: 'INVALID_BVID',
+      message: 'bad target',
+    });
+    await expect(
+      createEpisodes?.listener(event, [{ bvid: 'BV1CQt365EzW', page: 1 }]),
+    ).resolves.toEqual({
+      ok: false,
+      code: 'INVALID_BVID',
+      message: 'bad target',
+    });
+    spy.mockRestore();
+
+    await rm(path.join(setup.directory, 'settings.json'), { force: true });
+    await expect(
+      createEpisodes?.listener(event, [{ bvid: 'BV1CQt365EzW', page: 1 }]),
+    ).resolves.toEqual({
+      ok: false,
+      code: 'SETTINGS_MISSING',
+      message: '尚未选择任务根目录。',
+    });
+    await setup.settingsStore.saveTaskRoot(path.join(setup.directory, 'tasks'));
+    await rm(path.join(setup.directory, 'tasks'), {
+      recursive: true,
+      force: true,
+    });
+    await expect(
+      createEpisodes?.listener(event, [{ bvid: 'BV1CQt365EzW', page: 1 }]),
     ).resolves.toEqual(rootFailure);
   });
 

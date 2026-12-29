@@ -2278,6 +2278,395 @@ describe('task orchestration', () => {
     });
   });
 
+  describe('collection episode batch creation', () => {
+    it('validates targets before touching the store or queue', async () => {
+      const createSpy = vi.spyOn(tasks, 'createTask');
+      let jobCalls = 0;
+      const orchestration = createOrchestration(async () => {
+        jobCalls += 1;
+        throw new Error('must not run');
+      });
+      for (const targets of [null, undefined, 'bad', 2, {}, []]) {
+        await expect(
+          orchestration.createLocalTaskCollectionEpisodes(targets as never),
+        ).resolves.toMatchObject({ ok: false, code: 'INVALID_BVID' });
+      }
+      const invalidEntries: Array<[unknown, string]> = [
+        ['bad', 'INVALID_BVID'],
+        [null, 'INVALID_BVID'],
+        [123, 'INVALID_BVID'],
+        [[], 'INVALID_BVID'],
+        [{ bvid: 'bad', page: 1 }, 'INVALID_BVID'],
+        [{ bvid: 'BV12345678901?p=1', page: 1 }, 'INVALID_BVID'],
+        [{ bvid: undefined, page: 1 }, 'INVALID_BVID'],
+        [{ page: 1 }, 'INVALID_BVID'],
+        [{ bvid: 'BV12345678901', page: 0 }, 'INVALID_EPISODE'],
+        [{ bvid: 'BV12345678901', page: -1 }, 'INVALID_EPISODE'],
+        [{ bvid: 'BV12345678901', page: 1.5 }, 'INVALID_EPISODE'],
+        [{ bvid: 'BV12345678901', page: Number.NaN }, 'INVALID_EPISODE'],
+        [
+          { bvid: 'BV12345678901', page: Number.POSITIVE_INFINITY },
+          'INVALID_EPISODE',
+        ],
+        [
+          { bvid: 'BV12345678901', page: Number.MAX_SAFE_INTEGER + 1 },
+          'INVALID_EPISODE',
+        ],
+        [{ bvid: 'BV12345678901', page: '2' }, 'INVALID_EPISODE'],
+        [{ bvid: 'BV12345678901' }, 'INVALID_EPISODE'],
+      ];
+      for (const [entry, code] of invalidEntries) {
+        await expect(
+          orchestration.createLocalTaskCollectionEpisodes([entry as never]),
+        ).resolves.toMatchObject({ ok: false, code });
+      }
+      expect(createSpy).not.toHaveBeenCalled();
+      expect(jobCalls).toBe(0);
+      expect(await fs.readdir(taskRoot)).toEqual([]);
+    });
+
+    it('returns ROOT_UNAVAILABLE before creating any episode when the task root is unavailable', async () => {
+      await fs.rm(taskRoot, { recursive: true, force: true });
+      const createSpy = vi.spyOn(tasks, 'createTask');
+      let jobCalls = 0;
+      const orchestration = createOrchestration(async () => {
+        jobCalls += 1;
+        throw new Error('must not run');
+      });
+      await expect(
+        orchestration.createLocalTaskCollectionEpisodes([
+          { bvid: 'BV1CQt365EzW', page: 1 },
+          { bvid: 'BV1kybV6DE47', page: 2 },
+        ]),
+      ).resolves.toEqual({
+        ok: false,
+        code: 'ROOT_UNAVAILABLE',
+        message: getDownloadError('ROOT_UNAVAILABLE')!.message,
+      });
+      expect(createSpy).not.toHaveBeenCalled();
+      expect(jobCalls).toBe(0);
+      await expect(fs.stat(taskRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('dedupes by canonical URL in first-seen order, reuses existing episodes and queues only new tasks', async () => {
+      const seeded = await tasks.createTask(
+        'https://www.bilibili.com/video/BV1kybV6DE47?p=2',
+      );
+      if (!seeded.ok) {
+        throw new Error('failed to seed collection episode');
+      }
+      const seededFile = path.join(taskRoot, seeded.task.id, 'task.json');
+      const seededBefore = await fs.readFile(seededFile, 'utf8');
+      const requests: Bili23JobRequest[] = [];
+      let active = 0;
+      let maxActive = 0;
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        if (request.kind === 'run-stage') {
+          active += 1;
+          maxActive = Math.max(maxActive, active);
+          await tick(1);
+          active -= 1;
+        }
+        return eventFor(request);
+      });
+
+      const result = await orchestration.createLocalTaskCollectionEpisodes([
+        { bvid: 'BV1CQt365EzW', page: 1 },
+        { bvid: 'BV1kybV6DE47', page: 2 },
+        { bvid: 'BV1CQt365EzW', page: 1 },
+        { bvid: 'BV1pb8o6yE8f', page: 3 },
+        { bvid: 'BV1CQt365EzW', page: 2 },
+      ]);
+      expect(result.ok).toBe(true);
+      if (!result.ok) {
+        return;
+      }
+      expect(
+        result.results.map((entry) => [entry.bvid, entry.page, entry.status]),
+      ).toEqual([
+        ['BV1CQt365EzW', 1, 'created'],
+        ['BV1kybV6DE47', 2, 'reused'],
+        ['BV1pb8o6yE8f', 3, 'created'],
+        ['BV1CQt365EzW', 2, 'created'],
+      ]);
+      const reused = result.results[1]!;
+      expect(reused.status).not.toBe('failed');
+      if (reused.status === 'failed') {
+        return;
+      }
+      expect(reused.task.id).toBe(seeded.task.id);
+      for (const entry of result.results) {
+        expect(entry.status).not.toBe('failed');
+        if (entry.status === 'failed') {
+          return;
+        }
+        const canonicalUrl = `https://www.bilibili.com/video/${entry.bvid}?p=${entry.page}`;
+        expect(entry.task.dedupeKey).toBe(canonicalUrl);
+        expect(entry.task.source.canonicalUrl).toBe(canonicalUrl);
+        expect(entry.task.source.bvid).toBe(entry.bvid);
+        expect(entry.task.source.episodeNumber).toBe(entry.page);
+        if (entry.status === 'created') {
+          expect(entry.task.source.input).toBe(canonicalUrl);
+        }
+      }
+      await orchestration.settle();
+      expect(maxActive).toBe(1);
+      const envJobs = requests
+        .filter(
+          (request) =>
+            request.kind === 'run-stage' && request.stage === 'environment',
+        )
+        .map((request) =>
+          request.kind === 'run-stage' ? request.canonicalUrl : '',
+        );
+      expect([...envJobs].sort()).toEqual([
+        'https://www.bilibili.com/video/BV1CQt365EzW?p=1',
+        'https://www.bilibili.com/video/BV1CQt365EzW?p=2',
+        'https://www.bilibili.com/video/BV1pb8o6yE8f?p=3',
+      ]);
+      expect(await fs.readFile(seededFile, 'utf8')).toBe(seededBefore);
+      expect((await tasks.listTasks()).tasks).toHaveLength(4);
+    });
+
+    it('isolates per-item failures, maps root loss midway and keeps earlier successes', async () => {
+      const requests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        return eventFor(request);
+      });
+      const originalCreate = tasks.createTask.bind(tasks);
+      let rootLost = false;
+      const createSpy = vi
+        .spyOn(tasks, 'createTask')
+        .mockImplementation(async (input, now, target) => {
+          if (target?.episodeNumber === 4) {
+            return {
+              ok: false,
+              code: 'TASK_DIRECTORY_FAILED',
+              message: 'write failed',
+            };
+          }
+          if (target?.episodeNumber === 5) {
+            throw new Error('disk exploded');
+          }
+          if (rootLost) {
+            return {
+              ok: false,
+              code: 'ROOT_UNAVAILABLE',
+              message: 'root offline',
+            };
+          }
+          const result = await originalCreate(input, now, target);
+          if (target?.episodeNumber === 1 && target.bvid === 'BV1CQt365EzW') {
+            rootLost = true;
+          }
+          return result;
+        });
+
+      const first = await orchestration.createLocalTaskCollectionEpisodes([
+        { bvid: 'BV1CQt365EzW', page: 1 },
+        { bvid: 'BV1kybV6DE47', page: 4 },
+        { bvid: 'BV1pb8o6yE8f', page: 5 },
+        { bvid: 'BV1Other000001', page: 6 },
+        { bvid: 'BV1Valid000002', page: 7 },
+      ]);
+      expect(first.ok).toBe(true);
+      if (!first.ok) {
+        return;
+      }
+      expect(
+        first.results.map((entry) => [entry.bvid, entry.page, entry.status]),
+      ).toEqual([
+        ['BV1CQt365EzW', 1, 'created'],
+        ['BV1kybV6DE47', 4, 'failed'],
+        ['BV1pb8o6yE8f', 5, 'failed'],
+        ['BV1Other000001', 6, 'failed'],
+        ['BV1Valid000002', 7, 'failed'],
+      ]);
+      expect(first.results[1]).toMatchObject({
+        status: 'failed',
+        code: 'TASK_DIRECTORY_FAILED',
+        message: 'write failed',
+      });
+      expect(first.results[2]).toMatchObject({
+        status: 'failed',
+        code: 'TASK_DIRECTORY_FAILED',
+        message: 'disk exploded',
+      });
+      expect(first.results[3]).toMatchObject({
+        status: 'failed',
+        code: 'ROOT_UNAVAILABLE',
+        message: 'root offline',
+      });
+      expect(first.results[4]).toMatchObject({
+        status: 'failed',
+        code: 'ROOT_UNAVAILABLE',
+        message: 'root offline',
+      });
+      await tick(10);
+      await orchestration.settle();
+      expect(
+        requests.some(
+          (request) =>
+            request.kind === 'run-stage' &&
+            (request.canonicalUrl.includes('?p=4') ||
+              request.canonicalUrl.includes('?p=5') ||
+              request.canonicalUrl.includes('?p=6') ||
+              request.canonicalUrl.includes('?p=7')),
+        ),
+      ).toBe(false);
+      expect((await tasks.listTasks()).tasks).toHaveLength(1);
+
+      createSpy.mockRestore();
+      const requestsBeforeRetry = requests.length;
+      const retry = await orchestration.createLocalTaskCollectionEpisodes([
+        { bvid: 'BV1CQt365EzW', page: 1 },
+        { bvid: 'BV1kybV6DE47', page: 4 },
+        { bvid: 'BV1Other000001', page: 6 },
+      ]);
+      expect(retry.ok).toBe(true);
+      if (!retry.ok) {
+        return;
+      }
+      expect(retry.results.map((entry) => entry.status)).toEqual([
+        'reused',
+        'created',
+        'created',
+      ]);
+      await orchestration.settle();
+      const retryEnvJobs = requests
+        .slice(requestsBeforeRetry)
+        .filter(
+          (request) =>
+            request.kind === 'run-stage' && request.stage === 'environment',
+        )
+        .map((request) =>
+          request.kind === 'run-stage' ? request.canonicalUrl : '',
+        );
+      expect(retryEnvJobs).toEqual([
+        'https://www.bilibili.com/video/BV1kybV6DE47?p=4',
+        'https://www.bilibili.com/video/BV1Other000001?p=6',
+      ]);
+      expect((await tasks.listTasks()).tasks).toHaveLength(3);
+    });
+
+    it('reuses repeated and concurrent submissions without rewriting files or queueing again', async () => {
+      const requests: Bili23JobRequest[] = [];
+      const updateSpy = vi.spyOn(tasks, 'updateTask');
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        return eventFor(request);
+      });
+      const [batchA, batchB] = await Promise.all([
+        orchestration.createLocalTaskCollectionEpisodes([
+          { bvid: 'BV1CQt365EzW', page: 1 },
+          { bvid: 'BV1kybV6DE47', page: 2 },
+        ]),
+        orchestration.createLocalTaskCollectionEpisodes([
+          { bvid: 'BV1CQt365EzW', page: 1 },
+          { bvid: 'BV1kybV6DE47', page: 2 },
+        ]),
+      ]);
+      expect(batchA.ok && batchB.ok).toBe(true);
+      if (!batchA.ok || !batchB.ok) {
+        return;
+      }
+      const createdByKey = new Map<string, string>();
+      for (const entry of [...batchA.results, ...batchB.results]) {
+        if (entry.status === 'failed') {
+          throw new Error('unexpected failure');
+        }
+        const key = `${entry.bvid}?p=${entry.page}`;
+        if (entry.status === 'created') {
+          expect(createdByKey.has(key)).toBe(false);
+          createdByKey.set(key, entry.task.id);
+        }
+      }
+      expect(createdByKey.size).toBe(2);
+      for (const entry of [...batchA.results, ...batchB.results]) {
+        if (entry.status === 'failed') {
+          return;
+        }
+        const key = `${entry.bvid}?p=${entry.page}`;
+        expect(entry.task.id).toBe(createdByKey.get(key));
+      }
+      await orchestration.settle();
+      const firstTasks = batchA.results.map((entry) => {
+        if (entry.status === 'failed') {
+          throw new Error('unexpected failure');
+        }
+        return entry.task;
+      });
+      const taskFiles = firstTasks.map((task) =>
+        path.join(taskRoot, task.id, 'task.json'),
+      );
+      const before = await Promise.all(
+        taskFiles.map((file) => fs.readFile(file, 'utf8')),
+      );
+      const requestCount = requests.length;
+      updateSpy.mockClear();
+
+      const again = await orchestration.createLocalTaskCollectionEpisodes([
+        { bvid: 'BV1kybV6DE47', page: 2 },
+        { bvid: 'BV1CQt365EzW', page: 1 },
+      ]);
+      expect(again.ok).toBe(true);
+      if (!again.ok) {
+        return;
+      }
+      expect(again.results.map((entry) => entry.status)).toEqual([
+        'reused',
+        'reused',
+      ]);
+      await tick(10);
+      await orchestration.settle();
+      expect(requests).toHaveLength(requestCount);
+      expect(updateSpy).not.toHaveBeenCalled();
+      for (const [index, file] of taskFiles.entries()) {
+        expect(await fs.readFile(file, 'utf8')).toBe(before[index]);
+      }
+      expect((await tasks.listTasks()).tasks).toHaveLength(2);
+    });
+
+    it('keeps concurrent single part and collection creation idempotent', async () => {
+      const requests: Bili23JobRequest[] = [];
+      const orchestration = createOrchestration(async (request) => {
+        requests.push(request);
+        return eventFor(request);
+      });
+      const [single, collection] = await Promise.all([
+        orchestration.createLocalTaskPart(
+          'https://www.bilibili.com/video/BV1CQt365EzW?p=1',
+          1,
+        ),
+        orchestration.createLocalTaskCollectionEpisodes([
+          { bvid: 'BV1CQt365EzW', page: 1 },
+        ]),
+      ]);
+      expect(single.ok).toBe(true);
+      expect(collection.ok).toBe(true);
+      if (!single.ok || !collection.ok) {
+        return;
+      }
+      const entry = collection.results[0]!;
+      if (entry.status === 'failed') {
+        throw new Error('unexpected failure');
+      }
+      expect(entry.task.id).toBe(single.task.id);
+      const statuses = [single.created ? 'created' : 'reused', entry.status];
+      expect(statuses.filter((status) => status === 'created')).toHaveLength(1);
+      expect(statuses).toContain('reused');
+      await orchestration.settle();
+      const envJobs = requests.filter(
+        (request) =>
+          request.kind === 'run-stage' && request.stage === 'environment',
+      );
+      expect(envJobs).toHaveLength(1);
+      expect((await tasks.listTasks()).tasks).toHaveLength(1);
+    });
+  });
+
   describe('link titles and package compatibility', () => {
     it('writes source.title and source.videoTitle on link success', async () => {
       const orchestration = createOrchestration(async (request) => {

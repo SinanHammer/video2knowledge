@@ -44,6 +44,7 @@ import type {
 } from '../shared/task-schema.js';
 import type {
   CanonicalVideoReference,
+  CollectionEpisodeTarget,
   MultiPartSelection,
   VideoCollection,
   VideoPartOption,
@@ -103,6 +104,44 @@ export type BatchCreatePartOutcome =
 export type BatchCreatePartsOutcome =
   | { ok: true; results: BatchCreatePartOutcome[] }
   | { ok: false; code: string; message: string };
+
+export type BatchCreateCollectionEpisodeOutcome =
+  | {
+      bvid: string;
+      page: number;
+      status: 'created' | 'reused';
+      task: TaskRecord;
+    }
+  | {
+      bvid: string;
+      page: number;
+      status: 'failed';
+      code: string;
+      message: string;
+    };
+
+export type BatchCreateCollectionEpisodesOutcome =
+  | { ok: true; results: BatchCreateCollectionEpisodeOutcome[] }
+  | { ok: false; code: string; message: string };
+
+interface BatchCreateTarget {
+  bvid: string;
+  episodeNumber: number;
+  canonicalUrl: string;
+}
+
+type BatchCreateTargetOutcome =
+  | {
+      target: BatchCreateTarget;
+      status: 'created' | 'reused';
+      task: TaskRecord;
+    }
+  | {
+      target: BatchCreateTarget;
+      status: 'failed';
+      code: string;
+      message: string;
+    };
 
 export type TaskDeleteResult =
   { ok: true } | { ok: false; code: string; message: string };
@@ -1585,33 +1624,134 @@ export class TaskOrchestration {
     if (rootFailure) {
       return rootFailure;
     }
-    const results: BatchCreatePartOutcome[] = [];
-    for (const episodeNumber of sorted) {
-      const canonicalUrl = `https://www.bilibili.com/video/${encodeURIComponent(bvid)}?p=${episodeNumber}`;
-      const target: CanonicalVideoReference = {
-        canonicalUrl,
-        bvid,
+    const targets: BatchCreateTarget[] = sorted.map((episodeNumber) => ({
+      bvid,
+      episodeNumber,
+      canonicalUrl: `https://www.bilibili.com/video/${encodeURIComponent(bvid)}?p=${episodeNumber}`,
+    }));
+    const outcomes = await this.createBatchTaskTargets(targets);
+    const results: BatchCreatePartOutcome[] = outcomes.map((outcome) => {
+      const episodeNumber = outcome.target.episodeNumber;
+      if (outcome.status === 'failed') {
+        return {
+          episodeNumber,
+          status: 'failed',
+          code: outcome.code,
+          message: outcome.message,
+        };
+      }
+      return {
         episodeNumber,
+        status: outcome.status,
+        task: outcome.task,
+      };
+    });
+    return { ok: true, results };
+  }
+
+  async createLocalTaskCollectionEpisodes(
+    targets: CollectionEpisodeTarget[],
+  ): Promise<BatchCreateCollectionEpisodesOutcome> {
+    if (!Array.isArray(targets) || targets.length === 0) {
+      return {
+        ok: false,
+        code: 'INVALID_BVID',
+        message: '合集条目列表不能为空。',
+      };
+    }
+    const normalized: CollectionEpisodeTarget[] = [];
+    for (const raw of targets) {
+      if (
+        !isRecord(raw) ||
+        typeof raw.bvid !== 'string' ||
+        !BVID_PATTERN.test(raw.bvid)
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_BVID',
+          message: '输入不是有效的 BV 号或视频 URL。',
+        };
+      }
+      if (!isSafePositiveInteger(raw.page)) {
+        return {
+          ok: false,
+          code: 'INVALID_EPISODE',
+          message: '分 P 序号必须是大于 0 的整数。',
+        };
+      }
+      normalized.push({ bvid: raw.bvid, page: raw.page });
+    }
+    const seen = new Set<string>();
+    const batchTargets: BatchCreateTarget[] = [];
+    for (const entry of normalized) {
+      const canonicalUrl = `https://www.bilibili.com/video/${encodeURIComponent(entry.bvid)}?p=${entry.page}`;
+      if (seen.has(canonicalUrl)) {
+        continue;
+      }
+      seen.add(canonicalUrl);
+      batchTargets.push({
+        bvid: entry.bvid,
+        episodeNumber: entry.page,
+        canonicalUrl,
+      });
+    }
+    const rootFailure = await this.rootUnavailableFailure();
+    if (rootFailure) {
+      return rootFailure;
+    }
+    const outcomes = await this.createBatchTaskTargets(batchTargets);
+    const results: BatchCreateCollectionEpisodeOutcome[] = outcomes.map(
+      (outcome) => {
+        const { bvid, episodeNumber } = outcome.target;
+        if (outcome.status === 'failed') {
+          return {
+            bvid,
+            page: episodeNumber,
+            status: 'failed',
+            code: outcome.code,
+            message: outcome.message,
+          };
+        }
+        return {
+          bvid,
+          page: episodeNumber,
+          status: outcome.status,
+          task: outcome.task,
+        };
+      },
+    );
+    return { ok: true, results };
+  }
+
+  private async createBatchTaskTargets(
+    targets: BatchCreateTarget[],
+  ): Promise<BatchCreateTargetOutcome[]> {
+    const outcomes: BatchCreateTargetOutcome[] = [];
+    for (const target of targets) {
+      const reference: CanonicalVideoReference = {
+        canonicalUrl: target.canonicalUrl,
+        bvid: target.bvid,
+        episodeNumber: target.episodeNumber,
       };
       let result: TaskStoreCreateResult;
       try {
         result = await this.deps.taskStore.createTask(
-          canonicalUrl,
+          target.canonicalUrl,
           new Date(),
-          target,
+          reference,
         );
       } catch (error) {
         if (isRootUnavailableError(error)) {
           const info = getDownloadError('ROOT_UNAVAILABLE')!;
-          results.push({
-            episodeNumber,
+          outcomes.push({
+            target,
             status: 'failed',
             code: info.code,
             message: info.message,
           });
         } else {
-          results.push({
-            episodeNumber,
+          outcomes.push({
+            target,
             status: 'failed',
             code: 'TASK_DIRECTORY_FAILED',
             message:
@@ -1623,8 +1763,8 @@ export class TaskOrchestration {
         continue;
       }
       if (!result.ok) {
-        results.push({
-          episodeNumber,
+        outcomes.push({
+          target,
           status: 'failed',
           code: result.code,
           message: result.message,
@@ -1634,13 +1774,13 @@ export class TaskOrchestration {
       if (result.created) {
         this.startChainWhenIdle(result.task.id, 0, false);
       }
-      results.push({
-        episodeNumber,
+      outcomes.push({
+        target,
         status: result.created ? 'created' : 'reused',
         task: structuredClone(result.task),
       });
     }
-    return { ok: true, results };
+    return outcomes;
   }
 
   private shortLinkEpisode(

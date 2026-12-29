@@ -329,6 +329,111 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
   );
 
   dependencies.ipcMain.handle(
+    'tasks:createCollectionEpisodes',
+    (event, targets: unknown) =>
+      trusted(
+        event,
+        (rawTargets) =>
+          withRootGuard(async () => {
+            if (!Array.isArray(rawTargets) || rawTargets.length === 0) {
+              return {
+                ok: false,
+                code: 'INVALID_BVID',
+                message: '合集条目列表不能为空。',
+              };
+            }
+            const episodes: Array<{ bvid: string; page: number }> = [];
+            for (const entry of rawTargets) {
+              if (
+                typeof entry !== 'object' ||
+                entry === null ||
+                Array.isArray(entry)
+              ) {
+                return {
+                  ok: false,
+                  code: 'INVALID_BVID',
+                  message: INVALID_BATCH_BVID_MESSAGE,
+                };
+              }
+              const record = entry as Record<string, unknown>;
+              if (
+                typeof record.bvid !== 'string' ||
+                !BVID_PATTERN.test(record.bvid)
+              ) {
+                return {
+                  ok: false,
+                  code: 'INVALID_BVID',
+                  message: INVALID_BATCH_BVID_MESSAGE,
+                };
+              }
+              if (
+                typeof record.page !== 'number' ||
+                !Number.isSafeInteger(record.page) ||
+                record.page < 1
+              ) {
+                return {
+                  ok: false,
+                  code: 'INVALID_EPISODE',
+                  message: '分 P 序号必须是大于 0 的整数。',
+                };
+              }
+              episodes.push({ bvid: record.bvid, page: record.page });
+            }
+            const load = await dependencies.settingsStore.load();
+            if (!load.ok) {
+              if (load.status === 'root-unavailable') {
+                return rootUnavailable();
+              }
+              return {
+                ok: false,
+                code: settingsErrorCode(load.status),
+                message: load.message,
+              };
+            }
+            const result =
+              await dependencies.taskOrchestration.createLocalTaskCollectionEpisodes(
+                episodes,
+              );
+            if (!result.ok) {
+              if (
+                result.code === 'ROOT_UNAVAILABLE' ||
+                result.code === 'TASK_DIRECTORY_FAILED'
+              ) {
+                return rootUnavailable();
+              }
+              return result;
+            }
+            const rootMessage = rootUnavailable().message;
+            return {
+              ok: true,
+              results: result.results.map((entry) => {
+                if (entry.status === 'failed') {
+                  if (
+                    entry.code === 'ROOT_UNAVAILABLE' ||
+                    entry.code === 'TASK_DIRECTORY_FAILED'
+                  ) {
+                    return {
+                      bvid: entry.bvid,
+                      page: entry.page,
+                      status: 'failed' as const,
+                      code: 'ROOT_UNAVAILABLE',
+                      message: rootMessage,
+                    };
+                  }
+                  return entry;
+                }
+                return {
+                  ...entry,
+                  task: toTaskSummary(entry.task),
+                };
+              }),
+            };
+          }),
+        targets,
+      ),
+  );
+
+  dependencies.ipcMain.handle(
     'tasks:retry',
     (event, taskId: unknown, stageName: unknown, options?: unknown) =>
       trusted(

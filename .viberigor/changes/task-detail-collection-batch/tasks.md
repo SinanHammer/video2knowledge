@@ -17,7 +17,7 @@
   - Verify: `npm test -- --run tests/integration/task-orchestration.test.ts tests/unit/task-schema.test.ts` 通过；`npm run typecheck` 通过。
   - Depends on: 1.1
 
-- [ ] 2.2 合集批量创建编排与固定 `tasks:createCollectionEpisodes` IPC/preload
+- [x] 2.2 合集批量创建编排与固定 `tasks:createCollectionEpisodes` IPC/preload
   - Files: `src/main/task-orchestration.ts`、`src/main/ipc.ts`、`src/preload/index.ts`、`tests/integration/task-orchestration.test.ts`、`tests/integration/ipc-security.test.ts`、`.viberigor/changes/task-detail-collection-batch/verification.md`
   - Steps: 先写失败测试：`createLocalTaskCollectionEpisodes(targets)` 校验目标数组非空、每项 `bvid`/`page` 合法，开始前根目录不可用不创建任何任务；按输入顺序去重规范 URL 后逐项以 `https://www.bilibili.com/video/<BVID>?p=<page>` 调用 `createTask`，返回逐项 `created`/`reused`/`failed`（含 `bvid`/`page`）、单项失败继续其余、仅新建调用 `startChainWhenIdle` 入单通道队列、复用不改写文件/`source.input`/不入队；重复/并发提交幂等、已有任务文件不变；中途根目录不可用后续项返回 `ROOT_UNAVAILABLE` 且保留已成功任务；提取内部批量创建辅助逻辑并保持 `createLocalTaskParts` 既有行为与错误码回归。IPC 新增固定 `tasks:createCollectionEpisodes`：受信 origin、参数校验（非数组/空数组/非对象项/非法 BVID/非法 page）、`settingsStore.load`、`ROOT_UNAVAILABLE`/`TASK_DIRECTORY_FAILED` 归一与逐项摘要转换；preload 新增窄方法 `createCollectionEpisodes(episodes)`；更新 `ipc-security.test.ts` 通道白名单与 preload 固定键列表，不暴露通用 invoke。记录定向测试与 `npm run typecheck` 结果并提交（检查点 2 完成恢复点）。
   - Verify: `npm test -- --run tests/integration/task-orchestration.test.ts tests/integration/ipc-security.test.ts tests/integration/task-management-flow.test.ts tests/integration/local-scaffold-flow.test.ts` 通过；`npm run typecheck` 通过。
