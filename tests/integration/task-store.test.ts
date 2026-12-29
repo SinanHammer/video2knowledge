@@ -363,6 +363,40 @@ describe('TaskStore', () => {
     renameSpy.mockRestore();
   });
 
+  it('retries a transient Windows rename lock before writing task.json', async () => {
+    const created = await store.createTask('BV12345678901');
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const originalRename = fsPromises.rename.bind(fsPromises);
+    let failuresLeft = 2;
+    const renameSpy = vi
+      .spyOn(fsPromises, 'rename')
+      .mockImplementation(async (from, to) => {
+        if (
+          failuresLeft > 0 &&
+          String(to).replace(/\\/g, '/').endsWith('/task.json')
+        ) {
+          failuresLeft -= 1;
+          throw Object.assign(new Error('EPERM: operation not permitted'), {
+            code: 'EPERM',
+          });
+        }
+        return originalRename(from, to);
+      });
+    const updated = structuredClone(created.task);
+    updated.stages[0]!.status = 'succeeded';
+
+    await expect(store.updateTask(updated)).resolves.toBeUndefined();
+
+    expect(renameSpy).toHaveBeenCalledTimes(3);
+    expect((await store.getTask(created.task.id))?.stages[0]?.status).toBe(
+      'succeeded',
+    );
+    renameSpy.mockRestore();
+  });
+
   it('preserves schemaVersion 1 and passes through unknown extension fields on update', async () => {
     const created = await store.createTask('BV12345678901');
     expect(created.ok).toBe(true);

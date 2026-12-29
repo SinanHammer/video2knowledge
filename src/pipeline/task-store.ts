@@ -15,6 +15,9 @@ import { TASK_STAGE_NAMES, toTaskSummary } from '../shared/task-schema.js';
 import { getDownloadError } from '../shared/download-contracts.js';
 import { isValidTaskId } from '../shared/task-id.js';
 
+const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const RENAME_RETRY_DELAYS_MS = [10, 25, 50, 100];
+
 export class RootUnavailableError extends Error {
   readonly code = 'ROOT_UNAVAILABLE' as const;
 
@@ -206,7 +209,32 @@ export class TaskStore {
       `${JSON.stringify(task, null, 2)}\n`,
       'utf8',
     );
-    await fs.rename(temporaryPath, filePath);
+    try {
+      await this.renameWithRetry(temporaryPath, filePath);
+    } catch (error) {
+      await fs.rm(temporaryPath, { force: true }).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private async renameWithRetry(from: string, to: string): Promise<void> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await fs.rename(from, to);
+        return;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        const delay = RENAME_RETRY_DELAYS_MS[attempt];
+        if (
+          code === undefined ||
+          !TRANSIENT_RENAME_CODES.has(code) ||
+          delay === undefined
+        ) {
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
   }
 
   private async readTaskFromDisk(
