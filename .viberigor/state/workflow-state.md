@@ -36,7 +36,7 @@
 
 - 阻塞与所需输入：无硬阻塞。推送/PR/合并/发布需用户当次明确同意；范围外问题 `I-003`、存量审查 #3 与真实桌面窗口人工 QA 待用户决定/执行。
 
-- 最后更新时间：2026-12-30 00:27:00 +08:00。
+- 最后更新时间：2026-12-30 00:31:00 +08:00。
 
 
 
@@ -1778,5 +1778,5 @@
   - `npm run lint` 与 `npm run typecheck` 退出 0；全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 52 文件 880 通过/3 跳过/0 失败。
   - 后续用户询问打包产物后重跑 `npm run make`：首次因运行中的 `out\video2knowledge-win32-x64\video2knowledge.exe` 锁定输出目录失败，经用户同意关闭应用后重跑成功；产物 `out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.1.zip`（158,803,677 字节，2026-12-30 00:26:24），`.vite/renderer/main_window/assets` 构建产物已含 `detail-collection-select-all`。
   - `git diff --check` 无输出。
-- 未解决：推送/PR/合并/发布未做（需用户当次明确同意）；真实桌面窗口人工目视复核未执行。
+- 交付：用户明确要求 push 代码并更新 release；`main` 已推送至 `origin/main`（`f473b91..8b04a03`，随后记录提交再推送）；GitHub Release `v0.1.1` 资产 `video2knowledge-win32-x64-0.1.1.zip` 已覆盖更新为 158,803,677 字节（SHA256 `5897bf95c91a24d6a30d238a52b4ef07d8bf597d988d8bbd3651ff3417024796`），release 说明同步补充合集批量创建、分区全选与 SHA256。真实桌面窗口人工目视复核未执行。
 - 提交：本次提交（`feat: 合集分区列表增加全选切换按钮`）。
