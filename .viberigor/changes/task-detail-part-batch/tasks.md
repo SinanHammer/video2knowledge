@@ -37,7 +37,7 @@
 
 ## 3. renderer 详情分 P 区域与样式（检查点 3）
 
-- [ ] 3.1 详情分 P 自动补取状态机、列表展示与单建/打开已有
+- [x] 3.1 详情分 P 自动补取状态机、列表展示与单建/打开已有
   - Files: `src/renderer/task-panel.ts`、`src/renderer/styles.css`、`tests/unit/renderer-task-panel.test.ts`、`.viberigor/changes/task-detail-part-batch/verification.md`
   - Steps: 先写失败测试：默认 `taskMetadata()` 夹具补单 P `pages` 以保持既有打开详情用例不触发自动补取，缺 `pages`/自动补取/异常用例显式配置 `refreshTaskMetadata` mock 并隔离既有按钮/错误区/请求次数断言；无有效 `pages` 且状态非 `failed` 时打开详情只发一次刷新并显示「正在获取分 P…」，轮询重建不重复请求，成功写有效 `pages` 显示列表，失败（落盘 `failed`、IPC/根目录错误、成功但无有效 `pages`）显示固定失败提示与「重试」，切任务/重建不自动重试，用户点重试/刷新信息回到 loading；多 P `metadata.pages` 排序、P 标题回退/纯文本/`title`、时长、当前/已有/可创建状态，单 P 与缺失隐藏操作区；已有分 P「打开任务」直接打开已有任务不调用创建；单行「创建任务」调用 `createPart(canonicalUrl, n)`，成功（含 `created:false`）打开任务，失败留在当前并在 `errorRegion` 显示错误、恢复控件，BVID 缺失/非法禁用并提示；实现按任务 `partFetch` 状态与自动尝试标记、轮询恢复、样式布局。记录定向测试结果并提交（检查点 3 子恢复点）。
   - Verify: `npm test -- --run tests/unit/renderer-task-panel.test.ts` 通过；`npm run lint`、`npm run typecheck` 通过。

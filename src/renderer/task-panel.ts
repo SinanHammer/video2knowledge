@@ -1,4 +1,7 @@
-import type { MultiPartSelection } from '../shared/task-contracts.js';
+import type {
+  MultiPartSelection,
+  VideoPartOption,
+} from '../shared/task-contracts.js';
 import type {
   TaskAggregateStatus,
   TaskSummary as SharedTaskSummary,
@@ -197,6 +200,67 @@ const POLL_INTERVAL_MS = 1000;
 const TITLE_MAX_CODE_POINTS = 60;
 const DESCRIPTION_MAX_CODE_POINTS = 160;
 const METADATA_POLL_TIMEOUT_MS = 120_000;
+const BVID_PATTERN = /^BV[0-9A-Za-z]+$/;
+const PART_LOADING_TEXT = '正在获取分 P…';
+const PART_FAILED_TEXT = '分 P 信息获取失败，可点击重试';
+const PART_INVALID_BVID_TEXT = '缺少有效的 BV 号，无法创建分 P 任务。';
+
+type PartFetchStatus = 'loading' | 'failed';
+type PartAreaStatus = 'hidden' | 'list' | 'loading' | 'failed';
+
+interface PartAreaModel {
+  pages: VideoPartOption[];
+  status: PartAreaStatus;
+  autoFetch: boolean;
+}
+
+function extractValidPages(
+  metadata: TaskVideoMetadata | undefined,
+): VideoPartOption[] {
+  if (!metadata || !Array.isArray(metadata.pages)) {
+    return [];
+  }
+  const seen = new Set<number>();
+  const pages: VideoPartOption[] = [];
+  for (const raw of metadata.pages) {
+    if (raw === null || typeof raw !== 'object') {
+      continue;
+    }
+    const candidate = raw as Partial<VideoPartOption>;
+    if (
+      typeof candidate.episodeNumber !== 'number' ||
+      !Number.isSafeInteger(candidate.episodeNumber) ||
+      candidate.episodeNumber <= 0
+    ) {
+      continue;
+    }
+    if (typeof candidate.title !== 'string') {
+      continue;
+    }
+    if (
+      typeof candidate.durationSeconds !== 'number' ||
+      !Number.isFinite(candidate.durationSeconds) ||
+      candidate.durationSeconds < 0
+    ) {
+      continue;
+    }
+    if (seen.has(candidate.episodeNumber)) {
+      continue;
+    }
+    seen.add(candidate.episodeNumber);
+    pages.push({
+      episodeNumber: candidate.episodeNumber,
+      title: candidate.title,
+      durationSeconds: candidate.durationSeconds,
+    });
+  }
+  pages.sort((a, b) => a.episodeNumber - b.episodeNumber);
+  return pages;
+}
+
+function canonicalPartUrl(bvid: string, episodeNumber: number): string {
+  return `https://www.bilibili.com/video/${bvid}?p=${episodeNumber}`;
+}
 const METADATA_FAILED_HINT = '信息获取失败，可点击「刷新信息」重试';
 const UNCATEGORIZED = '未分类';
 const STATUS_FILTER_OPTIONS: ReadonlyArray<{
@@ -384,6 +448,13 @@ export function renderTaskPanel(
   let metadataPendingIds = new Set<string>();
   let metadataPollingPaused = false;
   let metadataRefreshingTaskId: string | null = null;
+  const partFetchByTaskId = new Map<string, PartFetchStatus>();
+  let singlePartAction: {
+    taskId: string;
+    episodeNumber: number;
+    token: number;
+  } | null = null;
+  let singlePartRequestToken = 0;
   let expandedDescriptionTaskId: string | null = null;
   let activeSummarySignature = '';
   let currentDetail: {
@@ -428,6 +499,8 @@ export function renderTaskPanel(
     createSourceSnapshot = '';
     createSelection = null;
     selectedPartEpisode = null;
+    singlePartAction = null;
+    singlePartRequestToken += 1;
     if (pollTimer !== null) {
       clearInterval(pollTimer);
       pollTimer = null;
@@ -815,6 +888,14 @@ export function renderTaskPanel(
     actionRequestToken += 1;
   }
 
+  function forgetTaskPartState(taskId: string): void {
+    partFetchByTaskId.delete(taskId);
+    if (singlePartAction?.taskId === taskId) {
+      singlePartAction = null;
+      singlePartRequestToken += 1;
+    }
+  }
+
   function clearSelectedTask(taskId: string | null): void {
     activeTaskId = null;
     activeSummarySignature = '';
@@ -824,6 +905,9 @@ export function renderTaskPanel(
     detailRegion.innerHTML = '';
     stopPolling();
     expandedDescriptionTaskId = null;
+    if (taskId !== null) {
+      forgetTaskPartState(taskId);
+    }
     if (taskId !== null && metadataRefreshingTaskId === taskId) {
       metadataRefreshingTaskId = null;
     }
@@ -1091,6 +1175,7 @@ export function renderTaskPanel(
   function removeTaskAfterDelete(taskId: string): void {
     deletedTaskIds.add(taskId);
     deleteFailedTaskIds.delete(taskId);
+    forgetTaskPartState(taskId);
     const index = tasks.findIndex((task) => task.id === taskId);
     if (index >= 0) {
       tasks.splice(index, 1);
@@ -1218,7 +1303,12 @@ export function renderTaskPanel(
     return true;
   }
 
-  function buildMetadataCard(taskId: string, detail: TaskDetail): HTMLElement {
+  function buildMetadataCard(
+    taskId: string,
+    detail: TaskDetail,
+    summary: TaskSummary | undefined,
+    partArea: PartAreaModel,
+  ): HTMLElement {
     const card = document.createElement('section');
     card.dataset.testid = 'task-metadata-card';
     card.className = 'task-metadata-card';
@@ -1238,11 +1328,9 @@ export function renderTaskPanel(
       if (metadataRefreshingTaskId === taskId) {
         return;
       }
-      metadataRefreshingTaskId = taskId;
-      metadataPollingPaused = false;
       refresh.disabled = true;
       refresh.textContent = '刷新中…';
-      void callRefreshMetadata(taskId);
+      beginManualRefresh(taskId);
     });
     header.append(title, refresh);
     card.append(header);
@@ -1254,118 +1342,379 @@ export function renderTaskPanel(
       empty.className = 'metadata-empty';
       empty.textContent = '暂无视频信息';
       card.append(empty);
-      return card;
-    }
-    if (metadata.status === 'failed') {
-      const status = document.createElement('p');
-      status.dataset.testid = 'metadata-status';
-      status.className = 'metadata-status';
-      status.textContent = METADATA_FAILED_HINT;
-      card.append(status);
-    }
-    const fields = document.createElement('dl');
-    fields.className = 'metadata-fields';
-    const addField = (
-      label: string,
-      testid: string,
-      value: string,
-    ): HTMLElement => {
-      const row = document.createElement('div');
-      row.className = 'metadata-field';
-      const dt = document.createElement('dt');
-      dt.textContent = label;
-      const dd = document.createElement('dd');
-      dd.dataset.testid = testid;
-      dd.textContent = value;
-      row.append(dt, dd);
-      fields.append(row);
-      return dd;
-    };
-    addField(
-      '主分区',
-      'metadata-main-category',
-      nonEmpty(metadata.mainCategory) || UNCATEGORIZED,
-    );
-    const subCategory = nonEmpty(metadata.subCategory);
-    if (subCategory) {
-      addField('子分区', 'metadata-sub-category', subCategory);
-    }
-    const rawTags = Array.isArray(metadata.tags) ? metadata.tags : [];
-    const tags = rawTags
-      .map((tag) => nonEmpty(tag))
-      .filter((tag) => tag.length > 0);
-    addField(
-      '标签',
-      'metadata-tags',
-      tags.length > 0 ? tags.join(' / ') : '无标签',
-    );
-    addField('UP 主', 'metadata-uploader', nonEmpty(metadata.uploader) || '—');
-    addField(
-      '发布时间',
-      'metadata-published-at',
-      nonEmpty(metadata.publishedAt) || '—',
-    );
-    addField(
-      '时长',
-      'metadata-duration',
-      formatDuration(metadata.durationSeconds),
-    );
-    addField(
-      '播放',
-      'metadata-stats-views',
-      formatStatValue(metadata.stats?.views),
-    );
-    addField(
-      '点赞',
-      'metadata-stats-likes',
-      formatStatValue(metadata.stats?.likes),
-    );
-    addField(
-      '弹幕',
-      'metadata-stats-danmaku',
-      formatStatValue(metadata.stats?.danmaku),
-    );
-    const description =
-      typeof metadata.description === 'string' ? metadata.description : '';
-    if (description.trim().length === 0) {
-      addField('简介', 'metadata-description', '无简介');
     } else {
-      const points = [...description];
-      if (points.length > DESCRIPTION_MAX_CODE_POINTS) {
-        let expanded = expandedDescriptionTaskId === taskId;
-        const preview = `${points
-          .slice(0, DESCRIPTION_MAX_CODE_POINTS)
-          .join('')}…`;
-        const descriptionNode = addField(
-          '简介',
-          'metadata-description',
-          expanded ? description : preview,
-        );
-        const row = descriptionNode.parentElement;
-        if (row) {
-          const toggle = document.createElement('button');
-          toggle.type = 'button';
-          toggle.dataset.testid = 'metadata-description-toggle';
-          toggle.className = 'metadata-description-toggle';
-          toggle.textContent = expanded ? '收起' : '展开';
-          toggle.addEventListener('click', () => {
-            expanded = !expanded;
-            expandedDescriptionTaskId = expanded ? taskId : null;
-            descriptionNode.textContent = expanded ? description : preview;
-            toggle.textContent = expanded ? '收起' : '展开';
-          });
-          row.append(toggle);
-        }
-      } else {
-        addField('简介', 'metadata-description', description);
+      if (metadata.status === 'failed') {
+        const status = document.createElement('p');
+        status.dataset.testid = 'metadata-status';
+        status.className = 'metadata-status';
+        status.textContent = METADATA_FAILED_HINT;
+        card.append(status);
       }
+      const fields = document.createElement('dl');
+      fields.className = 'metadata-fields';
+      const addField = (
+        label: string,
+        testid: string,
+        value: string,
+      ): HTMLElement => {
+        const row = document.createElement('div');
+        row.className = 'metadata-field';
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        dd.dataset.testid = testid;
+        dd.textContent = value;
+        row.append(dt, dd);
+        fields.append(row);
+        return dd;
+      };
+      addField(
+        '主分区',
+        'metadata-main-category',
+        nonEmpty(metadata.mainCategory) || UNCATEGORIZED,
+      );
+      const subCategory = nonEmpty(metadata.subCategory);
+      if (subCategory) {
+        addField('子分区', 'metadata-sub-category', subCategory);
+      }
+      const rawTags = Array.isArray(metadata.tags) ? metadata.tags : [];
+      const tags = rawTags
+        .map((tag) => nonEmpty(tag))
+        .filter((tag) => tag.length > 0);
+      addField(
+        '标签',
+        'metadata-tags',
+        tags.length > 0 ? tags.join(' / ') : '无标签',
+      );
+      addField(
+        'UP 主',
+        'metadata-uploader',
+        nonEmpty(metadata.uploader) || '—',
+      );
+      addField(
+        '发布时间',
+        'metadata-published-at',
+        nonEmpty(metadata.publishedAt) || '—',
+      );
+      addField(
+        '时长',
+        'metadata-duration',
+        formatDuration(metadata.durationSeconds),
+      );
+      addField(
+        '播放',
+        'metadata-stats-views',
+        formatStatValue(metadata.stats?.views),
+      );
+      addField(
+        '点赞',
+        'metadata-stats-likes',
+        formatStatValue(metadata.stats?.likes),
+      );
+      addField(
+        '弹幕',
+        'metadata-stats-danmaku',
+        formatStatValue(metadata.stats?.danmaku),
+      );
+      const description =
+        typeof metadata.description === 'string' ? metadata.description : '';
+      if (description.trim().length === 0) {
+        addField('简介', 'metadata-description', '无简介');
+      } else {
+        const points = [...description];
+        if (points.length > DESCRIPTION_MAX_CODE_POINTS) {
+          let expanded = expandedDescriptionTaskId === taskId;
+          const preview = `${points
+            .slice(0, DESCRIPTION_MAX_CODE_POINTS)
+            .join('')}…`;
+          const descriptionNode = addField(
+            '简介',
+            'metadata-description',
+            expanded ? description : preview,
+          );
+          const row = descriptionNode.parentElement;
+          if (row) {
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.dataset.testid = 'metadata-description-toggle';
+            toggle.className = 'metadata-description-toggle';
+            toggle.textContent = expanded ? '收起' : '展开';
+            toggle.addEventListener('click', () => {
+              expanded = !expanded;
+              expandedDescriptionTaskId = expanded ? taskId : null;
+              descriptionNode.textContent = expanded ? description : preview;
+              toggle.textContent = expanded ? '收起' : '展开';
+            });
+            row.append(toggle);
+          }
+        } else {
+          addField('简介', 'metadata-description', description);
+        }
+      }
+      card.append(fields);
     }
-    card.append(fields);
+    const parts = buildDetailParts(taskId, detail, summary, partArea);
+    if (parts) {
+      card.append(parts);
+    }
     return card;
   }
 
-  function callRefreshMetadata(taskId: string): void {
+  function resolvePartArea(taskId: string, detail: TaskDetail): PartAreaModel {
+    const pages = extractValidPages(detail.metadata);
+    if (pages.length === 1) {
+      partFetchByTaskId.delete(taskId);
+      return { pages, status: 'hidden', autoFetch: false };
+    }
+    if (pages.length > 1) {
+      partFetchByTaskId.delete(taskId);
+      return { pages, status: 'list', autoFetch: false };
+    }
+    const fetchStatus = partFetchByTaskId.get(taskId);
+    if (fetchStatus === 'loading') {
+      return { pages, status: 'loading', autoFetch: false };
+    }
+    if (detail.metadata?.status === 'failed' || fetchStatus === 'failed') {
+      partFetchByTaskId.set(taskId, 'failed');
+      return { pages, status: 'failed', autoFetch: false };
+    }
+    partFetchByTaskId.set(taskId, 'loading');
+    return { pages, status: 'loading', autoFetch: true };
+  }
+
+  function buildDetailParts(
+    taskId: string,
+    detail: TaskDetail,
+    summary: TaskSummary | undefined,
+    partArea: PartAreaModel,
+  ): HTMLElement | null {
+    if (partArea.status === 'hidden') {
+      return null;
+    }
+    const section = document.createElement('section');
+    section.dataset.testid = 'detail-parts';
+    section.className = 'detail-parts';
+    if (partArea.status === 'loading') {
+      const loading = document.createElement('p');
+      loading.dataset.testid = 'detail-parts-loading';
+      loading.className = 'detail-parts-state';
+      loading.textContent = PART_LOADING_TEXT;
+      section.append(loading);
+      return section;
+    }
+    if (partArea.status === 'failed') {
+      const error = document.createElement('p');
+      error.dataset.testid = 'detail-parts-error';
+      error.className = 'detail-parts-state detail-parts-error';
+      error.textContent = PART_FAILED_TEXT;
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.dataset.testid = 'detail-parts-retry';
+      retry.className = 'detail-parts-retry';
+      retry.textContent = '重试';
+      retry.addEventListener('click', () => {
+        if (metadataRefreshingTaskId === taskId) {
+          return;
+        }
+        beginManualRefresh(taskId);
+      });
+      section.append(error, retry);
+      return section;
+    }
+
+    const rawBvid = nonEmpty(detail.source?.bvid) || nonEmpty(summary?.bvid);
+    const validBvid = BVID_PATTERN.test(rawBvid) ? rawBvid : '';
+    if (!validBvid) {
+      const invalid = document.createElement('p');
+      invalid.dataset.testid = 'detail-parts-invalid-bvid';
+      invalid.className = 'detail-parts-state detail-parts-error';
+      invalid.textContent = PART_INVALID_BVID_TEXT;
+      section.append(invalid);
+    }
+    const currentEpisode =
+      typeof detail.source?.episodeNumber === 'number'
+        ? detail.source.episodeNumber
+        : typeof summary?.episodeNumber === 'number'
+          ? summary.episodeNumber
+          : null;
+    const fallbackVideoTitle =
+      nonEmpty(detail.source?.videoTitle) || nonEmpty(summary?.videoTitle);
+    const anyPartPending = singlePartAction !== null;
+    const list = document.createElement('ul');
+    list.dataset.testid = 'detail-parts-list';
+    list.className = 'detail-parts-list';
+    for (const page of partArea.pages) {
+      const item = document.createElement('li');
+      item.dataset.testid = `detail-part-${page.episodeNumber}`;
+      item.className = 'detail-part';
+      const main = document.createElement('div');
+      main.className = 'detail-part-main';
+      const index = document.createElement('span');
+      index.dataset.testid = `detail-part-index-${page.episodeNumber}`;
+      index.className = 'detail-part-index';
+      index.textContent = `P${page.episodeNumber}`;
+      const pageTitle =
+        nonEmpty(page.title) || fallbackVideoTitle || `P${page.episodeNumber}`;
+      const titleNode = document.createElement('span');
+      titleNode.dataset.testid = `detail-part-title-${page.episodeNumber}`;
+      titleNode.className = 'detail-part-title';
+      titleNode.textContent = pageTitle;
+      titleNode.title = pageTitle;
+      const duration = document.createElement('span');
+      duration.dataset.testid = `detail-part-duration-${page.episodeNumber}`;
+      duration.className = 'detail-part-duration';
+      duration.textContent = formatDuration(page.durationSeconds);
+      main.append(index, titleNode, duration);
+      const actions = document.createElement('div');
+      actions.className = 'detail-part-actions';
+      if (currentEpisode === page.episodeNumber) {
+        const current = document.createElement('span');
+        current.dataset.testid = `detail-part-current-${page.episodeNumber}`;
+        current.className = 'detail-part-badge detail-part-badge-current';
+        current.textContent = '当前';
+        actions.append(current);
+      } else {
+        const canonical = validBvid
+          ? canonicalPartUrl(validBvid, page.episodeNumber)
+          : null;
+        const existing = canonical
+          ? tasks.find((task) => task.canonicalUrl === canonical)
+          : undefined;
+        if (existing) {
+          const badge = document.createElement('span');
+          badge.dataset.testid = `detail-part-existing-${page.episodeNumber}`;
+          badge.className = 'detail-part-badge';
+          badge.textContent = '已有任务';
+          const open = document.createElement('button');
+          open.type = 'button';
+          open.dataset.testid = `detail-part-open-${page.episodeNumber}`;
+          open.className = 'detail-part-action';
+          open.textContent = '打开任务';
+          open.disabled = anyPartPending;
+          open.addEventListener('click', () => {
+            if (singlePartAction !== null) {
+              return;
+            }
+            openTask(existing.id);
+          });
+          actions.append(badge, open);
+        } else {
+          const creating =
+            singlePartAction?.taskId === taskId &&
+            singlePartAction.episodeNumber === page.episodeNumber;
+          const create = document.createElement('button');
+          create.type = 'button';
+          create.dataset.testid = `detail-part-create-${page.episodeNumber}`;
+          create.className = 'detail-part-action';
+          create.textContent = creating ? '创建中…' : '创建任务';
+          create.disabled = anyPartPending || !validBvid;
+          create.addEventListener('click', () => {
+            if (
+              singlePartAction !== null ||
+              !validBvid ||
+              activeTaskId !== taskId
+            ) {
+              return;
+            }
+            startSinglePartCreate(taskId, page.episodeNumber, validBvid);
+          });
+          actions.append(create);
+        }
+      }
+      item.append(main, actions);
+      list.append(item);
+    }
+    section.append(list);
+    return section;
+  }
+
+  function rerenderCurrentDetail(taskId: string | null = activeTaskId): void {
+    if (closed || taskId === null || activeTaskId !== taskId) {
+      return;
+    }
+    if (!currentDetail || currentDetail.taskId !== taskId) {
+      return;
+    }
+    renderDetail(taskId, currentDetail.detail, currentDetail.userResultText);
+  }
+
+  function beginManualRefresh(taskId: string): void {
+    metadataRefreshingTaskId = taskId;
+    metadataPollingPaused = false;
+    partFetchByTaskId.set(taskId, 'loading');
+    rerenderCurrentDetail(taskId);
+    void callRefreshMetadata(taskId);
+  }
+
+  function startSinglePartCreate(
+    taskId: string,
+    episodeNumber: number,
+    bvid: string,
+  ): void {
+    if (closed || singlePartAction !== null || !BVID_PATTERN.test(bvid)) {
+      return;
+    }
+    const token = (singlePartRequestToken += 1);
+    singlePartAction = { taskId, episodeNumber, token };
     errorRegion.textContent = '';
+    rerenderCurrentDetail(taskId);
+    void api
+      .createPart(canonicalPartUrl(bvid, episodeNumber), episodeNumber)
+      .then((result) => {
+        if (closed || singlePartAction?.token !== token) {
+          return;
+        }
+        singlePartAction = null;
+        const sameTask = activeTaskId === taskId;
+        if (!result.ok) {
+          if (sameTask) {
+            errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+            if (result.code === 'ROOT_UNAVAILABLE') {
+              showRootUnavailable(result.message);
+            }
+            rerenderCurrentDetail(taskId);
+          } else {
+            rerenderCurrentDetail();
+          }
+          return;
+        }
+        if (!tasks.some((task) => task.id === result.task.id)) {
+          tasks.unshift(result.task);
+        }
+        if (sameTask) {
+          if (activeTaskId === result.task.id) {
+            renderTasks();
+            void loadDetail(result.task.id);
+          } else {
+            openTask(result.task.id);
+          }
+        } else {
+          rerenderCurrentDetail();
+        }
+        void refreshList();
+      })
+      .catch((error) => {
+        if (closed || singlePartAction?.token !== token) {
+          return;
+        }
+        singlePartAction = null;
+        if (activeTaskId === taskId) {
+          errorRegion.textContent = `创建任务失败: ${(error as Error).message}`;
+          rerenderCurrentDetail(taskId);
+        } else {
+          rerenderCurrentDetail();
+        }
+      });
+  }
+
+  function callRefreshMetadata(
+    taskId: string,
+    options: { automatic?: boolean } = {},
+  ): void {
+    const automatic = options.automatic === true;
+    if (!automatic) {
+      errorRegion.textContent = '';
+    }
     void api
       .refreshTaskMetadata(taskId)
       .then((result) => {
@@ -1379,19 +1728,38 @@ export function renderTaskPanel(
           deletedTaskIds.has(taskId) ||
           (!result.ok && result.code === 'TASK_NOT_FOUND');
         if (deleted) {
+          partFetchByTaskId.delete(taskId);
           if (!deletedTaskIds.has(taskId)) {
             removeTaskAfterDelete(taskId);
           }
           void refreshList();
           return;
         }
-        if (activeTaskId === taskId) {
-          if (!result.ok) {
-            errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
-            if (result.code === 'ROOT_UNAVAILABLE') {
-              showRootUnavailable(result.message);
-            }
+        // Keep the part area in a failed state unless the reloaded detail
+        // carries valid pages, which the render path will prefer and clear.
+        partFetchByTaskId.set(taskId, 'failed');
+        if (!result.ok && result.code === 'ROOT_UNAVAILABLE') {
+          if (activeTaskId === taskId) {
+            showRootUnavailable(result.message);
+            rerenderCurrentDetail(taskId);
           }
+          return;
+        }
+        if (!result.ok) {
+          if (automatic) {
+            if (activeTaskId === taskId) {
+              rerenderCurrentDetail(taskId);
+            }
+            return;
+          }
+          if (activeTaskId === taskId) {
+            errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+            void loadDetail(taskId);
+          }
+          void refreshList();
+          return;
+        }
+        if (activeTaskId === taskId) {
           void loadDetail(taskId);
         }
         void refreshList();
@@ -1404,7 +1772,15 @@ export function renderTaskPanel(
           metadataRefreshingTaskId = null;
         }
         if (deletedTaskIds.has(taskId)) {
+          partFetchByTaskId.delete(taskId);
           void refreshList();
+          return;
+        }
+        partFetchByTaskId.set(taskId, 'failed');
+        if (automatic) {
+          if (activeTaskId === taskId) {
+            rerenderCurrentDetail(taskId);
+          }
           return;
         }
         if (activeTaskId === taskId) {
@@ -1450,7 +1826,8 @@ export function renderTaskPanel(
       detailVideoTitleLine.textContent = `视频：${parentTitle}`;
       detailVideoTitleLine.title = parentTitle;
     }
-    const metadataCard = buildMetadataCard(taskId, detail);
+    const partArea = resolvePartArea(taskId, detail);
+    const metadataCard = buildMetadataCard(taskId, detail, summary, partArea);
     const heading = document.createElement('h2');
     heading.textContent = '任务阶段';
     const stages = document.createElement('ul');
@@ -1655,6 +2032,9 @@ export function renderTaskPanel(
       ...extraNodes,
     );
     schedulePolling(detail.stages);
+    if (partArea.autoFetch) {
+      callRefreshMetadata(taskId, { automatic: true });
+    }
   }
 
   function renderResultDetail(

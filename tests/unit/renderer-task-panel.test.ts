@@ -16,6 +16,10 @@ function withBrowserApi<T extends Record<string, unknown>>(api: T) {
       code: 'INVALID_EPISODE',
       message: '分 P 序号必须是大于 0 的整数。',
     })),
+    createParts: vi.fn(async () => ({
+      ok: true as const,
+      results: [],
+    })),
     retryTask: vi.fn(async () => ({
       ok: false as const,
       code: 'STAGE_NOT_AVAILABLE',
@@ -793,6 +797,30 @@ function panelApi(
           createdAt: '2026-12-24T00:00:00.000Z',
         },
       }),
+    ),
+    createParts: vi.fn(
+      async (
+        _bvid: string,
+        _episodeNumbers: number[],
+      ): Promise<
+        | {
+            ok: true;
+            results: Array<
+              | {
+                  episodeNumber: number;
+                  status: 'created' | 'reused';
+                  task: PanelTaskSummary;
+                }
+              | {
+                  episodeNumber: number;
+                  status: 'failed';
+                  code: string;
+                  message: string;
+                }
+            >;
+          }
+        | { ok: false; code: string; message?: string }
+      > => ({ ok: true, results: [] }),
     ),
     listTasks: vi.fn(
       async (): Promise<{
@@ -3233,22 +3261,34 @@ describe('task panel parent video titles', () => {
   });
 });
 
-function taskSummary(
-  overrides: Partial<PanelTaskSummary> & { id: string },
-): PanelTaskSummary {
-  return {
+type TaskSummaryOverrides = Partial<Omit<PanelTaskSummary, 'metadata'>> & {
+  id: string;
+  metadata?: TaskVideoMetadata | undefined;
+};
+
+function taskSummary(overrides: TaskSummaryOverrides): PanelTaskSummary {
+  const { metadata, ...rest } = overrides;
+  const result: PanelTaskSummary = {
     bvid: 'BV12345678901',
     currentStage: 'environment',
     createdAt: '2026-12-24T00:00:00.000Z',
-    ...overrides,
+    ...rest,
   };
+  if (metadata !== undefined) {
+    result.metadata = metadata;
+  }
+  return result;
 }
 
+type TaskMetadataOverrides = Partial<Omit<TaskVideoMetadata, 'pages'>> & {
+  pages?: TaskVideoMetadata['pages'] | undefined;
+};
+
 function taskMetadata(
-  overrides: Partial<TaskVideoMetadata> = {},
+  overrides: TaskMetadataOverrides = {},
 ): TaskVideoMetadata {
-  return {
-    status: 'ok',
+  const base = {
+    status: 'ok' as const,
     fetchedAt: '2026-12-24T00:00:00.000Z',
     lastAttemptAt: '2026-12-24T00:00:00.000Z',
     errorCode: null,
@@ -3263,7 +3303,19 @@ function taskMetadata(
     stats: { views: 10, likes: 2, danmaku: 1 },
     description: '一个简介',
     ...overrides,
-  };
+  } as TaskVideoMetadata;
+  if ('pages' in overrides) {
+    if (overrides.pages === undefined) {
+      delete base.pages;
+    } else {
+      base.pages = overrides.pages;
+    }
+  } else {
+    base.pages = [
+      { episodeNumber: 1, title: '默认分 P', durationSeconds: 120 },
+    ];
+  }
+  return base;
 }
 
 describe('task panel list organization', () => {
@@ -4285,6 +4337,950 @@ describe('task panel detail metadata', () => {
     const listCallsAfterManual = api.listTasks.mock.calls.length;
     await vi.advanceTimersByTimeAsync(1000);
     expect(api.listTasks.mock.calls.length).toBe(listCallsAfterManual + 1);
+  });
+});
+
+describe('task panel detail parts', () => {
+  const MULTI_BVID = 'BV1pGCHzdErG';
+
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="panel"></main>';
+  });
+
+  afterEach(() => {
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+  });
+
+  function resetPanel(): void {
+    (
+      window as unknown as { __taskPanelCleanup?: () => void }
+    ).__taskPanelCleanup?.();
+    document.body.innerHTML = '<main id="panel"></main>';
+  }
+
+  function multiMetadata(
+    pages?: TaskVideoMetadata['pages'],
+  ): TaskVideoMetadata {
+    return taskMetadata({
+      pages: pages ?? [
+        { episodeNumber: 3, title: '   ', durationSeconds: 65 },
+        {
+          episodeNumber: 1,
+          title: '  第一讲 <b>粗体</b>  ',
+          durationSeconds: 125,
+        },
+        { episodeNumber: 2, title: '第二讲', durationSeconds: 130 },
+      ],
+    });
+  }
+
+  function multiDetail(overrides: Partial<PanelDetail> = {}): PanelDetail {
+    return {
+      ...SEVEN_PENDING,
+      metadata: multiMetadata(),
+      source: {
+        bvid: MULTI_BVID,
+        episodeNumber: 2,
+        durationSeconds: 130,
+        title: '第二讲',
+        videoTitle: '父视频 <img src=x onerror=alert(1)>',
+      },
+      ...overrides,
+    };
+  }
+
+  function legacyDetail(): PanelDetail {
+    return {
+      ...SEVEN_PENDING,
+      metadata: taskMetadata({
+        pages: undefined,
+        uploader: 'LegacyUp',
+      }),
+      source: {
+        bvid: MULTI_BVID,
+        episodeNumber: 2,
+        durationSeconds: null,
+        title: '旧任务',
+      },
+    };
+  }
+
+  async function openDetail(
+    detail: PanelDetail,
+    api: ReturnType<typeof panelApi>,
+  ): Promise<HTMLElement> {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-detail-name"]'),
+      ).not.toBeNull(),
+    );
+    return container;
+  }
+
+  function partRow(
+    container: HTMLElement,
+    episode: number,
+  ): HTMLElement | null {
+    return container.querySelector<HTMLElement>(
+      `[data-testid="detail-part-${episode}"]`,
+    );
+  }
+
+  function card(container: HTMLElement): HTMLElement {
+    return container.querySelector<HTMLElement>(
+      '[data-testid="task-metadata-card"]',
+    )!;
+  }
+
+  it('lists parts in ascending order with current, existing and creatable states as text', async () => {
+    const detail = multiDetail();
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          title: '第二讲',
+          canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=2`,
+          metadata: detail.metadata,
+        }),
+        taskSummary({
+          id: 'existing-p1',
+          bvid: MULTI_BVID,
+          episodeNumber: 1,
+          title: '第一讲',
+          canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=1`,
+          metadata: taskMetadata(),
+        }),
+      ],
+      skipped: [],
+    });
+    const container = await openDetail(detail, api);
+    expect(api.refreshTaskMetadata).not.toHaveBeenCalled();
+    const section = container.querySelector<HTMLElement>(
+      '[data-testid="detail-parts"]',
+    );
+    expect(section).not.toBeNull();
+    const description = container.querySelector(
+      '[data-testid="metadata-description"]',
+    )!;
+    expect(
+      description.compareDocumentPosition(section!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const rows = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        '[data-testid="detail-parts-list"] > li',
+      ),
+    );
+    expect(rows.map((row) => row.dataset.testid)).toEqual([
+      'detail-part-1',
+      'detail-part-2',
+      'detail-part-3',
+    ]);
+
+    const p1 = partRow(container, 1)!;
+    expect(
+      p1.querySelector('[data-testid="detail-part-index-1"]')?.textContent,
+    ).toBe('P1');
+    const p1Title = p1.querySelector<HTMLElement>(
+      '[data-testid="detail-part-title-1"]',
+    )!;
+    expect(p1Title.textContent).toBe('第一讲 <b>粗体</b>');
+    expect(p1Title.title).toBe('第一讲 <b>粗体</b>');
+    expect(p1.querySelector('b')).toBeNull();
+    expect(
+      p1.querySelector('[data-testid="detail-part-duration-1"]')?.textContent,
+    ).toBe('02:05');
+    expect(
+      p1.querySelector('[data-testid="detail-part-existing-1"]')?.textContent,
+    ).toBe('已有任务');
+    expect(
+      p1.querySelector('[data-testid="detail-part-open-1"]'),
+    ).not.toBeNull();
+    expect(p1.querySelector('[data-testid="detail-part-create-1"]')).toBeNull();
+
+    const p2 = partRow(container, 2)!;
+    expect(
+      p2.querySelector('[data-testid="detail-part-current-2"]')?.textContent,
+    ).toBe('当前');
+    expect(
+      p2.querySelector('[data-testid="detail-part-existing-2"]'),
+    ).toBeNull();
+    expect(p2.querySelector('[data-testid="detail-part-create-2"]')).toBeNull();
+    expect(p2.querySelector('[data-testid="detail-part-open-2"]')).toBeNull();
+
+    const p3 = partRow(container, 3)!;
+    const p3Title = p3.querySelector<HTMLElement>(
+      '[data-testid="detail-part-title-3"]',
+    )!;
+    expect(p3Title.textContent).toBe('父视频 <img src=x onerror=alert(1)>');
+    expect(p3Title.title).toBe('父视频 <img src=x onerror=alert(1)>');
+    expect(p3.querySelector('img')).toBeNull();
+    expect(
+      p3.querySelector('[data-testid="detail-part-duration-3"]')?.textContent,
+    ).toBe('01:05');
+    expect(
+      p3.querySelector('[data-testid="detail-part-current-3"]'),
+    ).toBeNull();
+    expect(
+      p3.querySelector('[data-testid="detail-part-existing-3"]'),
+    ).toBeNull();
+    expect(
+      p3.querySelector('[data-testid="detail-part-create-3"]')?.textContent,
+    ).toBe('创建任务');
+    expect(card(container).textContent).not.toContain('ugc_season');
+  });
+
+  it('hides the part area for single-page tasks while keeping metadata and stages', async () => {
+    const detail: PanelDetail = {
+      ...SEVEN_PENDING,
+      metadata: taskMetadata({
+        pages: [{ episodeNumber: 1, title: '唯一分 P', durationSeconds: 120 }],
+      }),
+      source: {
+        bvid: MULTI_BVID,
+        episodeNumber: 1,
+        durationSeconds: 120,
+        title: '唯一分 P',
+      },
+    };
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 1,
+          metadata: detail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    const container = await openDetail(detail, api);
+    expect(container.querySelector('[data-testid="detail-parts"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="metadata-main-category"]')
+        ?.textContent,
+    ).toBe('科技');
+    expect(
+      container.querySelector('[data-testid="stage-item-material"]'),
+    ).not.toBeNull();
+    expect(api.refreshTaskMetadata).not.toHaveBeenCalled();
+  });
+
+  it('opens an existing part task without calling creation', async () => {
+    const detail = multiDetail();
+    const p1Detail: PanelDetail = {
+      ...SEVEN_PENDING,
+      metadata: taskMetadata({
+        pages: [{ episodeNumber: 1, title: '第一讲', durationSeconds: 125 }],
+      }),
+      source: {
+        bvid: MULTI_BVID,
+        episodeNumber: 1,
+        durationSeconds: 125,
+        title: '第一讲',
+      },
+    };
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          title: '第二讲',
+          canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=2`,
+          metadata: detail.metadata,
+        }),
+        taskSummary({
+          id: 'existing-p1',
+          bvid: MULTI_BVID,
+          episodeNumber: 1,
+          title: '第一讲',
+          canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=1`,
+          metadata: p1Detail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    api.getTask.mockImplementation(async (taskId: string) => ({
+      ok: true as const,
+      task: taskId === 'existing-p1' ? p1Detail : detail,
+    }));
+    const container = await openDetail(detail, api);
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="detail-part-open-1"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(api.getTask).toHaveBeenCalledWith('existing-p1'),
+    );
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-detail-name"]')
+          ?.textContent,
+      ).toBe('第一讲'),
+    );
+    expect(api.createPart).not.toHaveBeenCalled();
+    expect(api.createParts).not.toHaveBeenCalled();
+  });
+
+  it('creates a single missing part with its canonical URL and opens the new task', async () => {
+    const detail = multiDetail();
+    type CreatePartResult = Awaited<
+      ReturnType<ReturnType<typeof panelApi>['createPart']>
+    >;
+    let resolveCreate: ((value: CreatePartResult) => void) | undefined;
+    const pendingCreate = new Promise<CreatePartResult>((resolve) => {
+      resolveCreate = resolve;
+    });
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          title: '第二讲',
+          canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=2`,
+          metadata: detail.metadata,
+        }),
+        taskSummary({
+          id: 'existing-p1',
+          bvid: MULTI_BVID,
+          episodeNumber: 1,
+          title: '第一讲',
+          canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=1`,
+          metadata: taskMetadata(),
+        }),
+      ],
+      skipped: [],
+    });
+    api.createPart.mockImplementationOnce(() => pendingCreate);
+    const p3Detail: PanelDetail = {
+      ...SEVEN_PENDING,
+      metadata: taskMetadata({
+        pages: [{ episodeNumber: 3, title: '第三讲', durationSeconds: 65 }],
+      }),
+      source: {
+        bvid: MULTI_BVID,
+        episodeNumber: 3,
+        durationSeconds: 65,
+        title: '第三讲',
+      },
+    };
+    api.getTask.mockImplementation(async (taskId: string) => ({
+      ok: true as const,
+      task: taskId === 'new-p3' ? p3Detail : detail,
+    }));
+    const container = await openDetail(detail, api);
+    const createButton = container.querySelector<HTMLButtonElement>(
+      '[data-testid="detail-part-create-3"]',
+    )!;
+    createButton.click();
+    expect(api.createPart).toHaveBeenCalledWith(
+      `https://www.bilibili.com/video/${MULTI_BVID}?p=3`,
+      3,
+    );
+    const busyButton = container.querySelector<HTMLButtonElement>(
+      '[data-testid="detail-part-create-3"]',
+    )!;
+    expect(busyButton.disabled).toBe(true);
+    expect(busyButton.textContent).toBe('创建中…');
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        '[data-testid="detail-part-open-1"]',
+      )?.disabled,
+    ).toBe(true);
+    expect(api.getTask).not.toHaveBeenCalledWith('new-p3');
+
+    resolveCreate?.({
+      ok: true,
+      created: true,
+      task: taskSummary({
+        id: 'new-p3',
+        bvid: MULTI_BVID,
+        episodeNumber: 3,
+        canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=3`,
+        title: '',
+      }),
+    });
+    await vi.waitFor(() => expect(api.getTask).toHaveBeenCalledWith('new-p3'));
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-detail-name"]')
+          ?.textContent,
+      ).toBe('第三讲'),
+    );
+    expect(api.refreshTaskMetadata).not.toHaveBeenCalled();
+  });
+
+  it('opens the existing task returned by single creation with created=false', async () => {
+    const detail = multiDetail();
+    const existingDetail: PanelDetail = {
+      ...SEVEN_PENDING,
+      metadata: taskMetadata({
+        pages: [{ episodeNumber: 3, title: '第三讲', durationSeconds: 65 }],
+      }),
+      source: {
+        bvid: MULTI_BVID,
+        episodeNumber: 3,
+        durationSeconds: 65,
+        title: '第三讲',
+      },
+    };
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          metadata: detail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    api.createPart.mockResolvedValueOnce({
+      ok: true,
+      created: false,
+      task: taskSummary({
+        id: 'existing-p3',
+        bvid: MULTI_BVID,
+        episodeNumber: 3,
+        canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=3`,
+        title: '第三讲',
+      }),
+    });
+    api.getTask.mockImplementation(async (taskId: string) => ({
+      ok: true as const,
+      task: taskId === 'existing-p3' ? existingDetail : detail,
+    }));
+    const container = await openDetail(detail, api);
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="detail-part-create-3"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(api.getTask).toHaveBeenCalledWith('existing-p3'),
+    );
+    expect(api.createParts).not.toHaveBeenCalled();
+  });
+
+  it('shows single creation failure in the error region and restores controls', async () => {
+    const detail = multiDetail();
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          metadata: detail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    api.createPart.mockResolvedValueOnce({
+      ok: false,
+      code: 'TASK_DIRECTORY_FAILED',
+      message: '写入失败',
+    });
+    const container = await openDetail(detail, api);
+    const getCallsBefore = api.getTask.mock.calls.length;
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="detail-part-create-3"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-error"]')?.textContent,
+      ).toContain('TASK_DIRECTORY_FAILED: 写入失败'),
+    );
+    expect(api.getTask.mock.calls.length).toBe(getCallsBefore);
+    const restored = container.querySelector<HTMLButtonElement>(
+      '[data-testid="detail-part-create-3"]',
+    )!;
+    expect(restored.disabled).toBe(false);
+    expect(restored.textContent).toBe('创建任务');
+    expect(
+      container.querySelector('[data-testid="task-detail-name"]')?.textContent,
+    ).toBe('第二讲');
+  });
+
+  it('disables part creation and shows an explicit error when the BVID is missing or invalid', async () => {
+    const detail = multiDetail({
+      source: {
+        bvid: 'bad',
+        episodeNumber: 2,
+        durationSeconds: 130,
+        title: '第二讲',
+      },
+    });
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: 'bad',
+          episodeNumber: 2,
+          metadata: detail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    const container = await openDetail(detail, api);
+    expect(
+      container.querySelector('[data-testid="detail-parts-invalid-bvid"]')
+        ?.textContent,
+    ).toContain('BV');
+    const createButton = container.querySelector<HTMLButtonElement>(
+      '[data-testid="detail-part-create-3"]',
+    )!;
+    expect(createButton.disabled).toBe(true);
+    createButton.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(api.createPart).not.toHaveBeenCalled();
+    expect(api.createParts).not.toHaveBeenCalled();
+  });
+
+  it('auto fetches missing pages once, shows loading, and renders the part list on success', async () => {
+    const detail = legacyDetail();
+    const refreshed: PanelDetail = {
+      ...detail,
+      metadata: multiMetadata(),
+    };
+    type RefreshResult = {
+      ok: true;
+      task: PanelDetail;
+    };
+    let resolveRefresh: ((value: RefreshResult) => void) | undefined;
+    const pending = new Promise<RefreshResult>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    let currentDetail = detail;
+    const api = panelApi(detail, {
+      refreshTaskMetadata: () => pending,
+    });
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          title: '旧任务',
+          metadata: detail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: currentDetail,
+    }));
+    const container = await openDetail(detail, api);
+    await vi.waitFor(() =>
+      expect(api.refreshTaskMetadata).toHaveBeenCalledWith('t1'),
+    );
+    expect(api.refreshTaskMetadata).toHaveBeenCalledTimes(1);
+    expect(
+      container.querySelector('[data-testid="detail-parts-loading"]')
+        ?.textContent,
+    ).toBe('正在获取分 P…');
+    expect(
+      container.querySelector('[data-testid="detail-parts-list"]'),
+    ).toBeNull();
+
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="metadata-refresh"]')
+          ?.textContent,
+      ).toBe('刷新信息'),
+    );
+    currentDetail = refreshed;
+    resolveRefresh?.({ ok: true, task: refreshed });
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="detail-parts-list"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      container.querySelector('[data-testid="metadata-uploader"]')?.textContent,
+    ).toBe('TechUp');
+    expect(
+      container.querySelectorAll('[data-testid="detail-parts-list"] > li'),
+    ).toHaveLength(3);
+    expect(api.refreshTaskMetadata).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not repeat the automatic fetch when polling rebuilds the detail', async () => {
+    vi.useFakeTimers();
+    const detail = legacyDetail();
+    const summaryState: { displayName?: string } = {};
+    const pending = new Promise<{ ok: true; task: PanelDetail }>(
+      () => undefined,
+    );
+    const api = panelApi(detail, {
+      refreshTaskMetadata: () => pending,
+    });
+    api.listTasks.mockImplementation(async () => ({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          title: '旧任务',
+          ...(summaryState.displayName
+            ? { displayName: summaryState.displayName }
+            : {}),
+        }),
+      ],
+      skipped: [],
+    }));
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: detail,
+    }));
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    await vi.advanceTimersByTimeAsync(0);
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.refreshTaskMetadata).toHaveBeenCalledTimes(1);
+    const detailGets = api.getTask.mock.calls.length;
+
+    summaryState.displayName = '后台新名称';
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.getTask.mock.calls.length).toBeGreaterThan(detailGets);
+    expect(api.refreshTaskMetadata).toHaveBeenCalledTimes(1);
+    expect(
+      container.querySelector('[data-testid="detail-parts-loading"]')
+        ?.textContent,
+    ).toBe('正在获取分 P…');
+  });
+
+  it('shows a retryable error for failed metadata without auto retry, and retries on demand', async () => {
+    const failedDetail: PanelDetail = {
+      ...legacyDetail(),
+      metadata: taskMetadata({
+        status: 'failed',
+        pages: undefined,
+        errorCode: 'METADATA_FETCH_FAILED',
+      }),
+    };
+    const singleDetail: PanelDetail = {
+      ...SEVEN_PENDING,
+      metadata: taskMetadata({
+        pages: [{ episodeNumber: 1, title: '另一个视频', durationSeconds: 30 }],
+      }),
+      source: {
+        bvid: 'BV99999999999',
+        episodeNumber: 1,
+        durationSeconds: 30,
+        title: '另一个视频',
+      },
+    };
+    const refreshed: PanelDetail = {
+      ...failedDetail,
+      metadata: multiMetadata(),
+    };
+    const api = panelApi(failedDetail);
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          title: '旧任务',
+          metadata: failedDetail.metadata,
+        }),
+        taskSummary({
+          id: 't2',
+          bvid: 'BV99999999999',
+          episodeNumber: 1,
+          title: '另一个视频',
+          metadata: singleDetail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    api.getTask.mockImplementation(async (taskId: string) => ({
+      ok: true as const,
+      task: taskId === 't2' ? singleDetail : failedDetail,
+    }));
+    const container = await openDetail(failedDetail, api);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(api.refreshTaskMetadata).not.toHaveBeenCalled();
+    expect(
+      container.querySelector('[data-testid="detail-parts-error"]')
+        ?.textContent,
+    ).toContain('分 P 信息获取失败，可点击重试');
+    expect(
+      container.querySelector('[data-testid="detail-parts-retry"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="metadata-uploader"]')?.textContent,
+    ).toBe('TechUp');
+
+    const items = container.querySelectorAll<HTMLButtonElement>(
+      '[data-testid="task-item"]',
+    );
+    items[1]?.click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-detail-name"]')
+          ?.textContent,
+      ).toBe('另一个视频'),
+    );
+    container
+      .querySelectorAll<HTMLButtonElement>('[data-testid="task-item"]')[0]
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="detail-parts-error"]'),
+      ).not.toBeNull(),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(api.refreshTaskMetadata).not.toHaveBeenCalled();
+    expect(
+      container.querySelector('[data-testid="detail-parts-loading"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="detail-parts-list"]'),
+    ).toBeNull();
+
+    type RefreshResult = {
+      ok: true;
+      task: PanelDetail;
+    };
+    let resolveRetry: ((value: RefreshResult) => void) | undefined;
+    const retryPromise = new Promise<RefreshResult>((resolve) => {
+      resolveRetry = resolve;
+    });
+    api.refreshTaskMetadata.mockImplementationOnce(() => retryPromise);
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: failedDetail,
+    }));
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="detail-parts-retry"]')
+      ?.click();
+    expect(api.refreshTaskMetadata).toHaveBeenCalledWith('t1');
+    expect(
+      container.querySelector('[data-testid="detail-parts-loading"]')
+        ?.textContent,
+    ).toBe('正在获取分 P…');
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        '[data-testid="metadata-refresh"]',
+      )?.disabled,
+    ).toBe(true);
+
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: refreshed,
+    }));
+    resolveRetry?.({ ok: true, task: refreshed });
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="detail-part-title-3"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      container.querySelector('[data-testid="detail-parts-error"]'),
+    ).toBeNull();
+  });
+
+  it('shows the failure state after a rejected automatic fetch and after a response without valid pages', async () => {
+    type RefreshResult =
+      | { ok: true; task: PanelDetail }
+      | { ok: false; code: string; message?: string };
+    const detail = legacyDetail();
+    const firstApi = panelApi(detail, {
+      refreshTaskMetadata: () => Promise.reject(new Error('ipc crash')),
+    });
+    firstApi.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          metadata: detail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    firstApi.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: detail,
+    }));
+    const first = await openDetail(detail, firstApi);
+    await vi.waitFor(() =>
+      expect(
+        first.querySelector('[data-testid="detail-parts-error"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      first.querySelector('[data-testid="detail-parts-loading"]'),
+    ).toBeNull();
+    expect(
+      first.querySelector('[data-testid="detail-parts-retry"]'),
+    ).not.toBeNull();
+    expect(
+      first.querySelector('[data-testid="task-error"]')?.textContent ?? '',
+    ).toBe('');
+
+    resetPanel();
+    const secondApi = panelApi(detail, {
+      refreshTaskMetadata: async (): Promise<RefreshResult> => ({
+        ok: true,
+        task: detail,
+      }),
+    });
+    secondApi.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          metadata: detail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    secondApi.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: detail,
+    }));
+    const second = await openDetail(detail, secondApi);
+    await vi.waitFor(() =>
+      expect(
+        second.querySelector('[data-testid="detail-parts-error"]'),
+      ).not.toBeNull(),
+    );
+    expect(secondApi.refreshTaskMetadata).toHaveBeenCalledTimes(1);
+    expect(
+      second.querySelector('[data-testid="detail-parts-loading"]'),
+    ).toBeNull();
+  });
+
+  it('shows root recovery when the automatic part fetch reports ROOT_UNAVAILABLE', async () => {
+    const detail = legacyDetail();
+    const api = panelApi(detail, {
+      refreshTaskMetadata: async () => ({
+        ok: false as const,
+        code: 'ROOT_UNAVAILABLE',
+        message: '任务根目录不可用，请重新选择任务根目录。',
+      }),
+    });
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          metadata: detail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: detail,
+    }));
+    const container = await openDetail(detail, api);
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector<HTMLElement>(
+          '[data-testid="root-unavailable-recovery"]',
+        )?.hidden,
+      ).toBe(false),
+    );
+    expect(
+      container.querySelector('[data-testid="detail-parts-error"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="task-error"]')?.textContent,
+    ).toContain('任务根目录不可用');
+  });
+
+  it('returns the part area to loading when refreshing from the metadata card button', async () => {
+    const failedDetail: PanelDetail = {
+      ...legacyDetail(),
+      metadata: taskMetadata({
+        status: 'failed',
+        pages: undefined,
+        errorCode: 'METADATA_FETCH_FAILED',
+      }),
+    };
+    const refreshed: PanelDetail = {
+      ...failedDetail,
+      metadata: multiMetadata(),
+    };
+    type RefreshResult = { ok: true; task: PanelDetail };
+    let resolveRefresh: ((value: RefreshResult) => void) | undefined;
+    const pending = new Promise<RefreshResult>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    let currentDetail = failedDetail;
+    const api = panelApi(failedDetail, {
+      refreshTaskMetadata: () => pending,
+    });
+    api.listTasks.mockResolvedValue({
+      tasks: [
+        taskSummary({
+          id: 't1',
+          bvid: MULTI_BVID,
+          episodeNumber: 2,
+          metadata: failedDetail.metadata,
+        }),
+      ],
+      skipped: [],
+    });
+    api.getTask.mockImplementation(async () => ({
+      ok: true as const,
+      task: currentDetail,
+    }));
+    const container = await openDetail(failedDetail, api);
+    expect(
+      container.querySelector('[data-testid="detail-parts-error"]'),
+    ).not.toBeNull();
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="metadata-refresh"]')
+      ?.click();
+    expect(api.refreshTaskMetadata).toHaveBeenCalledWith('t1');
+    expect(
+      container.querySelector('[data-testid="detail-parts-loading"]')
+        ?.textContent,
+    ).toBe('正在获取分 P…');
+    currentDetail = refreshed;
+    resolveRefresh?.({ ok: true, task: refreshed });
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="detail-part-title-3"]'),
+      ).not.toBeNull(),
+    );
   });
 });
 
