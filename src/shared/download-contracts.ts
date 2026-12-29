@@ -342,6 +342,7 @@ export interface BiliMetadataPayload {
   durationSeconds: number | null;
   stats: { views: number; likes: number; danmaku: number } | null;
   description: string | null;
+  pages: VideoPartOption[];
 }
 
 export type Bili23JobRequest =

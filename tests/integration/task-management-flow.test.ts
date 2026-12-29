@@ -76,6 +76,7 @@ function metadataPayload(
     durationSeconds: 120,
     stats: { views: 100, likes: 10, danmaku: 5 },
     description: '这是简介',
+    pages: [{ episodeNumber: 1, title: '正片', durationSeconds: 120 }],
     ...overrides,
   };
 }

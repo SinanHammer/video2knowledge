@@ -65,10 +65,16 @@ describe('download contracts', () => {
         durationSeconds: 120,
         stats: { views: 1, likes: 2, danmaku: 3 },
         description: '简介',
+        pages: [
+          { episodeNumber: 1, title: '正片', durationSeconds: 120 },
+        ],
       },
     };
     expect(request.kind).toBe('fetch-metadata');
     expect(outcome.metadata.title).toBe('测试视频');
+    expect(outcome.metadata.pages).toEqual([
+      { episodeNumber: 1, title: '正片', durationSeconds: 120 },
+    ]);
   });
 
   it('unknown exit codes map to BILI23_OTHER (spec R5: 70 或未知码)', () => {

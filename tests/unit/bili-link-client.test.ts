@@ -869,6 +869,37 @@ describe('bili link client', () => {
       ).toBe(false);
     });
 
+    it('ignores ugc_season episodes and never returns them in the part list', async () => {
+      const response = multiPartBody();
+      const body = response.body as {
+        data: Record<string, unknown>;
+      };
+      body.data.ugc_season = {
+        episodes: [
+          {
+            bvid: 'BV1Other000001',
+            page: 9,
+            cid: 999,
+            part: '合集分 P',
+            duration: 10,
+          },
+        ],
+      };
+      const { http } = createHttp(() => response);
+      const client = new BiliLinkClient({ http });
+      const result = await client.inspectVideoParts('BV12345678901');
+
+      expect(result).toMatchObject({ ok: true, mode: 'parts' });
+      if (result.ok && result.mode === 'parts') {
+        expect(result.pages.map((page) => page.episodeNumber)).toEqual([
+          1, 2, 3, 4,
+        ]);
+        expect(result.pages.map((page) => page.title)).not.toContain(
+          '合集分 P',
+        );
+      }
+    });
+
     it('returns single mode at p=1 for a one-page video', async () => {
       const { http, calls } = createHttp(() =>
         multiPartBody({}, [{ page: 1, cid: 111, part: '正片', duration: 120 }]),

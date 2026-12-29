@@ -13,6 +13,7 @@ import {
   type Bili23WorkerEvent,
   type DownloadErrorInfo,
 } from '../../src/shared/download-contracts.js';
+import type { VideoPartOption } from '../../src/shared/task-contracts.js';
 
 interface FakePort {
   on(
@@ -121,6 +122,7 @@ interface FakeClient {
           durationSeconds: number | null;
           stats: { views: number; likes: number; danmaku: number } | null;
           description: string | null;
+          pages: VideoPartOption[];
         };
       }
     | { ok: false; error: DownloadErrorInfo }
@@ -186,6 +188,9 @@ function createFakeClient(overrides: Partial<FakeClient> = {}): FakeClient {
         durationSeconds: 120,
         stats: { views: 100, likes: 10, danmaku: 5 },
         description: '这是简介',
+        pages: [
+          { episodeNumber: 1, title: '正片', durationSeconds: 120 },
+        ],
       },
     }),
     ...overrides,
@@ -807,6 +812,9 @@ describe('stage worker', () => {
             durationSeconds: 120,
             stats: { views: 100, likes: 10, danmaku: 5 },
             description: '这是简介',
+            pages: [
+              { episodeNumber: 1, title: '正片', durationSeconds: 120 },
+            ],
           },
         },
       },

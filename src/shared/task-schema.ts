@@ -1,4 +1,4 @@
-import type { MultiPartSelection } from './task-contracts.js';
+import type { MultiPartSelection, VideoPartOption } from './task-contracts.js';
 
 export type TaskStageName =
   | 'environment'
@@ -56,6 +56,7 @@ export interface TaskVideoMetadata {
   durationSeconds: number | null;
   stats: { views: number; likes: number; danmaku: number } | null;
   description: string | null;
+  pages?: VideoPartOption[];
 }
 
 export type TaskAggregateStatus =
@@ -155,6 +156,9 @@ function cloneMetadata(metadata: TaskVideoMetadata): TaskVideoMetadata {
     ...metadata,
     tags: [...metadata.tags],
     stats: metadata.stats ? { ...metadata.stats } : null,
+    ...(metadata.pages
+      ? { pages: metadata.pages.map((page) => ({ ...page })) }
+      : {}),
   };
 }
 
@@ -193,6 +197,23 @@ export type CreateTaskResult =
 
 export type TaskStoreCreateResult =
   | { ok: true; created: boolean; task: TaskRecord }
+  | { ok: false; code: string; message: string };
+
+export type BatchCreatePartResult =
+  | {
+      episodeNumber: number;
+      status: 'created' | 'reused';
+      task: TaskSummary;
+    }
+  | {
+      episodeNumber: number;
+      status: 'failed';
+      code: string;
+      message: string;
+    };
+
+export type BatchCreatePartsResult =
+  | { ok: true; results: BatchCreatePartResult[] }
   | { ok: false; code: string; message: string };
 
 export type SkippedTaskReason = 'corrupt' | 'future-version';

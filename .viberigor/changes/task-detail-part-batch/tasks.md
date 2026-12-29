@@ -4,7 +4,7 @@
 
 ## 1. shared / external / worker 数据契约（检查点 1）
 
-- [ ] 1.1 统一匿名 view 分 P 解析并让元数据抓取输出 `pages`
+- [x] 1.1 统一匿名 view 分 P 解析并让元数据抓取输出 `pages`
   - Files: `src/external/bilibili-view-parts.ts`（新增）、`src/external/bili-link-client.ts`、`src/external/bili-metadata-client.ts`、`src/shared/download-contracts.ts`、`src/shared/task-schema.ts`、`src/worker/stage-worker.ts`、`tests/unit/bili-link-client.test.ts`、`tests/unit/bili-metadata-client.test.ts`、`tests/unit/stage-worker.test.ts`、`tests/unit/download-contracts.test.ts`、`tests/unit/task-schema.test.ts`、`tests/integration/task-orchestration.test.ts`（`metadataPayload`/`metadataDone` 夹具）、`tests/integration/task-management-flow.test.ts`（元数据夹具）、`.viberigor/changes/task-detail-part-batch/verification.md`
   - Steps: 先写失败测试：匿名 view 分 P 解析按现有预查规则校验 `bvid`/`pages`/`cid`/`page`/时长、空白 `part` 回退视频标题、排序且忽略 `ugc_season`；`BiliMetadataPayload` 成功含 `pages`；`bvid` 不一致、缺/空 `pages`、重复或非法 `page`/`cid`/时长映射 `METADATA_FETCH_FAILED`；缺 `tid_v2`/统计/owner/desc/pubdate 或 `duration:0` 但 `pages` 有效时仍按既有宽容规则返回 `未分类`/`null`/默认且含 `pages`；无 Cookie。抽取 `bilibili-view-parts.ts` 给 `parseVideoPayloadParts` 与元数据客户端共用，保留链接客户端现有错误码与单 P/多 P 行为；`TaskVideoMetadata.pages?` 与 `BiliMetadataPayload.pages` 必填、`cloneMetadata` 深拷贝 `pages`，并在 `task-schema.ts` 定义 `BatchCreatePartResult`/`BatchCreatePartsResult`；worker `fetch-metadata` 原样透传 `pages`，失败仍映射 `METADATA_FETCH_FAILED`；同步全部元数据/worker 夹具并补齐降级夹具的 `bvid` 与有效页时长。记录定向测试与 `npm run typecheck` 结果到 `verification.md`。
   - Verify: `npm test -- --run tests/unit/bili-link-client.test.ts tests/unit/bili-metadata-client.test.ts tests/unit/stage-worker.test.ts tests/unit/download-contracts.test.ts tests/unit/task-schema.test.ts` 通过；`npm run typecheck` 通过；`git status` 仅包含本任务预期改动并提交（检查点 1 恢复点）。

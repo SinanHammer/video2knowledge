@@ -8,6 +8,29 @@ import {
 
 const PUBDATE = Date.UTC(2026, 11, 1, 0, 0, 0) / 1000;
 
+function validView(dataOverrides: Record<string, unknown> = {}): unknown {
+  return {
+    code: 0,
+    data: {
+      bvid: 'BV1KSKwzJEEV',
+      tid: 230,
+      tid_v2: 2096,
+      tname: '',
+      tname_v2: '',
+      title: '测试视频',
+      desc: '这是简介',
+      pubdate: PUBDATE,
+      duration: 120,
+      owner: { name: '测试UP' },
+      stat: { view: 100, like: 10, danmaku: 5 },
+      pages: [
+        { page: 1, cid: 30000000001, part: '正片', duration: 120 },
+      ],
+      ...dataOverrides,
+    },
+  };
+}
+
 interface HttpCall {
   url: string;
   headers: Record<string, string>;
@@ -33,21 +56,7 @@ function createHttp(
         }
         return {
           status: options.viewStatus ?? 200,
-          body: options.view ?? {
-            code: 0,
-            data: {
-              tid: 230,
-              tid_v2: 2096,
-              tname: '',
-              tname_v2: '',
-              title: '测试视频',
-              desc: '这是简介',
-              pubdate: PUBDATE,
-              duration: 120,
-              owner: { name: '测试UP' },
-              stat: { view: 100, like: 10, danmaku: 5 },
-            },
-          },
+          body: options.view ?? validView(),
         };
       }
       if (url.includes('/x/tag/archive/tags')) {
@@ -96,6 +105,9 @@ describe('bili metadata client', () => {
         durationSeconds: 120,
         stats: { views: 100, likes: 10, danmaku: 5 },
         description: '这是简介',
+        pages: [
+          { episodeNumber: 1, title: '正片', durationSeconds: 120 },
+        ],
       },
     });
     expect(calls.map((call) => call.url)).toEqual([
@@ -114,21 +126,18 @@ describe('bili metadata client', () => {
 
   it('ignores empty tname fields and degrades unknown or missing tid_v2 to uncategorized', async () => {
     const { http } = createHttp({
-      view: {
-        code: 0,
-        data: {
-          tid: 230,
-          tid_v2: 999999,
-          tname: '不应使用',
-          tname_v2: '不应使用',
-          title: '未知分区',
-          desc: '',
-          pubdate: 0,
-          duration: 0,
-          owner: {},
-          stat: { view: 1.5, like: -1, danmaku: '3' },
-        },
-      },
+      view: validView({
+        tid_v2: 999999,
+        tname: '不应使用',
+        tname_v2: '不应使用',
+        title: '未知分区',
+        desc: '',
+        pubdate: 0,
+        duration: 0,
+        owner: {},
+        stat: { view: 1.5, like: -1, danmaku: '3' },
+        pages: [{ page: 1, cid: 111, part: '正片', duration: 60 }],
+      }),
     });
     const client = new BiliMetadataClient({ http });
     const result = await client.fetchVideoMetadata('BV1KSKwzJEEV');
@@ -145,14 +154,12 @@ describe('bili metadata client', () => {
         durationSeconds: 0,
         stats: null,
         description: null,
+        pages: [{ episodeNumber: 1, title: '正片', durationSeconds: 60 }],
       },
     });
 
     const missing = createHttp({
-      view: {
-        code: 0,
-        data: { title: '缺少分区', tid: 1 },
-      },
+      view: validView({ title: '缺少分区', tid: 1, tid_v2: undefined }),
     });
     const missingResult = await new BiliMetadataClient({
       http: missing.http,
@@ -166,6 +173,88 @@ describe('bili metadata client', () => {
       },
     });
   });
+
+  it('returns ordered parts, trims part titles with video title fallback and ignores ugc_season', async () => {
+    const { http, calls } = createHttp({
+      view: validView({
+        title: '  多 P 视频  ',
+        duration: 600,
+        pages: [
+          { page: 3, cid: 333, part: '   ', duration: 300 },
+          { page: 1, cid: 111, part: ' 第一讲 ', duration: 100 },
+          { page: 2, cid: 222, part: 123, duration: null },
+        ],
+        ugc_season: {
+          episodes: [
+            {
+              bvid: 'BV1Other000001',
+              page: 9,
+              cid: 999,
+              part: '合集分 P',
+              duration: 10,
+            },
+          ],
+        },
+      }),
+    });
+    const client = new BiliMetadataClient({ http });
+    const result = await client.fetchVideoMetadata('BV1KSKwzJEEV');
+
+    expect(result).toMatchObject({
+      ok: true,
+      metadata: {
+        title: '多 P 视频',
+        pages: [
+          { episodeNumber: 1, title: '第一讲', durationSeconds: 100 },
+          { episodeNumber: 2, title: '  多 P 视频  ', durationSeconds: 600 },
+          { episodeNumber: 3, title: '  多 P 视频  ', durationSeconds: 300 },
+        ],
+      },
+    });
+    if (!result.ok) {
+      return;
+    }
+    expect(result.metadata.pages.map((page) => page.episodeNumber)).toEqual([
+      1, 2, 3,
+    ]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it.each([
+    ['mismatched bvid', { bvid: 'BV1Other000001' }],
+    ['missing pages', { pages: undefined }],
+    ['non-array pages', { pages: 'not-array' }],
+    ['empty pages', { pages: [] }],
+    ['non-object page entry', { pages: ['bad'] }],
+    ['duplicate page number', { pages: [
+      { page: 1, cid: 111, duration: 10 },
+      { page: 1, cid: 222, duration: 20 },
+    ] }],
+    ['zero page number', { pages: [{ page: 0, cid: 111, duration: 10 }] }],
+    ['string cid', { pages: [{ page: 1, cid: '111', duration: 10 }] }],
+    ['zero cid', { pages: [{ page: 1, cid: 0, duration: 10 }] }],
+    ['zero page duration with zero fallback', {
+      duration: 0,
+      pages: [{ page: 1, cid: 111, duration: 0 }],
+    }],
+    ['blank title', { title: '   ' }],
+  ])(
+    'returns METADATA_FETCH_FAILED for invalid view payload: %s',
+    async (_label, dataOverrides) => {
+      const { http, calls } = createHttp({
+        view: validView(dataOverrides),
+      });
+      const result = await new BiliMetadataClient({
+        http,
+      }).fetchVideoMetadata('BV1KSKwzJEEV');
+
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: 'METADATA_FETCH_FAILED' },
+      });
+      expect(calls).toHaveLength(1);
+    },
+  );
 
   it.each([
     ['view non-zero code', { view: { code: -404, data: null } }],

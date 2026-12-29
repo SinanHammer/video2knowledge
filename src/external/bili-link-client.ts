@@ -9,6 +9,7 @@ import {
   type BiliLoginRequestOptions,
 } from './bili-login-client.js';
 import { extractBilibiliVideoBvid } from './bilibili-video-url.js';
+import { parseBilibiliViewParts } from './bilibili-view-parts.js';
 
 const BILI_WEB_ORIGIN = 'https://www.bilibili.com/';
 const DEFAULT_USER_AGENT =
@@ -188,84 +189,24 @@ export function parseVideoPayloadParts(
   body: unknown,
   bvid: string,
 ): InspectVideoPartsOutcome {
-  if (!isRecord(body) || body.code !== 0) {
+  const parsed = parseBilibiliViewParts(body, bvid);
+  if (!parsed.ok) {
     return fail('LINK_PARSE_FAILED');
   }
-  const data = body.data;
-  if (!isRecord(data)) {
-    return fail('LINK_PARSE_FAILED');
-  }
-  if (data.bvid !== bvid) {
-    return fail('LINK_PARSE_FAILED');
-  }
-  if (typeof data.title !== 'string' || data.title.trim().length === 0) {
-    return fail('LINK_PARSE_FAILED');
-  }
-  if (
-    !Array.isArray(data.pages) ||
-    data.pages.length === 0 ||
-    !data.pages.every(isRecord)
-  ) {
-    return fail('LINK_PARSE_FAILED');
-  }
-  const videoTitle = data.title;
-  const seenPages = new Set<number>();
-  const pages: VideoPartOption[] = [];
-  for (const entry of data.pages) {
-    const page = entry.page;
-    if (
-      typeof page !== 'number' ||
-      !Number.isSafeInteger(page) ||
-      page <= 0 ||
-      seenPages.has(page)
-    ) {
-      return fail('LINK_PARSE_FAILED');
-    }
-    seenPages.add(page);
-    if (
-      typeof entry.cid !== 'number' ||
-      !Number.isSafeInteger(entry.cid) ||
-      entry.cid <= 0
-    ) {
-      return fail('LINK_PARSE_FAILED');
-    }
-    let duration: unknown = entry.duration;
-    if (duration === undefined || duration === null) {
-      duration = data.duration;
-    }
-    if (
-      typeof duration !== 'number' ||
-      !Number.isFinite(duration) ||
-      duration <= 0
-    ) {
-      return fail('LINK_PARSE_FAILED');
-    }
-    const part = entry.part;
-    const title =
-      typeof part === 'string' && part.trim().length > 0
-        ? part.trim()
-        : videoTitle;
-    pages.push({
-      episodeNumber: page,
-      title,
-      durationSeconds: duration,
-    });
-  }
-  pages.sort((a, b) => a.episodeNumber - b.episodeNumber);
-  if (pages.length === 1) {
+  if (parsed.pages.length === 1) {
     return {
       ok: true,
       mode: 'single',
-      bvid,
+      bvid: parsed.bvid,
       episodeNumber: 1,
     };
   }
   return {
     ok: true,
     mode: 'parts',
-    bvid,
-    videoTitle,
-    pages,
+    bvid: parsed.bvid,
+    videoTitle: parsed.videoTitle,
+    pages: parsed.pages,
   };
 }
 

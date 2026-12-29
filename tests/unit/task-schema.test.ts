@@ -142,6 +142,28 @@ describe('task schema metadata contract', () => {
     expect(task.metadata).toBe(metadata);
   });
 
+  it('deep clones cached metadata pages and keeps optional pages absent', () => {
+    const withPages: TaskVideoMetadata = {
+      ...metadata,
+      pages: [
+        { episodeNumber: 1, title: '第一讲', durationSeconds: 100 },
+        { episodeNumber: 2, title: '第二讲', durationSeconds: 200 },
+      ],
+    };
+    const task = makeTask([], { metadata: withPages });
+    const summary = toTaskSummary(task);
+
+    expect(summary.metadata?.pages).toEqual(withPages.pages);
+    expect(summary.metadata?.pages).not.toBe(withPages.pages);
+    expect(summary.metadata?.pages?.[0]).not.toBe(withPages.pages?.[0]);
+    withPages.pages![0]!.title = '被篡改';
+    expect(summary.metadata?.pages?.[0]?.title).toBe('第一讲');
+
+    const withoutPages = toTaskSummary(makeTask([], { metadata }));
+    expect(withoutPages.metadata?.pages).toBeUndefined();
+    expect('pages' in (withoutPages.metadata ?? {})).toBe(false);
+  });
+
   it('omits empty displayName and missing metadata from summaries', () => {
     const legacy = makeTask([], { displayName: '' });
     const summary = toTaskSummary(legacy);

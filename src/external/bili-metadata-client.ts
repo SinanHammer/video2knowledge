@@ -5,6 +5,7 @@ import {
   type DownloadErrorInfo,
 } from '../shared/download-contracts.js';
 import { requestJson } from './bili-login-client.js';
+import { parseBilibiliViewParts } from './bilibili-view-parts.js';
 
 const BILI_WEB_ORIGIN = 'https://www.bilibili.com/';
 const DEFAULT_USER_AGENT =
@@ -115,8 +116,13 @@ function parseTags(body: unknown): string[] | null {
 
 function parseView(
   body: unknown,
+  bvid: string,
 ): Omit<BiliMetadataPayload, 'title' | 'tags'> | null {
   if (!isRecord(body) || body.code !== 0 || !isRecord(body.data)) {
+    return null;
+  }
+  const parts = parseBilibiliViewParts(body, bvid);
+  if (!parts.ok) {
     return null;
   }
   const data = body.data;
@@ -133,6 +139,7 @@ function parseView(
     durationSeconds: nonNegativeInteger(data.duration),
     stats: parseStats(data.stat),
     description: descriptionString(data.desc),
+    pages: parts.pages,
   };
 }
 
@@ -176,11 +183,11 @@ export class BiliMetadataClient {
         `${BILI_VIEW_URL}?${query}`,
         requestOptions,
       );
-      if (
-        viewResponse.status < 200 ||
-        viewResponse.status >= 300 ||
-        parseView(viewResponse.body) === null
-      ) {
+      if (viewResponse.status < 200 || viewResponse.status >= 300) {
+        return fail();
+      }
+      const view = parseView(viewResponse.body, bvid);
+      if (view === null) {
         return fail();
       }
       const tagsResponse = await this.http.getJson(
@@ -191,8 +198,7 @@ export class BiliMetadataClient {
         return fail();
       }
       const tags = parseTags(tagsResponse.body);
-      const view = parseView(viewResponse.body);
-      if (tags === null || view === null) {
+      if (tags === null) {
         return fail();
       }
       return {
