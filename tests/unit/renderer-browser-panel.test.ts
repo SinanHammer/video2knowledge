@@ -1327,6 +1327,134 @@ describe('package prompt section', () => {
     expect(injectPrompt).toHaveBeenCalledTimes(2);
   });
 
+  it('clears the pending timer when stopping before the next chunk is scheduled', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-stop-timer', 2);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 2,
+      }),
+    );
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    expect(promptText('package-prompt-hint')).toContain('注入中 1/2');
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(false);
+
+    promptButton('package-prompt-stop')?.click();
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(true);
+    expect(promptButton('package-prompt-inject')?.textContent).toBe(
+      '重新一键注入',
+    );
+    expect(promptButton('package-prompt-inject')?.disabled).toBe(false);
+    expect(promptChips().map((chip) => chip.dataset.copied)).toEqual([
+      'true',
+      'false',
+    ]);
+    expect(promptChips().every((chip) => !chip.disabled)).toBe(true);
+    expect(promptText('package-prompt-hint')).toContain('已复制 1/2');
+
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(1);
+    expect(injectPrompt).toHaveBeenCalledTimes(1);
+    expect(promptChips().map((chip) => chip.dataset.copied)).toEqual([
+      'true',
+      'false',
+    ]);
+  });
+
+  it('cancels a running injection when the same task chunk count changes', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-count-change', 2);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 2,
+      }),
+    );
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    expect(promptText('package-prompt-hint')).toContain('注入中 1/2');
+
+    coordinator.set('task-count-change', 3);
+    expect(promptButton('package-prompt-stop')?.hidden).toBe(true);
+    expect(promptButton('package-prompt-inject')?.textContent).toBe(
+      '重新一键注入',
+    );
+    expect(promptButton('package-prompt-inject')?.disabled).toBe(false);
+    expect(promptChips().map((chip) => chip.dataset.copied)).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    expect(promptText('package-prompt-hint')).toContain('已复制 1/3');
+
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(getPackagePrompt).toHaveBeenCalledTimes(1);
+    expect(injectPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a stale completion state when the same task chunk count changes', async () => {
+    vi.useFakeTimers();
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-count-after-complete', 2);
+    const getPackagePrompt = vi.fn(
+      async (_taskId: string, chunkIndex: number) => ({
+        ok: true as const,
+        prompt: `PROMPT-${chunkIndex}`,
+        chunkId: `CHUNK-00${chunkIndex}`,
+        chunkCount: 2,
+      }),
+    );
+    const injectPrompt = vi.fn(async () => ({ ok: true as const }));
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-inject')?.click();
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(promptText('package-prompt-hint')).toContain('注入完成 全部 2 块 ✓');
+
+    coordinator.set('task-count-after-complete', 3);
+    expect(promptText('package-prompt-hint')).not.toContain('注入完成');
+    expect(promptText('package-prompt-hint')).toContain('已复制 2/3');
+    expect(promptChips().map((chip) => chip.dataset.copied)).toEqual([
+      'true',
+      'true',
+      'false',
+    ]);
+    expect(promptButton('package-prompt-next')?.hidden).toBe(false);
+    expect(promptButton('package-prompt-next')?.textContent).toBe(
+      '复制第 3 块',
+    );
+    expect(promptButton('package-prompt-inject')?.textContent).toBe(
+      '重新一键注入',
+    );
+  });
+
   it('stops on a browser inject failure and shows the stable error', async () => {
     vi.useFakeTimers();
     const coordinator = createTaskPromptCoordinator();

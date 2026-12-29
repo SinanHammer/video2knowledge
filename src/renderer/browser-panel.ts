@@ -360,11 +360,11 @@ export function renderBrowserPanel(
       copiedChunks.clear();
       injectedTasks.clear();
       promptError.textContent = '';
-    } else if (
-      nextChunkCount !== lastPromptChunkCount &&
-      isInjectionRunning()
-    ) {
-      cancelInjection('stopped');
+    } else if (nextChunkCount !== lastPromptChunkCount) {
+      if (isInjectionRunning()) {
+        cancelInjection('stopped');
+      }
+      activeInjection = null;
     }
     lastActiveTaskId = nextTaskId;
     lastPromptChunkCount = nextChunkCount;
