@@ -8983,4 +8983,146 @@ describe('task panel detail collection', () => {
       container.querySelector('[data-testid="task-error"]')?.textContent ?? '',
     ).toBe('');
   });
+
+  it('toggles all creatable collection episodes per section with the section select-all control', async () => {
+    const detail = collectionDetail();
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [collectionTaskSummary(detail)],
+      skipped: [],
+    });
+    const container = await openDetail(detail, api);
+    const firstSelectAll = collectionButton(
+      container,
+      'detail-collection-select-all-0',
+    )!;
+    const secondSelectAll = collectionButton(
+      container,
+      'detail-collection-select-all-1',
+    )!;
+    expect(firstSelectAll).not.toBeNull();
+    expect(firstSelectAll.textContent).toBe('全选');
+    expect(firstSelectAll.disabled).toBe(false);
+    expect(secondSelectAll.textContent).toBe('全选');
+
+    firstSelectAll.click();
+    expect(collectionCheckbox(container, EP1_BVID, 1)?.checked).toBe(true);
+    expect(collectionCheckbox(container, EP3_BVID, 1)?.checked).toBe(false);
+    expect(
+      container.querySelector(
+        '[data-testid="detail-collection-selected-count"]',
+      )?.textContent,
+    ).toBe('已选 1 项');
+    expect(
+      collectionButton(container, 'detail-collection-batch-submit')
+        ?.textContent,
+    ).toBe('批量创建（1）');
+    expect(firstSelectAll.textContent).toBe('取消全选');
+    expect(secondSelectAll.textContent).toBe('全选');
+
+    secondSelectAll.click();
+    expect(collectionCheckbox(container, EP3_BVID, 1)?.checked).toBe(true);
+    expect(collectionCheckbox(container, EP4_BVID, 3)?.checked).toBe(true);
+    expect(
+      container.querySelector(
+        '[data-testid="detail-collection-selected-count"]',
+      )?.textContent,
+    ).toBe('已选 3 项');
+    expect(firstSelectAll.textContent).toBe('取消全选');
+    expect(secondSelectAll.textContent).toBe('取消全选');
+
+    firstSelectAll.click();
+    expect(collectionCheckbox(container, EP1_BVID, 1)?.checked).toBe(false);
+    expect(collectionCheckbox(container, EP3_BVID, 1)?.checked).toBe(true);
+    expect(
+      container.querySelector(
+        '[data-testid="detail-collection-selected-count"]',
+      )?.textContent,
+    ).toBe('已选 2 项');
+    expect(firstSelectAll.textContent).toBe('全选');
+    expect(secondSelectAll.textContent).toBe('取消全选');
+
+    secondSelectAll.click();
+    expect(collectionCheckbox(container, EP3_BVID, 1)?.checked).toBe(false);
+    expect(collectionCheckbox(container, EP4_BVID, 3)?.checked).toBe(false);
+    expect(
+      container.querySelector(
+        '[data-testid="detail-collection-selected-count"]',
+      )?.textContent,
+    ).toBe('已选 0 项');
+    expect(
+      collectionButton(container, 'detail-collection-batch-submit')?.disabled,
+    ).toBe(true);
+  });
+
+  it('disables section select-all when no episodes are creatable or a batch is pending', async () => {
+    const detail = collectionDetail();
+    type BatchResult = BatchCreateCollectionEpisodesResult;
+    let resolveBatch: ((value: BatchResult) => void) | undefined;
+    const pending = new Promise<BatchResult>((resolve) => {
+      resolveBatch = resolve;
+    });
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [collectionTaskSummary(detail), existingEp1Task()],
+      skipped: [],
+    });
+    api.createCollectionEpisodes.mockImplementationOnce(() => pending);
+    const container = await openDetail(detail, api);
+    const firstSelectAll = collectionButton(
+      container,
+      'detail-collection-select-all-0',
+    )!;
+    const secondSelectAll = collectionButton(
+      container,
+      'detail-collection-select-all-1',
+    )!;
+    expect(firstSelectAll.disabled).toBe(true);
+    expect(firstSelectAll.textContent).toBe('全选');
+    expect(secondSelectAll.disabled).toBe(false);
+
+    secondSelectAll.click();
+    expect(secondSelectAll.textContent).toBe('取消全选');
+    collectionButton(container, 'detail-collection-batch-submit')?.click();
+    const firstPendingSelectAll = collectionButton(
+      container,
+      'detail-collection-select-all-0',
+    )!;
+    const secondPendingSelectAll = collectionButton(
+      container,
+      'detail-collection-select-all-1',
+    )!;
+    expect(firstPendingSelectAll.disabled).toBe(true);
+    expect(secondPendingSelectAll.disabled).toBe(true);
+    secondPendingSelectAll.click();
+    expect(collectionCheckbox(container, EP3_BVID, 1)?.checked).toBe(true);
+    expect(
+      container.querySelector(
+        '[data-testid="detail-collection-selected-count"]',
+      )?.textContent,
+    ).toBe('已选 2 项');
+
+    resolveBatch?.({
+      ok: true,
+      results: [
+        {
+          bvid: EP3_BVID,
+          page: 1,
+          status: 'created',
+          task: collectionEpisodeTask('new-ep3', EP3_BVID, 1),
+        },
+        {
+          bvid: EP4_BVID,
+          page: 3,
+          status: 'created',
+          task: collectionEpisodeTask('new-ep4', EP4_BVID, 3),
+        },
+      ],
+    });
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="detail-collection-results"]'),
+      ).not.toBeNull(),
+    );
+  });
 });

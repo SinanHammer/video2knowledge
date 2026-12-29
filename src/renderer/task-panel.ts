@@ -2273,6 +2273,20 @@ export function renderTaskPanel(
     batchSubmit.type = 'button';
     batchSubmit.dataset.testid = 'detail-collection-batch-submit';
     batchSubmit.className = 'detail-collection-batch-submit';
+    const selectAllControls: Array<{
+      button: HTMLButtonElement;
+      keys: string[];
+    }> = [];
+    const refreshSelectAllButtons = (): void => {
+      const inFlight = collectionOperationInFlight(taskId);
+      for (const control of selectAllControls) {
+        const allSelected =
+          control.keys.length > 0 &&
+          control.keys.every((key) => selectedCollectionKeys.has(key));
+        control.button.textContent = allSelected ? '取消全选' : '全选';
+        control.button.disabled = inFlight || control.keys.length === 0;
+      }
+    };
     const refreshBatchBar = (): void => {
       const selectedTargets = collectSelectedTargets();
       const creatableCount = creatableTargets().length;
@@ -2284,6 +2298,7 @@ export function renderTaskPanel(
         : `批量创建（${selectedCollectionKeys.size}）`;
       batchSubmit.disabled =
         inFlight || creatableCount === 0 || selectedTargets.length === 0;
+      refreshSelectAllButtons();
     };
     batchSubmit.addEventListener('click', () => {
       if (
@@ -2306,14 +2321,23 @@ export function renderTaskPanel(
       const sectionNode = document.createElement('div');
       sectionNode.dataset.testid = `detail-collection-section-${sectionIndex}`;
       sectionNode.className = 'detail-collection-section';
+      const sectionHeader = document.createElement('div');
+      sectionHeader.className = 'detail-collection-section-header';
       const sectionTitle = document.createElement('h5');
       sectionTitle.dataset.testid = 'detail-collection-section-title';
       sectionTitle.className = 'detail-collection-section-title';
       sectionTitle.textContent = collectionSection.title;
       sectionTitle.title = collectionSection.title;
-      sectionNode.append(sectionTitle);
+      const selectAll = document.createElement('button');
+      selectAll.type = 'button';
+      selectAll.dataset.testid = `detail-collection-select-all-${sectionIndex}`;
+      selectAll.className = 'detail-collection-select-all';
+      selectAll.textContent = '全选';
+      sectionHeader.append(sectionTitle, selectAll);
+      sectionNode.append(sectionHeader);
       const list = document.createElement('ul');
       list.className = 'detail-collection-list';
+      const sectionCreatableKeys = new Set<string>();
       collectionSection.episodes.forEach((episode, episodeIndex) => {
         const item = document.createElement('li');
         const pageToken = episode.pageLabel;
@@ -2346,6 +2370,7 @@ export function renderTaskPanel(
         durationNode.className = 'detail-collection-episode-duration';
         durationNode.textContent = formatDuration(episode.durationSeconds);
         if (creatable) {
+          sectionCreatableKeys.add(episode.key);
           const checkboxId = `${idPrefix}-collection-check-${episode.bvid}-p${pageToken}-${sectionIndex}-${episodeIndex}`;
           const selectLabel = document.createElement('label');
           selectLabel.className = 'detail-collection-select';
@@ -2445,6 +2470,34 @@ export function renderTaskPanel(
         }
         item.append(main, actions);
         list.append(item);
+      });
+      const selectAllKeys = [...sectionCreatableKeys];
+      selectAllControls.push({ button: selectAll, keys: selectAllKeys });
+      selectAll.addEventListener('click', () => {
+        if (
+          closed ||
+          activeTaskId !== taskId ||
+          collectionOperationInFlight(taskId) ||
+          selectAllKeys.length === 0
+        ) {
+          return;
+        }
+        const allSelected = selectAllKeys.every((key) =>
+          selectedCollectionKeys.has(key),
+        );
+        for (const key of selectAllKeys) {
+          if (allSelected) {
+            selectedCollectionKeys.delete(key);
+          } else {
+            selectedCollectionKeys.add(key);
+          }
+        }
+        for (const key of selectAllKeys) {
+          for (const node of checkboxByKey.get(key) ?? []) {
+            node.checked = selectedCollectionKeys.has(key);
+          }
+        }
+        refreshBatchBar();
       });
       sectionNode.append(list);
       sectionsWrap.append(sectionNode);
