@@ -39,7 +39,7 @@
 
 ## 4. 端到端集成检查
 
-- [ ] 4.1 详情合集获取与单建/批量创建端到端检查
+- [x] 4.1 详情合集获取与单建/批量创建端到端检查
   - Files: `tests/integration/task-detail-collection-flow.test.ts`（新增，按现有 IPC/编排测试夹具接线）、`.viberigor/changes/task-detail-collection-batch/verification.md`
   - Steps: 编写端到端集成测试：通过真实 `TaskStore`、`TaskOrchestration` 与 `registerLocalIpc`（假 worker 返回带 `pages` 与 `ugc_season` 合集元数据与 stage 事件）走通「打开旧任务缺 `collection` → `tasks:refreshMetadata` 统一缓存 `pages` 与 `collection` → `tasks:createCollectionEpisodes` 批量创建两个分区中的缺失集（含已有集复用/单项失败后重试/重复目标去重）→ 新任务进入现有单通道队列 → `tasks:get`/`listTasks` 显示已缓存合集与 `source` 标题语义」，并断言复用任务 `task.json` 不变、无重复目录、部分失败保留成功、当前任务不被修改、无 Cookie、不访问合集内其他 BV。按任务检查参考临时把核心实现文件（`bilibili-view-collection.ts`、`bili-metadata-client.ts`、`task-orchestration.ts`、`ipc.ts`、`task-panel.ts`）恢复到任务起点提交版本，运行本测试确认至少关键断言失败后恢复文件；记录测试输出与失败证据到 `verification.md`。提交只含测试与记录。
   - Verify: `npm test -- --run tests/integration/task-detail-collection-flow.test.ts tests/integration/task-orchestration.test.ts tests/unit/renderer-task-panel.test.ts` 通过；临时回退核心实现后同一测试失败并已恢复；`git diff --check` 无问题。
