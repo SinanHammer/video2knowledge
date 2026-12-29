@@ -65,15 +65,88 @@
 
 ## 回归验证
 
+| 类别 | 命令 | 结果 | 新增失败 | 历史遗留 |
+|---|---|---|---|---|
+| 静态检查 | `npm run lint`；`npm run typecheck`；`node .agents/skills/vr-onboard/scripts/manifest.mjs verify` | 于 `c93c46b`：lint 退出 0；typecheck 退出 0；manifest 13 项全部 `ok`，`All managed files match the manifest.` | 0 | 无 |
+| 单元 | `npm test -- --maxWorkers=1 --testTimeout=30000` | 于 `c93c46b`：50 文件全部通过；812 项中 809 通过、3 跳过、0 失败（90.86s）；3 项跳过为既有标跳过用例 | 0 | 无（最终全量通过；此前于 `d9bf8f0` 全量曾出现 1 次 `tests/unit/task-lock.test.ts` · `re-reads a corrupt lock once so a lock completed by a concurrent writer is not deleted (R2)` `expected 'corrupt' to be 'occupied'`，与 `baseline.md` 已知计时敏感条目一致，定向重跑 14 通过；本轮未改 `task-lock` 相关代码） |
+| 集成 | `npm test -- --run tests/integration/task-detail-parts-flow.test.ts tests/integration/ipc-security.test.ts tests/integration/external-boundary.test.ts tests/integration/task-recovery-flow.test.ts tests/integration/task-orchestration.test.ts tests/integration/task-store.test.ts` | 于 `c93c46b`：6 文件 179 通过、0 失败 | 0 | 无（阶段 5 首次全量暴露的 `task-recovery-flow` 失败已由 `075e00e` 适配；`task-orchestration` 并发幂等用例偶发失败已由 `7c45c55` 修复，见「阶段 5 验证」） |
+| 兼容性回归 | `npm test -- --run tests/integration/task-recovery-flow.test.ts tests/integration/task-management-flow.test.ts tests/integration/local-scaffold-flow.test.ts tests/unit/task-schema.test.ts` | 于 `c93c46b`：4 文件 31 通过、0 失败；覆盖旧任务无 `pages` 加载/补取、`schemaVersion:1` 与未知字段透传、已有任务复用不启动链/不改写记录 | 0 | 无 |
+| 端到端 | `npm test -- --run tests/integration/task-detail-parts-flow.test.ts`；`npm run make` | 于 `c93c46b`：端到端流程测试通过（包含在 6 文件 179 通过中）；`npm run make` 退出 0，win32/x64 打包与 zip 产物生成成功（`out/make`） | 0 | 无 |
+| 性能与安全 | `npm test -- --run tests/integration/ipc-security.test.ts tests/integration/external-boundary.test.ts tests/unit/task-lock.test.ts`；构建产物 Cookie 扫描 | 于 `c93c46b`：3 文件 48 通过、0 失败；`out/video2knowledge-win32-x64/resources/app.asar` 扫描测试用 Cookie 值 `secret-cookie` 0 匹配；匿名元数据/分 P 请求头无 Cookie 的断言通过；产物仅含既有登录模块的 Cookie 字段名常量，不含实际 Cookie 值 | 0 | 无 |
+| 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 24c29c7..HEAD` | 于 `c93c46b`：退出码 0，范围 `24c29c7..c93c46b` 全部提交信息通过（后续文档提交后再次运行） | 0 | 无 |
+
+没有运行的类别：无（真实浏览器/桌面 GUI 人工 QA 不在自动化类别内，见「QA」与「未覆盖的范围」）。
+
 ## 审查
 
 | 意见 | 来源 | 处理 |
 |---|---|---|
-| [SUGGESTION][引入] `src/renderer/task-panel.ts:84-99` 本地重复定义 `TaskBatchCreatePartResult`/`TaskBatchCreatePartsResult`，且失败项与顶层失败的 `message` 可选，与共享 schema 必填不一致；依据：design D3、spec local-task-workspace / 批量创建场景与共享契约 | 子 agent 第 1 轮 #1 | 成立（引入，只纠正实现）。渲染层移除本地重复定义，`TaskApi.createParts` 直接复用 `src/shared/task-schema.ts` 的 `BatchCreatePartsResult`/`BatchCreatePartResult`（`message` 必填语义一致）；测试夹具改用共享结果类型与完整 `TaskSummary`。已修复并提交（`378d2c4`）；`npm run lint`、`npm run typecheck` 退出码 0，渲染测试 2 文件 142 通过。 |
-| [SUGGESTION][引入] `src/renderer/task-panel.ts:261-267` `extractValidPages` 只拒绝 `<0`，接受 `0` 时长分 P，与 D1 及 `parseBilibiliViewParts` 的正有限时长校验不一致；依据：design D1、spec bilibili-video-metadata / 非法载荷校验场景 | 子 agent 第 1 轮 #2 | 成立（引入，只纠正实现）。`extractValidPages` 改为拒绝 `durationSeconds <= 0`；新增用例 `ignores metadata pages with non-positive durations when building the part list`，临时恢复旧条件运行该用例失败（保留了 0 时长 P1），改回后通过（1 passed / 95 skipped）；已提交（`378d2c4`）。 |
-| [SUGGESTION][存量] `src/pipeline/task-store.ts:382-383` `createTask` 的 `EEXIST` 分支二次 `fs.mkdir(..., { recursive: true })` 未包 `try/catch`，异常可能逃出 `createTask`；依据：产物未覆盖（`createTask` 既有分支） | 子 agent 第 1 轮 #3 | 成立（存量，改动前已存在）。不影响本任务 11 条验收条件与规格场景：`createLocalTaskParts` 已捕获 `createTask` 抛出的异常并按单项 `TASK_DIRECTORY_FAILED` 返回；`createTask` 原有会抛异常的既有语义未在本任务改动。按规则不在本任务修，列入阶段小结“未解决”，由用户决定是否归入范围外问题或另开任务。 |
-| [SUGGESTION][引入/记录] `tests/integration/task-recovery-flow.test.ts:815` 与 `tests/unit/renderer-browser-panel.test.ts:57` 的测试适配/夹具不在 `tasks.md` 对应任务 `Files` 列表，`verification.md` 任务 2.3/3.2/4.1 对该改动/夹具记录不全；依据：design Compatibility / 测试影响、tasks.md | 子 agent 第 1 轮 #4 | 成立（记录缺口）。已补 `tasks.md` 任务 2.3 `Files`（`tests/integration/task-recovery-flow.test.ts`，阶段 5 适配提交 `075e00e`）与任务 3.2 `Files`（`tests/unit/renderer-browser-panel.test.ts`，`createParts` 夹具），并在 `verification.md` 任务 2.3/3.2/4.1 备注补充相应提交与验证说明（见本文件“阶段 5 验证”）。 |
+| [SUGGESTION][引入] `src/renderer/task-panel.ts:84-99` 本地重复定义 `TaskBatchCreatePartResult`/`TaskBatchCreatePartsResult`，且失败项与顶层失败的 `message` 可选，与共享 schema 必填不一致；依据：design D3、spec local-task-workspace / 批量创建场景与共享契约 | 子 agent 第 1 轮 #1 | 成立（引入，只纠正实现）。渲染层移除本地重复定义，`TaskApi.createParts` 直接复用 `src/shared/task-schema.ts` 的 `BatchCreatePartsResult`/`BatchCreatePartResult`（`message` 必填语义一致）；测试夹具改用共享结果类型与完整 `TaskSummary`。已修复并提交（`378d2c4`）；`npm run lint`、`npm run typecheck` 退出码 0，渲染测试 2 文件 142 通过。第 2 轮复查确认关闭。 |
+| [SUGGESTION][引入] `src/renderer/task-panel.ts:261-267` `extractValidPages` 只拒绝 `<0`，接受 `0` 时长分 P，与 D1 及 `parseBilibiliViewParts` 的正有限时长校验不一致；依据：design D1、spec bilibili-video-metadata / 非法载荷校验场景 | 子 agent 第 1 轮 #2 | 成立（引入，只纠正实现）。`extractValidPages` 改为拒绝 `durationSeconds <= 0`；新增用例 `ignores metadata pages with non-positive durations when building the part list`，临时恢复旧条件运行该用例失败（保留了 0 时长 P1），改回后通过（1 passed / 95 skipped）；已提交（`378d2c4`）。第 2 轮复查确认关闭。 |
+| [SUGGESTION][存量] `src/pipeline/task-store.ts:382-383` `createTask` 的 `EEXIST` 分支二次 `fs.mkdir(..., { recursive: true })` 未包 `try/catch`，异常可能逃出 `createTask`；依据：产物未覆盖（`createTask` 既有分支） | 子 agent 第 1 轮 #3 | 成立（存量，改动前已存在）。不影响本任务 11 条验收条件与规格场景：`createLocalTaskParts` 已捕获 `createTask` 抛出的异常并按单项 `TASK_DIRECTORY_FAILED` 返回；`createTask` 原有会抛异常的既有语义未在本任务改动。按规则不在本任务修，列入阶段小结“未解决”，由用户决定是否归入范围外问题或另开任务。第 2 轮复查确认不阻塞验收。 |
+| [SUGGESTION][引入/记录] `tests/integration/task-recovery-flow.test.ts:815` 与 `tests/unit/renderer-browser-panel.test.ts:57` 的测试适配/夹具不在 `tasks.md` 对应任务 `Files` 列表，`verification.md` 任务 2.3/3.2/4.1 对该改动/夹具记录不全；依据：design Compatibility / 测试影响、tasks.md | 子 agent 第 1 轮 #4 | 成立（记录缺口）。已补 `tasks.md` 任务 2.3 `Files`（`tests/integration/task-recovery-flow.test.ts`，阶段 5 适配提交 `075e00e`）与任务 3.2 `Files`（`tests/unit/renderer-browser-panel.test.ts`，`createParts` 夹具），并在 `verification.md` 任务 2.3/3.2/4.1 备注补充相应提交与验证说明（见本文件“阶段 5 验证”）。第 2 轮复查确认关闭。 |
+| [SUGGESTION][引入] `src/renderer/task-panel.ts:101-104` 复用共享 `BatchCreatePartsResult` 后 `TaskApi.createParts` 顶层失败 `message` 为必填，但 `src/main/ipc.ts:281` 在 `settingsStore.load()` 返回 `missing`/`corrupt`/`future-version` 时返回不带 `message` 的 `{ ok: false, code }`，与共享契约及 design D3 不一致；依据：design D3、`src/shared/task-schema.ts:215-217` | 子 agent 第 2 轮 #1 | 成立（引入，只纠正实现）。`tasks:createParts` 的 settings 失败分支补齐 `message: load.message`，`ipc-security.test.ts` 断言 `{ ok:false, code:'SETTINGS_MISSING', message:'尚未选择任务根目录。' }`；已提交（`c93c46b`）；`npm run lint`、`npm run typecheck` 退出 0，`ipc-security.test.ts` 与 `task-detail-parts-flow.test.ts` 2 文件 24 通过。 |
+| [SUGGESTION][引入] `verification.md` 任务 2.3/4.1 备注与审查表引用「阶段 5 验证」，但 `## 回归验证` 与 `## 阶段 5 验证` 尚未填写，`075e00e`/`7c45c55` 的回归结果与 AC11 要求的 lint/typecheck/全量测试/`npm run make` 结果缺失；依据：proposal AC11、verification.md | 子 agent 第 2 轮 #2 | 成立（记录缺口）。已在本文件补齐「回归验证」「阶段 5 验证」「QA」「验收条件」「未覆盖的范围」「交付」，并写入最终提交 `c93c46b` 的 lint/typecheck/全量 809 通过/make 结果；随本次文档提交关闭。 |
 
-门禁提示：第 1 轮 CRITICAL 0 条、WARNING 0 条、SUGGESTION 4 条；第 2 轮复查结果待补。
+门禁提示：第 1 轮 CRITICAL 0 条、WARNING 0 条、SUGGESTION 4 条；第 2 轮 CRITICAL 0 条、WARNING 0 条、SUGGESTION 2 条（均已处理）；第 3 轮复查结果待补。
+
+## QA
+
+未做真实浏览器验证：当前环境没有真实浏览器自动化或桌面 GUI 操作工具，未在打包后的 Electron 窗口内对真实 B 站页面逐项点按。以以下自动化证据替代：
+
+- jsdom 渲染测试 `tests/unit/renderer-task-panel.test.ts`（任务详情分 P 列表、自动补取/失败/重试、打开已有、单建、批量创建、部分失败重试、轮询/切换隔离、纯文本渲染）与 `tests/unit/renderer-browser-panel.test.ts`（双面板兼容）。
+- 真实 `TaskStore`/`TaskOrchestration`/`registerLocalIpc` 集成测试 `tests/integration/task-detail-parts-flow.test.ts`（旧任务补取 `pages` → 分 P 列表批量创建 → 单通道排队 → 复用/标题/文件语义）及 `task-orchestration.test.ts`、`task-store.test.ts`、`ipc-security.test.ts`。
+- `npm run make` 退出 0，生产包与 zip 生成成功。
+
+人工复核步骤（待用户本地执行）：1）对多 P 视频创建 P1 任务并打开详情；2）确认「视频信息」卡按 `page` 升序显示全部分 P、当前/已有任务/可创建状态、时长与纯文本标题，单 P 视频不显示分 P 区；3）对缺少 `pages` 的旧任务打开详情，观察自动加载、失败提示与手动重试；4）点击已有分 P 打开对应任务，确认不新建/不改写当前任务文件；5）单建一个缺失分 P，确认生成独立 `?p=N` 任务并进入单通道队列；6）勾选多个缺失分 P 批量创建，确认逐项结果、已有分 P 复用、单通道串行和列表刷新；7）模拟根目录不可用或元数据失败，确认错误区域/重试入口与根目录恢复入口可用。
+
+无障碍：jsdom 测试覆盖原生复选框与 label/`aria-label` 关联、按钮 `disabled` 状态和纯文本输出；未做真实浏览器读屏/键盘专项扫描。
+
+## 验收条件
+
+| 验收条件 | 证据（测试名、命令输出或可观察结果） | 结论 |
+|---|---|---|
+| 1. 分 P 列表展示 | `renderer-task-panel.test.ts`：`lists parts in ascending order with current, existing and creatable states as text`、`ignores metadata pages with non-positive durations when building the part list`、`hides the part area for single-page tasks while keeping metadata and stages`；`task-detail-parts-flow.test.ts` 断言缓存 `pages` 与标题语义；`c93c46b` 全量 809 通过 | 通过（jsdom/集成）；真实界面人工复核待用户 |
+| 2. 分 P 数据获取与失败状态 | `renderer-task-panel.test.ts`：`auto fetches missing pages once, shows loading, and renders the part list on success`、`does not repeat the automatic fetch when polling rebuilds the detail`、`shows a retryable error for failed metadata without auto retry, and retries on demand`、`shows the failure state after a rejected automatic fetch and after a response without valid pages`、`shows root recovery when the automatic part fetch reports ROOT_UNAVAILABLE`、`returns the part area to loading when refreshing from the metadata card button`；`task-detail-parts-flow.test.ts` 旧任务 P1 缺 `pages` 自动/手动补取缓存；`task-orchestration.test.ts` 元数据合并/失败保留 `pages` 用例 | 通过 |
+| 3. 打开已有任务分 P | `renderer-task-panel.test.ts`：`opens an existing part task without calling creation`；`task-detail-parts-flow.test.ts` 断言 P1 复用且 `task.json` 字节不变、不新建目录；`task-orchestration.test.ts`：`reuses parts on repeated batch submission without rewriting task files or queueing again` | 通过 |
+| 4. 创建单个其他分 P 任务 | `renderer-task-panel.test.ts`：`creates a single missing part with its canonical URL and opens the new task`、`opens the existing task returned by single creation with created=false`、`shows single creation failure in the error region and restores controls`、`disables part creation and shows an explicit error when the BVID is missing or invalid`；`task-orchestration.test.ts`：`creates a non-short-link part locally with original input, target p and starts the chain`、`does not queue or rewrite a reused part task from createLocalTaskPart`、`resolves short-link part creation through probe-short-link with episodeSpecified true`；`task-detail-parts-flow.test.ts` 断言 P2 的 `source.title`/`source.videoTitle` 与独立目录 | 通过 |
+| 5. 批量创建 | `renderer-task-panel.test.ts`：`selects multiple creatable parts, submits in ascending order, and reconciles created tasks`；`task-orchestration.test.ts`：`creates missing parts in ascending order, reuses existing parts and queues only new tasks`、`reuses parts on repeated batch submission without rewriting task files or queueing again`、`keeps concurrent single and batch submissions for the same parts idempotent`；`task-detail-parts-flow.test.ts` 断言同一时刻最多 1 个 stage job 且按 environment→link→material 顺序；`task-store.test.ts`：`serializes concurrent createTask calls for the same canonical URL into one task` | 通过 |
+| 6. 批量结果与部分失败 | `renderer-task-panel.test.ts`：`keeps failed parts selected after partial failure and retries only them with text-only results`、`shows a whole batch failure in the error region and keeps selection for retry`、`shows root recovery when any batch item fails with ROOT_UNAVAILABLE`；`task-orchestration.test.ts`：`isolates per-part failures, preserves created tasks and retries only failed parts`、`marks remaining parts ROOT_UNAVAILABLE when the root is lost midway and keeps earlier successes`；`task-detail-parts-flow.test.ts` P3 单项失败归一与重试复用 P2 | 通过 |
+| 7. 交互状态 | `renderer-task-panel.test.ts`：`keeps batch button disabled when there are no creatable parts`、`keeps selections while submitting across polling rebuilds without pruning`、`removes a selected part from selection when a list refresh makes it existing outside submission`、`clears selection and results on task switch and isolates a late batch success`、`ignores a late batch failure after switching tasks`；`ipc-security.test.ts`：`guards tasks:createParts by origin and arguments and returns ordered per-part summaries`（参数边界、origin 校验、settings 失败消息） | 通过 |
+| 8. 边界与安全 | `bili-metadata-client.test.ts`：`keeps the client source free of cookie access and auth headers` 与无 Cookie 请求头断言；`bili-link-client.test.ts` 重定向/短链请求无 Cookie 断言；`task-detail-parts-flow.test.ts` 断言元数据请求不含 `cookie`/`ugc_season`；`external-boundary.test.ts` 源码边界检查；`ipc-security.test.ts` 固定通道白名单与无通用 invoke；渲染测试 HTML 纯文本结果用例；`out/video2knowledge-win32-x64/resources/app.asar` 扫描 `secret-cookie` 0 匹配；未新增批量重试/取消/删除操作 | 通过 |
+| 9. 兼容与旧数据 | `task-schema.test.ts` `schemaVersion:1`/未知字段/`pages` 深拷贝用例；`task-store.test.ts` 既有读写与并发/清理用例；`task-orchestration.test.ts` `does not backfill source.title or source.videoTitle from multi-part metadata`、`clones pages when writing success metadata and when preserving them on failure`；`task-detail-parts-flow.test.ts` 旧任务无 `pages` 可读取并补取；`task-recovery-flow.test.ts`/`task-management-flow.test.ts`/`local-scaffold-flow.test.ts` 31 通过；旧任务不迁移 | 通过 |
+| 10. 规格与文档一致 | 阶段 5 结束时阶段 6 文档同步尚未执行；提案、设计、两份规格变更与 `tasks.md` 已列明同步清单（正式规格、PRD、架构、项目规则、领域模型、roadmap） | 待阶段 6 完成后更新证据 |
+| 11. 质量与回归 | 任务 1.1–4.1 均有实现前失败、实现后通过记录；`c93c46b`：`npm run lint` 退出 0、`npm run typecheck` 退出 0、全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 50 文件 809 通过/3 跳过/0 失败、`npm run make` 退出 0；独立审查第 1/2 轮 0 CRITICAL/0 WARNING，SUGGESTION 均已处理；见「回归验证」「审查」「阶段 5 验证」 | 通过 |
+
+## 未覆盖的范围
+
+- 真实浏览器/桌面 GUI 与真实 B 站账号联调：当前环境无浏览器自动化或桌面 GUI 工具，且不应访问真实 Cookie/账号；由用户在本地按「QA」人工复核步骤补测（可观察分 P 列表、失败重试、打开/创建/批量与队列行为）。
+- 验收条件 10（规格与文档一致）：留待阶段 6 执行并在本文件回填证据；阶段 5 结束时尚未同步正式规格/PRD/架构/规则/领域模型/roadmap。
+- 非 Windows 平台的瞬态 rename 重试行为：`7c45c55` 针对 Windows `EPERM/EBUSY/EACCES` 锁竞争修复，并在当前 Windows 环境通过 mock 用例、定向连跑 30 次 0 失败与最终全量回归；未在 Linux/macOS 文件系统上实测。
+- 存量问题 `TaskStore.createTask` `EEXIST` 分支二次 `mkdir` 异常逃出（审查 #3）：不在本任务范围，待用户决定是否记为范围外问题或另开任务。
+- 范围外问题 `I-003`：仍待用户决定提交/暂缓/放弃，未提交到问题跟踪系统。
+- 推送、PR、合并、发布与发布后验证：需用户当次明确同意，本阶段未执行。
+
+## 交付
+
+变更说明：在任务详情「视频信息」卡新增多 P 分 P 列表，支持打开已有分 P 任务、创建单个缺失分 P、勾选多个缺失分 P 批量创建并自动进入现有单通道队列；分 P 数据复用匿名 `view` 接口并缓存到任务记录 `metadata.pages`，缺失时自动补取、失败可重试且不阻塞七阶段流程；新增固定 IPC `tasks:createParts` 与 preload 窄方法；任务创建串行化、写盘失败清理新建目录、复用已有任务不重复入队/不改写记录、`TaskStore.writeTask` 对 Windows 瞬态 rename 锁有限重试；保持 `schemaVersion: 1`、旧任务不迁移与既有新建任务表单单选行为。
+
+| 步骤 | 状态 | 链接或说明 |
+|---|---|---|
+| 正式规格已同步 | 待阶段 6 | 阶段 5 结束时尚未同步；清单见 `proposal.md` 验收条件 10 与 `tasks.md` |
+| PR | 未创建 | 需用户明确同意；当前在 `main` 分支 |
+| 合并 | 未执行 | 未推送 |
+| 发布 | 未执行 | — |
+| 发布后验证 | 未执行 | — |
+
+本任务记下的范围外问题：无新增（`I-003` 为既有待用户决定条目；审查 #3 存量待用户决定是否记为范围外问题）。
 
 ## 阶段 5 验证
+
+1. **规格一致性检查**：第 1 轮于 `24c29c7..17536db` 完成，任务 8/8、需求 11/11、场景 53/53、设计决定 6/6、规格外行为 0，0 CRITICAL / 0 WARNING / 0 SUGGESTION（见本文件「规格一致性」）。
+2. **独立代码审查**：第 1 轮（`24c29c7..17536db`）0 CRITICAL / 0 WARNING / 4 SUGGESTION；第 2 轮（`17536db..d9bf8f0`）0 CRITICAL / 0 WARNING / 2 SUGGESTION，并确认第 1 轮 #1/#2/#4 已关闭、#3 为存量不阻塞验收；本轮 #1 已由 `c93c46b` 修复，#2 由本文件补齐记录关闭；处理记录见「审查」表。第 3 轮复查待补。
+3. **`075e00e` 兼容性修正**：阶段 5 首次全量回归中 `tests/integration/task-recovery-flow.test.ts` 的删除视频拒绝用例失败，原因是用例以 `BV12345678901` 为已有任务基座并依赖「复用仍启动链」，与 D4「复用不启动链」冲突；将基座改为 `BV12345678902` 后定向 21 通过并随全量回归通过。
+4. **`7c45c55` 瞬态 rename 锁修复**：阶段 5 第 3 次全量运行中 `task-orchestration.test.ts` 的 `keeps concurrent single and batch submissions for the same parts idempotent` 偶发失败（`expect(envJobs).toHaveLength(2)` 实际 1）；内存 trace 定位到并发 `createTask` 的 `listTasks` 读取 `task.json` 与 `markRunning` 的 `updateTask` 原子 `fs.rename` 重叠，Windows 抛 `EPERM: operation not permitted, rename '...task.json.<uuid>.tmp' -> '...task.json'`，`runFrom().catch` 吞错导致队列链停止。修复：`TaskStore.writeTask` 对 `EPERM/EBUSY/EACCES` 按 `[10,25,50,100]` ms 有限重试，最终失败清理临时文件并重抛，无 `code` 错误立即失败；新增 `retries a transient Windows rename lock before writing task.json`（mock 前两次 `EPERM`，断言 `rename` 3 次且 stage 状态写入成功）。验证：`task-store.test.ts` 25 通过；`task-orchestration.test.ts -t "keeps concurrent single and batch submissions"` 连续 30 次 `FAILS=0`；`npm run lint`、`npm run typecheck` 退出 0；不改变对外返回契约，无需新增规格变更。
+5. **`378d2c4` 审查修复**：复用共享批量结果类型并拒绝 `durationSeconds <= 0`；新增零时长过滤用例先失败（保留 0 时长 P1）后通过（1 passed / 95 skipped）；渲染测试 2 文件 142 通过。
+6. **`c93c46b` 审查修复**：`tasks:createParts` 的 settings 失败返回补齐 `message`；`ipc-security.test.ts` 与 `task-detail-parts-flow.test.ts` 2 文件 24 通过；`npm run lint`、`npm run typecheck` 退出 0。
+7. **最终回归（`c93c46b`）**：`npm test -- --maxWorkers=1 --testTimeout=30000` 50 文件 809 通过 / 3 跳过 / 0 失败（90.86s）；定向集成 6 文件 179 通过；兼容性 4 文件 31 通过；安全/锁 3 文件 48 通过；`npm run lint`、`npm run typecheck`、`npm run make`、`manifest.mjs verify`、提交信息检查（`24c29c7..c93c46b`）均退出 0。此前 `d9bf8f0` 全量曾出现 1 次 `task-lock` 已知计时敏感失败（`expected 'corrupt' to be 'occupied'`），定向重跑 14 通过，最终全量通过。
