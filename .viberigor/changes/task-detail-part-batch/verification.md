@@ -88,7 +88,7 @@
 | [SUGGESTION][引入] `src/renderer/task-panel.ts:101-104` 复用共享 `BatchCreatePartsResult` 后 `TaskApi.createParts` 顶层失败 `message` 为必填，但 `src/main/ipc.ts:281` 在 `settingsStore.load()` 返回 `missing`/`corrupt`/`future-version` 时返回不带 `message` 的 `{ ok: false, code }`，与共享契约及 design D3 不一致；依据：design D3、`src/shared/task-schema.ts:215-217` | 子 agent 第 2 轮 #1 | 成立（引入，只纠正实现）。`tasks:createParts` 的 settings 失败分支补齐 `message: load.message`，`ipc-security.test.ts` 断言 `{ ok:false, code:'SETTINGS_MISSING', message:'尚未选择任务根目录。' }`；已提交（`c93c46b`）；`npm run lint`、`npm run typecheck` 退出 0，`ipc-security.test.ts` 与 `task-detail-parts-flow.test.ts` 2 文件 24 通过。 |
 | [SUGGESTION][引入] `verification.md` 任务 2.3/4.1 备注与审查表引用「阶段 5 验证」，但 `## 回归验证` 与 `## 阶段 5 验证` 尚未填写，`075e00e`/`7c45c55` 的回归结果与 AC11 要求的 lint/typecheck/全量测试/`npm run make` 结果缺失；依据：proposal AC11、verification.md | 子 agent 第 2 轮 #2 | 成立（记录缺口）。已在本文件补齐「回归验证」「阶段 5 验证」「QA」「验收条件」「未覆盖的范围」「交付」，并写入最终提交 `c93c46b` 的 lint/typecheck/全量 809 通过/make 结果；随本次文档提交关闭。 |
 
-门禁提示：第 1 轮 CRITICAL 0 条、WARNING 0 条、SUGGESTION 4 条；第 2 轮 CRITICAL 0 条、WARNING 0 条、SUGGESTION 2 条（均已处理）；第 3 轮复查结果待补。
+门禁提示：第 1 轮 CRITICAL 0 条、WARNING 0 条、SUGGESTION 4 条；第 2 轮 CRITICAL 0 条、WARNING 0 条、SUGGESTION 2 条（均已处理）；第 3 轮复查（`d9bf8f0..7556715`）CRITICAL 0 条、WARNING 0 条、SUGGESTION 0 条，确认第 2 轮 2 条已关闭且无新问题，阶段 5 审查门禁通过，可进入阶段 6。
 
 ## QA
 
@@ -144,7 +144,7 @@
 ## 阶段 5 验证
 
 1. **规格一致性检查**：第 1 轮于 `24c29c7..17536db` 完成，任务 8/8、需求 11/11、场景 53/53、设计决定 6/6、规格外行为 0，0 CRITICAL / 0 WARNING / 0 SUGGESTION（见本文件「规格一致性」）。
-2. **独立代码审查**：第 1 轮（`24c29c7..17536db`）0 CRITICAL / 0 WARNING / 4 SUGGESTION；第 2 轮（`17536db..d9bf8f0`）0 CRITICAL / 0 WARNING / 2 SUGGESTION，并确认第 1 轮 #1/#2/#4 已关闭、#3 为存量不阻塞验收；本轮 #1 已由 `c93c46b` 修复，#2 由本文件补齐记录关闭；处理记录见「审查」表。第 3 轮复查待补。
+2. **独立代码审查**：第 1 轮（`24c29c7..17536db`）0 CRITICAL / 0 WARNING / 4 SUGGESTION；第 2 轮（`17536db..d9bf8f0`）0 CRITICAL / 0 WARNING / 2 SUGGESTION，并确认第 1 轮 #1/#2/#4 已关闭、#3 为存量不阻塞验收；本轮 #1 已由 `c93c46b` 修复，#2 由本文件补齐记录关闭；第 3 轮复查（`d9bf8f0..7556715`）0 CRITICAL / 0 WARNING / 0 SUGGESTION，确认第 2 轮 2 条已关闭且无新问题；处理记录见「审查」表，阶段 5 审查门禁通过。
 3. **`075e00e` 兼容性修正**：阶段 5 首次全量回归中 `tests/integration/task-recovery-flow.test.ts` 的删除视频拒绝用例失败，原因是用例以 `BV12345678901` 为已有任务基座并依赖「复用仍启动链」，与 D4「复用不启动链」冲突；将基座改为 `BV12345678902` 后定向 21 通过并随全量回归通过。
 4. **`7c45c55` 瞬态 rename 锁修复**：阶段 5 第 3 次全量运行中 `task-orchestration.test.ts` 的 `keeps concurrent single and batch submissions for the same parts idempotent` 偶发失败（`expect(envJobs).toHaveLength(2)` 实际 1）；内存 trace 定位到并发 `createTask` 的 `listTasks` 读取 `task.json` 与 `markRunning` 的 `updateTask` 原子 `fs.rename` 重叠，Windows 抛 `EPERM: operation not permitted, rename '...task.json.<uuid>.tmp' -> '...task.json'`，`runFrom().catch` 吞错导致队列链停止。修复：`TaskStore.writeTask` 对 `EPERM/EBUSY/EACCES` 按 `[10,25,50,100]` ms 有限重试，最终失败清理临时文件并重抛，无 `code` 错误立即失败；新增 `retries a transient Windows rename lock before writing task.json`（mock 前两次 `EPERM`，断言 `rename` 3 次且 stage 状态写入成功）。验证：`task-store.test.ts` 25 通过；`task-orchestration.test.ts -t "keeps concurrent single and batch submissions"` 连续 30 次 `FAILS=0`；`npm run lint`、`npm run typecheck` 退出 0；不改变对外返回契约，无需新增规格变更。
 5. **`378d2c4` 审查修复**：复用共享批量结果类型并拒绝 `durationSeconds <= 0`；新增零时长过滤用例先失败（保留 0 时长 P1）后通过（1 passed / 95 skipped）；渲染测试 2 文件 142 通过。
