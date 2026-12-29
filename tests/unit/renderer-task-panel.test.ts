@@ -753,6 +753,28 @@ function panelApi(
     deleteTask?: (
       taskId: string,
     ) => Promise<{ ok: true } | { ok: false; code: string; message?: string }>;
+    createParts?: (
+      bvid: string,
+      episodeNumbers: number[],
+    ) => Promise<
+      | {
+          ok: true;
+          results: Array<
+            | {
+                episodeNumber: number;
+                status: 'created' | 'reused';
+                task: PanelTaskSummary;
+              }
+            | {
+                episodeNumber: number;
+                status: 'failed';
+                code: string;
+                message: string;
+              }
+          >;
+        }
+      | { ok: false; code: string; message?: string }
+    >;
     chooseTaskRoot?: () => Promise<{ ok: boolean; code?: string }>;
   } = {},
 ) {
@@ -798,30 +820,32 @@ function panelApi(
         },
       }),
     ),
-    createParts: vi.fn(
-      async (
-        _bvid: string,
-        _episodeNumbers: number[],
-      ): Promise<
-        | {
-            ok: true;
-            results: Array<
-              | {
-                  episodeNumber: number;
-                  status: 'created' | 'reused';
-                  task: PanelTaskSummary;
-                }
-              | {
-                  episodeNumber: number;
-                  status: 'failed';
-                  code: string;
-                  message: string;
-                }
-            >;
-          }
-        | { ok: false; code: string; message?: string }
-      > => ({ ok: true, results: [] }),
-    ),
+    createParts: extra.createParts
+      ? vi.fn(extra.createParts)
+      : vi.fn(
+          async (
+            _bvid: string,
+            _episodeNumbers: number[],
+          ): Promise<
+            | {
+                ok: true;
+                results: Array<
+                  | {
+                      episodeNumber: number;
+                      status: 'created' | 'reused';
+                      task: PanelTaskSummary;
+                    }
+                  | {
+                      episodeNumber: number;
+                      status: 'failed';
+                      code: string;
+                      message: string;
+                    }
+                >;
+              }
+            | { ok: false; code: string; message?: string }
+          > => ({ ok: true, results: [] }),
+        ),
     listTasks: vi.fn(
       async (): Promise<{
         ok?: true;
@@ -4342,6 +4366,21 @@ describe('task panel detail metadata', () => {
 
 describe('task panel detail parts', () => {
   const MULTI_BVID = 'BV1pGCHzdErG';
+  type DetailBatchItem =
+    | {
+        episodeNumber: number;
+        status: 'created' | 'reused';
+        task: PanelTaskSummary;
+      }
+    | {
+        episodeNumber: number;
+        status: 'failed';
+        code: string;
+        message: string;
+      };
+  type DetailBatchResult =
+    | { ok: true; results: DetailBatchItem[] }
+    | { ok: false; code: string; message: string };
 
   beforeEach(() => {
     document.body.innerHTML = '<main id="panel"></main>';
@@ -4446,6 +4485,99 @@ describe('task panel detail parts', () => {
     return container.querySelector<HTMLElement>(
       '[data-testid="task-metadata-card"]',
     )!;
+  }
+
+  function partCheckbox(
+    container: HTMLElement,
+    episode: number,
+  ): HTMLInputElement | null {
+    return container.querySelector<HTMLInputElement>(
+      `[data-testid="detail-part-checkbox-${episode}"]`,
+    );
+  }
+
+  function batchButton(container: HTMLElement): HTMLButtonElement {
+    return container.querySelector<HTMLButtonElement>(
+      '[data-testid="detail-part-batch-submit"]',
+    )!;
+  }
+
+  function resultsContainer(container: HTMLElement): HTMLElement | null {
+    return container.querySelector<HTMLElement>(
+      '[data-testid="detail-parts-results"]',
+    );
+  }
+
+  function partTask(
+    episode: number,
+    title: string,
+    id = `part-task-${episode}`,
+  ): PanelTaskSummary {
+    return taskSummary({
+      id,
+      bvid: MULTI_BVID,
+      episodeNumber: episode,
+      title,
+      canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=${episode}`,
+      metadata: taskMetadata(),
+    });
+  }
+
+  function activePartTask(detail: PanelDetail): PanelTaskSummary {
+    return taskSummary({
+      id: 't1',
+      bvid: MULTI_BVID,
+      episodeNumber: 2,
+      title: '第二讲',
+      canonicalUrl: `https://www.bilibili.com/video/${MULTI_BVID}?p=2`,
+      metadata: detail.metadata,
+    });
+  }
+
+  function otherMultiDetail(): PanelDetail {
+    return {
+      ...multiDetail(),
+      source: {
+        bvid: 'BV99999999999',
+        episodeNumber: 2,
+        durationSeconds: 130,
+        title: '另一任务',
+        videoTitle: '另一个父视频',
+      },
+    };
+  }
+
+  function otherTask(detail: PanelDetail): PanelTaskSummary {
+    return taskSummary({
+      id: 't2',
+      bvid: 'BV99999999999',
+      episodeNumber: 2,
+      title: '另一任务',
+      canonicalUrl: 'https://www.bilibili.com/video/BV99999999999?p=2',
+      metadata: detail.metadata,
+    });
+  }
+
+  function fourPageDetail(): PanelDetail {
+    return multiDetail({
+      metadata: multiMetadata([
+        { episodeNumber: 4, title: '第四讲', durationSeconds: 95 },
+        { episodeNumber: 1, title: '第一讲', durationSeconds: 125 },
+        { episodeNumber: 2, title: '第二讲', durationSeconds: 130 },
+        { episodeNumber: 3, title: '第三讲', durationSeconds: 65 },
+      ]),
+    });
+  }
+
+  function runningDetail(base: PanelDetail): PanelDetail {
+    return {
+      ...base,
+      stages: base.stages.map((stage, index) => ({
+        ...stage,
+        status: index < 2 ? 'succeeded' : index === 2 ? 'running' : 'pending',
+        ...(index === 2 ? { startedAt: '2026-12-24T00:00:00.000Z' } : {}),
+      })),
+    };
   }
 
   it('lists parts in ascending order with current, existing and creatable states as text', async () => {
@@ -5281,6 +5413,572 @@ describe('task panel detail parts', () => {
         container.querySelector('[data-testid="detail-part-title-3"]'),
       ).not.toBeNull(),
     );
+  });
+
+  it('selects multiple creatable parts, submits in ascending order, and reconciles created tasks', async () => {
+    const detail = fourPageDetail();
+    let resolveBatch: ((value: DetailBatchResult) => void) | undefined;
+    const pending = new Promise<DetailBatchResult>((resolve) => {
+      resolveBatch = resolve;
+    });
+    const p3 = partTask(3, '第三讲', 'new-p3');
+    const p4 = partTask(4, '第四讲', 'new-p4');
+    const initialTasks = [
+      activePartTask(detail),
+      partTask(1, '第一讲', 'existing-p1'),
+    ];
+    let currentTasks = initialTasks;
+    const api = panelApi(detail, {
+      createParts: () => pending,
+    });
+    api.listTasks.mockImplementation(async () => ({
+      tasks: currentTasks,
+      skipped: [],
+    }));
+    const container = await openDetail(detail, api);
+    expect(partCheckbox(container, 1)).toBeNull();
+    expect(partCheckbox(container, 2)).toBeNull();
+    expect(partCheckbox(container, 3)).not.toBeNull();
+    expect(partCheckbox(container, 4)).not.toBeNull();
+    expect(batchButton(container).disabled).toBe(true);
+    expect(batchButton(container).textContent).toBe('批量创建（0）');
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 0 项');
+
+    const checkbox4 = partCheckbox(container, 4)!;
+    checkbox4.checked = true;
+    checkbox4.dispatchEvent(new Event('change', { bubbles: true }));
+    const checkbox3 = partCheckbox(container, 3)!;
+    checkbox3.checked = true;
+    checkbox3.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(batchButton(container).textContent).toBe('批量创建（2）');
+    expect(batchButton(container).disabled).toBe(false);
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 2 项');
+
+    const listCallsBefore = api.listTasks.mock.calls.length;
+    batchButton(container).click();
+    expect(api.createParts).toHaveBeenCalledWith(MULTI_BVID, [3, 4]);
+    const busyButton = batchButton(container);
+    expect(busyButton.textContent).toBe('提交中…');
+    expect(busyButton.disabled).toBe(true);
+    expect(partCheckbox(container, 3)?.disabled).toBe(true);
+    expect(partCheckbox(container, 4)?.disabled).toBe(true);
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        '[data-testid="detail-part-open-1"]',
+      )?.disabled,
+    ).toBe(true);
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        '[data-testid="detail-part-create-3"]',
+      )?.disabled,
+    ).toBe(true);
+    busyButton.click();
+    expect(api.createParts).toHaveBeenCalledTimes(1);
+
+    currentTasks = [
+      activePartTask(detail),
+      partTask(1, '第一讲', 'existing-p1'),
+      p3,
+      p4,
+    ];
+    resolveBatch?.({
+      ok: true,
+      results: [
+        { episodeNumber: 3, status: 'created', task: p3 },
+        { episodeNumber: 4, status: 'reused', task: p4 },
+      ],
+    });
+    await vi.waitFor(() => expect(resultsContainer(container)).not.toBeNull());
+    const resultsText = resultsContainer(container)!.textContent ?? '';
+    expect(resultsText).toContain('P3 已创建');
+    expect(resultsText).toContain('P4 已复用已有任务');
+    await vi.waitFor(() =>
+      expect(api.listTasks.mock.calls.length).toBeGreaterThan(listCallsBefore),
+    );
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="detail-part-existing-3"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      container.querySelector('[data-testid="detail-part-existing-4"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="detail-part-create-3"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 0 项');
+    expect(batchButton(container).disabled).toBe(true);
+    expect(batchButton(container).textContent).toBe('批量创建（0）');
+  });
+
+  it('keeps failed parts selected after partial failure and retries only them with text-only results', async () => {
+    const detail = fourPageDetail();
+    const p3 = partTask(3, '第三讲', 'new-p3');
+    const p4 = partTask(4, '第四讲', 'new-p4');
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [activePartTask(detail), partTask(1, '第一讲', 'existing-p1')],
+      skipped: [],
+    });
+    api.createParts.mockResolvedValueOnce({
+      ok: true,
+      results: [
+        { episodeNumber: 3, status: 'created', task: p3 },
+        {
+          episodeNumber: 4,
+          status: 'failed',
+          code: 'TASK_DIRECTORY_FAILED',
+          message: '磁盘写入失败 <b>raw</b>',
+        },
+      ],
+    });
+    const container = await openDetail(detail, api);
+    const checkbox3 = partCheckbox(container, 3)!;
+    checkbox3.checked = true;
+    checkbox3.dispatchEvent(new Event('change', { bubbles: true }));
+    const checkbox4 = partCheckbox(container, 4)!;
+    checkbox4.checked = true;
+    checkbox4.dispatchEvent(new Event('change', { bubbles: true }));
+    batchButton(container).click();
+    await vi.waitFor(() => expect(resultsContainer(container)).not.toBeNull());
+    const results = resultsContainer(container)!;
+    expect(results.textContent).toContain('P3 已创建');
+    expect(results.textContent).toContain(
+      'P4 创建失败: TASK_DIRECTORY_FAILED 磁盘写入失败 <b>raw</b>',
+    );
+    expect(results.querySelector('b')).toBeNull();
+    expect(partCheckbox(container, 3)).toBeNull();
+    const failedCheckbox = partCheckbox(container, 4)!;
+    expect(failedCheckbox.checked).toBe(true);
+    expect(failedCheckbox.disabled).toBe(false);
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 1 项');
+    expect(batchButton(container).textContent).toBe('批量创建（1）');
+    expect(batchButton(container).disabled).toBe(false);
+
+    api.createParts.mockResolvedValueOnce({
+      ok: true,
+      results: [{ episodeNumber: 4, status: 'created', task: p4 }],
+    });
+    batchButton(container).click();
+    expect(api.createParts).toHaveBeenLastCalledWith(MULTI_BVID, [4]);
+    await vi.waitFor(() =>
+      expect(resultsContainer(container)?.textContent).toContain('P4 已创建'),
+    );
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="detail-part-existing-4"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 0 项');
+  });
+
+  it('shows a whole batch failure in the error region and keeps selection for retry', async () => {
+    const detail = fourPageDetail();
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [activePartTask(detail), partTask(1, '第一讲', 'existing-p1')],
+      skipped: [],
+    });
+    api.createParts.mockResolvedValueOnce({
+      ok: false,
+      code: 'TASK_DIRECTORY_FAILED',
+      message: '无法写入任务目录',
+    });
+    const container = await openDetail(detail, api);
+    const checkbox3 = partCheckbox(container, 3)!;
+    checkbox3.checked = true;
+    checkbox3.dispatchEvent(new Event('change', { bubbles: true }));
+    batchButton(container).click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-error"]')?.textContent,
+      ).toContain('TASK_DIRECTORY_FAILED: 无法写入任务目录'),
+    );
+    expect(partCheckbox(container, 3)?.checked).toBe(true);
+    expect(batchButton(container).textContent).toBe('批量创建（1）');
+    expect(batchButton(container).disabled).toBe(false);
+    expect(resultsContainer(container)).toBeNull();
+  });
+
+  it('shows root recovery when any batch item fails with ROOT_UNAVAILABLE', async () => {
+    const detail = fourPageDetail();
+    const p4 = partTask(4, '第四讲', 'new-p4');
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [activePartTask(detail), partTask(1, '第一讲', 'existing-p1')],
+      skipped: [],
+    });
+    api.createParts.mockResolvedValueOnce({
+      ok: true,
+      results: [
+        {
+          episodeNumber: 3,
+          status: 'failed',
+          code: 'ROOT_UNAVAILABLE',
+          message: '任务根目录不可用，请重新选择任务根目录。',
+        },
+        { episodeNumber: 4, status: 'created', task: p4 },
+      ],
+    });
+    const container = await openDetail(detail, api);
+    const checkbox3 = partCheckbox(container, 3)!;
+    checkbox3.checked = true;
+    checkbox3.dispatchEvent(new Event('change', { bubbles: true }));
+    const checkbox4 = partCheckbox(container, 4)!;
+    checkbox4.checked = true;
+    checkbox4.dispatchEvent(new Event('change', { bubbles: true }));
+    batchButton(container).click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector<HTMLElement>(
+          '[data-testid="root-unavailable-recovery"]',
+        )?.hidden,
+      ).toBe(false),
+    );
+    expect(
+      container.querySelector('[data-testid="task-error"]')?.textContent,
+    ).toContain('任务根目录不可用');
+    const resultsText = resultsContainer(container)?.textContent ?? '';
+    expect(resultsText).toContain('P3 创建失败: ROOT_UNAVAILABLE');
+    expect(resultsText).toContain('P4 已创建');
+    expect(partCheckbox(container, 3)?.checked).toBe(true);
+    expect(
+      container.querySelector('[data-testid="detail-part-existing-4"]'),
+    ).not.toBeNull();
+  });
+
+  it('keeps batch button disabled when there are no creatable parts', async () => {
+    const detail = multiDetail({
+      metadata: multiMetadata([
+        { episodeNumber: 1, title: '第一讲', durationSeconds: 125 },
+        { episodeNumber: 2, title: '第二讲', durationSeconds: 130 },
+      ]),
+    });
+    const api = panelApi(detail);
+    api.listTasks.mockResolvedValue({
+      tasks: [activePartTask(detail), partTask(1, '第一讲', 'existing-p1')],
+      skipped: [],
+    });
+    const container = await openDetail(detail, api);
+    expect(partCheckbox(container, 1)).toBeNull();
+    expect(partCheckbox(container, 2)).toBeNull();
+    expect(batchButton(container).disabled).toBe(true);
+    expect(batchButton(container).textContent).toBe('批量创建（0）');
+    expect(resultsContainer(container)).toBeNull();
+  });
+
+  it('keeps selections while submitting across polling rebuilds without pruning', async () => {
+    vi.useFakeTimers();
+    const base = fourPageDetail();
+    const detail = runningDetail(base);
+    let resolveBatch: ((value: DetailBatchResult) => void) | undefined;
+    const pending = new Promise<DetailBatchResult>((resolve) => {
+      resolveBatch = resolve;
+    });
+    const p3 = partTask(3, '第三讲', 'new-p3');
+    let currentTasks = [
+      activePartTask(detail),
+      partTask(1, '第一讲', 'existing-p1'),
+    ];
+    const api = panelApi(detail, {
+      createParts: () => pending,
+    });
+    api.listTasks.mockImplementation(async () => ({
+      tasks: currentTasks,
+      skipped: [],
+    }));
+    api.getTask.mockImplementation(async () => ({ ok: true, task: detail }));
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    await vi.advanceTimersByTimeAsync(0);
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const checkbox3 = partCheckbox(container, 3)!;
+    checkbox3.checked = true;
+    checkbox3.dispatchEvent(new Event('change', { bubbles: true }));
+    const checkbox4 = partCheckbox(container, 4)!;
+    checkbox4.checked = true;
+    checkbox4.dispatchEvent(new Event('change', { bubbles: true }));
+    batchButton(container).click();
+    expect(api.createParts).toHaveBeenCalledWith(MULTI_BVID, [3, 4]);
+    expect(batchButton(container).textContent).toBe('提交中…');
+
+    currentTasks = [
+      activePartTask(detail),
+      partTask(1, '第一讲', 'existing-p1'),
+      p3,
+    ];
+    const getCallsBefore = api.getTask.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.getTask.mock.calls.length).toBeGreaterThan(getCallsBefore);
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 2 项');
+    expect(batchButton(container).textContent).toBe('提交中…');
+    expect(batchButton(container).disabled).toBe(true);
+    expect(
+      container.querySelector('[data-testid="detail-part-existing-3"]'),
+    ).not.toBeNull();
+    const checkbox4AfterPoll = partCheckbox(container, 4)!;
+    expect(checkbox4AfterPoll.checked).toBe(true);
+    expect(checkbox4AfterPoll.disabled).toBe(true);
+
+    resolveBatch?.({
+      ok: true,
+      results: [
+        { episodeNumber: 3, status: 'reused', task: p3 },
+        {
+          episodeNumber: 4,
+          status: 'created',
+          task: partTask(4, '第四讲', 'new-p4'),
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  it('removes a selected part from selection when a list refresh makes it existing outside submission', async () => {
+    vi.useFakeTimers();
+    const detail = runningDetail(fourPageDetail());
+    const p3 = partTask(3, '第三讲', 'new-p3');
+    let currentTasks = [
+      activePartTask(detail),
+      partTask(1, '第一讲', 'existing-p1'),
+    ];
+    const api = panelApi(detail);
+    api.listTasks.mockImplementation(async () => ({
+      tasks: currentTasks,
+      skipped: [],
+    }));
+    api.getTask.mockImplementation(async () => ({ ok: true, task: detail }));
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const container = document.getElementById('panel') as HTMLElement;
+    renderTaskPanel(container, api);
+    await vi.advanceTimersByTimeAsync(0);
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    for (const episode of [3, 4]) {
+      const checkbox = partCheckbox(container, episode)!;
+      checkbox.checked = true;
+      checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 2 项');
+    currentTasks = [
+      activePartTask(detail),
+      partTask(1, '第一讲', 'existing-p1'),
+      p3,
+    ];
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      container.querySelector('[data-testid="detail-part-existing-3"]'),
+    ).not.toBeNull();
+    expect(partCheckbox(container, 3)).toBeNull();
+    const checkbox4 = partCheckbox(container, 4)!;
+    expect(checkbox4.checked).toBe(true);
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 1 项');
+    expect(batchButton(container).textContent).toBe('批量创建（1）');
+    expect(batchButton(container).disabled).toBe(false);
+  });
+
+  it('clears selection and results on task switch and isolates a late batch success', async () => {
+    const detailA = fourPageDetail();
+    const detailB = otherMultiDetail();
+    const taskA = activePartTask(detailA);
+    const taskB = otherTask(detailB);
+    const p3 = partTask(3, '第三讲', 'new-p3');
+    const p4 = partTask(4, '第四讲', 'new-p4');
+    let currentTasks: PanelTaskSummary[] = [taskA, taskB];
+    const api = panelApi(detailA);
+    api.listTasks.mockImplementation(async () => ({
+      tasks: currentTasks,
+      skipped: [],
+    }));
+    api.getTask.mockImplementation(async (taskId: string) => ({
+      ok: true as const,
+      task: taskId === 't2' ? detailB : detailA,
+    }));
+    api.createParts.mockResolvedValueOnce({
+      ok: true,
+      results: [{ episodeNumber: 3, status: 'created', task: p3 }],
+    });
+    const container = await openDetail(detailA, api);
+    const checkbox3 = partCheckbox(container, 3)!;
+    checkbox3.checked = true;
+    checkbox3.dispatchEvent(new Event('change', { bubbles: true }));
+    batchButton(container).click();
+    await vi.waitFor(() => expect(resultsContainer(container)).not.toBeNull());
+    currentTasks = [taskA, taskB, p3];
+
+    const taskButtons = () =>
+      container.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="task-item"]',
+      );
+    taskButtons()[1]?.click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-detail-name"]')
+          ?.textContent,
+      ).toBe('另一任务'),
+    );
+    expect(resultsContainer(container)).toBeNull();
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 0 项');
+
+    taskButtons()[0]?.click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-detail-name"]')
+          ?.textContent,
+      ).toBe('第二讲'),
+    );
+    expect(resultsContainer(container)).toBeNull();
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 0 项');
+    expect(
+      container.querySelector('[data-testid="detail-part-existing-3"]'),
+    ).not.toBeNull();
+
+    let resolveBatch: ((value: DetailBatchResult) => void) | undefined;
+    const pending = new Promise<DetailBatchResult>((resolve) => {
+      resolveBatch = resolve;
+    });
+    api.createParts.mockImplementationOnce(() => pending);
+    const checkbox4 = partCheckbox(container, 4)!;
+    checkbox4.checked = true;
+    checkbox4.dispatchEvent(new Event('change', { bubbles: true }));
+    batchButton(container).click();
+    expect(api.createParts).toHaveBeenLastCalledWith(MULTI_BVID, [4]);
+
+    taskButtons()[1]?.click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-detail-name"]')
+          ?.textContent,
+      ).toBe('另一任务'),
+    );
+    expect(partCheckbox(container, 3)?.disabled).toBe(true);
+    const listCallsBeforeResolve = api.listTasks.mock.calls.length;
+    currentTasks = [taskA, taskB, p3, p4];
+    resolveBatch?.({
+      ok: true,
+      results: [{ episodeNumber: 4, status: 'created', task: p4 }],
+    });
+    await vi.waitFor(() =>
+      expect(api.listTasks.mock.calls.length).toBeGreaterThan(
+        listCallsBeforeResolve,
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(
+        Array.from(
+          container.querySelectorAll<HTMLButtonElement>(
+            '[data-testid="task-item"]',
+          ),
+        ).some((button) => button.textContent?.includes('第四讲')),
+      ).toBe(true),
+    );
+    expect(
+      container.querySelector('[data-testid="task-detail-name"]')?.textContent,
+    ).toBe('另一任务');
+    expect(resultsContainer(container)).toBeNull();
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 0 项');
+    expect(partCheckbox(container, 3)?.disabled).toBe(false);
+  });
+
+  it('ignores a late batch failure after switching tasks', async () => {
+    const detailA = fourPageDetail();
+    const detailB = otherMultiDetail();
+    const taskA = activePartTask(detailA);
+    const taskB = otherTask(detailB);
+    let resolveBatch: ((value: DetailBatchResult) => void) | undefined;
+    const pending = new Promise<DetailBatchResult>((resolve) => {
+      resolveBatch = resolve;
+    });
+    const api = panelApi(detailA);
+    api.listTasks.mockResolvedValue({
+      tasks: [taskA, taskB],
+      skipped: [],
+    });
+    api.getTask.mockImplementation(async (taskId: string) => ({
+      ok: true as const,
+      task: taskId === 't2' ? detailB : detailA,
+    }));
+    api.createParts.mockImplementationOnce(() => pending);
+    const container = await openDetail(detailA, api);
+    const checkbox3 = partCheckbox(container, 3)!;
+    checkbox3.checked = true;
+    checkbox3.dispatchEvent(new Event('change', { bubbles: true }));
+    batchButton(container).click();
+    const taskButtons = () =>
+      container.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="task-item"]',
+      );
+    taskButtons()[1]?.click();
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="task-detail-name"]')
+          ?.textContent,
+      ).toBe('另一任务'),
+    );
+    expect(partCheckbox(container, 3)?.disabled).toBe(true);
+    resolveBatch?.({
+      ok: false,
+      code: 'TASK_DIRECTORY_FAILED',
+      message: '写入失败',
+    });
+    await vi.waitFor(() =>
+      expect(partCheckbox(container, 3)?.disabled).toBe(false),
+    );
+    expect(
+      container.querySelector('[data-testid="task-detail-name"]')?.textContent,
+    ).toBe('另一任务');
+    expect(
+      container.querySelector('[data-testid="task-error"]')?.textContent ?? '',
+    ).toBe('');
+    expect(resultsContainer(container)).toBeNull();
+    expect(
+      container.querySelector('[data-testid="detail-parts-selected-count"]')
+        ?.textContent,
+    ).toBe('已选 0 项');
   });
 });
 

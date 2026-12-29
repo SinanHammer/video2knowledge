@@ -43,7 +43,7 @@
   - Verify: `npm test -- --run tests/unit/renderer-task-panel.test.ts` 通过；`npm run lint`、`npm run typecheck` 通过。
   - Depends on: 2.2
 
-- [ ] 3.2 多选批量创建、逐项结果与轮询/切换隔离
+- [x] 3.2 多选批量创建、逐项结果与轮询/切换隔离
   - Files: `src/renderer/task-panel.ts`、`src/renderer/styles.css`、`tests/unit/renderer-task-panel.test.ts`、`.viberigor/changes/task-detail-part-batch/verification.md`
   - Steps: 先写失败测试：`TaskApi.createParts` 类型与 mock；可创建行复选框、已选数量、批量按钮禁用规则（未选/无可用/提交中），提交显示「提交中…」并禁用复选框、单建、打开已有、重试与批量按钮；调用 `createParts(bvid, selected)`，逐项展示「已创建/已复用已有任务/创建失败: code message」，从选择移除 `created`/`reused`、保留 `failed` 供重试，成功后无条件 `refreshList()` 对账并刷新当前详情（新分 P 变已有任务），整批失败在 `errorRegion` 显示并保留选择/结果；提交期间轮询重建保留选择且不裁剪，非提交时变已有则移出；切换任务清空选择/结果，迟到成功仍刷新全局列表但不覆盖当前任务详情，迟到失败不影响当前；`ROOT_UNAVAILABLE` 使用根目录恢复入口；分 P 标题/结果含 HTML 时按纯文本渲染；完成窄侧栏限高滚动、标题省略/悬浮与操作区换行样式。记录定向测试、lint/typecheck 并提交（检查点 3 完成恢复点）。
   - Verify: `npm test -- --run tests/unit/renderer-task-panel.test.ts tests/unit/renderer-browser-panel.test.ts` 通过；`npm run lint`、`npm run typecheck` 通过。
