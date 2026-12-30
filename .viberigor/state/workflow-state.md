@@ -28,13 +28,13 @@
 
 - 当前阶段与步骤（执行段 31）：阶段 1–7 全部完成，执行段 31 已关闭。阶段 1 `cab1edb`；阶段 2/3 `0804656`；阶段 4 任务 1.1 `4987906`、1.2 `5b7d852`、1.3 `18cb362`、2.1 `669caa9`（检查点 1/2/3）；阶段 5 规格一致性两轮（W1 补测 `f7d32c5`，独立审查第 1 轮 WARNING 过时文档与 SUGGESTION 初始 URL 端口/userinfo 校验已修复 `459e711`、同步文档 `730e527`，第 2 轮复查无新问题 `c6116ba`），全量回归 49 文件 618 通过/3 跳过/1 基线已知 `task-lock` 失败，`npm run make` 退出 0，提交信息检查退出 0，manifest 13/13 `ok`；阶段 6 规格同步 `730e527`（`bili23-download` 删 1 增 1 改 2、`local-task-workspace` 改 3；PRD R1 来源与约束、README、方案文档更新；`I-002` 回写已修复）；阶段 7 写 `knowledge.md`、归档 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`、更新 `baseline.md`（基于 `c6116ba`，49 文件 622 项 618 通过/3 跳过/1 已知失败）。
 
-- 下一步骤：执行段 42（L1）已完成并关闭，无进行中执行段。推送/PR/合并/发布未做，需用户当次明确同意；工作区遗留执行段 40 的 `settings-schema.ts`/`settings-schema.test.ts` 未提交改动与 `.viberigor/changes/settings-panel-enhancement/` 未跟踪目录（按当时用户要求保持未提交），待用户决定；范围外问题 `I-003`、存量审查 #3、真实桌面窗口人工 QA（含平铺列表视觉走查）待用户决定/执行。
+- 下一步骤：执行段 42（L1）已完成并关闭，无进行中执行段。已推送 `58a38c8`/`7b5ae06`/`af94c65` 到 `origin/main`（用户同意）；未开 PR、未合并、未发布；工作区遗留执行段 40 的未提交改动与 `.viberigor/changes/settings-panel-enhancement/` 未跟踪目录（按当时用户要求保持未提交），待用户决定；范围外问题 `I-003`、存量审查 #3、真实桌面窗口人工 QA（含平铺列表视觉走查）待用户决定/执行。
 
-- 下一动作：等待用户决定是否推送/开 PR/合并/发布，或开始下一个变更；真实桌面窗口人工 QA（含平铺列表走查）、`I-003` 与执行段 40 遗留未提交改动仍待用户决定/执行。
+- 下一动作：等待用户决定是否开 PR/合并/发布，或开始下一个变更；真实桌面窗口人工 QA（含平铺列表走查）、`I-003` 与执行段 40 遗留未提交改动仍待用户决定/执行。
 
 - 本任务起点提交与最近一次提交：执行段 42 起点为工作区既有状态（`eef4200`）；L1 代码提交 `58a38c8`（`fix(material): 媒体流 URL 白名单漏掉 B 站当前 CDN 域名导致下载立即失败`）；执行记录提交 `7b5ae06`（`docs: 记录 BV1gYSszhExp 白名单修复与 diagnostic 透传的 L1 执行段`）。
 
-- 阻塞与所需输入：无硬阻塞。推送/PR/合并/发布需用户当次明确同意；范围外问题 `I-003`、存量审查 #3 与真实桌面窗口人工 QA 待用户决定/执行。
+- 阻塞与所需输入：无硬阻塞。开 PR/合并/发布需用户当次明确同意；范围外问题 `I-003`、存量审查 #3、真实桌面窗口人工 QA 与执行段 40 遗留未提交改动待用户决定/执行。
 
 - 最后更新时间：2026-12-30 21:10:00 +08:00。
 
@@ -1888,4 +1888,5 @@
   - `tests/integration/task-orchestration.test.ts`：新增两条——带 diagnostic 时 `stage.message` 透传具体原因；无 diagnostic 时保持通用消息。
   - 真实端到端冒烟：用真实 `BiliMaterialClient` 下载 `BV1gYSszhExp` 成功（`video.mp4` 262,795,473 字节 1080P、`ai-zh.srt` 30,472 字节、`video.nfo` 500 字节），临时用例文件已删除。
 - 验证：全量 `npm test` 58 文件 / 930 passed / 3 skipped / 0 failed；`npm run lint` 退 0；`npm run typecheck` 退 0；提交信息检查 `58a38c8` 通过。
-- 遗留：工作区有未跟踪目录 `.viberigor/changes/settings-panel-enhancement/`（非本次创建，属执行段 40 遗留副本），未动，待用户决定；推送/PR/合并/发布未做（需用户当次明确同意）。
+- 遗留：工作区有未跟踪目录 `.viberigor/changes/settings-panel-enhancement/`（非本次创建，属执行段 40 遗留副本），未动，待用户决定。
+- 推送：用户明确同意后已推送 `58a38c8`、`7b5ae06`、`af94c65` 到 `origin/main`（`eef4200..af94c65`）；未开 PR、未合并、未发布。
