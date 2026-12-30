@@ -3178,8 +3178,15 @@ export class TaskOrchestration {
       getEvidenceError(event.error.code) ??
       event.error;
     stage.code = info.code;
-    stage.message = info.message;
     stage.retryAction = info.retryAction;
+    // Surface the machine-readable detail (e.g. the specific API error or
+    // the rejected media host) next to the human-readable message, so a
+    // failed stage in task.json shows why it failed instead of a generic
+    // "下载失败。".
+    const diagnostic = event.error.diagnostic ?? null;
+    stage.message = diagnostic
+      ? `${info.message}（${diagnostic}）`
+      : info.message;
     stage.status = info.needsUser ? 'needs_user' : 'failed';
     if (cancelled) {
       await this.recordCancelCleanup(task, stageName, stage);

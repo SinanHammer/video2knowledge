@@ -91,9 +91,10 @@ function fail(
   code: string,
   diagnostic: string | null = null,
 ): MaterialDownloadOutcome {
+  const base = getDownloadError(code) ?? getDownloadError('DOWNLOAD_FAILED')!;
   return {
     ok: false,
-    error: getDownloadError(code) ?? getDownloadError('DOWNLOAD_FAILED')!,
+    error: { ...base, diagnostic },
     diagnostic,
   };
 }

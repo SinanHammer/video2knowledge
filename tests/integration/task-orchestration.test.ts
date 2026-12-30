@@ -589,6 +589,61 @@ describe('task orchestration', () => {
     ).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('surfaces the worker diagnostic in the failed stage message', async () => {
+    const orchestration = createOrchestration(async (request) => {
+      if (request.kind === 'run-stage' && request.stage === 'material') {
+        return {
+          jobId: 'job',
+          kind: 'done',
+          ok: false,
+          error: {
+            ...getDownloadError('DOWNLOAD_FAILED')!,
+            diagnostic: 'no allowed media stream URLs',
+          },
+          artifacts: [],
+        };
+      }
+      return eventFor(request);
+    });
+
+    const created = await createDirectTask(orchestration, 'BV12345678901');
+    await orchestration.settle();
+    if (!created.ok) {
+      expect.unreachable('task creation must succeed');
+    }
+    const stored = await tasks.getTask(created.task.id);
+    expect(stored).toBeDefined();
+    if (!stored) {
+      return;
+    }
+    expect(stageOf(stored, 'material').status).toBe('failed');
+    expect(stageOf(stored, 'material').code).toBe('DOWNLOAD_FAILED');
+    expect(stageOf(stored, 'material').message).toBe(
+      '下载失败。（no allowed media stream URLs）',
+    );
+  });
+
+  it('keeps the generic message when the worker failure has no diagnostic', async () => {
+    const orchestration = createOrchestration(async (request) => {
+      if (request.kind === 'run-stage' && request.stage === 'material') {
+        return failure('DOWNLOAD_FAILED');
+      }
+      return eventFor(request);
+    });
+
+    const created = await createDirectTask(orchestration, 'BV12345678901');
+    await orchestration.settle();
+    if (!created.ok) {
+      expect.unreachable('task creation must succeed');
+    }
+    const stored = await tasks.getTask(created.task.id);
+    expect(stored).toBeDefined();
+    if (!stored) {
+      return;
+    }
+    expect(stageOf(stored, 'material').message).toBe('下载失败。');
+  });
+
   it('continues the chain after a retried stage succeeds (spec R6: Chain continues after a recovered stage)', async () => {
     const base = await tasks.createTask('BV12345678901');
     if (!base.ok) {

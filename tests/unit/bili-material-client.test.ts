@@ -569,6 +569,28 @@ describe('bili material client', () => {
     }
   });
 
+  it('surfaces the rejected media host in the diagnostic when no stream URL is allowed', async () => {
+    const { http } = createFakeHttp({
+      videoUrls: ['https://evil.cdn.example.com/video.m4s'],
+      audioUrls: ['https://evil.cdn.example.com/audio.m4s'],
+    });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV1234567891?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('DOWNLOAD_FAILED');
+      expect(result.error.diagnostic).toBe('no allowed media stream URLs');
+    }
+    expect(JSON.stringify(result)).not.toContain('secret-');
+    await expect(
+      fs.readFile(path.join(outputDir, 'video.mp4'), 'utf8'),
+    ).rejects.toThrow();
+  });
+
   it('maps other player API error codes and malformed responses to DOWNLOAD_FAILED', async () => {
     for (const options of [
       { playerCode: -404 },

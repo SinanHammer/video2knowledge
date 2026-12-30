@@ -11,8 +11,10 @@ const PROXY_CONNECT_TIMEOUT_MS = 10_000;
 
 const ALLOWED_MEDIA_HOST_SUFFIXES = [
   '.bilivideo.com',
+  '.bilivideo.cn',
   '.hdslb.com',
   '.bilibili.com',
+  '.mountaintoys.cn',
 ];
 
 export function isAllowedMediaUrl(candidate: string): boolean {

@@ -34,6 +34,10 @@ export interface StageErrorInfo {
   needsUser: boolean;
   message: string;
   retryAction: string;
+  // Machine-readable detail from the failing stage (e.g. the specific API
+  // error or the rejected media host). Optional; absent when there is no
+  // extra detail beyond the human-readable message.
+  diagnostic?: string | null;
 }
 
 export interface SubtitleCandidate {
