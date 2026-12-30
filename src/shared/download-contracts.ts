@@ -156,6 +156,12 @@ const DOWNLOAD_ERROR_TABLE: Record<string, DownloadErrorInfo> = {
     message: '阶段处理超时，已停止该次执行。',
     retryAction: '重试该阶段；若反复超时，请检查 bili23 与网络连接后重试。',
   },
+  VIDEO_QUALITY_UNAVAILABLE: {
+    code: 'VIDEO_QUALITY_UNAVAILABLE',
+    needsUser: true,
+    message: '所选画质不可用（需大会员或视频不支持该画质）。',
+    retryAction: '在设置中降低视频画质后重试。',
+  },
   INTERRUPTED: {
     code: 'INTERRUPTED',
     needsUser: false,
@@ -384,6 +390,13 @@ export type Bili23JobRequest =
       subtitleTracks?: SubtitleTrackMeta[];
       packageRevision?: number;
       packageGeneratedAt?: string;
+      settings?: {
+        videoQualityId?: number;
+        command?: string;
+        proxy?: string;
+        customUserAgent?: string;
+        ffmpegPath?: string;
+      };
     };
 
 export type Bili23JobOutcome =

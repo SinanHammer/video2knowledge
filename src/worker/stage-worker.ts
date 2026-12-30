@@ -50,8 +50,18 @@ export interface StageWorkerPort {
   postMessage(_message: Bili23WorkerEvent): void;
 }
 
+export interface StageWorkerSettings {
+  videoQualityId?: number;
+  command?: string;
+  proxy?: string;
+  customUserAgent?: string;
+  ffmpegPath?: string;
+}
+
 export interface StageWorkerClient {
-  probeEnvironment(): Promise<ProbeEnvironmentOutcome>;
+  probeEnvironment(
+    settings?: StageWorkerSettings,
+  ): Promise<ProbeEnvironmentOutcome>;
   parseVideoLink(
     source: string,
     episodeNumber: number,
@@ -63,11 +73,14 @@ export interface StageWorkerClient {
   ): Promise<ProbeShortLinkOutcome>;
   inspectVideoParts(bvid: string): Promise<InspectVideoPartsOutcome>;
   inspectShortLink(source: string): Promise<InspectVideoPartsOutcome>;
-  downloadEpisode(params: {
-    source: string;
-    outputDir: string;
-    episodeNumber: number;
-  }): Promise<MaterialDownloadOutcome>;
+  downloadEpisode(
+    params: {
+      source: string;
+      outputDir: string;
+      episodeNumber: number;
+    },
+    settings?: StageWorkerSettings,
+  ): Promise<MaterialDownloadOutcome>;
   snapshotAttemptDir(dir: string): Promise<string[]>;
   verifyArtifacts(
     dir: string,
@@ -299,6 +312,11 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       typeof raw.packageGeneratedAt === 'string'
         ? raw.packageGeneratedAt
         : undefined;
+    const workerSettings: StageWorkerSettings | undefined = isRecord(
+      raw.settings,
+    )
+      ? (raw.settings as StageWorkerSettings)
+      : undefined;
 
     try {
       return await runJob();
@@ -510,7 +528,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       }
 
       if (stage === 'environment') {
-        const probed = await deps.client.probeEnvironment();
+        const probed = await deps.client.probeEnvironment(workerSettings);
         if (!probed.ok) {
           finished = true;
           post(failureEvent(jobId, probed.error));
@@ -570,11 +588,14 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       const attemptDir = path.join(taskRootDir, 'source', attemptDirName);
       await fsPromises.mkdir(attemptDir, { recursive: true });
       const before = await deps.client.snapshotAttemptDir(attemptDir);
-      const downloaded = await deps.client.downloadEpisode({
-        source: canonicalUrl,
-        outputDir: attemptDir,
-        episodeNumber,
-      });
+      const downloaded = await deps.client.downloadEpisode(
+        {
+          source: canonicalUrl,
+          outputDir: attemptDir,
+          episodeNumber,
+        },
+        workerSettings,
+      );
       const verified = await deps.client.verifyArtifacts(attemptDir, before);
       if (!downloaded.ok) {
         finished = true;
@@ -612,17 +633,45 @@ if (utilityParentPort) {
     resolveConfigPath: () => bili23.resolveConfigPath(),
   });
   const metadata = new BiliMetadataClient();
+  const bili23WithSettings = (settings?: StageWorkerSettings) =>
+    settings?.videoQualityId === undefined && settings?.command === undefined
+      ? bili23
+      : new Bili23Client({
+          ...(settings.videoQualityId !== undefined
+            ? { videoQualityId: settings.videoQualityId }
+            : {}),
+          ...(settings.command !== undefined
+            ? { bili23Command: settings.command }
+            : {}),
+        });
+  const materialWithSettings = (settings?: StageWorkerSettings) =>
+    settings?.proxy === undefined &&
+    settings?.customUserAgent === undefined &&
+    settings?.ffmpegPath === undefined
+      ? material
+      : new BiliMaterialClient({
+          resolveConfigPath: () => bili23.resolveConfigPath(),
+          ...(settings.proxy !== undefined ? { proxy: settings.proxy } : {}),
+          ...(settings.customUserAgent !== undefined
+            ? { customUserAgent: settings.customUserAgent }
+            : {}),
+          ...(settings.ffmpegPath !== undefined
+            ? { ffmpegPath: settings.ffmpegPath }
+            : {}),
+        });
   startStageWorker({
     port: utilityParentPort,
     client: {
-      probeEnvironment: () => bili23.probeEnvironment(),
+      probeEnvironment: (settings) =>
+        bili23WithSettings(settings).probeEnvironment(),
       parseVideoLink: (source, episodeNumber) =>
         link.parseVideoLink(source, episodeNumber),
       probeShortLink: (source, episodeNumber, episodeSpecified) =>
         link.probeShortLink(source, episodeNumber, episodeSpecified),
       inspectVideoParts: (bvid) => link.inspectVideoParts(bvid),
       inspectShortLink: (source) => link.inspectShortLink(source),
-      downloadEpisode: (params) => material.downloadEpisode(params),
+      downloadEpisode: (params, settings) =>
+        materialWithSettings(settings).downloadEpisode(params),
       snapshotAttemptDir: (dir) => bili23.snapshotAttemptDir(dir),
       verifyArtifacts: (dir, before) => bili23.verifyArtifacts(dir, before),
       fetchVideoMetadata: (bvid) => metadata.fetchVideoMetadata(bvid),

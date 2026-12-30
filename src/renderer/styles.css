@@ -454,6 +454,126 @@ ul {
   margin-bottom: var(--spacing-unit);
 }
 
+.settings-panel-full {
+  margin: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.settings-heading {
+  margin: 0 0 calc(var(--spacing-unit) * 1.5);
+  font-size: 18px;
+}
+
+.settings-tabs {
+  display: flex;
+  gap: var(--spacing-unit);
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: calc(var(--spacing-unit) * 2);
+}
+
+.settings-tab {
+  padding: calc(var(--spacing-unit) * 0.75) calc(var(--spacing-unit) * 2);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.settings-tab.active {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.settings-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: calc(var(--spacing-unit) * 1.5);
+}
+
+.settings-page-header h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.settings-reset-page,
+.settings-close {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.settings-field {
+  margin-bottom: calc(var(--spacing-unit) * 2);
+}
+
+.settings-field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.settings-field-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-unit);
+  flex-wrap: wrap;
+}
+
+.settings-field-controls input[type='text'],
+.settings-field-controls input[type='number'],
+.settings-field-controls select {
+  min-width: 280px;
+}
+
+.settings-default-hint,
+.settings-helper-hint {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.settings-helper-hint {
+  margin: 6px 0 0;
+}
+
+.settings-switch-label {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-unit);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.settings-switch-description {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.settings-switch-field .settings-default-hint {
+  margin-left: auto;
+}
+
+.settings-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: calc(var(--spacing-unit) * 1.5);
+  border-top: 1px solid var(--color-border);
+}
+
+.settings-status-message {
+  margin: var(--spacing-unit) 0 0;
+  min-height: 18px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.settings-close {
+  margin-top: calc(var(--spacing-unit) * 1.5);
+}
+
 .task-form {
   display: flex;
   gap: var(--spacing-unit);

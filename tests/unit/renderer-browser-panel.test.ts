@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserState } from '../../src/shared/browser-schema.js';
-import type { BrowserEntry } from '../../src/shared/settings-schema.js';
+import type {
+  AppSettings,
+  BrowserEntry,
+} from '../../src/shared/settings-schema.js';
 import type { SettingsLoadResult } from '../../src/shared/settings-schema.js';
 import type { BrowserPanelApi } from '../../src/renderer/browser-panel.js';
 import type { TaskPromptCoordinator } from '../../src/renderer/task-prompt-coordinator.js';
@@ -32,6 +35,22 @@ function activeState(
 
 interface ApiOverrides {
   getSettings?: () => Promise<SettingsLoadResult>;
+  setAutoDeleteVideo?: (enabled: boolean) => Promise<
+    | {
+        ok: true;
+        value: import('../../src/shared/settings-schema.js').AppSettings;
+      }
+    | { ok: false; code: string; message?: string }
+  >;
+  updateSettings?: (
+    partial: Partial<import('../../src/shared/settings-schema.js').AppSettings>,
+  ) => Promise<
+    | {
+        ok: true;
+        value: import('../../src/shared/settings-schema.js').AppSettings;
+      }
+    | { ok: false; code: string; message?: string }
+  >;
   openBrowser?: BrowserPanelApi['openBrowser'];
   openCustomBrowser?: BrowserPanelApi['openCustomBrowser'];
   clearBrowserProfile?: BrowserPanelApi['clearBrowserProfile'];
@@ -49,6 +68,24 @@ function createApi(overrides: ApiOverrides = {}) {
   const noopTask = () => Promise.reject(new Error('not used in browser tests'));
   const api: BrowserPanelApi & {
     getSettings: () => Promise<SettingsLoadResult>;
+    setAutoDeleteVideo: (enabled: boolean) => Promise<
+      | {
+          ok: true;
+          value: import('../../src/shared/settings-schema.js').AppSettings;
+        }
+      | { ok: false; code: string; message?: string }
+    >;
+    updateSettings: (
+      partial: Partial<
+        import('../../src/shared/settings-schema.js').AppSettings
+      >,
+    ) => Promise<
+      | {
+          ok: true;
+          value: import('../../src/shared/settings-schema.js').AppSettings;
+        }
+      | { ok: false; code: string; message?: string }
+    >;
     chooseTaskRoot: () => Promise<{ ok: true }>;
     repairCorrupt: () => Promise<{ ok: true }>;
     archiveFutureVersion: () => Promise<{ ok: true }>;
@@ -84,11 +121,67 @@ function createApi(overrides: ApiOverrides = {}) {
           taskRootPath: 'D:/tasks',
           browserEntries: structuredClone(defaultEntries),
           lastOpened: { entryId: null, openedAt: null },
+          autoDeleteVideo: false,
+          videoQualityId: 80,
+          defaultSubtitleLanguage: 'auto' as const,
+          proxy: '',
+          ffmpegPath: '',
+          bili23Command: '',
+          stageTimeoutMs: undefined,
+          customUserAgent: '',
+          persistUiState: true,
+          sidebarCollapsed: false,
+          windowBounds: null,
         },
       })),
     chooseTaskRoot: async () => ({ ok: true as const }),
     repairCorrupt: async () => ({ ok: true as const }),
     archiveFutureVersion: async () => ({ ok: true as const }),
+    setAutoDeleteVideo:
+      overrides.setAutoDeleteVideo ??
+      (async (enabled: boolean) => ({
+        ok: true as const,
+        value: {
+          schemaVersion: 1 as const,
+          taskRootPath: 'D:/tasks',
+          browserEntries: structuredClone(defaultEntries),
+          lastOpened: { entryId: null, openedAt: null },
+          autoDeleteVideo: enabled,
+          videoQualityId: 80,
+          defaultSubtitleLanguage: 'auto' as const,
+          proxy: '',
+          ffmpegPath: '',
+          bili23Command: '',
+          stageTimeoutMs: undefined,
+          customUserAgent: '',
+          persistUiState: true,
+          sidebarCollapsed: false,
+          windowBounds: null,
+        },
+      })),
+    updateSettings:
+      overrides.updateSettings ??
+      (async (partial: Partial<AppSettings>) => ({
+        ok: true as const,
+        value: {
+          schemaVersion: 1 as const,
+          taskRootPath: 'D:/tasks',
+          browserEntries: structuredClone(defaultEntries),
+          lastOpened: { entryId: null, openedAt: null },
+          autoDeleteVideo: false,
+          videoQualityId: 80,
+          defaultSubtitleLanguage: 'auto' as const,
+          proxy: '',
+          ffmpegPath: '',
+          bili23Command: '',
+          stageTimeoutMs: undefined,
+          customUserAgent: '',
+          persistUiState: true,
+          sidebarCollapsed: false,
+          windowBounds: null,
+          ...partial,
+        },
+      })),
     createTask: noopTask,
     createPart: noopTask,
     createParts: noopTask,

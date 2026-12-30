@@ -53,6 +53,7 @@ interface OpenResponse {
 export interface MediaDownloadOptions {
   headers: Record<string, string>;
   env?: NodeJS.ProcessEnv;
+  proxy?: string;
 }
 
 export class BiliMediaDownloader {
@@ -121,7 +122,7 @@ export class BiliMediaDownloader {
   ): Promise<OpenResponse> {
     const env = options.env ?? process.env;
     const target = new URL(url);
-    const proxy = proxyUrlFromEnv(env);
+    const proxy = options.proxy ? new URL(options.proxy) : proxyUrlFromEnv(env);
     return new Promise((resolve, reject) => {
       const fail = (error: unknown) => reject(error);
       if (proxy) {

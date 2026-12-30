@@ -155,12 +155,57 @@ function normalizeSettings(raw: Record<string, unknown>): AppSettings {
     taskRootPath,
     browserEntries,
     lastOpened,
-    ...unknown
+    autoDeleteVideo,
+    videoQualityId,
+    defaultSubtitleLanguage,
+    proxy,
+    ffmpegPath,
+    bili23Command,
+    stageTimeoutMs,
+    customUserAgent,
+    persistUiState,
+    sidebarCollapsed,
+    windowBounds,
   } = raw;
   const safeLastOpened = isRecord(lastOpened) ? lastOpened : {};
 
+  const parsedVideoQualityId =
+    typeof videoQualityId === 'number' ? videoQualityId : 80;
+  const parsedDefaultSubtitleLanguage: 'auto' | 'zh' | 'en' | 'ja' | 'ko' =
+    typeof defaultSubtitleLanguage === 'string' &&
+    ['auto', 'zh', 'en', 'ja', 'ko'].includes(defaultSubtitleLanguage)
+      ? (defaultSubtitleLanguage as 'auto' | 'zh' | 'en' | 'ja' | 'ko')
+      : 'auto';
+  const parsedProxy = typeof proxy === 'string' ? proxy : '';
+  const parsedFfmpegPath = typeof ffmpegPath === 'string' ? ffmpegPath : '';
+  const parsedBili23Command =
+    typeof bili23Command === 'string' ? bili23Command : '';
+  const parsedStageTimeoutMs =
+    typeof stageTimeoutMs === 'number' && stageTimeoutMs >= 5000
+      ? stageTimeoutMs
+      : undefined;
+  const parsedCustomUserAgent =
+    typeof customUserAgent === 'string' ? customUserAgent : '';
+  const parsedPersistUiState =
+    typeof persistUiState === 'boolean' ? persistUiState : true;
+  const parsedSidebarCollapsed =
+    typeof sidebarCollapsed === 'boolean' ? sidebarCollapsed : false;
+  const parsedWindowBounds =
+    windowBounds !== null &&
+    typeof windowBounds === 'object' &&
+    typeof (windowBounds as Record<string, unknown>).x === 'number' &&
+    typeof (windowBounds as Record<string, unknown>).y === 'number' &&
+    typeof (windowBounds as Record<string, unknown>).width === 'number' &&
+    typeof (windowBounds as Record<string, unknown>).height === 'number'
+      ? (windowBounds as {
+          x: number;
+          y: number;
+          width: number;
+          height: number;
+        })
+      : null;
+
   return {
-    ...unknown,
     schemaVersion: 1,
     taskRootPath: typeof taskRootPath === 'string' ? taskRootPath : '',
     browserEntries: sanitizeBrowserEntries(browserEntries),
@@ -174,6 +219,18 @@ function normalizeSettings(raw: Record<string, unknown>): AppSettings {
           ? safeLastOpened.openedAt
           : null,
     },
+    autoDeleteVideo:
+      typeof autoDeleteVideo === 'boolean' ? autoDeleteVideo : false,
+    videoQualityId: parsedVideoQualityId,
+    defaultSubtitleLanguage: parsedDefaultSubtitleLanguage,
+    proxy: parsedProxy,
+    ffmpegPath: parsedFfmpegPath,
+    bili23Command: parsedBili23Command,
+    stageTimeoutMs: parsedStageTimeoutMs,
+    customUserAgent: parsedCustomUserAgent,
+    persistUiState: parsedPersistUiState,
+    sidebarCollapsed: parsedSidebarCollapsed,
+    windowBounds: parsedWindowBounds,
   };
 }
 
@@ -241,7 +298,15 @@ async function assertWritableDirectory(directory: string): Promise<void> {
 }
 
 export class SettingsStore {
+  private writeQueue: Promise<unknown> = Promise.resolve();
+
   constructor(private readonly settingsPath: string) {}
+
+  private enqueueWrite<T>(operation: () => Promise<T>): Promise<T> {
+    const next = this.writeQueue.then(operation, operation);
+    this.writeQueue = next.catch(() => undefined);
+    return next;
+  }
 
   async load(): Promise<SettingsLoadResult> {
     const parsed = await readJsonObject(this.settingsPath);
@@ -373,6 +438,17 @@ export class SettingsStore {
         entryId: existing?.lastOpened.entryId ?? null,
         openedAt: existing?.lastOpened.openedAt ?? null,
       },
+      autoDeleteVideo: existing?.autoDeleteVideo ?? false,
+      videoQualityId: existing?.videoQualityId ?? 80,
+      defaultSubtitleLanguage: existing?.defaultSubtitleLanguage ?? 'auto',
+      proxy: existing?.proxy ?? '',
+      ffmpegPath: existing?.ffmpegPath ?? '',
+      bili23Command: existing?.bili23Command ?? '',
+      stageTimeoutMs: existing?.stageTimeoutMs ?? undefined,
+      customUserAgent: existing?.customUserAgent ?? '',
+      persistUiState: existing?.persistUiState ?? true,
+      sidebarCollapsed: existing?.sidebarCollapsed ?? false,
+      windowBounds: existing?.windowBounds ?? null,
     };
 
     await writeAtomic(this.settingsPath, settings);
@@ -431,6 +507,171 @@ export class SettingsStore {
       };
     }
     return { ok: true, raw: parsed.value, settings: current.value };
+  }
+
+  async updateSettings(
+    partial: Partial<AppSettings>,
+  ): Promise<SettingsSaveResult> {
+    return this.enqueueWrite(async () => {
+      const readable = await this.readWritableSettings();
+      if (!readable.ok) {
+        return { ok: false, code: readable.code, message: readable.message };
+      }
+
+      // Validate partial fields
+      if (
+        partial.videoQualityId !== undefined &&
+        typeof partial.videoQualityId !== 'number'
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_SETTING_VALUE',
+          message: 'videoQualityId must be a number',
+        };
+      }
+      if (partial.defaultSubtitleLanguage !== undefined) {
+        const val = partial.defaultSubtitleLanguage;
+        if (
+          typeof val !== 'string' ||
+          !['auto', 'zh', 'en', 'ja', 'ko'].includes(val)
+        ) {
+          return {
+            ok: false,
+            code: 'INVALID_SETTING_VALUE',
+            message: 'defaultSubtitleLanguage must be auto|zh|en|ja|ko',
+          };
+        }
+      }
+      if (partial.proxy !== undefined && typeof partial.proxy !== 'string') {
+        return {
+          ok: false,
+          code: 'INVALID_SETTING_VALUE',
+          message: 'proxy must be a string',
+        };
+      }
+      if (
+        partial.ffmpegPath !== undefined &&
+        typeof partial.ffmpegPath !== 'string'
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_SETTING_VALUE',
+          message: 'ffmpegPath must be a string',
+        };
+      }
+      if (
+        partial.bili23Command !== undefined &&
+        typeof partial.bili23Command !== 'string'
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_SETTING_VALUE',
+          message: 'bili23Command must be a string',
+        };
+      }
+      if (partial.stageTimeoutMs !== undefined) {
+        if (
+          typeof partial.stageTimeoutMs !== 'number' ||
+          partial.stageTimeoutMs < 5000
+        ) {
+          return {
+            ok: false,
+            code: 'INVALID_SETTING_VALUE',
+            message: 'stageTimeoutMs must be a number >= 5000',
+          };
+        }
+      }
+      if (
+        partial.customUserAgent !== undefined &&
+        typeof partial.customUserAgent !== 'string'
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_SETTING_VALUE',
+          message: 'customUserAgent must be a string',
+        };
+      }
+      if (
+        partial.persistUiState !== undefined &&
+        typeof partial.persistUiState !== 'boolean'
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_SETTING_VALUE',
+          message: 'persistUiState must be a boolean',
+        };
+      }
+      if (
+        partial.sidebarCollapsed !== undefined &&
+        typeof partial.sidebarCollapsed !== 'boolean'
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_SETTING_VALUE',
+          message: 'sidebarCollapsed must be a boolean',
+        };
+      }
+      if (partial.windowBounds !== undefined) {
+        if (
+          partial.windowBounds !== null &&
+          (typeof partial.windowBounds !== 'object' ||
+            typeof partial.windowBounds.x !== 'number' ||
+            typeof partial.windowBounds.y !== 'number' ||
+            typeof partial.windowBounds.width !== 'number' ||
+            typeof partial.windowBounds.height !== 'number')
+        ) {
+          return {
+            ok: false,
+            code: 'INVALID_SETTING_VALUE',
+            message: 'windowBounds must be {x,y,width,height} or null',
+          };
+        }
+      }
+      // Reject unknown keys so unsupported settings cannot be persisted.
+      const allowedKeys = new Set([
+        'videoQualityId',
+        'defaultSubtitleLanguage',
+        'proxy',
+        'ffmpegPath',
+        'bili23Command',
+        'stageTimeoutMs',
+        'customUserAgent',
+        'persistUiState',
+        'sidebarCollapsed',
+        'windowBounds',
+      ]);
+      for (const key of Object.keys(partial)) {
+        if (!allowedKeys.has(key)) {
+          return {
+            ok: false,
+            code: 'INVALID_SETTING_VALUE',
+            message: `Unsupported setting: ${key}`,
+          };
+        }
+      }
+      // taskRootPath, browserEntries, lastOpened, autoDeleteVideo are validated by their dedicated methods
+      if (
+        partial.taskRootPath !== undefined ||
+        partial.browserEntries !== undefined ||
+        partial.lastOpened !== undefined ||
+        partial.autoDeleteVideo !== undefined
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_SETTING_VALUE',
+          message:
+            'Use dedicated methods for taskRootPath, browserEntries, lastOpened, autoDeleteVideo',
+        };
+      }
+
+      const settings: AppSettings = {
+        ...readable.settings,
+        ...partial,
+      };
+
+      await writeAtomic(this.settingsPath, settings);
+      return { ok: true, value: settings };
+    });
   }
 
   async upsertBrowserEntry(candidate: {
@@ -521,6 +762,26 @@ export class SettingsStore {
     };
     await writeAtomic(this.settingsPath, settings);
     return { ok: true };
+  }
+
+  async setAutoDeleteVideo(enabled: boolean): Promise<SettingsSaveResult> {
+    const readable = await this.readWritableSettings();
+    if (!readable.ok) {
+      return { ok: false, code: readable.code, message: readable.message };
+    }
+
+    if (readable.settings.autoDeleteVideo === enabled) {
+      return { ok: true, value: readable.settings };
+    }
+
+    const settings: AppSettings = {
+      ...readable.settings,
+      browserEntries: sanitizeBrowserEntries(readable.settings.browserEntries),
+      lastOpened: { ...readable.settings.lastOpened },
+      autoDeleteVideo: enabled,
+    };
+    await writeAtomic(this.settingsPath, settings);
+    return { ok: true, value: settings };
   }
 
   async repairCorruptSettings(): Promise<SettingsArchiveResult> {

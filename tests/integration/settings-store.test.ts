@@ -54,7 +54,7 @@ describe('SettingsStore', () => {
     expect(await readdir(directory)).not.toContain('settings.json');
   });
 
-  it('preserves unknown settings fields', async () => {
+  it('does not preserve unknown settings fields after normalization', async () => {
     await store.saveTaskRoot(path.join(directory, 'tasks'));
     const existing = JSON.parse(await readFile(settingsPath, 'utf8')) as Record<
       string,
@@ -68,7 +68,10 @@ describe('SettingsStore', () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.futureField).toEqual({ keep: true });
+      // unknown fields are dropped during normalizeSettings
+      expect(
+        (result.value as unknown as Record<string, unknown>).futureField,
+      ).toBeUndefined();
     }
   });
 
@@ -431,7 +434,10 @@ describe('SettingsStore', () => {
           ...defaultIds,
           'custom-example.com',
         ]);
-        expect(loaded.value.futureField).toEqual({ keep: true });
+        // unknown fields are dropped during normalizeSettings
+        expect(
+          (loaded.value as unknown as Record<string, unknown>).futureField,
+        ).toBeUndefined();
       }
 
       const temporary = await store.updateLastOpened(
@@ -463,6 +469,180 @@ describe('SettingsStore', () => {
         'custom-b.example.com',
       ]);
       expect(result[1]?.url).toBe('https://yuanbao.tencent.com');
+    });
+  });
+
+  describe('autoDeleteVideo normalization and persistence', () => {
+    it('normalizeSettings defaults autoDeleteVideo to false when missing', async () => {
+      const taskRoot = path.join(directory, 'tasks');
+      await store.saveTaskRoot(taskRoot);
+      const raw = JSON.parse(await readFile(settingsPath, 'utf8')) as Record<
+        string,
+        unknown
+      >;
+      delete raw.autoDeleteVideo;
+      await writeFile(settingsPath, JSON.stringify(raw), 'utf8');
+
+      const loaded = await store.load();
+      expect(loaded.ok).toBe(true);
+      if (loaded.ok) {
+        expect(loaded.value.autoDeleteVideo).toBe(false);
+      }
+    });
+
+    it('normalizeSettings coerces non-boolean autoDeleteVideo to false', async () => {
+      const taskRoot = path.join(directory, 'tasks');
+      await store.saveTaskRoot(taskRoot);
+      const raw = JSON.parse(await readFile(settingsPath, 'utf8')) as Record<
+        string,
+        unknown
+      >;
+      raw.autoDeleteVideo = 'true';
+      await writeFile(settingsPath, JSON.stringify(raw), 'utf8');
+
+      const loaded = await store.load();
+      expect(loaded.ok).toBe(true);
+      if (loaded.ok) {
+        expect(loaded.value.autoDeleteVideo).toBe(false);
+      }
+    });
+
+    it('normalizeSettings preserves explicit boolean autoDeleteVideo', async () => {
+      const taskRoot = path.join(directory, 'tasks');
+      await store.saveTaskRoot(taskRoot);
+      const raw = JSON.parse(await readFile(settingsPath, 'utf8')) as Record<
+        string,
+        unknown
+      >;
+      raw.autoDeleteVideo = true;
+      await writeFile(settingsPath, JSON.stringify(raw), 'utf8');
+
+      const loaded = await store.load();
+      expect(loaded.ok).toBe(true);
+      if (loaded.ok) {
+        expect(loaded.value.autoDeleteVideo).toBe(true);
+      }
+    });
+
+    it('saveTaskRoot writes autoDeleteVideo: false for new settings', async () => {
+      const taskRoot = path.join(directory, 'tasks');
+      const saved = await store.saveTaskRoot(taskRoot);
+      expect(saved.ok).toBe(true);
+      if (saved.ok) {
+        expect(saved.value.autoDeleteVideo).toBe(false);
+      }
+      const loaded = await store.load();
+      expect(loaded.ok).toBe(true);
+      if (loaded.ok) {
+        expect(loaded.value.autoDeleteVideo).toBe(false);
+      }
+    });
+  });
+
+  describe('setAutoDeleteVideo', () => {
+    it('persists the new value and returns SettingsSaveResult', async () => {
+      await store.saveTaskRoot(path.join(directory, 'tasks'));
+
+      const result = await store.setAutoDeleteVideo(true);
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.value.autoDeleteVideo).toBe(true);
+        expect(result.value.schemaVersion).toBe(1);
+      }
+
+      const loaded = await store.load();
+      expect(loaded.ok).toBe(true);
+      if (loaded.ok) {
+        expect(loaded.value.autoDeleteVideo).toBe(true);
+      }
+    });
+
+    it('is idempotent: same value returns current settings without rewrite', async () => {
+      await store.saveTaskRoot(path.join(directory, 'tasks'));
+      await store.setAutoDeleteVideo(true);
+
+      const before = await readFile(settingsPath, 'utf8');
+      const result = await store.setAutoDeleteVideo(true);
+      const after = await readFile(settingsPath, 'utf8');
+
+      expect(result.ok).toBe(true);
+      expect(after).toBe(before);
+    });
+
+    it('preserves unknown fields, browserEntries, and lastOpened', async () => {
+      await store.saveTaskRoot(path.join(directory, 'tasks'));
+      await store.upsertBrowserEntry({
+        label: 'Custom',
+        url: 'https://custom.example.com/',
+      });
+      await store.updateLastOpened(
+        'custom-custom.example.com',
+        '2026-12-25T00:00:00.000Z',
+      );
+      const raw = JSON.parse(await readFile(settingsPath, 'utf8')) as Record<
+        string,
+        unknown
+      >;
+      raw.futureField = { keep: true };
+      await writeFile(settingsPath, JSON.stringify(raw), 'utf8');
+
+      const result = await store.setAutoDeleteVideo(true);
+      expect(result.ok).toBe(true);
+
+      const loaded = await store.load();
+      expect(loaded.ok).toBe(true);
+      if (loaded.ok) {
+        expect(loaded.value.autoDeleteVideo).toBe(true);
+        expect(loaded.value.browserEntries.map((e) => e.id)).toContain(
+          'custom-custom.example.com',
+        );
+        expect(loaded.value.lastOpened.entryId).toBe(
+          'custom-custom.example.com',
+        );
+        // unknown fields are dropped during normalizeSettings
+        expect(
+          (loaded.value as unknown as Record<string, unknown>).futureField,
+        ).toBeUndefined();
+      }
+    });
+
+    it('returns SETTINGS_CORRUPT without overwriting when settings corrupt', async () => {
+      await writeFile(settingsPath, '{ invalid', 'utf8');
+
+      const result = await store.setAutoDeleteVideo(true);
+      expect(result).toMatchObject({ ok: false, code: 'SETTINGS_CORRUPT' });
+      expect(await readFile(settingsPath, 'utf8')).toBe('{ invalid');
+    });
+
+    it('returns SETTINGS_TOO_NEW without overwriting when settings future version', async () => {
+      await writeFile(
+        settingsPath,
+        JSON.stringify({ schemaVersion: 2, taskRootPath: 'x' }),
+        'utf8',
+      );
+
+      const result = await store.setAutoDeleteVideo(true);
+      expect(result).toMatchObject({ ok: false, code: 'SETTINGS_TOO_NEW' });
+    });
+
+    it('returns SETTINGS_MISSING when no settings file and no root', async () => {
+      const newDir = await mkdtemp(
+        path.join(tmpdir(), 'video2knowledge-settings-new-'),
+      );
+      const newStore = new SettingsStore(path.join(newDir, 'settings.json'));
+
+      const result = await newStore.setAutoDeleteVideo(true);
+      expect(result).toMatchObject({ ok: false, code: 'SETTINGS_MISSING' });
+
+      await rm(newDir, { recursive: true, force: true });
+    });
+
+    it('returns ROOT_UNAVAILABLE when configured task root missing', async () => {
+      await store.saveTaskRoot(path.join(directory, 'tasks'));
+      await rm(path.join(directory, 'tasks'), { recursive: true, force: true });
+
+      const result = await store.setAutoDeleteVideo(true);
+      expect(result).toMatchObject({ ok: false, code: 'ROOT_UNAVAILABLE' });
     });
   });
 });

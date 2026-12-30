@@ -204,6 +204,8 @@ describe('local IPC security', () => {
       'settings:chooseTaskRoot',
       'settings:get',
       'settings:repairCorrupt',
+      'settings:setAutoDeleteVideo',
+      'settings:update',
       'tasks:cancelStage',
       'tasks:create',
       'tasks:createCollectionEpisodes',
@@ -232,6 +234,46 @@ describe('local IPC security', () => {
     const result = await handler?.listener({
       senderFrame: { origin: 'https://chat.deepseek.com' },
     });
+
+    expect(result).toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
+  });
+
+  it('rejects non-boolean enabled for settings:setAutoDeleteVideo', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+
+    const handler = setup.handlers.find(
+      (candidate) => candidate.channel === 'settings:setAutoDeleteVideo',
+    );
+    expect(handler).toBeDefined();
+
+    const result = await handler?.listener(
+      { senderFrame: { origin: 'app://video2knowledge' } },
+      'not-a-boolean',
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      code: 'INVALID_SETTING_VALUE',
+      message: '自动删除视频开关取值无效。',
+    });
+  });
+
+  it('rejects settings:setAutoDeleteVideo from remote origin', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+
+    const handler = setup.handlers.find(
+      (candidate) => candidate.channel === 'settings:setAutoDeleteVideo',
+    );
+    expect(handler).toBeDefined();
+
+    const result = await handler?.listener(
+      { senderFrame: { origin: 'https://chat.deepseek.com' } },
+      true,
+    );
 
     expect(result).toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
   });
@@ -271,10 +313,12 @@ describe('local IPC security', () => {
       'repairCorrupt',
       'retryTask',
       'saveUserResult',
+      'setAutoDeleteVideo',
       'setBrowserBounds',
       'setBrowserVisible',
       'startBiliLogin',
       'stopBiliLogin',
+      'updateSettings',
       'validateAndComplete',
     ]);
     expect(invoke).not.toHaveBeenCalled();
@@ -330,6 +374,7 @@ describe('local IPC security', () => {
       'settings:chooseTaskRoot',
       'settings:repairCorrupt',
       'settings:archiveFutureVersion',
+      'settings:setAutoDeleteVideo',
       'tasks:create',
       'tasks:createCollectionEpisodes',
       'tasks:createPart',
@@ -390,6 +435,7 @@ describe('local IPC security', () => {
     await api.getBiliLoginState();
     await api.checkBiliCredentials();
     await api.getSettings();
+    await api.setAutoDeleteVideo(true);
     await api.chooseTaskRoot();
     await api.repairCorrupt();
     await api.archiveFutureVersion();
@@ -399,7 +445,7 @@ describe('local IPC security', () => {
     for (const [channel] of invoke.mock.calls) {
       expect(allowed.has(channel)).toBe(true);
     }
-    expect(invoke).toHaveBeenCalledTimes(33);
+    expect(invoke).toHaveBeenCalledTimes(34);
   });
 
   it('rejects login channels from a remote sender and reports unavailable without a runner', async () => {

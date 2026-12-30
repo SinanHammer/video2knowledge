@@ -54,6 +54,10 @@ import type {
   SubtitleCue,
   SubtitleSelection,
 } from '../shared/evidence-contracts.js';
+import type {
+  AppSettings,
+  SettingsLoadResult,
+} from '../shared/settings-schema.js';
 import { isValidTaskId } from '../shared/task-id.js';
 import {
   getDownloadError,
@@ -83,6 +87,8 @@ export interface TaskOrchestrationDeps {
     rename: (from: string, to: string) => void,
   ) => boolean;
   onCancelTimeoutMs?: number;
+  loadSettings?: () => Promise<SettingsLoadResult>;
+  readCommandSetting?: (settings: AppSettings) => string;
 }
 
 export type OrchestrationResult =
@@ -709,6 +715,18 @@ export class TaskOrchestration {
     }
   }
 
+  private async isAutoDeleteVideoEnabled(): Promise<boolean> {
+    if (!this.deps.loadSettings) {
+      return false;
+    }
+    try {
+      const load = await this.deps.loadSettings();
+      return load.ok && load.value.autoDeleteVideo === true;
+    } catch {
+      return false;
+    }
+  }
+
   private async acquireStageLock(
     task: TaskRecord,
     stageName: PipelineStageName,
@@ -886,6 +904,143 @@ export class TaskOrchestration {
     }
   }
 
+  /**
+   * Resolves the current attempt's video path and absolute file path.
+   * Returns null if paths.video is invalid or not in current attempt directory.
+   */
+  private resolveCurrentAttemptVideo(
+    task: TaskRecord,
+    taskDir: string,
+  ): { videoPath: string; absolute: string } | null {
+    const currentDir = resolveSourceAttemptDir(task);
+    const videoPath = task.paths.video;
+    if (
+      typeof videoPath !== 'string' ||
+      !videoPath.startsWith(`source/${currentDir}/`) ||
+      videoPath.split('/').includes('..')
+    ) {
+      return null;
+    }
+    const absolute = path.join(taskDir, ...videoPath.split('/'));
+    const resolvedDir = path.resolve(taskDir);
+    const resolvedFile = path.resolve(absolute);
+    if (!resolvedFile.startsWith(resolvedDir + path.sep)) {
+      return null;
+    }
+    return { videoPath, absolute };
+  }
+
+  /**
+   * Deletes the current attempt's video file and updates the task record in memory.
+   * Does NOT call updateTask. Returns 'deleted' on success, 'invalid' if path invalid,
+   * 'failed' if file deletion throws.
+   */
+  private async removeCurrentAttemptVideo(
+    task: TaskRecord,
+    taskDir: string,
+  ): Promise<'deleted' | 'invalid' | 'failed'> {
+    const resolved = this.resolveCurrentAttemptVideo(task, taskDir);
+    if (!resolved) {
+      return 'invalid';
+    }
+    try {
+      await fs.rm(resolved.absolute, { force: true });
+    } catch {
+      return 'failed';
+    }
+    task.paths.video = null;
+    for (const artifact of task.artifacts) {
+      if (
+        artifact.kind === 'video' &&
+        artifact.path === resolved.videoPath &&
+        artifact.lifecycle === 'current'
+      ) {
+        artifact.lifecycle = 'deleted';
+      }
+    }
+    task.updatedAt = nowIso();
+    return 'deleted';
+  }
+
+  /**
+   * Cleans up old material attempt directories and their artifact records.
+   * Called after a successful material attempt, before updateTask.
+   * Removes all source/attempt-* directories except the current one,
+   * and removes artifact records pointing to those deleted directories.
+   */
+  private async cleanupOldMaterialAttempts(
+    task: TaskRecord,
+    currentDir: string,
+  ): Promise<void> {
+    const taskDir = await this.taskDir(task.id);
+    const sourceDir = path.join(taskDir, 'source');
+
+    // Collect attempt directory names from artifact records
+    const artifactAttemptDirs = new Set<string>();
+    const ATTEMPT_ARTIFACT_PATTERN = /^source\/(attempt-\d+)(?:\/|$)/;
+    for (const artifact of task.artifacts) {
+      const matched = ATTEMPT_ARTIFACT_PATTERN.exec(artifact.path);
+      if (matched) {
+        artifactAttemptDirs.add(matched[1]!);
+      }
+    }
+
+    // Collect attempt directory names from disk
+    const diskAttemptDirs = new Set<string>();
+    try {
+      const entries = await fs.readdir(sourceDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.isDirectory() && /^attempt-\d+$/.test(entry.name)) {
+          diskAttemptDirs.add(entry.name);
+        }
+      }
+    } catch {
+      // Source directory might not exist yet; ignore
+    }
+
+    // Combine and exclude current attempt
+    const allOldAttemptDirs = new Set<string>();
+    for (const dir of artifactAttemptDirs) {
+      if (dir !== currentDir) {
+        allOldAttemptDirs.add(dir);
+      }
+    }
+    for (const dir of diskAttemptDirs) {
+      if (dir !== currentDir) {
+        allOldAttemptDirs.add(dir);
+      }
+    }
+
+    // Delete each old attempt directory
+    const removedDirs = new Set<string>();
+    for (const dir of allOldAttemptDirs) {
+      const absolute = path.join(sourceDir, dir);
+      const resolvedSourceDir = path.resolve(sourceDir);
+      const resolvedTarget = path.resolve(absolute);
+      if (!resolvedTarget.startsWith(resolvedSourceDir + path.sep)) {
+        continue; // Safety check
+      }
+      try {
+        await fs.rm(absolute, { recursive: true, force: true });
+        removedDirs.add(dir);
+      } catch {
+        // Deletion failed (permission, in-use, etc.); retain directory and its records
+      }
+    }
+
+    // Remove artifact records for removed directories
+    if (removedDirs.size > 0) {
+      task.artifacts = task.artifacts.filter((artifact) => {
+        const matched = ATTEMPT_ARTIFACT_PATTERN.exec(artifact.path);
+        if (matched) {
+          const attemptDir = matched[1]!;
+          return attemptDir === currentDir || !removedDirs.has(attemptDir);
+        }
+        return true; // Keep non-attempt artifacts
+      });
+    }
+  }
+
   async deleteVideo(taskId: string): Promise<OrchestrationResult> {
     const acquired = this.acquireLane();
     if (!acquired) {
@@ -927,35 +1082,12 @@ export class TaskOrchestration {
         return errorResult('MATERIAL_NOT_READY');
       }
       const dir = await this.taskDir(taskId);
-      const currentDir = resolveSourceAttemptDir(fresh);
-      const videoPath = fresh.paths.video;
-      if (
-        typeof videoPath !== 'string' ||
-        !videoPath.startsWith(`source/${currentDir}/`) ||
-        videoPath.split('/').includes('..')
-      ) {
+      const result = await this.removeCurrentAttemptVideo(fresh, dir);
+      if (result === 'invalid') {
         return errorResult('DELETE_FAILED');
       }
-      const absolute = path.join(dir, ...videoPath.split('/'));
-      const resolvedDir = path.resolve(dir);
-      const resolvedFile = path.resolve(absolute);
-      if (!resolvedFile.startsWith(resolvedDir + path.sep)) {
+      if (result === 'failed') {
         return errorResult('DELETE_FAILED');
-      }
-      try {
-        await fs.rm(absolute, { force: true });
-      } catch {
-        return errorResult('DELETE_FAILED');
-      }
-      fresh.paths.video = null;
-      for (const artifact of fresh.artifacts) {
-        if (
-          artifact.kind === 'video' &&
-          artifact.path === videoPath &&
-          artifact.lifecycle === 'current'
-        ) {
-          artifact.lifecycle = 'deleted';
-        }
       }
       fresh.updatedAt = nowIso();
       await this.deps.taskStore.updateTask(fresh);
@@ -1372,6 +1504,31 @@ export class TaskOrchestration {
     );
     if (!result.ok) {
       return result;
+    }
+    if (result.created && result.task.subtitlePreferredLanguage === undefined) {
+      const settingsLoad = this.deps.loadSettings
+        ? await this.deps.loadSettings().catch(() => null)
+        : null;
+      const language = settingsLoad?.ok
+        ? settingsLoad.value.defaultSubtitleLanguage
+        : 'auto';
+      if (language !== 'auto') {
+        const patch = await this.deps.taskStore.patchTask(
+          result.task.id,
+          (task) => {
+            if (task.subtitlePreferredLanguage !== undefined) {
+              return undefined;
+            }
+            return {
+              ...task,
+              subtitlePreferredLanguage: language,
+            } as TaskRecord;
+          },
+        );
+        if (patch) {
+          result.task.subtitlePreferredLanguage = language;
+        }
+      }
     }
     if (result.created) {
       this.startChainWhenIdle(result.task.id, 0, false);
@@ -2285,6 +2442,13 @@ export class TaskOrchestration {
         applyStageError(resultStage, outcome.code);
       }
       task.updatedAt = nowIso();
+
+      // Auto-delete video if enabled in settings
+      if (outcome.valid && (await this.isAutoDeleteVideoEnabled())) {
+        const _result = await this.removeCurrentAttemptVideo(task, taskDir);
+        // If deletion failed or path invalid, continue without deletion (video retained)
+      }
+
       try {
         await this.deps.taskStore.updateTask(task);
       } catch {
@@ -2742,6 +2906,10 @@ export class TaskOrchestration {
     }
     const stage = findStage(task, stageName);
     const requestRoot = await this.deps.taskStore.getTaskRootPath();
+    const settingsLoad = this.deps.loadSettings
+      ? await this.deps.loadSettings().catch(() => null)
+      : null;
+    const settings = settingsLoad?.ok ? settingsLoad.value : null;
     const job: Bili23JobRequest = {
       jobId: `${taskId}:${stageName}:${stage.attempt}`,
       kind: 'run-stage',
@@ -2757,8 +2925,10 @@ export class TaskOrchestration {
     if (stageName === 'subtitle') {
       const preferred = (task as Record<string, unknown>)
         .subtitlePreferredLanguage;
-      if (typeof preferred === 'string') {
+      if (typeof preferred === 'string' && preferred.trim() !== '') {
         job.subtitleLanguage = preferred;
+      } else if (settings && settings.defaultSubtitleLanguage !== 'auto') {
+        job.subtitleLanguage = settings.defaultSubtitleLanguage;
       }
       const tracks = (task as Record<string, unknown>).subtitleTracks;
       if (Array.isArray(tracks)) {
@@ -2775,6 +2945,31 @@ export class TaskOrchestration {
     }
     const run = this.activeRuns.get(taskId);
     let event: Bili23WorkerEvent;
+    if (settings) {
+      const qualityAndCommand = {
+        videoQualityId: settings.videoQualityId,
+        command: this.deps.readCommandSetting
+          ? this.deps.readCommandSetting(settings)
+          : null,
+      };
+      const networkAndPaths = {
+        proxy: settings.proxy,
+        customUserAgent: settings.customUserAgent,
+        ffmpegPath: settings.ffmpegPath,
+      };
+      job.settings = {
+        ...(stageName === 'environment'
+          ? {
+              videoQualityId: qualityAndCommand.videoQualityId,
+              ...(qualityAndCommand.command !== null &&
+              qualityAndCommand.command !== ''
+                ? { command: qualityAndCommand.command }
+                : {}),
+            }
+          : {}),
+        ...(stageName === 'material' ? networkAndPaths : {}),
+      };
+    }
     try {
       if (run && run.cancelled) {
         return await this.applyCancelledOutcome(taskId, stageName);
@@ -2925,6 +3120,12 @@ export class TaskOrchestration {
         const dir = attemptDirName(stage.attempt);
         this.promoteArtifacts(task, dir, outcome.artifacts);
         this.resetDownstreamStages(task);
+        try {
+          await this.cleanupOldMaterialAttempts(task, dir);
+        } catch (error) {
+          // Log but don't fail the stage - cleanup is best-effort
+          console.warn('[cleanupOldMaterialAttempts] failed:', error);
+        }
       } else if (stageName === 'subtitle' && 'subtitle' in outcome) {
         stage.message = null;
         const info = outcome.subtitle;

@@ -857,7 +857,7 @@ describe('task orchestration', () => {
     expect(jobCalls).toBe(0);
   });
 
-  it('assigns a fresh attempt directory on material retry without touching the old one (spec R3: Retry uses a fresh attempt directory)', async () => {
+  it('assigns a fresh attempt directory on material retry and cleans up old attempts on success (spec R3: Retry uses a fresh attempt directory)', async () => {
     const base = await tasks.createTask('BV12345678901');
     if (!base.ok) {
       return;
@@ -897,11 +897,16 @@ describe('task orchestration', () => {
       'attempt-002',
     );
     const stored = await tasks.getTask(seeded.id);
+    // Old attempt-001 should be cleaned up on success
     expect(
       stored?.artifacts.find(
         (artifact) => artifact.path === 'source/attempt-001/half.mp4',
-      )?.lifecycle,
-    ).toBe('partial');
+      ),
+    ).toBeUndefined();
+    // attempt-001 directory should be deleted
+    const attempt001Path = path.join(taskDir, 'attempt-001');
+    await expect(fs.stat(attempt001Path)).rejects.toThrow();
+    // Current attempt-002 should exist
     expect(stored && stageOf(stored, 'material').status).toBe('succeeded');
     expect(stored && stageOf(stored, 'material').attempt).toBe(2);
     expect(stored && stored.paths.source).toBe('source/attempt-002');
@@ -937,6 +942,11 @@ describe('task orchestration', () => {
       materialRequests[0]?.kind === 'run-stage' &&
         materialRequests[0].attemptDirName,
     ).toBe('attempt-002');
+    // Old attempt-001 should be cleaned up on success
+    const stored = await tasks.getTask(seeded.id);
+    const attempt001Path = path.join(taskDir, 'attempt-001');
+    await expect(fs.stat(attempt001Path)).rejects.toThrow();
+    expect(stored && stored.paths.source).toBe('source/attempt-002');
   });
 
   describe('short link probe', () => {

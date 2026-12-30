@@ -5,10 +5,14 @@ import {
   getDownloadError,
   type DownloadErrorInfo,
 } from '../shared/download-contracts.js';
-import { requestJson } from './bili-login-client.js';
+import {
+  requestJson,
+  type BiliLoginRequestOptions,
+} from './bili-login-client.js';
 import {
   BiliMediaDownloader,
   isAllowedMediaUrl,
+  type MediaDownloadOptions,
 } from './bili-media-download.js';
 import { extractBilibiliVideoBvid } from './bilibili-video-url.js';
 import {
@@ -74,6 +78,9 @@ export interface BiliMaterialClientOptions {
   runFfmpeg?: (input: BiliMaterialFfmpegInput) => Promise<void>;
   preferredQuality?: number;
   nowSeconds?: () => number;
+  proxy?: string;
+  customUserAgent?: string;
+  ffmpegPath?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -384,11 +391,17 @@ export class BiliMaterialClient {
   private readonly preferredQuality: number;
   private readonly nowSeconds: () => number;
   private readonly mediaDownloader: BiliMediaDownloader | null;
+  private readonly proxy: string | undefined;
+  private readonly customUserAgent: string | undefined;
+  private readonly ffmpegPath: string | undefined;
   private activeFfmpeg: { kill(): void } | null = null;
 
   constructor(options: BiliMaterialClientOptions) {
     this.resolveConfigPath = options.resolveConfigPath;
     this.env = options.env;
+    this.proxy = options.proxy;
+    this.customUserAgent = options.customUserAgent;
+    this.ffmpegPath = options.ffmpegPath;
     this.fetchWbiKeys =
       options.fetchWbiKeys ??
       (() => fetchWbiKeysFromNav(this.env ? { env: this.env } : {}));
@@ -398,19 +411,32 @@ export class BiliMaterialClient {
     this.mediaDownloader = options.http ? null : new BiliMediaDownloader();
     this.http = options.http ?? {
       getJson: async (url, requestOptions) => {
-        const response = await requestJson(url, {
-          headers: requestOptions.headers,
+        const requestOpts: BiliLoginRequestOptions = {
+          headers: {
+            ...requestOptions.headers,
+            ...(this.customUserAgent
+              ? { 'User-Agent': this.customUserAgent }
+              : {}),
+          },
           timeoutMs: 15_000,
           skipBilibiliCodeCheck: true,
           ...(requestOptions.env ? { env: requestOptions.env } : {}),
-        });
-        return { status: response.status, body: response.body };
+        };
+        if (this.proxy) {
+          (requestOpts as Record<string, unknown>).proxy = this.proxy;
+        }
+        return requestJson(url, requestOpts);
       },
       download: async (url, destination, downloadOptions) => {
-        await this.mediaDownloader!.download(url, destination, {
+        const downloadOpts: MediaDownloadOptions = {
           headers: downloadOptions.headers,
           ...(downloadOptions.env ? { env: downloadOptions.env } : {}),
-        });
+        };
+        if (this.proxy) {
+          (downloadOpts as unknown as Record<string, unknown>).proxy =
+            this.proxy;
+        }
+        await this.mediaDownloader!.download(url, destination, downloadOpts);
       },
     };
     this.runFfmpeg =
@@ -464,9 +490,10 @@ export class BiliMaterialClient {
       config = null;
     }
     const userAgent =
-      typeof config?.user_agent === 'string' && config.user_agent.length > 0
+      this.customUserAgent ??
+      (typeof config?.user_agent === 'string' && config.user_agent.length > 0
         ? config.user_agent
-        : DEFAULT_USER_AGENT;
+        : DEFAULT_USER_AGENT);
     const bvid = extractBilibiliVideoBvid(params.source);
     if (bvid === null) {
       return fail('DOWNLOAD_FAILED', 'invalid canonical video source');
@@ -570,6 +597,15 @@ export class BiliMaterialClient {
       return fail('CREDENTIALS_REQUIRED');
     }
     if (playBody.code !== 0) {
+      // Check for source quality unavailable (e.g., code -403 or similar when VIP required)
+      if (
+        this.preferredQuality === 0 &&
+        (playBody.code === -403 ||
+          playBody.code === -404 ||
+          playBody.code === 40012)
+      ) {
+        return fail('VIDEO_QUALITY_UNAVAILABLE');
+      }
       return fail('DOWNLOAD_FAILED', `playurl code ${String(playBody.code)}`);
     }
     const playData = isRecord(playBody.data) ? playBody.data : null;
@@ -845,8 +881,9 @@ export class BiliMaterialClient {
 
   private defaultRunFfmpeg(input: BiliMaterialFfmpegInput): Promise<void> {
     return new Promise((resolve, reject) => {
+      const ffmpegCmd = this.ffmpegPath ?? 'ffmpeg';
       const child = spawn(
-        'ffmpeg',
+        ffmpegCmd,
         [
           '-y',
           '-hide_banner',
@@ -867,6 +904,7 @@ export class BiliMaterialClient {
         {
           env: input.env ?? process.env,
           windowsHide: true,
+          shell: !!this.ffmpegPath,
         },
       );
       this.activeFfmpeg = child;

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { SettingsStore } from '../pipeline/settings-store.js';
+import type { AppSettings } from '../shared/settings-schema.js';
 import type { TaskStore } from '../pipeline/task-store.js';
 import { RootUnavailableError } from '../pipeline/task-store.js';
 import type { TaskOrchestration } from './task-orchestration.js';
@@ -156,6 +157,36 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
 
   dependencies.ipcMain.handle('settings:archiveFutureVersion', (event) =>
     trusted(event, () => dependencies.settingsStore.archiveFutureVersion()),
+  );
+
+  dependencies.ipcMain.handle(
+    'settings:setAutoDeleteVideo',
+    (event, enabled: unknown) =>
+      trusted(event, async () => {
+        if (typeof enabled !== 'boolean') {
+          return {
+            ok: false,
+            code: 'INVALID_SETTING_VALUE',
+            message: '自动删除视频开关取值无效。',
+          };
+        }
+        return dependencies.settingsStore.setAutoDeleteVideo(enabled);
+      }),
+  );
+
+  dependencies.ipcMain.handle('settings:update', (event, partial: unknown) =>
+    trusted(event, async () => {
+      if (!partial || typeof partial !== 'object') {
+        return {
+          ok: false,
+          code: 'INVALID_SETTING_VALUE',
+          message: '更新参数必须是对象。',
+        };
+      }
+      return dependencies.settingsStore.updateSettings(
+        partial as Partial<AppSettings>,
+      );
+    }),
   );
 
   dependencies.ipcMain.handle('tasks:create', (event, source: unknown) =>

@@ -107,3 +107,30 @@ If settings use a higher supported-version number than the application understan
 - **WHEN** the application starts
 - **THEN** the application shows an upgrade-required state
 - **AND** the original settings file remains unmodified until the user explicitly chooses to reset it
+
+### Requirement: Auto-delete video setting
+The application SHALL provide a boolean setting `autoDeleteVideo` (default `false`, persisted in `settings.json` with `schemaVersion: 1`) that controls whether the current attempt's video file is automatically deleted when `results:validateAndComplete` succeeds. The setting SHALL be exposed via a fixed IPC channel `settings:setAutoDeleteVideo(enabled)` and a preload narrow method `setAutoDeleteVideo(enabled)`, both accepting only a boolean (non-boolean returns `INVALID_SETTING_VALUE`). The setting SHALL be editable from a top-bar "设置" menu (shown when settings load successfully) containing a toggle switch labeled "处理完成后自动删除视频" with description "开启后，任务通过结果校验时会自动删除当前视频；字幕、任务包和最终笔记会保留。". The menu SHALL use the same dropdown styling as the login panel (absolute positioning, white background, border, radius, max-height, `z-index: 40`, right-aligned). When settings load fails (corrupt/future-version/missing/root-unavailable), the normal settings menu SHALL NOT be shown (recovery UI takes over). Toggling the switch SHALL immediately persist the setting atomically via `writeAtomic`, preserving unknown fields, custom browser entries, and `lastOpened`; on save failure the UI SHALL restore the previous state and show the error code/message.
+
+#### Scenario: Default setting is disabled
+- **GIVEN** No `settings.json` or file without `autoDeleteVideo` field
+- **WHEN** Application loads settings
+- **THEN** `autoDeleteVideo` normalized to `false`, `settings:get` returns `{ok:true, value: {..., autoDeleteVideo: false, ...}}`
+
+#### Scenario: Toggle persists setting
+- **GIVEN** Settings loaded, `autoDeleteVideo: false`
+- **WHEN** User toggles switch on in settings menu
+- **THEN** `settings:setAutoDeleteVideo(true)` called, returns `{ok:true, value: {..., autoDeleteVideo: true, ...}}`, UI updates, `settings.json` written atomically with new value, unknown fields preserved
+
+#### Scenario: Toggle failure restores UI
+- **GIVEN** Settings loaded, `autoDeleteVideo: false`
+- **WHEN** User toggles switch on but storage fails (e.g., `ROOT_UNAVAILABLE`)
+- **THEN** UI shows error `${code}: ${message}`, checkbox restored to off, panel stays open, `settings.json` unchanged
+
+#### Scenario: Invalid value rejected
+- **WHEN** `settings:setAutoDeleteVideo` called with non-boolean (e.g., string `"true"`)
+- **THEN** Returns `{ok:false, code: 'INVALID_SETTING_VALUE', message: '自动删除视频开关取值无效。'}`, no storage write
+
+#### Scenario: Settings menu not shown in recovery states
+- **GIVEN** Settings load status `corrupt`/`future-version`/`missing`/`root-unavailable`
+- **WHEN** `renderApplication` called
+- **THEN** `renderSettingsPanel` shown for recovery, no top-bar settings menu rendered

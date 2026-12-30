@@ -240,6 +240,7 @@ beforeEach(async () => {
         };
       }
       if (request.stage === 'subtitle') {
+        const attemptDir = request.attemptDirName ?? 'attempt-001';
         return {
           jobId: 'job',
           kind: 'done',
@@ -251,7 +252,7 @@ beforeEach(async () => {
             metadata: null,
             artifacts: [],
             subtitle: {
-              path: 'source/attempt-001/zh.human.srt',
+              path: `source/${attemptDir}/zh.human.srt`,
               relativePath: 'zh.human.srt',
               language: 'zh',
               subtitleType: 'human',

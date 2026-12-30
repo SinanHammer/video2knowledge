@@ -20,6 +20,8 @@ export interface Bili23ClientOptions {
   listDir?: (dir: string) => Promise<string[]>;
   listDirRecursive?: (dir: string) => Promise<string[]>;
   hashFile?: (target: string) => Promise<{ sha256: string; sizeBytes: number }>;
+  videoQualityId?: number;
+  bili23Command?: string;
 }
 
 export type Bili23Failure = {
@@ -124,15 +126,21 @@ export class Bili23Client {
   }>;
   private configPath: string | null = null;
   private activeChild: { kill(): void } | null = null;
+  private videoQualityId: number;
+  private readonly explicitQualityId: boolean;
 
   constructor(options: Bili23ClientOptions = {}) {
-    this.command = options.command ?? 'bili23';
+    this.command = options.bili23Command ?? options.command ?? 'bili23';
     this.argsPrefix = options.argsPrefix ?? [];
     this.spawnEnv = options.spawnEnv;
     this.fileExists = options.fileExists ?? defaultFileExists;
     this.listDir = options.listDir ?? defaultListDir;
     this.listDirRecursive = options.listDirRecursive ?? defaultListDirRecursive;
     this.hashFile = options.hashFile ?? defaultHashFile;
+    this.videoQualityId = options.videoQualityId ?? 80;
+    this.explicitQualityId =
+      typeof options.videoQualityId === 'number' &&
+      Number.isFinite(options.videoQualityId);
   }
 
   async probeEnvironment(): Promise<ProbeEnvironmentOutcome> {
@@ -162,16 +170,17 @@ export class Bili23Client {
       return this.wrap(getDownloadError('CONFIG_ERROR')!, configRun);
     }
     this.configPath = configPath;
-    let configConfigured = await this.fileExists(configPath);
-    if (!configConfigured) {
+    const configConfigured = await this.fileExists(configPath);
+    if (!configConfigured || this.explicitQualityId) {
       // bili23 keeps defaults in memory until a config value is saved; saving a
       // default value makes it persist config.json using its own schema.
+      // An explicitly selected quality also updates an existing config.
       const initRun = await this.run([
         '--no-color',
         'config',
         'set',
         'video_quality_id',
-        '80',
+        String(this.videoQualityId),
       ]);
       const initNotFound = this.notFoundFrom(initRun);
       if (initNotFound) {
@@ -180,8 +189,7 @@ export class Bili23Client {
       if (initRun.exitCode !== 0) {
         return this.wrap(getDownloadError('CONFIG_ERROR')!, initRun);
       }
-      configConfigured = await this.fileExists(configPath);
-      if (!configConfigured) {
+      if (!(await this.fileExists(configPath))) {
         return this.wrap(getDownloadError('CONFIG_ERROR')!, initRun);
       }
     }

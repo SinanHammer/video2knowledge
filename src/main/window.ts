@@ -23,10 +23,45 @@ export interface BrowserWindowLifecycleHooks {
 
 export type CreatedApplicationWindow = BaseWindow;
 
-export function createApplicationShell(): BaseWindow {
-  const window = new BaseWindow({
-    width: 1280,
-    height: 800,
+export interface ApplicationShellOptions {
+  initialBounds?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null;
+}
+
+export function createApplicationShell(
+  options: ApplicationShellOptions = {},
+): BaseWindow {
+  const { initialBounds } = options;
+
+  // Default window bounds
+  let width = 1280;
+  let height = 800;
+  let x: number | undefined;
+  let y: number | undefined;
+
+  // Apply saved bounds if available
+  if (initialBounds) {
+    width = initialBounds.width;
+    height = initialBounds.height;
+    x = initialBounds.x;
+    y = initialBounds.y;
+  }
+
+  const windowOptions: {
+    width: number;
+    height: number;
+    x?: number;
+    y?: number;
+    show: false;
+    title: string;
+    icon: string;
+  } = {
+    width,
+    height,
     show: false,
     title: APP_DISPLAY_NAME,
     icon: resolveAppIconPath({
@@ -34,7 +69,12 @@ export function createApplicationShell(): BaseWindow {
       resourcesPath: process.resourcesPath,
       appPath: app.getAppPath(),
     }),
-  });
+  };
+  if (x !== undefined && y !== undefined) {
+    windowOptions.x = x;
+    windowOptions.y = y;
+  }
+  const window = new BaseWindow(windowOptions);
   const localView = new WebContentsView({
     webPreferences: {
       preload: path.join(currentDirectory, 'preload.cjs'),
@@ -48,8 +88,8 @@ export function createApplicationShell(): BaseWindow {
   localView.setBounds({
     x: 0,
     y: 0,
-    width: 1280,
-    height: 800,
+    width,
+    height,
   });
 
   localView.webContents.once('did-finish-load', () => window.show());
@@ -104,13 +144,15 @@ export function syncLocalViewBounds(
   });
 }
 
+export interface ShellSetupResult {
+  registerHooks?: (window: CreatedApplicationWindow) => void;
+  createOptions?: ApplicationShellOptions;
+}
+
 export async function startApplicationShell(
   onShellReady?: (
     window: CreatedApplicationWindow | undefined,
-  ) =>
-    | Promise<((window: CreatedApplicationWindow) => void) | void>
-    | ((window: CreatedApplicationWindow) => void)
-    | void,
+  ) => Promise<ShellSetupResult | void> | ShellSetupResult | void,
 ): Promise<void> {
   if (!app.requestSingleInstanceLock()) {
     app.exit(0);
@@ -125,17 +167,19 @@ export async function startApplicationShell(
   });
 
   await app.whenReady();
-  const registerHooks = await onShellReady?.(activeWindow);
+  const ready = await onShellReady?.(activeWindow);
+  const registerHooks = ready?.registerHooks;
+  const createOptions = ready?.createOptions ?? {};
 
   if (!activeWindow) {
-    const window = createApplicationShell();
+    const window = createApplicationShell(createOptions);
     activeWindow = window;
     registerHooks?.(window);
   }
 
   app.on('activate', () => {
     if (BaseWindow.getAllWindows().length === 0) {
-      const window = createApplicationShell();
+      const window = createApplicationShell(createOptions);
       activeWindow = window;
       registerHooks?.(window);
     }

@@ -12,7 +12,17 @@ export interface AppSettings {
     entryId: string | null;
     openedAt: string | null;
   };
-  [key: string]: unknown;
+  autoDeleteVideo: boolean;
+  videoQualityId: number;
+  defaultSubtitleLanguage: 'auto' | 'zh' | 'en' | 'ja' | 'ko';
+  proxy: string;
+  ffmpegPath: string;
+  bili23Command: string;
+  stageTimeoutMs: number | undefined;
+  customUserAgent: string;
+  persistUiState: boolean;
+  sidebarCollapsed: boolean;
+  windowBounds: { x: number; y: number; width: number; height: number } | null;
 }
 
 export type SettingsLoadResult =

@@ -3292,12 +3292,20 @@ export function renderTaskPanel(
         languageRow.className = 'stage-language';
         const select = document.createElement('select');
         select.dataset.testid = 'subtitle-language';
+        const preferred = (summary as Record<string, unknown> | undefined)
+          ?.subtitlePreferredLanguage;
+        const defaultLanguage =
+          typeof preferred === 'string' && preferred in SUBTITLE_LABELS
+            ? preferred
+            : 'auto';
         for (const [value, label] of Object.entries(SUBTITLE_LABELS)) {
           const option = document.createElement('option');
           option.value = value;
           option.textContent = label;
+          option.selected = value === defaultLanguage;
           select.append(option);
         }
+        select.value = defaultLanguage;
         const languageRetry = document.createElement('button');
         languageRetry.dataset.testid = 'subtitle-language-retry';
         languageRetry.className = 'stage-retry';

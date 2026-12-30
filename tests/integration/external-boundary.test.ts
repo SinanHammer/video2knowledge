@@ -102,7 +102,10 @@ describe('external boundary', () => {
       expect(source).not.toMatch(/node:child_process/);
       expect(source).not.toMatch(/node:net/);
       expect(source).not.toMatch(/\bfetch\s*\(/);
-      expect(source).not.toMatch(/bili23/);
+      // Check for actual imports/usage of bili23, not just the string in config field names
+      expect(source).not.toMatch(/import\s+.*\s+from\s+['"]bili23/);
+      expect(source).not.toMatch(/require\s*\(\s*['"]bili23/);
+      expect(source).not.toMatch(/\bbili23\s*\(/);
     }
   });
 

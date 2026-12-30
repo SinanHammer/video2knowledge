@@ -20,6 +20,7 @@ export interface StageJobRunnerDeps {
   workerPath: string;
   fallbackTimeoutMs?: number | undefined;
   timeoutMs?: number | undefined;
+  stageTimeoutMs?: number | undefined;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
   clearTimer?: (timer: ReturnType<typeof setTimeout>) => void;
@@ -38,18 +39,36 @@ function resolveTimeoutMs(
   if (request.kind === 'run-stage' && request.stage === 'material') {
     return null;
   }
-  if (deps.timeoutMs !== undefined) {
-    return deps.timeoutMs;
-  }
-  const raw = deps.fallbackTimeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const value =
+  // Priority: request timeoutMs > deps.timeoutMs > deps.stageTimeoutMs > env var > DEFAULT
+  const valid = (raw: unknown, minimum: number): number | null =>
     typeof raw === 'number' &&
     Number.isInteger(raw) &&
-    raw >= MIN_TIMEOUT_MS &&
+    raw >= minimum &&
     raw <= MAX_TIMEOUT_MS
       ? raw
-      : DEFAULT_TIMEOUT_MS;
-  return value;
+      : null;
+  if (deps.timeoutMs !== undefined) {
+    const value = valid(deps.timeoutMs, MIN_TIMEOUT_MS);
+    if (value !== null) {
+      return value;
+    }
+  }
+  if (deps.stageTimeoutMs !== undefined) {
+    const value = valid(deps.stageTimeoutMs, 5000);
+    if (value !== null) {
+      return value;
+    }
+  }
+  if (deps.fallbackTimeoutMs !== undefined) {
+    const value = valid(deps.fallbackTimeoutMs, MIN_TIMEOUT_MS);
+    if (value !== null) {
+      return value;
+    }
+  }
+  const envRaw = process.env.VIDEO2KNOWLEDGE_STAGE_TIMEOUT_MS;
+  const envValue =
+    envRaw === undefined ? null : valid(Number(envRaw), MIN_TIMEOUT_MS);
+  return envValue ?? DEFAULT_TIMEOUT_MS;
 }
 
 function isWorkerEvent(

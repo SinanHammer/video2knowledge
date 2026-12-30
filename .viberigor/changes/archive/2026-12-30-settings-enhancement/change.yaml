@@ -1,0 +1,8 @@
+name: settings-enhancement
+title: "Settings 增强：视频质量、默认字幕语言、代理、ffmpeg/bili23 路径、阶段超时、UI 状态持久化"
+type: feature
+priority: P0
+createdAt: "2026-12-30T13:47:00+08:00"
+status: archived
+schemaVersion: 1
+skip_specs: false

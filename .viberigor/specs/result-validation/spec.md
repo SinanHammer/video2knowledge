@@ -89,3 +89,74 @@ The application SHALL expose `results:saveUserResult(taskId, markdown)` and `res
 - **GIVEN** `result.status='validated'` and `paths.finalNote` is set
 - **WHEN** the task detail renders
 - **THEN** it shows the final note path, validation summary, an editable result editor prefilled from `userResultText`, and a re-validate button
+
+### Requirement: Result button unified as "任务完成" with adjacent feedback
+The result validation button SHALL always display "任务完成" (in `awaiting_result`, `invalid`, and `validated` states). Clicking invokes `results:validateAndComplete(taskId, markdown)` in all states (re-validation on validated tasks). Feedback SHALL be rendered adjacent to the button within the result block:
+- **Validated state**: Success feedback container (`role="status"`, `result-feedback-success`) with `result-complete-status` "任务已完成", preserving `result-final-note` (最终笔记路径) and `result-validation` (校验摘要) inside. Button remains "任务完成", textarea editable.
+- **Invalid/awaiting_result state**: Error feedback container (`role="alert"`, `result-feedback-error`) with `result-error-code`, `result-error-message`, `result-retry-action` moved from original location. Original `result-status` text retained.
+- **IPC failure** (save/validate returns `ok:false` or throws): Per-task feedback recorded in module-level `Map<taskId, {code, message}>`; renders `result-feedback-error` with `result-feedback-code`/`result-feedback-message` adjacent to buttons; global `errorRegion` also updated for compatibility (`ROOT_UNAVAILABLE` recovery). Draft preserved.
+- **Deduplication**: If per-task feedback exists and server error same code → use server nodes; if feedback exists but server no error/different code → show feedback container; feedback cleared on task switch, draft save, re-click "任务完成". Global `errorRegion` unchanged for compatibility.
+
+#### Scenario: Button label unified
+- **GIVEN** Task detail with result panel rendered
+- **WHEN** `result.status` is `null`/`awaiting_result`/`invalid`/`validated`
+- **THEN** Button `result-validate` textContent is "任务完成" in all cases
+
+#### Scenario: Validation success shows completion status
+- **GIVEN** Validation passes, `result.status='validated'`
+- **WHEN** Result panel renders
+- **THEN** Success feedback container shown with `result-complete-status` "任务已完成", `result-final-note`, `result-validation`; button remains "任务完成", textarea editable; per-task IPC failure feedback cleared
+
+#### Scenario: Validation failure shows prominent error near button
+- **GIVEN** Validation fails, `result.status='invalid'`, `result` stage has error code/message/retryAction
+- **WHEN** Result panel renders
+- **THEN** Error feedback container (`result-feedback-error`, `role="alert"`) adjacent to buttons with `result-error-code`, `result-error-message`, `result-retry-action`; original `result-status` "结果校验未通过。" retained; draft preserved
+
+#### Scenario: IPC failure shows error near button
+- **GIVEN** User clicks "任务完成", `validateAndComplete` returns `{ok:false, code: 'PACKAGE_VERIFY_FAILED', message: '...'}`
+- **WHEN** Promise resolves
+- **THEN** `resultFeedback.set(taskId, {code, message})`, `rerenderCurrentDetail(taskId)` triggers re-render; error feedback container (`result-feedback-error`, `role="alert"`) adjacent to buttons with `result-feedback-code`/`result-feedback-message`; global `errorRegion` also shows `${code}: ${message}` with `ROOT_UNAVAILABLE` recovery; draft preserved; on next validation attempt (same task), feedback cleared
+
+#### Scenario: Re-validation on validated task
+- **GIVEN** Task already `validated`, user clicks "任务完成" again
+- **WHEN** `results:validateAndComplete` called with current textarea content
+- **THEN** Full validation runs again, previous final note archived, new final note written, same success/error feedback logic applies
+
+### Requirement: Automatic video deletion on validation success
+When `settings.autoDeleteVideo = true` and `results:validateAndComplete` validation passes:
+- **Before the `updateTask` that persists completed state**, within the same lane:
+  1. Read setting via injected `loadSettings()` (failure → treated as disabled)
+  2. If enabled: resolve current attempt video path (same validation as `deleteVideo`: string, starts with `source/<currentDir>/`, no `..`, inside task dir)
+  3. If path valid: delete file (`fs.rm(absolute, {force:true})`)
+  4. On file delete success: set `task.paths.video = null`, mark matching `current` video artifact `lifecycle = 'deleted'`, update `task.updatedAt`
+  5. On file delete failure (permission, missing): skip, retain video and `paths.video`
+  6. Proceed to `updateTask(task)` with modified `task` (or unmodified if skipped)
+- If `updateTask` succeeds: returned `task` reflects `paths.video=null` and `deleted` artifact
+- If `updateTask` fails: rollback via `restoreFiles` (does NOT restore deleted video file), returns `RESULT_WRITE_FAILED`, validation not marked successful
+- Automatic deletion only triggers on `results:validateAndComplete` success; not on `saveUserResult`, validation failure, package invalidation, or history loads
+
+#### Scenario: Automatic deletion on validation success
+- **GIVEN** `settings.autoDeleteVideo = true`, task with `material=succeeded`, `package=succeeded`, `paths.video` valid
+- **WHEN** `results:validateAndComplete` called, validation passes
+- **THEN**
+  - Final note written, stages updated to succeeded
+  - Before `updateTask`: auto-delete logic runs, deletes current attempt video file
+  - `task.paths.video = null`, current video artifact `deleted`
+  - Single `updateTask` persists completed state with deletion
+  - Returned `task` has `paths.video=null` and `deleted` artifact
+  - UI shows completion status with video deleted
+
+#### Scenario: Automatic deletion skipped when disabled
+- **GIVEN** `settings.autoDeleteVideo = false` (default)
+- **WHEN** `results:validateAndComplete` succeeds
+- **THEN** No deletion attempted, video retained, `paths.video` unchanged, artifact remains `current`
+
+#### Scenario: Automatic deletion skipped when video already deleted
+- **GIVEN** `settings.autoDeleteVideo = true`, task with `paths.video = null`
+- **WHEN** `results:validateAndComplete` succeeds
+- **THEN** No deletion attempted, completion succeeds
+
+#### Scenario: Automatic deletion failure does not fail validation
+- **GIVEN** `settings.autoDeleteVideo = true`, video file locked/permission denied
+- **WHEN** `results:validateAndComplete` succeeds
+- **THEN** File delete fails, video retained, `paths.video` unchanged, completion succeeds, returned `task` has original `paths.video`

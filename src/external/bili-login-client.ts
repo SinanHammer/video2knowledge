@@ -34,6 +34,8 @@ export interface BiliLoginRequestOptions {
   acceptRedirectStatus?: boolean;
   /** Return the payload even when Bilibili reports a non-zero business code (nav -101 includes WBI keys). */
   skipBilibiliCodeCheck?: boolean;
+  /** Explicit proxy URL (e.g., 'http://127.0.0.1:7890'). Overrides environment variables. */
+  proxy?: string;
 }
 
 export interface BiliLoginHttpResponse {
@@ -240,7 +242,7 @@ export async function requestJson(
 ): Promise<BiliLoginHttpResponse> {
   const env = options.env ?? process.env;
   const target = new URL(url);
-  const proxy = proxyUrlFromEnv(env);
+  const proxy = options.proxy ? new URL(options.proxy) : proxyUrlFromEnv(env);
   let response: BiliLoginHttpResponse;
   try {
     if (proxy && target.protocol === 'https:') {

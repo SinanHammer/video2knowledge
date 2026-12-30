@@ -78,6 +78,8 @@ On application start and on explicit recovery entry (`tasks:retry`, `continueTas
 ### Requirement: Video deletion removes only the current attempt video file
 `tasks:deleteVideo(taskId)` SHALL be accepted only from the local renderer, SHALL require `material` to be `succeeded` (otherwise `MATERIAL_NOT_READY`) and the task to have no running stage or live lock (otherwise `STAGE_BUSY`), and SHALL delete only the current attempt's video file referenced by `paths.video` when it resolves inside `<taskDir>/source/<current attempt>/` (otherwise `DELETE_FAILED` without changing `task.json`). On success it MUST set `paths.video=null`, mark the matching `current` `video` artifact `deleted` (preserving the record), keep `material=succeeded`, `paths.source`, subtitle and metadata artifacts, and all `subtitle`/`package`/`manual`/`result` state and `paths.finalNote` unchanged, and return the updated `TaskState`. Deleting the video MUST NOT remove subtitles, metadata, package files, user results or notes, and a deleted video MUST NOT be treated as a failed `material` artifact on later recovery.
 
+**Automatic video deletion** (triggered by `settings.autoDeleteVideo = true` on `results:validateAndComplete` success) **SHARES the same deletion semantics**: same path validation (string, starts with `source/<currentDir>/`, no `..`, inside task dir), same `paths.video=null` and `deleted` artifact marking. Automatic deletion executes **within the same lane, before the same `updateTask` that persists the completed state**; if file deletion fails, the completion proceeds without video deletion (video retained, `paths.video` unchanged), and the validation still succeeds. Manual deletion retains its error codes (`MATERIAL_NOT_READY`, `STAGE_BUSY`, `DELETE_FAILED`).
+
 #### Scenario: Delete video keeps downstream state
 - **GIVEN** a task with `material`, `subtitle` and `package` `succeeded`, `paths.video='source/attempt-001/123.mp4'` and no running stage
 - **WHEN** `tasks:deleteVideo(taskId)` is called
@@ -110,6 +112,34 @@ When `tasks:retry` or `continueTask` resumes a task whose predecessor stages are
 - **GIVEN** a task whose video was deleted (`paths.video` null, video artifact `deleted`) and whose remaining current artifacts match
 - **WHEN** the user retries `package`
 - **THEN** `material` verification passes without requiring a video file and the request proceeds
+
+### Requirement: Old attempt cleanup on material success
+When `material` stage succeeds (new attempt), the application SHALL:
+1. Delete all `source/attempt-*` directories except the current attempt's directory
+2. Remove all artifact records pointing to deleted attempt directories from `task.json.artifacts` (matching `source/<attempt-dir>/...` or `source/<attempt-dir>`)
+3. Preserve current attempt directory, its artifact records, `paths`, and all non-attempt artifacts (`package/...`, `notes/...`, `result/...`)
+4. If directory deletion fails (permission, in-use), retain that directory and its artifact records; do not fail the stage
+5. Cleanup runs after `promoteArtifacts`/`resetDownstreamStages` and before the `updateTask` that persists the succeeded state
+
+#### Scenario: Old attempt cleanup on material success
+- **GIVEN** Task with `source/attempt-001/`, `source/attempt-002/` (old), `source/attempt-003/` (current), artifact records for all
+- **WHEN** New material attempt (attempt-004) succeeds
+- **THEN**
+  - `source/attempt-001/`, `source/attempt-002/`, `source/attempt-003/` directories deleted
+  - All artifact records with paths `source/attempt-001/...`, `source/attempt-001`, `source/attempt-002/...`, `source/attempt-002`, `source/attempt-003/...`, `source/attempt-003` removed
+  - `source/attempt-004/` directory and its artifact records preserved
+  - `paths.source/video/subtitle` point to attempt-004
+  - Package/notes/result artifacts unaffected
+
+#### Scenario: Old attempt cleanup preserves records on deletion failure
+- **GIVEN** Same as above but `source/attempt-002/` cannot be deleted (permission denied)
+- **WHEN** New material attempt succeeds
+- **THEN** `source/attempt-001/`, `source/attempt-003/` deleted and records removed; `source/attempt-002/` retained with its artifact records; stage succeeds
+
+#### Scenario: Failed/cancelled retry does not clean up old attempts
+- **GIVEN** Task with `source/attempt-001/` (old, partial)
+- **WHEN** New material attempt fails or is cancelled
+- **THEN** `source/attempt-001/` and its artifact records unchanged; new attempt's files recorded as `partial`
 
 ### Requirement: Task root unavailable is reported consistently
 When the configured task root does not exist or cannot be read, `tasks:list`, `tasks:get`, `tasks:create`, `tasks:retry`, `tasks:cancelStage`, `tasks:deleteVideo` and the result channels SHALL return `{ ok: false, code: 'ROOT_UNAVAILABLE', message }` with a stable message without throwing or creating a new root, and `tasks:list` MUST NOT return an empty list in place of the error. Application startup MUST tolerate an unavailable root and skip normalization. The renderer SHALL show a recoverable root-unavailable state with a task-root selection entry and MUST keep the last known task list instead of clearing it.

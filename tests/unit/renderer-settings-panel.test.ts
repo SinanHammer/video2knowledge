@@ -1,0 +1,283 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  AppSettings,
+  SettingsApi,
+} from '../../src/renderer/settings-panel.js';
+import { renderFullPanel } from '../../src/renderer/settings-panel.js';
+
+function makeSettings(overrides: Partial<AppSettings> = {}): AppSettings {
+  return {
+    schemaVersion: 1,
+    taskRootPath: 'C:\\tasks',
+    browserEntries: [],
+    lastOpened: { entryId: null, openedAt: null },
+    autoDeleteVideo: false,
+    videoQualityId: 80,
+    defaultSubtitleLanguage: 'auto',
+    proxy: '',
+    ffmpegPath: '',
+    bili23Command: '',
+    stageTimeoutMs: undefined,
+    customUserAgent: '',
+    persistUiState: true,
+    sidebarCollapsed: false,
+    windowBounds: null,
+    ...overrides,
+  };
+}
+
+function makeApi(initial: AppSettings) {
+  let current = initial;
+  const api = {
+    getSettings: vi.fn(async () => ({ ok: true as const, value: current })),
+    updateSettings: vi.fn(async (partial: Partial<AppSettings>) => {
+      current = { ...current, ...partial };
+      return { ok: true as const, value: current };
+    }),
+    setAutoDeleteVideo: vi.fn(async (enabled: boolean) => {
+      current = { ...current, autoDeleteVideo: enabled };
+      return { ok: true as const, value: current };
+    }),
+    chooseTaskRoot: vi.fn(async () => ({ ok: true })),
+    repairCorrupt: vi.fn(async () => ({ ok: true })),
+    archiveFutureVersion: vi.fn(async () => ({ ok: true })),
+  };
+  return {
+    api: api as unknown as SettingsApi & typeof api,
+    getCurrent: () => current,
+  };
+}
+
+function query<T extends HTMLElement>(root: HTMLElement, testId: string): T {
+  const el = root.querySelector<T>(`[data-testid="${testId}"]`);
+  if (!el) {
+    throw new Error(`Missing element: ${testId}`);
+  }
+  return el;
+}
+
+function change(el: HTMLInputElement | HTMLSelectElement, value: string): void {
+  el.value = value;
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+describe('settings panel: three-page form', () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement('div');
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it('renders three tabs with defaults and helper hints', () => {
+    const { api } = makeApi(makeSettings());
+    renderFullPanel(
+      root,
+      api,
+      vi.fn(async () => undefined),
+      makeSettings(),
+    );
+
+    expect(query(root, 'settings-tab-general').textContent).toBe('常规');
+    expect(query(root, 'settings-tab-advanced').textContent).toBe('进阶');
+    expect(query(root, 'settings-tab-interface').textContent).toBe('界面');
+    expect(root.textContent).toContain('默认：1080P (80)');
+    expect(root.textContent).toContain('源画质（需大会员）');
+    expect(root.textContent).toContain(
+      '修改后需在环境检查页点击『重新检查环境』生效',
+    );
+  });
+
+  it('saves video quality, subtitle language, and auto-delete via dedicated IPC', async () => {
+    const { api, getCurrent } = makeApi(makeSettings());
+    renderFullPanel(
+      root,
+      api,
+      vi.fn(async () => undefined),
+      makeSettings(),
+    );
+
+    change(query<HTMLSelectElement>(root, 'settings-video-quality'), '74');
+    expect(api.updateSettings).toHaveBeenCalledWith({ videoQualityId: 74 });
+    expect(getCurrent().videoQualityId).toBe(74);
+
+    change(
+      query<HTMLSelectElement>(root, 'settings-default-subtitle-language'),
+      'zh',
+    );
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      defaultSubtitleLanguage: 'zh',
+    });
+
+    const autoDelete = query<HTMLInputElement>(
+      root,
+      'settings-auto-delete-video',
+    );
+    autoDelete.checked = true;
+    autoDelete.dispatchEvent(new Event('change'));
+    expect(api.setAutoDeleteVideo).toHaveBeenCalledWith(true);
+    expect(api.updateSettings).not.toHaveBeenCalledWith({
+      autoDeleteVideo: true,
+    });
+  });
+
+  it('validates proxy URL and stage timeout on the advanced page', () => {
+    const { api, getCurrent } = makeApi(makeSettings());
+    renderFullPanel(
+      root,
+      api,
+      vi.fn(async () => undefined),
+      makeSettings(),
+      'advanced',
+    );
+
+    expect(root.textContent).toContain('仅对素材下载生效，其余请求直连');
+    const proxy = query<HTMLInputElement>(root, 'settings-proxy');
+    change(proxy, 'not-a-url');
+    expect(api.updateSettings).not.toHaveBeenCalled();
+    expect(query(root, 'settings-save-status').textContent).toContain(
+      '代理格式无效',
+    );
+    expect(proxy.value).toBe('');
+
+    change(proxy, 'http://127.0.0.1:7890');
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      proxy: 'http://127.0.0.1:7890',
+    });
+
+    const timeout = query<HTMLInputElement>(root, 'settings-stage-timeout');
+    change(timeout, '100');
+    expect(query(root, 'settings-save-status').textContent).toContain(
+      '阶段超时最小',
+    );
+    change(timeout, '10000');
+    expect(api.updateSettings).toHaveBeenCalledWith({ stageTimeoutMs: 10000 });
+    expect(getCurrent().stageTimeoutMs).toBe(10000);
+
+    change(
+      query<HTMLInputElement>(root, 'settings-ffmpeg-path'),
+      'D:\\ffmpeg.exe',
+    );
+    change(
+      query<HTMLInputElement>(root, 'settings-bili23-command'),
+      'bili23 --no-color',
+    );
+    change(
+      query<HTMLInputElement>(root, 'settings-custom-user-agent'),
+      'TestAgent/1.0',
+    );
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      ffmpegPath: 'D:\\ffmpeg.exe',
+    });
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      bili23Command: 'bili23 --no-color',
+    });
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      customUserAgent: 'TestAgent/1.0',
+    });
+  });
+
+  it('disables UI child switches when persistUiState is off', async () => {
+    const { api } = makeApi(makeSettings({ persistUiState: false }));
+    renderFullPanel(
+      root,
+      api,
+      vi.fn(async () => undefined),
+      makeSettings({ persistUiState: false }),
+      'interface',
+    );
+
+    expect(
+      query<HTMLInputElement>(root, 'settings-sidebar-collapsed').disabled,
+    ).toBe(true);
+    expect(
+      query<HTMLInputElement>(root, 'settings-window-bounds-enabled').disabled,
+    ).toBe(true);
+    expect(
+      query<HTMLInputElement>(root, 'settings-persist-ui-state').checked,
+    ).toBe(false);
+
+    const persist = query<HTMLInputElement>(root, 'settings-persist-ui-state');
+    persist.checked = true;
+    persist.dispatchEvent(new Event('change'));
+    expect(api.updateSettings).toHaveBeenCalledWith({ persistUiState: true });
+    await vi.waitFor(() => {
+      expect(
+        query<HTMLInputElement>(root, 'settings-sidebar-collapsed').disabled,
+      ).toBe(false);
+    });
+  });
+
+  it('resets only the current page without touching other pages', async () => {
+    const initial = makeSettings({
+      videoQualityId: 74,
+      defaultSubtitleLanguage: 'zh',
+      proxy: 'http://127.0.0.1:7890',
+      stageTimeoutMs: 12000,
+    });
+    const { api, getCurrent } = makeApi(initial);
+    renderFullPanel(
+      root,
+      api,
+      vi.fn(async () => undefined),
+      initial,
+      'general',
+    );
+
+    query<HTMLButtonElement>(root, 'settings-reset-page').click();
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      videoQualityId: 80,
+      defaultSubtitleLanguage: 'auto',
+    });
+    expect(getCurrent().proxy).toBe('http://127.0.0.1:7890');
+    expect(getCurrent().stageTimeoutMs).toBe(12000);
+    await vi.waitFor(() => {
+      expect(
+        query<HTMLSelectElement>(root, 'settings-video-quality').value,
+      ).toBe('80');
+    });
+  });
+
+  it('asks for confirmation before resetting all settings', () => {
+    const initial = makeSettings({
+      videoQualityId: 74,
+      proxy: 'http://127.0.0.1:7890',
+      persistUiState: false,
+    });
+    const { api } = makeApi(initial);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderFullPanel(
+      root,
+      api,
+      vi.fn(async () => undefined),
+      initial,
+    );
+
+    query<HTMLButtonElement>(root, 'settings-reset-all').click();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(api.updateSettings).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    query<HTMLButtonElement>(root, 'settings-reset-all').click();
+    expect(api.updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        videoQualityId: 80,
+        defaultSubtitleLanguage: 'auto',
+        proxy: '',
+        ffmpegPath: '',
+        bili23Command: '',
+        stageTimeoutMs: undefined,
+        customUserAgent: '',
+        persistUiState: true,
+        sidebarCollapsed: false,
+        windowBounds: null,
+      }),
+    );
+    confirm.mockRestore();
+  });
+});

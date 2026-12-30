@@ -7,6 +7,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  screen,
   session,
   utilityProcess,
   WebContentsView,
@@ -37,12 +38,14 @@ import {
 import {
   startApplicationShell,
   syncLocalViewBounds,
+  type ApplicationShellOptions,
   type CreatedApplicationWindow,
 } from './window.js';
 import {
   resolveProcessingRulesDir,
   verifyProcessingRulesDir,
 } from './app-resources.js';
+import type { AppSettings } from '../shared/settings-schema.js';
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 
@@ -71,9 +74,59 @@ async function resolveBili23ConfigPath(): Promise<string> {
   }
 }
 
+export type WindowBounds = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+/**
+ * Only restore saved window bounds when they fit inside a single display's
+ * work area; otherwise fall back to Electron's default window geometry.
+ */
+export function resolveVisibleWindowBounds(
+  bounds: WindowBounds | null | undefined,
+  displays: Array<{ workArea: WindowBounds }>,
+): WindowBounds | undefined {
+  if (!bounds) {
+    return undefined;
+  }
+  const { x, y, width, height } = bounds;
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return undefined;
+  }
+  const fitsWorkArea = displays.some(({ workArea }) => {
+    const { x: dx, y: dy, width: dw, height: dh } = workArea;
+    return (
+      x >= dx &&
+      y >= dy &&
+      width <= dw &&
+      height <= dh &&
+      x + width <= dx + dw &&
+      y + height <= dy + dh
+    );
+  });
+  return fitsWorkArea ? bounds : undefined;
+}
+
 configureRendererScheme();
 
-void startApplicationShell(async () => {
+const BOUNDS_SAVE_DEBOUNCE_MS = 300;
+
+export interface ShellSetup {
+  registerHooks: (window: CreatedApplicationWindow) => void;
+  createOptions: ApplicationShellOptions;
+}
+
+async function setupShell(): Promise<ShellSetup> {
   const rendererRoot = path.resolve(
     currentDirectory,
     '..',
@@ -97,12 +150,17 @@ void startApplicationShell(async () => {
   const settingsStore = new SettingsStore(
     path.join(app.getPath('userData'), 'settings.json'),
   );
+  const settingsLoad = await settingsStore.load();
+  const settings: AppSettings | null = settingsLoad.ok
+    ? settingsLoad.value
+    : null;
+
   const taskStore = new TaskStore(async () => {
-    const settings = await settingsStore.load();
-    if (!settings.ok || settings.value.taskRootPath === '') {
+    const current = await settingsStore.load();
+    if (!current.ok || current.value.taskRootPath === '') {
       throw new Error('尚未选择任务根目录。');
     }
-    return settings.value.taskRootPath;
+    return current.value.taskRootPath;
   });
 
   const allowedOrigins = MAIN_WINDOW_VITE_DEV_SERVER_URL
@@ -115,15 +173,14 @@ void startApplicationShell(async () => {
   const runJob = createStageJobRunner({
     fork: (target, args, options) => utilityProcess.fork(target, args, options),
     workerPath,
-    fallbackTimeoutMs: (() => {
-      const raw = process.env.VIDEO2KNOWLEDGE_STAGE_TIMEOUT_MS;
-      return raw === undefined ? undefined : Number(raw);
-    })(),
+    stageTimeoutMs: settings?.stageTimeoutMs,
   });
 
   const taskOrchestration = new TaskOrchestration({
     taskStore,
     runJob,
+    loadSettings: () => settingsStore.load(),
+    readCommandSetting: (settings: AppSettings) => settings.bili23Command,
   });
   await taskOrchestration.initialize();
 
@@ -217,13 +274,40 @@ void startApplicationShell(async () => {
     allowedOrigins,
   });
 
-  return (window: CreatedApplicationWindow) => {
+  const registerHooks = (window: CreatedApplicationWindow): void => {
+    let boundsSaveTimer: ReturnType<typeof setTimeout> | null = null;
+    const persistBounds = async (): Promise<void> => {
+      const current = await settingsStore.load();
+      if (!current.ok || !current.value.persistUiState) {
+        return;
+      }
+      const bounds = window.getBounds();
+      await settingsStore.updateSettings({
+        windowBounds: {
+          x: bounds.x,
+          y: bounds.y,
+          width: bounds.width,
+          height: bounds.height,
+        },
+      });
+    };
+    const saveBoundsDebounced = (): void => {
+      if (boundsSaveTimer !== null) {
+        clearTimeout(boundsSaveTimer);
+      }
+      boundsSaveTimer = setTimeout(() => {
+        boundsSaveTimer = null;
+        void persistBounds();
+      }, BOUNDS_SAVE_DEBOUNCE_MS);
+    };
+
     syncLocalViewBounds(window, {
       onResize: (bounds) => {
         void browserWorkspace.handleWindowResize({
           width: bounds.width,
           height: bounds.height,
         });
+        saveBoundsDebounced();
       },
       onHide: () => {
         void browserWorkspace.setVisible(false);
@@ -233,7 +317,44 @@ void startApplicationShell(async () => {
       },
       onClose: () => {
         browserWorkspace.closeActiveView();
+        if (boundsSaveTimer !== null) {
+          clearTimeout(boundsSaveTimer);
+          boundsSaveTimer = null;
+        }
+        void persistBounds();
       },
     });
+
+    window.on('move', saveBoundsDebounced);
+  };
+
+  return { registerHooks, createOptions: { initialBounds: null } };
+}
+
+void startApplicationShell(async () => {
+  const initialShellBounds = await resolveInitialWindowBounds();
+  const setup = await setupShell();
+  const registerHooks = setup.registerHooks;
+  return {
+    registerHooks,
+    createOptions: { initialBounds: initialShellBounds },
   };
 });
+
+async function resolveInitialWindowBounds(): Promise<WindowBounds | null> {
+  const settingsStore = new SettingsStore(
+    path.join(app.getPath('userData'), 'settings.json'),
+  );
+  const settingsLoad = await settingsStore.load();
+  if (!settingsLoad.ok || !settingsLoad.value.persistUiState) {
+    return null;
+  }
+  return (
+    resolveVisibleWindowBounds(
+      settingsLoad.value.windowBounds,
+      screen.getAllDisplays().map((display) => ({
+        workArea: display.workArea,
+      })),
+    ) ?? null
+  );
+}
