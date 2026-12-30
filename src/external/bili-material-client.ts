@@ -123,6 +123,24 @@ function sanitizeErrorMessage(error: unknown): string | null {
   return cleaned.slice(0, 200);
 }
 
+// The contract message for NETWORK_ERROR is generic on purpose; this keeps the
+// last underlying per-URL error (e.g. `connect ECONNREFUSED 127.0.0.1:7897`
+// from a dead proxy, or a CDN 403) visible in the diagnostic so proxy failures
+// and Bilibili-side failures can be told apart.
+function describeStreamDownloadFailure(label: string, error: unknown): string {
+  const message = sanitizeErrorMessage(error);
+  if (message !== null) {
+    return `${label} download failed: ${message}`;
+  }
+  const code =
+    isRecord(error) && typeof error.code === 'string' && error.code !== ''
+      ? error.code
+      : null;
+  return code !== null
+    ? `${label} download failed: ${code}`
+    : `${label} download failed`;
+}
+
 function readConfigJson(raw: string): Record<string, unknown> | null {
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -644,15 +662,27 @@ export class BiliMaterialClient {
     try {
       const videoPath = path.join(workDir, 'video.m4s');
       const audioPath = path.join(workDir, 'audio.m4s');
-      if (
-        !(await this.downloadFromCandidates(videoUrls, videoPath, mediaHeaders))
-      ) {
-        return fail('NETWORK_ERROR', 'video stream download failed');
+      const videoOutcome = await this.downloadFromCandidates(
+        videoUrls,
+        videoPath,
+        mediaHeaders,
+      );
+      if (!videoOutcome.ok) {
+        return fail(
+          'NETWORK_ERROR',
+          describeStreamDownloadFailure('video stream', videoOutcome.lastError),
+        );
       }
-      if (
-        !(await this.downloadFromCandidates(audioUrls, audioPath, mediaHeaders))
-      ) {
-        return fail('NETWORK_ERROR', 'audio stream download failed');
+      const audioOutcome = await this.downloadFromCandidates(
+        audioUrls,
+        audioPath,
+        mediaHeaders,
+      );
+      if (!audioOutcome.ok) {
+        return fail(
+          'NETWORK_ERROR',
+          describeStreamDownloadFailure('audio stream', audioOutcome.lastError),
+        );
       }
       const mergedPath = path.join(workDir, 'merged.mp4');
       try {
@@ -744,7 +774,8 @@ export class BiliMaterialClient {
     candidates: string[],
     destination: string,
     headers: Record<string, string>,
-  ): Promise<boolean> {
+  ): Promise<{ ok: boolean; lastError: unknown }> {
+    let lastError: unknown = null;
     for (const url of candidates) {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
@@ -755,9 +786,10 @@ export class BiliMaterialClient {
           });
           const stat = await fsPromises.stat(destination);
           if (stat.size > 0) {
-            return true;
+            return { ok: true, lastError: null };
           }
         } catch (error) {
+          lastError = error;
           if (
             error instanceof Error &&
             (error as NodeJS.ErrnoException).code === 'ENOSPC'
@@ -769,7 +801,7 @@ export class BiliMaterialClient {
       }
     }
     await fsPromises.rm(destination, { force: true }).catch(() => undefined);
-    return false;
+    return { ok: false, lastError };
   }
 
   private async writeSubtitles(input: {

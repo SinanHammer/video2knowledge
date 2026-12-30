@@ -426,6 +426,54 @@ describe('bili material client', () => {
     ).toBe(true);
   });
 
+  it('surfaces the last mirror error in the diagnostic when every video candidate fails', async () => {
+    const { http } = createFakeHttp({
+      videoUrls: [
+        'https://bad.bilivideo.com/video-1.m4s',
+        'https://bad.bilivideo.com/video-2.m4s',
+      ],
+      failDownloadUrlPart: 'bad.bilivideo.com',
+    });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('NETWORK_ERROR');
+      expect(result.error.diagnostic).toBe(
+        'video stream download failed: mirror failed',
+      );
+    }
+    expect(JSON.stringify(result)).not.toContain('secret-');
+  });
+
+  it('surfaces the last mirror error in the diagnostic when every audio candidate fails', async () => {
+    const { http } = createFakeHttp({
+      audioUrls: [
+        'https://bad.bilivideo.com/audio-1.m4s',
+        'https://bad.bilivideo.com/audio-2.m4s',
+      ],
+      failDownloadUrlPart: 'bad.bilivideo.com',
+    });
+    const client = createClient(http);
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=1',
+      outputDir,
+      episodeNumber: 1,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('NETWORK_ERROR');
+      expect(result.error.diagnostic).toBe(
+        'audio stream download failed: mirror failed',
+      );
+    }
+    expect(JSON.stringify(result)).not.toContain('secret-');
+  });
+
   it('maps disk exhaustion to DISK_FULL', async () => {
     const { http } = createFakeHttp({ diskFullOnDownload: true });
     const client = createClient(http);
