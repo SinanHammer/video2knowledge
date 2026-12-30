@@ -1869,3 +1869,23 @@
 - 2026-12-30 `S40-5`：`npm run typecheck`、`npm run lint`、`npm test`（58 文件 926 通过 / 3 跳过 / 0 失败）与 `npm run make` 通过；`make` 暴露主进程顶层 `await` 导致 CJS `INVALID_TLA_FORMAT`，改为 `startApplicationShell` 的 `onShellReady` 返回 `createOptions` 后通过；存量 `task-lock.test.ts` R2 计时偶发失败已记入基线已知失败。
 - 2026-12-30 `S40-6`：8 份 delta spec 均为 ADDED，已同步新建 `.viberigor/specs/` 下 8 份正式规格；按用户要求全部改动保持未提交，未推送/开 PR。
 - 2026-12-30 `S40-7`：写 `knowledge.md`，归档需求目录至 `.viberigor/changes/archive/2026-12-30-settings-enhancement/`，刷新 `baseline.md`；修复执行记录历史 UTF-8 编码损坏（从 `git HEAD` 恢复并核对中文可读）；执行段 40 关闭。
+
+## 执行段 41
+
+- 类型：缺陷修复（L1，`BV1gYSszhExp` material 阶段下载立即失败）。
+- 需求目录：无（L1 不建需求目录）。
+- 任务等级：L1（C1/R1）。
+- 起点：`58a38c8`。
+- 根因：`ALLOWED_MEDIA_HOST_SUFFIXES` 只列 `.bilivideo.com`/`.hdslb.com`/`.bilibili.com`，B 站已把视频/音频流迁到 `*.mcdn.bilivideo.cn` 与 `*.edge.mountaintoys.cn`，playurl 返回的 30 个媒体 URL 全部被 `isAllowedMediaUrl` 过滤掉，material 阶段在 `no allowed media stream URLs` 处立即失败（每次约 1 秒，与任务记录 4 次重试耗时吻合），task.json 只落通用文案「下载失败。」。
+- 修复：
+  - `src/external/bili-media-download.ts`：`ALLOWED_MEDIA_HOST_SUFFIXES` 补 `.bilivideo.cn` 与 `.mountaintoys.cn`（后缀匹配策略与 `.hdslb.com` 一致，旧行为保留）。
+  - `src/shared/evidence-contracts.ts`：`StageErrorInfo` 新增可选 `diagnostic?: string | null`。
+  - `src/external/bili-material-client.ts`：`fail()` 把 `diagnostic` 合并进 `error` 对象（`{ ...base, diagnostic }`）。
+  - `src/main/task-orchestration.ts`：`applyStageError` 把 `event.error.diagnostic` 拼进 `stage.message`（`下载失败。（<diagnostic>）`），无 diagnostic 时保持原消息。
+- 测试：
+  - `tests/unit/bili-media-download.test.ts`：新增回归用例「accepts the CDN hosts Bilibili currently returns for playurl」（先红后绿）。
+  - `tests/unit/bili-material-client.test.ts`：新增「surfaces the rejected media host in the diagnostic when no stream URL is allowed」，断言 `error.diagnostic === 'no allowed media stream URLs'` 且 JSON 序列化不含 Cookie。
+  - `tests/integration/task-orchestration.test.ts`：新增两条——带 diagnostic 时 `stage.message` 透传具体原因；无 diagnostic 时保持通用消息。
+  - 真实端到端冒烟：用真实 `BiliMaterialClient` 下载 `BV1gYSszhExp` 成功（`video.mp4` 262,795,473 字节 1080P、`ai-zh.srt` 30,472 字节、`video.nfo` 500 字节），临时用例文件已删除。
+- 验证：全量 `npm test` 58 文件 / 930 passed / 3 skipped / 0 failed；`npm run lint` 退 0；`npm run typecheck` 退 0；提交信息检查 `58a38c8` 通过。
+- 遗留：工作区有未跟踪目录 `.viberigor/changes/settings-panel-enhancement/`（非本次创建，属执行段 40 遗留副本），未动，待用户决定；推送/PR/合并/发布未做（需用户当次明确同意）。
