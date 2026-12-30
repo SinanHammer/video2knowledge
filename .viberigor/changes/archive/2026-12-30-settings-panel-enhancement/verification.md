@@ -36,4 +36,7 @@
 
 ## 阶段 7 验证（2026-12-30）
 
-（待写）
+- `knowledge.md` 已写（核心经验：枚举型开关扩展须验证每项行为有实际挂接、验收避免只验方法存在、删除类开关须同步清空 paths/结构体与 artifact lifecycle；独立审查子 agent 第二次因模型限流失败，降级主执行者自查）。
+- 需求目录经 `git mv` 逐文件归档至 `.viberigor/changes/archive/2026-12-30-settings-panel-enhancement/`（git 历史保留）。
+- `baseline.md` 刷新为基于 `a0bb737`：全量 `npm test -- --maxWorkers=1 --testTimeout=30000` 58 文件 932 通过/3 跳过/0 失败（114.08s）；`npm run typecheck` 退出 0；`npm run make` 退出 0（离线 Electron 缓存，zip 打包成功）；manifest verify `node .agents/skills/vr-onboard/scripts/manifest.mjs verify` 13 项全部 `ok`。
+- 执行段 43 关闭；归属提交：阶段 4 `d6e22ee`/`6a15335`，阶段 5 `8eae2bf`，阶段 6 `a0bb737`，阶段 7 归档与执行记录见本次提交。
