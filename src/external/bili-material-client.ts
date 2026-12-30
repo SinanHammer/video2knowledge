@@ -509,10 +509,12 @@ export class BiliMaterialClient {
       config = null;
     }
     const userAgent =
-      this.customUserAgent ??
-      (typeof config?.user_agent === 'string' && config.user_agent.length > 0
-        ? config.user_agent
-        : DEFAULT_USER_AGENT);
+      typeof this.customUserAgent === 'string' &&
+      this.customUserAgent.length > 0
+        ? this.customUserAgent
+        : typeof config?.user_agent === 'string' && config.user_agent.length > 0
+          ? config.user_agent
+          : DEFAULT_USER_AGENT;
     const bvid = extractBilibiliVideoBvid(params.source);
     if (bvid === null) {
       return fail('DOWNLOAD_FAILED', 'invalid canonical video source');

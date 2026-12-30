@@ -291,6 +291,25 @@ describe('bili material client', () => {
     expect(subtitleCall?.headers.Cookie).toBeUndefined();
   });
 
+  it('falls back to the config user_agent when customUserAgent is an empty string', async () => {
+    const { http, jsonCalls, downloadCalls } = createFakeHttp();
+    const client = createClient(http, { customUserAgent: '' });
+    const result = await client.downloadEpisode({
+      source: 'https://www.bilibili.com/video/BV12345678901?p=2',
+      outputDir,
+      episodeNumber: 2,
+    });
+    expect(result).toEqual({ ok: true });
+    // The Bilibili CDN WAF rejects an empty User-Agent header with 403,
+    // so the resolved UA must be a non-empty real agent.
+    for (const call of jsonCalls) {
+      expect(call.headers['User-Agent']).toBe('test-agent');
+    }
+    for (const call of downloadCalls) {
+      expect(call.headers['User-Agent']).toBe('test-agent');
+    }
+  });
+
   it('percent-encodes unsafe SESSDATA characters when building the API Cookie header', async () => {
     const cases = [
       {
