@@ -1780,3 +1780,23 @@
   - `git diff --check` 无输出。
 - 交付：用户明确要求 push 代码并更新 release；`main` 已推送至 `origin/main`（`f473b91..8b04a03`，随后记录提交再推送）；GitHub Release `v0.1.1` 资产 `video2knowledge-win32-x64-0.1.1.zip` 已覆盖更新为 158,803,677 字节（SHA256 `5897bf95c91a24d6a30d238a52b4ef07d8bf597d988d8bbd3651ff3417024796`），release 说明同步补充合集批量创建、分区全选与 SHA256。真实桌面窗口人工目视复核未执行。
 - 提交：本次提交（`feat: 合集分区列表增加全选切换按钮`）。
+
+## 执行段 38
+
+- 类型：Bug 修复（嵌入浏览器视图最小化恢复后空白）。
+- 需求目录：无（L1 任务，不建需求目录）。
+- 任务等级：L1（C1/R1，仅主进程 `BrowserWorkspace` 局部 bounds 状态回归，不改 IPC、数据契约或持久化格式）。
+- 起点：`54b67e2`（`docs: 记录推送与发布产物更新`）。
+- 触发：用户报告软件切出当前窗口再切回后，嵌入浏览器区域空白，状态仍显示“当前站点：chatglm.cn（加载中）”。
+- 根因（`vr-debug` 三问）：
+  - 产生处：`BrowserWorkspace.handleWindowResize` / `setBounds` 使用窗口 `getContentSize()` 做 clamp；窗口最小化时内容区为 `0×0`，把 `active.bounds` 覆盖为 `{ x: 0, y: 0, width: 0, height: 0 }`。
+  - 触发条件：最小化→恢复。最小化触发 `resize`（0×0）与 `minimize`→`onHide`→`setVisible(false)`；恢复时 `resize` 再次 clamp 零 bounds，随后 `restore`→`onShow`→`setVisible(true)`，`showable` 要求 `bounds.width > 0 && bounds.height > 0` 不成立，视图保持隐藏；渲染层 host 尺寸与最小化前相同，`ResizeObserver` 不再上报 bounds，视图持续空白。
+  - 开关：窗口最小化为 0×0 content size。纯焦点切换（Alt+Tab/覆盖窗口）实测不复现；真实打包版最小化恢复稳定复现：截图空白、CDP 显示嵌入页 `readyState=complete`/DOM 完整但 `document.visibilityState=hidden`，拖动窗口尺寸触发重新上报 bounds 后立即恢复为 `visible`。
+- 修复：
+  - `src/main/browser-workspace.ts`：`setBounds` 与 `handleWindowResize` 在 `getContentSize()`/传入内容尺寸宽高非正时直接返回，不覆盖已保存的有效 bounds；恢复后 `setVisible(true)` 继续使用原 bounds 并重新显示视图。
+  - `tests/unit/browser-workspace.test.ts`：新增回归用例，模拟最小化期间 `handleWindowResize(0,0)`、`setBounds(0,0)`、`setVisible(false)` 后恢复，断言原 bounds 保留且视图重新可见；实现前失败（bounds 变为 `0×0`），实现后通过。
+- 验证：
+  - `npx vitest run tests/unit/browser-workspace.test.ts -t "keeps the last valid bounds across minimize/restore"`：实现前 1 失败；实现后通过。
+  - `npx vitest run tests/unit/browser-workspace.test.ts tests/unit/window-security.test.ts`：2 文件 48 项通过。
+  - `npm run lint` 与 `npm run typecheck` 退出 0；`git diff --check` 无输出。
+- 提交：本次提交（`fix(browser): 最小化恢复后保留视图边界并重新显示`）。

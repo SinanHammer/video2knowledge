@@ -688,7 +688,13 @@ export class BrowserWorkspace {
     if (!this.active) {
       return { ok: true };
     }
-    const clamped = clampBounds(bounds, this.getContentSize());
+    const content = this.getContentSize();
+    if (!(content.width > 0 && content.height > 0)) {
+      // Minimized windows report a zero-size content area; keep the last valid
+      // bounds so the view can be restored when the window comes back.
+      return { ok: true };
+    }
+    const clamped = clampBounds(bounds, content);
     this.active.bounds = clamped;
     this.active.view.setBounds(clamped);
     if (this.active.visible && clamped.width > 0 && clamped.height > 0) {
@@ -723,6 +729,11 @@ export class BrowserWorkspace {
     height: number;
   }): Promise<void> {
     if (!this.active) {
+      return;
+    }
+    if (!(contentSize.width > 0 && contentSize.height > 0)) {
+      // A minimized window reports 0x0 on resize; do not overwrite the stored
+      // bounds so restore can re-show the view at its last valid rectangle.
       return;
     }
     const clamped = clampBounds(this.active.bounds, contentSize);

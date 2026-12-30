@@ -521,6 +521,28 @@ describe('BrowserWorkspace', () => {
     expect(view.visible).toBe(false);
   });
 
+  it('keeps the last valid bounds across minimize/restore so the view becomes visible again', async () => {
+    const contentSize = { width: 1000, height: 600 };
+    const h = track(await setup({ contentSize }));
+    await h.workspace.openEntry('deepseek');
+    const view = h.views[0] as FakeView;
+    await h.workspace.setBounds({ x: 0, y: 100, width: 900, height: 500 });
+
+    contentSize.width = 0;
+    contentSize.height = 0;
+    await h.workspace.handleWindowResize({ width: 0, height: 0 });
+    await h.workspace.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+    await h.workspace.setVisible(false);
+
+    contentSize.width = 1000;
+    contentSize.height = 600;
+    await h.workspace.handleWindowResize({ width: 1000, height: 600 });
+    await h.workspace.setVisible(true);
+
+    expect(view.bounds).toEqual({ x: 0, y: 100, width: 900, height: 500 });
+    expect(view.visible).toBe(true);
+  });
+
   it('reuses the saved custom entry id when remembering the same hostname twice', async () => {
     const h = track(await setup());
     const first = await h.workspace.openCustom({
