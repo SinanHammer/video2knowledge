@@ -261,6 +261,9 @@
   - `settings:chooseTaskRoot() -> SettingsSaveResult`
   - `settings:repairCorrupt() -> SettingsArchiveResult`
   - `settings:archiveFutureVersion() -> SettingsArchiveResult`
+  - `settings:update(partial) -> SettingsSaveResult`（常规字段白名单部分更新；`taskRootPath`、`browserEntries`、`lastOpened` 与 4 个 `autoDelete*` 字段拒绝走此通道，错误码含 `INVALID_SETTING_VALUE`）
+  - `settings:setAutoDeleteVideo(enabled) -> SettingsSaveResult`（legacy 通道，保留兼容；非布尔返回 `INVALID_SETTING_VALUE`）
+  - `settings:setAutoDeleteSettings(partial) -> SettingsSaveResult`（`partial` 为 4 个 `autoDelete*` 布尔字段的任意子集；未知键或非布尔返回 `INVALID_SETTING_VALUE`，未传字段保持原值，原子写入；对应 preload 窄方法 `setAutoDeleteSettings(partial)`）
   - `tasks:create(source) -> { ok: true; selection: MultiPartSelection } | { ok: true; created: boolean; task: TaskSummary } | { ok: false; code; message? }`（无显式 `p` 的多 P 视频返回待选分 P 列表且不创建任务）
   - `tasks:createPart(source, episodeNumber) -> { ok: true; created: boolean; task: TaskSummary } | { ok: false; code; message? }`（无状态按所选分 P 创建/复用；`source` 非字符串返回 `INVALID_SOURCE`，`episodeNumber` 非正安全整数返回 `INVALID_EPISODE`，根目录不可用/任务目录失败归一 `ROOT_UNAVAILABLE`；不返回待选分支）
   - `tasks:createParts(bvid, episodeNumbers) -> BatchCreatePartsResult`（固定受信通道；校验 `bvid` 匹配 `BV[0-9A-Za-z]+`、`episodeNumbers` 非空且每项为正安全整数、无重复，参数错误返回 `INVALID_BVID`/`INVALID_EPISODE`，根目录问题归一 `ROOT_UNAVAILABLE`；成功返回 `{ ok: true; results: BatchCreatePartResult[] }` 按分 P 升序，逐项 `created`/`reused`/`failed`，失败项带必填 `code`/`message`，成功项带 `toTaskSummary` 摘要；对应 preload 窄方法 `createParts(bvid, episodeNumbers)`）

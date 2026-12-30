@@ -108,27 +108,37 @@ If settings use a higher supported-version number than the application understan
 - **THEN** the application shows an upgrade-required state
 - **AND** the original settings file remains unmodified until the user explicitly chooses to reset it
 
-### Requirement: Auto-delete video setting
-The application SHALL provide a boolean setting `autoDeleteVideo` (default `false`, persisted in `settings.json` with `schemaVersion: 1`) that controls whether the current attempt's video file is automatically deleted when `results:validateAndComplete` succeeds. The setting SHALL be exposed via a fixed IPC channel `settings:setAutoDeleteVideo(enabled)` and a preload narrow method `setAutoDeleteVideo(enabled)`, both accepting only a boolean (non-boolean returns `INVALID_SETTING_VALUE`). The setting SHALL be editable from a top-bar "设置" menu (shown when settings load successfully) containing a toggle switch labeled "处理完成后自动删除视频" with description "开启后，任务通过结果校验时会自动删除当前视频；字幕、任务包和最终笔记会保留。". The menu SHALL use the same dropdown styling as the login panel (absolute positioning, white background, border, radius, max-height, `z-index: 40`, right-aligned). When settings load fails (corrupt/future-version/missing/root-unavailable), the normal settings menu SHALL NOT be shown (recovery UI takes over). Toggling the switch SHALL immediately persist the setting atomically via `writeAtomic`, preserving unknown fields, custom browser entries, and `lastOpened`; on save failure the UI SHALL restore the previous state and show the error code/message.
+### Requirement: Auto-delete settings by product type
+The application SHALL provide four independent boolean settings — `autoDeleteVideo`, `autoDeleteSubtitles`, `autoDeletePackage`, `autoDeleteFinalNote` — each defaulting to `false`, persisted in `settings.json` with `schemaVersion: 1`. Each setting controls whether the corresponding product type is automatically deleted when `results:validateAndComplete` succeeds: 视频 deletes the current attempt's video file, 字幕 deletes the current attempt's subtitle file, 任务包 deletes the current `package` directory, 最终笔记 deletes the auto-generated `notes/final.md` (the user draft `result/user-result.md` is never auto-deleted). Each removal is best-effort: a failed or invalid deletion keeps the product on disk and does not fail validation. The settings SHALL be exposed via a fixed IPC channel `settings:setAutoDeleteSettings(partial)` and a preload narrow method `setAutoDeleteSettings(partial)`, both accepting a partial object containing any subset of the four boolean fields (non-boolean values return `INVALID_SETTING_VALUE`; fields not present in the partial are preserved); unknown keys return `INVALID_SETTING_VALUE`. `settings:update` MUST reject all four auto-delete fields (dedicated channels only). The settings SHALL be editable from the settings panel's "general" page as a multi-select dropdown with options 视频/字幕/任务包/最终笔记. Toggling options SHALL immediately persist via `writeAtomic`, preserving unknown fields, custom browser entries, and `lastOpened`; on save failure the UI SHALL show the error code/message and keep the file unchanged. The legacy `settings:setAutoDeleteVideo(enabled)` IPC channel and `setAutoDeleteVideo(enabled)` preload method SHALL remain available for backward compatibility but are no longer used by the settings panel UI. When settings load fails (corrupt/future-version/missing/root-unavailable), the panel SHALL show the recovery UI instead of the normal settings panel.
 
-#### Scenario: Default setting is disabled
-- **GIVEN** No `settings.json` or file without `autoDeleteVideo` field
+#### Scenario: Default settings have all four disabled
+- **GIVEN** No `settings.json` or file without the four auto-delete fields
 - **WHEN** Application loads settings
-- **THEN** `autoDeleteVideo` normalized to `false`, `settings:get` returns `{ok:true, value: {..., autoDeleteVideo: false, ...}}`
+- **THEN** all four fields normalized to `false`, `settings:get` returns `{ok:true, value: {..., autoDeleteVideo: false, autoDeleteSubtitles: false, autoDeletePackage: false, autoDeleteFinalNote: false, ...}}`
 
-#### Scenario: Toggle persists setting
-- **GIVEN** Settings loaded, `autoDeleteVideo: false`
-- **WHEN** User toggles switch on in settings menu
-- **THEN** `settings:setAutoDeleteVideo(true)` called, returns `{ok:true, value: {..., autoDeleteVideo: true, ...}}`, UI updates, `settings.json` written atomically with new value, unknown fields preserved
-
-#### Scenario: Toggle failure restores UI
-- **GIVEN** Settings loaded, `autoDeleteVideo: false`
-- **WHEN** User toggles switch on but storage fails (e.g., `ROOT_UNAVAILABLE`)
-- **THEN** UI shows error `${code}: ${message}`, checkbox restored to off, panel stays open, `settings.json` unchanged
+#### Scenario: Partial update preserves unspecified fields
+- **GIVEN** Settings loaded with `autoDeleteVideo: true`, `autoDeleteSubtitles: false`, `autoDeletePackage: false`, `autoDeleteFinalNote: false`
+- **WHEN** `settings:setAutoDeleteSettings({ autoDeleteSubtitles: true })` is called
+- **THEN** only `autoDeleteSubtitles` changes to `true`, the other three fields remain unchanged, `settings.json` written atomically
 
 #### Scenario: Invalid value rejected
-- **WHEN** `settings:setAutoDeleteVideo` called with non-boolean (e.g., string `"true"`)
-- **THEN** Returns `{ok:false, code: 'INVALID_SETTING_VALUE', message: '自动删除视频开关取值无效。'}`, no storage write
+- **WHEN** `settings:setAutoDeleteSettings` is called with a non-boolean value for any field (e.g., `{ autoDeleteVideo: "true" }`) or an unknown key
+- **THEN** Returns `{ok:false, code: 'INVALID_SETTING_VALUE'}`, no storage write
+
+#### Scenario: Validation success deletes only enabled product types
+- **GIVEN** `autoDeleteVideo` and `autoDeleteSubtitles` enabled, the other two disabled, and a task passes `results:validateAndComplete`
+- **WHEN** Validation succeeds
+- **THEN** the current attempt's video and subtitle files are deleted, their artifact records marked `deleted`, `paths.video`/`paths.subtitle` and the subtitle struct cleared
+- **AND** the `package` directory and `notes/final.md` remain on disk with their paths unchanged
+
+#### Scenario: Deletion failure keeps the product
+- **GIVEN** `autoDeleteVideo` enabled and the video file cannot be removed at validation time
+- **WHEN** `results:validateAndComplete` succeeds otherwise
+- **THEN** the task still completes successfully and the video file remains on disk
+
+#### Scenario: Legacy IPC still works
+- **WHEN** `settings:setAutoDeleteVideo(true)` is called (legacy channel)
+- **THEN** `autoDeleteVideo` is set to `true`, other three fields unchanged, returns `{ok:true, value: {...}}`
 
 #### Scenario: Settings menu not shown in recovery states
 - **GIVEN** Settings load status `corrupt`/`future-version`/`missing`/`root-unavailable`

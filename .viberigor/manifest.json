@@ -29,7 +29,7 @@
     ".viberigor/README.md": "sha256:f555ce9a4fafd875cec13b6c8332816c8f156e82e568d72e7b31fdbd48a5707f",
     ".viberigor/rules/project.md": "sha256:05ecc861a37420ddc72bb06398718d7963151055c25a46258887d539718f351e",
     "AGENTS.md#viberigor": "sha256:d9738ac870e32674d16163db04074e0a71a0279dc849fb35ffa8510f36aea712",
-    ".viberigor/artifacts/project/architecture/architecture.md": "sha256:947afbe5620ab8bdad0b197e3c1dad39ad6eaece5a2f9c9deec67abbbb298bad"
+    ".viberigor/artifacts/project/architecture/architecture.md": "sha256:01d2ea5f443c5bacd493de952a6694feef88cad043fada61e1124c9c3601f753"
   },
   "version": "1.0.0"
 }
