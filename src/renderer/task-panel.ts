@@ -674,7 +674,6 @@ export function renderTaskPanel(
   let mainCategoryFilter = '';
   let subCategoryFilter = '';
   let statusFilter: TaskAggregateStatus | '' = '';
-  const collapsedGroups = new Set<string>();
   const idPrefix = `task-panel-${(taskPanelInstance += 1)}`;
   container.innerHTML = '';
 
@@ -3802,44 +3801,8 @@ export function renderTaskPanel(
   function renderTasks(): void {
     syncFilterControls();
     list.innerHTML = '';
-    const grouped = new Map<string, TaskSummary[]>();
     for (const task of filterTasks()) {
-      const category = taskCategory(task);
-      const bucket = grouped.get(category) ?? [];
-      bucket.push(task);
-      grouped.set(category, bucket);
-    }
-    for (const groupName of sortCategoryNames(grouped.keys())) {
-      const groupTasks = grouped.get(groupName) ?? [];
-      const group = document.createElement('li');
-      group.className = 'task-group';
-      group.dataset.testid = 'task-group';
-      group.dataset.group = groupName;
-      const header = document.createElement('button');
-      header.type = 'button';
-      header.dataset.testid = 'task-group-header';
-      header.className = 'task-group-header';
-      const expanded = !collapsedGroups.has(groupName);
-      header.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-      header.textContent = `${groupName} (${groupTasks.length})`;
-      header.addEventListener('click', () => {
-        if (collapsedGroups.has(groupName)) {
-          collapsedGroups.delete(groupName);
-        } else {
-          collapsedGroups.add(groupName);
-        }
-        renderTasks();
-      });
-      group.append(header);
-      if (expanded) {
-        const groupList = document.createElement('ul');
-        groupList.className = 'task-group-items';
-        for (const task of groupTasks) {
-          groupList.append(renderTaskItem(task));
-        }
-        group.append(groupList);
-      }
-      list.append(group);
+      list.append(renderTaskItem(task));
     }
     renderSkipped();
     if (actionMode === 'idle') {

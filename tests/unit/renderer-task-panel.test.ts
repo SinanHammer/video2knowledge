@@ -3891,14 +3891,6 @@ describe('task panel list organization', () => {
     );
   }
 
-  function groupHeaders(container: HTMLElement) {
-    return Array.from(
-      container.querySelectorAll<HTMLButtonElement>(
-        '[data-testid="task-group-header"]',
-      ),
-    );
-  }
-
   function searchTasks(container: HTMLElement, query: string) {
     const input = container.querySelector<HTMLInputElement>(
       '[data-testid="task-search"]',
@@ -4187,7 +4179,7 @@ describe('task panel list organization', () => {
     ).toBe('');
   });
 
-  it('groups by main category with uncategorized last and remembers collapse only in the panel session', async () => {
+  it('renders matching tasks in a flat list without category groups', async () => {
     const api = panelApi({ stages: [] });
     api.listTasks.mockResolvedValue({
       tasks: [
@@ -4223,66 +4215,55 @@ describe('task panel list organization', () => {
     });
     const container = await mountPanel(api);
     await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(4));
-    const headers = groupHeaders(container);
-    expect(headers.map((header) => header.textContent)).toEqual([
-      'Alpha (2)',
-      'Beta (1)',
-      '未分类 (1)',
-    ]);
     expect(
-      headers.every(
-        (header) => header.getAttribute('aria-expanded') === 'true',
-      ),
-    ).toBe(true);
-    const alphaGroup = headers[0]!.closest('li')!;
+      container.querySelectorAll('[data-testid="task-group"]'),
+    ).toHaveLength(0);
     expect(
-      Array.from(
-        alphaGroup.querySelectorAll<HTMLButtonElement>(
-          '[data-testid="task-item"]',
-        ),
-      ).map((button) => button.textContent),
-    ).toEqual(['Alpha 1', 'Alpha 2']);
-
-    headers[0]!.click();
-    expect(groupHeaders(container)[0]?.getAttribute('aria-expanded')).toBe(
-      'false',
-    );
+      container.querySelectorAll('[data-testid="task-group-header"]'),
+    ).toHaveLength(0);
+    expect(
+      container.querySelectorAll('[data-testid="task-group-items"]'),
+    ).toHaveLength(0);
     expect(taskButtons(container).map((button) => button.textContent)).toEqual([
-      'Beta 1',
+      'Alpha 1',
       '未分类 1',
+      'Beta 1',
+      'Alpha 2',
     ]);
 
     chooseFilter(container, 'task-filter-status', 'completed');
-    await vi.waitFor(() =>
-      expect(
-        groupHeaders(container).map((header) => header.textContent),
-      ).toEqual(['Alpha (1)', 'Beta (1)']),
-    );
-    expect(groupHeaders(container)[0]?.getAttribute('aria-expanded')).toBe(
-      'false',
-    );
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(2));
     expect(taskButtons(container).map((button) => button.textContent)).toEqual([
+      'Alpha 1',
       'Beta 1',
     ]);
 
     container
       .querySelector<HTMLButtonElement>('[data-testid="task-filter-clear"]')
       ?.click();
-    await vi.waitFor(() => expect(groupHeaders(container)).toHaveLength(3));
-    expect(groupHeaders(container)[0]?.getAttribute('aria-expanded')).toBe(
-      'false',
-    );
+    await vi.waitFor(() => expect(taskButtons(container)).toHaveLength(4));
+    expect(taskButtons(container).map((button) => button.textContent)).toEqual([
+      'Alpha 1',
+      '未分类 1',
+      'Beta 1',
+      'Alpha 2',
+    ]);
 
     (
       window as unknown as { __taskPanelCleanup?: () => void }
     ).__taskPanelCleanup?.();
     document.body.innerHTML = '<main id="panel"></main>';
     const rebuilt = await mountPanel(api);
-    await vi.waitFor(() => expect(groupHeaders(rebuilt)).toHaveLength(3));
-    expect(groupHeaders(rebuilt)[0]?.getAttribute('aria-expanded')).toBe(
-      'true',
-    );
-    expect(taskButtons(rebuilt)).toHaveLength(4);
+    await vi.waitFor(() => expect(taskButtons(rebuilt)).toHaveLength(4));
+    expect(
+      rebuilt.querySelectorAll('[data-testid="task-group-header"]'),
+    ).toHaveLength(0);
+    expect(taskButtons(rebuilt).map((button) => button.textContent)).toEqual([
+      'Alpha 1',
+      '未分类 1',
+      'Beta 1',
+      'Alpha 2',
+    ]);
   });
 });
 
