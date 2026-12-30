@@ -42,6 +42,15 @@ interface ApiOverrides {
       }
     | { ok: false; code: string; message?: string }
   >;
+  setAutoDeleteSettings?: (
+    partial: Partial<import('../../src/shared/settings-schema.js').AppSettings>,
+  ) => Promise<
+    | {
+        ok: true;
+        value: import('../../src/shared/settings-schema.js').AppSettings;
+      }
+    | { ok: false; code: string; message?: string }
+  >;
   updateSettings?: (
     partial: Partial<import('../../src/shared/settings-schema.js').AppSettings>,
   ) => Promise<
@@ -89,6 +98,12 @@ function createApi(overrides: ApiOverrides = {}) {
     chooseTaskRoot: () => Promise<{ ok: true }>;
     repairCorrupt: () => Promise<{ ok: true }>;
     archiveFutureVersion: () => Promise<{ ok: true }>;
+    setAutoDeleteSettings: (
+      partial: Partial<AppSettings>,
+    ) => Promise<
+      | { ok: true; value: AppSettings }
+      | { ok: false; code: string; message?: string }
+    >;
     createTask: () => Promise<never>;
     createPart: () => Promise<never>;
     createParts: () => Promise<never>;
@@ -122,6 +137,9 @@ function createApi(overrides: ApiOverrides = {}) {
           browserEntries: structuredClone(defaultEntries),
           lastOpened: { entryId: null, openedAt: null },
           autoDeleteVideo: false,
+          autoDeleteSubtitles: false,
+          autoDeletePackage: false,
+          autoDeleteFinalNote: false,
           videoQualityId: 80,
           defaultSubtitleLanguage: 'auto' as const,
           proxy: '',
@@ -147,6 +165,9 @@ function createApi(overrides: ApiOverrides = {}) {
           browserEntries: structuredClone(defaultEntries),
           lastOpened: { entryId: null, openedAt: null },
           autoDeleteVideo: enabled,
+          autoDeleteSubtitles: false,
+          autoDeletePackage: false,
+          autoDeleteFinalNote: false,
           videoQualityId: 80,
           defaultSubtitleLanguage: 'auto' as const,
           proxy: '',
@@ -159,6 +180,32 @@ function createApi(overrides: ApiOverrides = {}) {
           windowBounds: null,
         },
       })),
+    setAutoDeleteSettings:
+      overrides.setAutoDeleteSettings ??
+      (async (partial: Partial<AppSettings>) => ({
+        ok: true as const,
+        value: {
+          schemaVersion: 1 as const,
+          taskRootPath: 'D:/tasks',
+          browserEntries: structuredClone(defaultEntries),
+          lastOpened: { entryId: null, openedAt: null },
+          autoDeleteVideo: false,
+          autoDeleteSubtitles: false,
+          autoDeletePackage: false,
+          autoDeleteFinalNote: false,
+          videoQualityId: 80,
+          defaultSubtitleLanguage: 'auto' as const,
+          proxy: '',
+          ffmpegPath: '',
+          bili23Command: '',
+          stageTimeoutMs: undefined,
+          customUserAgent: '',
+          persistUiState: true,
+          sidebarCollapsed: false,
+          windowBounds: null,
+          ...partial,
+        },
+      })),
     updateSettings:
       overrides.updateSettings ??
       (async (partial: Partial<AppSettings>) => ({
@@ -169,6 +216,9 @@ function createApi(overrides: ApiOverrides = {}) {
           browserEntries: structuredClone(defaultEntries),
           lastOpened: { entryId: null, openedAt: null },
           autoDeleteVideo: false,
+          autoDeleteSubtitles: false,
+          autoDeletePackage: false,
+          autoDeleteFinalNote: false,
           videoQualityId: 80,
           defaultSubtitleLanguage: 'auto' as const,
           proxy: '',

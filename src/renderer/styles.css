@@ -529,6 +529,21 @@ ul {
   min-width: 280px;
 }
 
+.settings-task-root-path {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 320px;
+}
+
+.settings-field-controls select[multiple] {
+  min-width: 280px;
+  max-height: 160px;
+}
+
 .settings-default-hint,
 .settings-helper-hint {
   color: var(--color-text-muted);
@@ -550,6 +565,12 @@ ul {
 .settings-switch-description {
   color: var(--color-text-secondary);
   font-size: 12px;
+}
+
+.settings-switch-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .settings-switch-field .settings-default-hint {

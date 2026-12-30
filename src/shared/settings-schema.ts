@@ -13,6 +13,9 @@ export interface AppSettings {
     openedAt: string | null;
   };
   autoDeleteVideo: boolean;
+  autoDeleteSubtitles: boolean;
+  autoDeletePackage: boolean;
+  autoDeleteFinalNote: boolean;
   videoQualityId: number;
   defaultSubtitleLanguage: 'auto' | 'zh' | 'en' | 'ja' | 'ko';
   proxy: string;

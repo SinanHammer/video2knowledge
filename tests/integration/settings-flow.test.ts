@@ -114,6 +114,9 @@ describe('settings enhancement integration flows', () => {
       ],
       lastOpened: { entryId: null, openedAt: null },
       autoDeleteVideo: true,
+      autoDeleteSubtitles: false,
+      autoDeletePackage: false,
+      autoDeleteFinalNote: false,
     };
     await writeFile(settingsPath, JSON.stringify(legacy), 'utf8');
 
@@ -124,6 +127,9 @@ describe('settings enhancement integration flows', () => {
     }
     expect(loaded.value).toEqual({
       ...legacy,
+      autoDeleteSubtitles: false,
+      autoDeletePackage: false,
+      autoDeleteFinalNote: false,
       videoQualityId: 80,
       defaultSubtitleLanguage: 'auto',
       proxy: '',
@@ -299,6 +305,8 @@ describe('settings enhancement integration flows', () => {
         archiveFutureVersion: async () => ({ ok: true }),
         setAutoDeleteVideo: async (enabled) =>
           store.setAutoDeleteVideo(enabled),
+        setAutoDeleteSettings: async (partial) =>
+          store.setAutoDeleteSettings(partial),
         updateSettings,
       },
       async () => undefined,

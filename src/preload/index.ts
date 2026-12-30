@@ -28,6 +28,8 @@ export function createPreloadApi(ipc: IpcRendererLike) {
     archiveFutureVersion: () => ipc.invoke('settings:archiveFutureVersion'),
     setAutoDeleteVideo: (enabled: boolean) =>
       ipc.invoke('settings:setAutoDeleteVideo', enabled),
+    setAutoDeleteSettings: (partial: Record<string, unknown>) =>
+      ipc.invoke('settings:setAutoDeleteSettings', partial),
     updateSettings: (partial: Record<string, unknown>) =>
       ipc.invoke('settings:update', partial),
     createTask: (source: string) => ipc.invoke('tasks:create', source),

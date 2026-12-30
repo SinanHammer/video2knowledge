@@ -14,6 +14,17 @@ export interface SettingsApi {
     | { ok: true; value: AppSettings }
     | { ok: false; code: string; message?: string }
   >;
+  setAutoDeleteSettings(
+    partial: Partial<{
+      autoDeleteVideo: boolean;
+      autoDeleteSubtitles: boolean;
+      autoDeletePackage: boolean;
+      autoDeleteFinalNote: boolean;
+    }>,
+  ): Promise<
+    | { ok: true; value: AppSettings }
+    | { ok: false; code: string; message?: string }
+  >;
   updateSettings(
     partial: Partial<AppSettings>,
   ): Promise<
@@ -363,6 +374,42 @@ export function renderFullPanel(
   }
 
   function renderGeneralPage(): void {
+    // Task root path field at the top
+    const rootPathText = document.createElement('span');
+    rootPathText.className = 'settings-task-root-path';
+    rootPathText.textContent = current.taskRootPath || '（未设置）';
+    const chooseRootButton = document.createElement('button');
+    chooseRootButton.type = 'button';
+    chooseRootButton.dataset.testid = 'settings-choose-task-root';
+    chooseRootButton.textContent = '选择';
+    chooseRootButton.addEventListener('click', () => {
+      void api.chooseTaskRoot().then((result) => {
+        if (!result.ok) {
+          setStatus(result.code ?? '操作未完成');
+          return;
+        }
+        // Refresh settings to get updated task root
+        void api.getSettings().then((loadResult) => {
+          if (loadResult.ok) {
+            current = loadResult.value;
+            rootPathText.textContent = current.taskRootPath || '（未设置）';
+            setStatus('已保存');
+          }
+          void onReady();
+        });
+      });
+    });
+    const rootControl = document.createElement('div');
+    rootControl.className = 'settings-field-controls';
+    rootControl.append(rootPathText, chooseRootButton);
+    const rootRow = document.createElement('div');
+    rootRow.className = 'settings-field';
+    const rootLabel = document.createElement('label');
+    rootLabel.className = 'settings-field-label';
+    rootLabel.textContent = '任务根目录';
+    rootRow.append(rootLabel, rootControl);
+    body.append(rootRow);
+
     const qualitySelect = document.createElement('select');
     qualitySelect.dataset.testid = 'settings-video-quality';
     for (const { value, label } of VIDEO_QUALITIES) {
@@ -409,18 +456,47 @@ export function renderFullPanel(
       ),
     );
 
-    const autoDelete = switchRow(
-      'settings-auto-delete-video',
-      '处理完成后自动删除视频',
-      '开启后，任务通过结果校验时会自动删除当前视频；字幕、任务包和最终笔记会保留。',
-      '关闭',
-    );
-    autoDelete.input.checked = current.autoDeleteVideo;
-    autoDelete.input.addEventListener('change', () => {
-      const enabled = autoDelete.input.checked;
-      void api.setAutoDeleteVideo(enabled).then((result) => {
+    const autoDeleteSelect = document.createElement('select');
+    autoDeleteSelect.multiple = true;
+    autoDeleteSelect.dataset.testid = 'settings-auto-delete-types';
+    autoDeleteSelect.title = '勾选要自动删除的产物类型';
+    const autoDeleteOptions: Array<{
+      value: keyof Pick<
+        AppSettings,
+        | 'autoDeleteVideo'
+        | 'autoDeleteSubtitles'
+        | 'autoDeletePackage'
+        | 'autoDeleteFinalNote'
+      >;
+      label: string;
+    }> = [
+      { value: 'autoDeleteVideo', label: '视频' },
+      { value: 'autoDeleteSubtitles', label: '字幕' },
+      { value: 'autoDeletePackage', label: '任务包' },
+      { value: 'autoDeleteFinalNote', label: '最终笔记' },
+    ];
+    for (const { value, label } of autoDeleteOptions) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      option.selected = current[value];
+      autoDeleteSelect.append(option);
+    }
+    autoDeleteSelect.addEventListener('change', () => {
+      const selected = new Set(
+        Array.from(autoDeleteSelect.selectedOptions).map((o) => o.value),
+      );
+      const partial: Partial<{
+        autoDeleteVideo: boolean;
+        autoDeleteSubtitles: boolean;
+        autoDeletePackage: boolean;
+        autoDeleteFinalNote: boolean;
+      }> = {};
+      for (const { value } of autoDeleteOptions) {
+        partial[value] = selected.has(value);
+      }
+      void api.setAutoDeleteSettings(partial).then((result) => {
         if (!result.ok) {
-          autoDelete.input.checked = current.autoDeleteVideo;
           setStatus(
             `${result.code}${result.message ? `: ${result.message}` : ''}`,
           );
@@ -431,7 +507,14 @@ export function renderFullPanel(
         void onReady();
       });
     });
-    body.append(autoDelete.row);
+    body.append(
+      fieldRow(
+        '处理完成后自动删除',
+        autoDeleteSelect,
+        '无（全部保留）',
+        '勾选要自动删除的产物类型；任务通过结果校验时对应产物将被删除。',
+      ),
+    );
   }
 
   function renderAdvancedPage(): void {

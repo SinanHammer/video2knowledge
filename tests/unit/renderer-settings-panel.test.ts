@@ -13,6 +13,9 @@ function makeSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     browserEntries: [],
     lastOpened: { entryId: null, openedAt: null },
     autoDeleteVideo: false,
+    autoDeleteSubtitles: false,
+    autoDeletePackage: false,
+    autoDeleteFinalNote: false,
     videoQualityId: 80,
     defaultSubtitleLanguage: 'auto',
     proxy: '',
@@ -37,6 +40,10 @@ function makeApi(initial: AppSettings) {
     }),
     setAutoDeleteVideo: vi.fn(async (enabled: boolean) => {
       current = { ...current, autoDeleteVideo: enabled };
+      return { ok: true as const, value: current };
+    }),
+    setAutoDeleteSettings: vi.fn(async (partial: Partial<AppSettings>) => {
+      current = { ...current, ...partial };
       return { ok: true as const, value: current };
     }),
     chooseTaskRoot: vi.fn(async () => ({ ok: true })),
@@ -114,13 +121,22 @@ describe('settings panel: three-page form', () => {
       defaultSubtitleLanguage: 'zh',
     });
 
-    const autoDelete = query<HTMLInputElement>(
+    const autoDelete = query<HTMLSelectElement>(
       root,
-      'settings-auto-delete-video',
+      'settings-auto-delete-types',
     );
-    autoDelete.checked = true;
+    // Select "视频" option
+    const videoOption = Array.from(autoDelete.options).find(
+      (o) => o.value === 'autoDeleteVideo',
+    )!;
+    videoOption.selected = true;
     autoDelete.dispatchEvent(new Event('change'));
-    expect(api.setAutoDeleteVideo).toHaveBeenCalledWith(true);
+    expect(api.setAutoDeleteSettings).toHaveBeenCalledWith({
+      autoDeleteVideo: true,
+      autoDeleteSubtitles: false,
+      autoDeletePackage: false,
+      autoDeleteFinalNote: false,
+    });
     expect(api.updateSettings).not.toHaveBeenCalledWith({
       autoDeleteVideo: true,
     });

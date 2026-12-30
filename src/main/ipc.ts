@@ -174,6 +174,51 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
       }),
   );
 
+  dependencies.ipcMain.handle(
+    'settings:setAutoDeleteSettings',
+    (event, partial: unknown) =>
+      trusted(event, async () => {
+        if (!partial || typeof partial !== 'object') {
+          return {
+            ok: false,
+            code: 'INVALID_SETTING_VALUE',
+            message: '自动删除设置参数必须是对象。',
+          };
+        }
+        const record = partial as Record<string, unknown>;
+        const allowedKeys = [
+          'autoDeleteVideo',
+          'autoDeleteSubtitles',
+          'autoDeletePackage',
+          'autoDeleteFinalNote',
+        ];
+        for (const key of Object.keys(record)) {
+          if (!allowedKeys.includes(key)) {
+            return {
+              ok: false,
+              code: 'INVALID_SETTING_VALUE',
+              message: `不支持的自动删除字段: ${key}`,
+            };
+          }
+          if (typeof record[key] !== 'boolean') {
+            return {
+              ok: false,
+              code: 'INVALID_SETTING_VALUE',
+              message: '自动删除设置取值无效。',
+            };
+          }
+        }
+        return dependencies.settingsStore.setAutoDeleteSettings(
+          record as Partial<{
+            autoDeleteVideo: boolean;
+            autoDeleteSubtitles: boolean;
+            autoDeletePackage: boolean;
+            autoDeleteFinalNote: boolean;
+          }>,
+        );
+      }),
+  );
+
   dependencies.ipcMain.handle('settings:update', (event, partial: unknown) =>
     trusted(event, async () => {
       if (!partial || typeof partial !== 'object') {

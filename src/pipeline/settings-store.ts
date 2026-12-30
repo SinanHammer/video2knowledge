@@ -156,6 +156,9 @@ function normalizeSettings(raw: Record<string, unknown>): AppSettings {
     browserEntries,
     lastOpened,
     autoDeleteVideo,
+    autoDeleteSubtitles,
+    autoDeletePackage,
+    autoDeleteFinalNote,
     videoQualityId,
     defaultSubtitleLanguage,
     proxy,
@@ -221,6 +224,12 @@ function normalizeSettings(raw: Record<string, unknown>): AppSettings {
     },
     autoDeleteVideo:
       typeof autoDeleteVideo === 'boolean' ? autoDeleteVideo : false,
+    autoDeleteSubtitles:
+      typeof autoDeleteSubtitles === 'boolean' ? autoDeleteSubtitles : false,
+    autoDeletePackage:
+      typeof autoDeletePackage === 'boolean' ? autoDeletePackage : false,
+    autoDeleteFinalNote:
+      typeof autoDeleteFinalNote === 'boolean' ? autoDeleteFinalNote : false,
     videoQualityId: parsedVideoQualityId,
     defaultSubtitleLanguage: parsedDefaultSubtitleLanguage,
     proxy: parsedProxy,
@@ -439,6 +448,9 @@ export class SettingsStore {
         openedAt: existing?.lastOpened.openedAt ?? null,
       },
       autoDeleteVideo: existing?.autoDeleteVideo ?? false,
+      autoDeleteSubtitles: existing?.autoDeleteSubtitles ?? false,
+      autoDeletePackage: existing?.autoDeletePackage ?? false,
+      autoDeleteFinalNote: existing?.autoDeleteFinalNote ?? false,
       videoQualityId: existing?.videoQualityId ?? 80,
       defaultSubtitleLanguage: existing?.defaultSubtitleLanguage ?? 'auto',
       proxy: existing?.proxy ?? '',
@@ -649,18 +661,21 @@ export class SettingsStore {
           };
         }
       }
-      // taskRootPath, browserEntries, lastOpened, autoDeleteVideo are validated by their dedicated methods
+      // taskRootPath, browserEntries, lastOpened, autoDelete* are validated by their dedicated methods
       if (
         partial.taskRootPath !== undefined ||
         partial.browserEntries !== undefined ||
         partial.lastOpened !== undefined ||
-        partial.autoDeleteVideo !== undefined
+        partial.autoDeleteVideo !== undefined ||
+        partial.autoDeleteSubtitles !== undefined ||
+        partial.autoDeletePackage !== undefined ||
+        partial.autoDeleteFinalNote !== undefined
       ) {
         return {
           ok: false,
           code: 'INVALID_SETTING_VALUE',
           message:
-            'Use dedicated methods for taskRootPath, browserEntries, lastOpened, autoDeleteVideo',
+            'Use dedicated methods for taskRootPath, browserEntries, lastOpened, autoDelete*',
         };
       }
 
@@ -779,6 +794,74 @@ export class SettingsStore {
       browserEntries: sanitizeBrowserEntries(readable.settings.browserEntries),
       lastOpened: { ...readable.settings.lastOpened },
       autoDeleteVideo: enabled,
+    };
+    await writeAtomic(this.settingsPath, settings);
+    return { ok: true, value: settings };
+  }
+
+  async setAutoDeleteSettings(
+    partial: Partial<{
+      autoDeleteVideo: boolean;
+      autoDeleteSubtitles: boolean;
+      autoDeletePackage: boolean;
+      autoDeleteFinalNote: boolean;
+    }>,
+  ): Promise<SettingsSaveResult> {
+    const readable = await this.readWritableSettings();
+    if (!readable.ok) {
+      return { ok: false, code: readable.code, message: readable.message };
+    }
+
+    // Validate each provided field is boolean
+    const keys: Array<
+      | 'autoDeleteVideo'
+      | 'autoDeleteSubtitles'
+      | 'autoDeletePackage'
+      | 'autoDeleteFinalNote'
+    > = [
+      'autoDeleteVideo',
+      'autoDeleteSubtitles',
+      'autoDeletePackage',
+      'autoDeleteFinalNote',
+    ];
+    for (const key of keys) {
+      if (key in partial && typeof partial[key] !== 'boolean') {
+        return {
+          ok: false,
+          code: 'INVALID_SETTING_VALUE',
+          message: '自动删除设置取值无效。',
+        };
+      }
+    }
+
+    // Skip if no change
+    let changed = false;
+    for (const key of keys) {
+      if (key in partial && readable.settings[key] !== partial[key]) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) {
+      return { ok: true, value: readable.settings };
+    }
+
+    const settings: AppSettings = {
+      ...readable.settings,
+      browserEntries: sanitizeBrowserEntries(readable.settings.browserEntries),
+      lastOpened: { ...readable.settings.lastOpened },
+      ...(partial.autoDeleteVideo !== undefined && {
+        autoDeleteVideo: partial.autoDeleteVideo,
+      }),
+      ...(partial.autoDeleteSubtitles !== undefined && {
+        autoDeleteSubtitles: partial.autoDeleteSubtitles,
+      }),
+      ...(partial.autoDeletePackage !== undefined && {
+        autoDeletePackage: partial.autoDeletePackage,
+      }),
+      ...(partial.autoDeleteFinalNote !== undefined && {
+        autoDeleteFinalNote: partial.autoDeleteFinalNote,
+      }),
     };
     await writeAtomic(this.settingsPath, settings);
     return { ok: true, value: settings };

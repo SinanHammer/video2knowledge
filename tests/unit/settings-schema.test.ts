@@ -12,6 +12,9 @@ describe('AppSettings interface', () => {
       ],
       lastOpened: { entryId: null, openedAt: null },
       autoDeleteVideo: false,
+      autoDeleteSubtitles: false,
+      autoDeletePackage: false,
+      autoDeleteFinalNote: false,
       videoQualityId: 80,
       defaultSubtitleLanguage: 'auto',
       proxy: '',
@@ -28,6 +31,9 @@ describe('AppSettings interface', () => {
     expect(typeof settings.taskRootPath).toBe('string');
     expect(Array.isArray(settings.browserEntries)).toBe(true);
     expect(typeof settings.autoDeleteVideo).toBe('boolean');
+    expect(typeof settings.autoDeleteSubtitles).toBe('boolean');
+    expect(typeof settings.autoDeletePackage).toBe('boolean');
+    expect(typeof settings.autoDeleteFinalNote).toBe('boolean');
     expect(typeof settings.videoQualityId).toBe('number');
     expect(['auto', 'zh', 'en', 'ja', 'ko']).toContain(
       settings.defaultSubtitleLanguage,
@@ -56,6 +62,9 @@ describe('AppSettings interface', () => {
       browserEntries: [],
       lastOpened: { entryId: null, openedAt: null },
       autoDeleteVideo: false,
+      autoDeleteSubtitles: false,
+      autoDeletePackage: false,
+      autoDeleteFinalNote: false,
       videoQualityId: 80,
       defaultSubtitleLanguage: 'auto',
       proxy: '',
