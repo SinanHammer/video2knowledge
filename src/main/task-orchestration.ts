@@ -715,16 +715,38 @@ export class TaskOrchestration {
     }
   }
 
-  private async isAutoDeleteVideoEnabled(): Promise<boolean> {
+  private async isAutoDeleteFieldEnabled(
+    field:
+      | 'autoDeleteVideo'
+      | 'autoDeleteSubtitles'
+      | 'autoDeletePackage'
+      | 'autoDeleteFinalNote',
+  ): Promise<boolean> {
     if (!this.deps.loadSettings) {
       return false;
     }
     try {
       const load = await this.deps.loadSettings();
-      return load.ok && load.value.autoDeleteVideo === true;
+      return load.ok && load.value[field] === true;
     } catch {
       return false;
     }
+  }
+
+  private async isAutoDeleteVideoEnabled(): Promise<boolean> {
+    return this.isAutoDeleteFieldEnabled('autoDeleteVideo');
+  }
+
+  private async isAutoDeleteSubtitlesEnabled(): Promise<boolean> {
+    return this.isAutoDeleteFieldEnabled('autoDeleteSubtitles');
+  }
+
+  private async isAutoDeletePackageEnabled(): Promise<boolean> {
+    return this.isAutoDeleteFieldEnabled('autoDeletePackage');
+  }
+
+  private async isAutoDeleteFinalNoteEnabled(): Promise<boolean> {
+    return this.isAutoDeleteFieldEnabled('autoDeleteFinalNote');
   }
 
   private async acquireStageLock(
@@ -955,6 +977,148 @@ export class TaskOrchestration {
         artifact.path === resolved.videoPath &&
         artifact.lifecycle === 'current'
       ) {
+        artifact.lifecycle = 'deleted';
+      }
+    }
+    task.updatedAt = nowIso();
+    return 'deleted';
+  }
+
+  /**
+   * Resolves a task-relative path to an absolute path inside the task
+   * directory. Returns null on traversal attempts ('..') or escapes outside
+   * the task directory.
+   */
+  private resolveTaskRelativeFile(
+    taskDir: string,
+    relativePath: string,
+  ): string | null {
+    if (relativePath === '' || relativePath.split('/').includes('..')) {
+      return null;
+    }
+    const absolute = path.join(taskDir, ...relativePath.split('/'));
+    const resolvedDir = path.resolve(taskDir);
+    const resolvedFile = path.resolve(absolute);
+    if (!resolvedFile.startsWith(resolvedDir + path.sep)) {
+      return null;
+    }
+    return absolute;
+  }
+
+  /**
+   * Deletes the current attempt's subtitle file and updates the task record
+   * in memory. Mirrors removeCurrentAttemptVideo: best-effort, does NOT call
+   * updateTask.
+   */
+  private async removeCurrentAttemptSubtitles(
+    task: TaskRecord,
+    taskDir: string,
+  ): Promise<'deleted' | 'invalid' | 'failed'> {
+    const candidates = new Set<string>();
+    if (typeof task.paths.subtitle === 'string' && task.paths.subtitle !== '') {
+      candidates.add(task.paths.subtitle);
+    }
+    for (const artifact of task.artifacts) {
+      if (artifact.kind === 'subtitle' && artifact.lifecycle === 'current') {
+        candidates.add(artifact.path);
+      }
+    }
+    if (candidates.size === 0) {
+      return 'invalid';
+    }
+    try {
+      for (const relative of candidates) {
+        const absolute = this.resolveTaskRelativeFile(taskDir, relative);
+        if (absolute) {
+          await fs.rm(absolute, { force: true });
+        }
+      }
+    } catch {
+      return 'failed';
+    }
+    task.paths.subtitle = null;
+    task.subtitle = {
+      path: null,
+      language: null,
+      subtitleType: null,
+      cueCount: 0,
+      coveredSeconds: 0,
+    };
+    for (const artifact of task.artifacts) {
+      if (artifact.kind === 'subtitle' && artifact.lifecycle === 'current') {
+        artifact.lifecycle = 'deleted';
+      }
+    }
+    task.updatedAt = nowIso();
+    return 'deleted';
+  }
+
+  /**
+   * Deletes the current task's package directory and updates the task record
+   * in memory. Mirrors removeCurrentAttemptVideo: best-effort, does NOT call
+   * updateTask.
+   */
+  private async removeCurrentAttemptPackage(
+    task: TaskRecord,
+    taskDir: string,
+  ): Promise<'deleted' | 'invalid' | 'failed'> {
+    const packagePath =
+      typeof task.paths.package === 'string' && task.paths.package !== ''
+        ? task.paths.package
+        : 'package';
+    if (packagePath !== 'package' && !packagePath.startsWith('package/')) {
+      return 'invalid';
+    }
+    const absolute = this.resolveTaskRelativeFile(taskDir, packagePath);
+    if (!absolute) {
+      return 'invalid';
+    }
+    try {
+      await fs.rm(absolute, { force: true, recursive: true });
+    } catch {
+      return 'failed';
+    }
+    task.paths.package = null;
+    task.package = {
+      revision: task.package.revision,
+      evidenceSha256: null,
+      generatedAt: null,
+    };
+    for (const artifact of task.artifacts) {
+      if (artifact.kind === 'package' && artifact.lifecycle === 'current') {
+        artifact.lifecycle = 'deleted';
+      }
+    }
+    task.updatedAt = nowIso();
+    return 'deleted';
+  }
+
+  /**
+   * Deletes the task's auto-generated final note (notes/final.md) and updates
+   * the task record in memory. The user draft (result/user-result.md) is never
+   * touched. Mirrors removeCurrentAttemptVideo: best-effort, does NOT call
+   * updateTask.
+   */
+  private async removeCurrentAttemptFinalNote(
+    task: TaskRecord,
+    taskDir: string,
+  ): Promise<'deleted' | 'invalid' | 'failed'> {
+    const notePath = task.paths.finalNote;
+    if (typeof notePath !== 'string' || notePath === '') {
+      return 'invalid';
+    }
+    const absolute = this.resolveTaskRelativeFile(taskDir, notePath);
+    if (!absolute) {
+      return 'invalid';
+    }
+    try {
+      await fs.rm(absolute, { force: true });
+    } catch {
+      return 'failed';
+    }
+    task.paths.finalNote = null;
+    for (const artifact of task.artifacts) {
+      if (artifact.kind === 'final-note' && artifact.lifecycle === 'current') {
         artifact.lifecycle = 'deleted';
       }
     }
@@ -2443,10 +2607,21 @@ export class TaskOrchestration {
       }
       task.updatedAt = nowIso();
 
-      // Auto-delete video if enabled in settings
-      if (outcome.valid && (await this.isAutoDeleteVideoEnabled())) {
-        const _result = await this.removeCurrentAttemptVideo(task, taskDir);
-        // If deletion failed or path invalid, continue without deletion (video retained)
+      // Auto-delete enabled product types when validation succeeds. Each
+      // removal is best-effort: a failed deletion keeps the product on disk.
+      if (outcome.valid) {
+        if (await this.isAutoDeleteVideoEnabled()) {
+          await this.removeCurrentAttemptVideo(task, taskDir);
+        }
+        if (await this.isAutoDeleteSubtitlesEnabled()) {
+          await this.removeCurrentAttemptSubtitles(task, taskDir);
+        }
+        if (await this.isAutoDeletePackageEnabled()) {
+          await this.removeCurrentAttemptPackage(task, taskDir);
+        }
+        if (await this.isAutoDeleteFinalNoteEnabled()) {
+          await this.removeCurrentAttemptFinalNote(task, taskDir);
+        }
       }
 
       try {

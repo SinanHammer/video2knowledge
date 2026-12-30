@@ -907,4 +907,137 @@ describe('result validation orchestration flow', () => {
     release();
     await first;
   });
+
+  it('auto-deletes each product type enabled in settings when validation succeeds', async () => {
+    const { taskId, taskDir } = await seedReadyTask();
+    const before = (await tasks.getTask(taskId))!;
+    const videoAbs = path.join(
+      taskDir,
+      ...(before.paths.video ?? '').split('/'),
+    );
+    const subtitleAbs = path.join(
+      taskDir,
+      ...(before.paths.subtitle ?? '').split('/'),
+    );
+    const packageDir = path.join(taskDir, 'package');
+    expect(fsSync.existsSync(videoAbs)).toBe(true);
+    expect(fsSync.existsSync(subtitleAbs)).toBe(true);
+    expect(fsSync.existsSync(packageDir)).toBe(true);
+
+    const settings = new SettingsStore(
+      path.join(directory, 'settings-autodelete-all.json'),
+    );
+    await settings.saveTaskRoot(taskRoot);
+    await settings.setAutoDeleteSettings({
+      autoDeleteVideo: true,
+      autoDeleteSubtitles: true,
+      autoDeletePackage: true,
+      autoDeleteFinalNote: true,
+    });
+    const autoOrchestration = new TaskOrchestration({
+      taskStore: tasks,
+      runJob: async () => {
+        throw new Error('no worker job expected during validation');
+      },
+      loadSettings: () => settings.load(),
+    });
+
+    const validMarkdown = '# 自动删除\n[T01-000001] 00:00:00';
+    const success = await autoOrchestration.validateAndComplete(
+      taskId,
+      validMarkdown,
+    );
+    expect(success).toMatchObject({ ok: true, validation: { valid: true } });
+
+    expect(fsSync.existsSync(videoAbs)).toBe(false);
+    expect(fsSync.existsSync(subtitleAbs)).toBe(false);
+    expect(fsSync.existsSync(packageDir)).toBe(false);
+    expect(fsSync.existsSync(path.join(taskDir, 'notes', 'final.md'))).toBe(
+      false,
+    );
+
+    const after = (await tasks.getTask(taskId))!;
+    expect(after.paths.video).toBeNull();
+    expect(after.paths.subtitle).toBeNull();
+    expect(after.paths.package).toBeNull();
+    expect(after.paths.finalNote).toBeNull();
+    expect(after.subtitle.path).toBeNull();
+    for (const kind of ['video', 'subtitle', 'package', 'final-note']) {
+      expect(
+        after.artifacts.some(
+          (entry) => entry.kind === kind && entry.lifecycle === 'current',
+        ),
+      ).toBe(false);
+    }
+    // user draft is not an auto-delete target and survives completion
+    expect(
+      await fs.readFile(path.join(taskDir, 'result', 'user-result.md'), 'utf8'),
+    ).toBe(validMarkdown);
+  });
+
+  it('keeps product types whose auto-delete switches stay disabled', async () => {
+    const { taskId, taskDir } = await seedReadyTask();
+    const before = (await tasks.getTask(taskId))!;
+    const videoAbs = path.join(
+      taskDir,
+      ...(before.paths.video ?? '').split('/'),
+    );
+    const subtitleAbs = path.join(
+      taskDir,
+      ...(before.paths.subtitle ?? '').split('/'),
+    );
+    const packageDir = path.join(taskDir, 'package');
+
+    const settings = new SettingsStore(
+      path.join(directory, 'settings-autodelete-video-only.json'),
+    );
+    await settings.saveTaskRoot(taskRoot);
+    await settings.setAutoDeleteSettings({ autoDeleteVideo: true });
+    const autoOrchestration = new TaskOrchestration({
+      taskStore: tasks,
+      runJob: async () => {
+        throw new Error('no worker job expected during validation');
+      },
+      loadSettings: () => settings.load(),
+    });
+
+    const success = await autoOrchestration.validateAndComplete(
+      taskId,
+      '# 只删视频\n[T01-000001] 00:00:00',
+    );
+    expect(success).toMatchObject({ ok: true, validation: { valid: true } });
+
+    expect(fsSync.existsSync(videoAbs)).toBe(false);
+    expect(fsSync.existsSync(subtitleAbs)).toBe(true);
+    expect(fsSync.existsSync(packageDir)).toBe(true);
+    expect(fsSync.existsSync(path.join(taskDir, 'notes', 'final.md'))).toBe(
+      true,
+    );
+
+    const after = (await tasks.getTask(taskId))!;
+    expect(after.paths.video).toBeNull();
+    expect(after.paths.subtitle).toBe(before.paths.subtitle);
+    expect(after.paths.package).toBe('package');
+    expect(after.paths.finalNote).toBe('notes/final.md');
+    expect(
+      after.artifacts.some(
+        (entry) => entry.kind === 'video' && entry.lifecycle === 'deleted',
+      ),
+    ).toBe(true);
+    expect(
+      after.artifacts.some(
+        (entry) => entry.kind === 'subtitle' && entry.lifecycle === 'current',
+      ),
+    ).toBe(true);
+    expect(
+      after.artifacts.some(
+        (entry) => entry.kind === 'package' && entry.lifecycle === 'current',
+      ),
+    ).toBe(true);
+    expect(
+      after.artifacts.some(
+        (entry) => entry.kind === 'final-note' && entry.lifecycle === 'current',
+      ),
+    ).toBe(true);
+  });
 });
