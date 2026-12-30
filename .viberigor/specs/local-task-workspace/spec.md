@@ -308,8 +308,8 @@ After a newly created task's `link` stage succeeds, the application SHALL enqueu
 - **WHEN** the user clicks「重试」or「刷新信息」
 - **THEN** a new refresh starts, the missing area returns to the loading state, and a later successful response renders the list or hides the area
 
-### Requirement: Task list supports local search, filters, and category grouping
-The application SHALL filter the loaded task list locally by a case-insensitive search over title, custom display name, BV identifier, uploader, tags, and category names, and SHALL combine it with main-category, sub-category, and aggregate status filters. Matching tasks SHALL be grouped by main category with uncategorized tasks last, each group header SHALL show the category name and visible task count with collapsible state defaulting to expanded, and clearing all conditions SHALL restore every task while preserving `createdAt` descending order within groups.
+### Requirement: Task list supports local search, filters, and flat display
+The application SHALL filter the loaded task list locally by a case-insensitive search over title, custom display name, BV identifier, uploader, tags, and category names, and SHALL combine it with main-category, sub-category, and aggregate status filters. Matching tasks SHALL be displayed as a single flat list in `createdAt` descending order with no main-category grouping or collapsible group headers; clearing all conditions SHALL restore every task in the same order.
 
 #### Scenario: Search matches metadata fields case-insensitively
 - **GIVEN** loaded tasks with titles, display names, uploaders, tags, and category names
@@ -323,16 +323,16 @@ The application SHALL filter the loaded task list locally by a case-insensitive 
 - **THEN** only tasks matching all three conditions and the search query are shown
 - **AND** choosing a main category updates the available sub-category options
 
-#### Scenario: Tasks are grouped and groups collapse
+#### Scenario: Tasks are displayed flat without grouping
 - **GIVEN** tasks with known main categories and tasks without metadata
 - **WHEN** the list renders
-- **THEN** tasks are grouped by main category with `未分类` last, each group header shows its name and visible count, and tasks inside each group remain in `createdAt` descending order
-- **AND** clicking a group header collapses or expands that group, with groups expanded by default and the state kept only for the current panel session
+- **THEN** all matching tasks are rendered directly in the task list in `createdAt` descending order
+- **AND** no category group headers or collapsible group containers exist
 
 #### Scenario: Clearing filters restores all tasks
 - **GIVEN** active search text and category/status filters
 - **WHEN** the user clears all conditions
-- **THEN** all loaded tasks are shown again with no filter applied
+- **THEN** all loaded tasks are shown again in `createdAt` descending order with no filter applied
 
 ### Requirement: Task detail shows task name and metadata card
 The task detail SHALL display the complete effective task name and, when non-empty `source.videoTitle` differs from the task title, a parent video title line; legacy tasks missing `source.videoTitle` SHALL show no extra line. Before the seven-stage flow it SHALL show a metadata card showing main category, sub-category when known, tags, uploader, publication time, duration, view/like/danmaku stats, and description; missing fields MUST use explicit placeholders and a description longer than 160 Unicode code points SHALL be truncated with an expand/collapse toggle. A metadata failure hint SHALL be shown alongside any cached fields, and the seven-stage display and existing detail actions MUST remain. For a multi-part video, the card SHALL also contain the part list section with its loading and failure states. For a video whose cached collection has more than one episode, the card SHALL also contain the collection section with its loading and failure states; rendering either section MUST keep the existing metadata fields, placeholders, description toggle, failure hint, seven-stage display and detail actions.
