@@ -1925,3 +1925,16 @@
 - 待办（沿用执行段 43 遗留，未选）：推送/PR/发布本地提交（`d6e22ee`/`6a15335`/`8eae2bf`/`a0bb737`/`d74fadf`/`696e174`）；范围外 `I-003`；存量审查 #3；desktop-window QA。
 - 关闭执行段 44。
 
+## 执行段 45
+
+- 类型：缺陷修复（L1，`BV1gYSszhExp` 在应用内下载时 B 站 CDN 对全部候选 URL 返回 HTTP 403）。
+- 需求目录：无（L1 不建需求目录）。
+- 任务等级：L1（C1/R1）。
+- 起点：`3b89ec3`（执行段 44 状态记录提交）。
+- 根因（探针对照已实锤）：B 站 CDN WAF（`server: openresty`）对**空/缺失的 User-Agent** 一律 403。同一新鲜 CDN URL 四组对照：`User-Agent: `（空值）403、不发 UA 403、bili23 Edge UA 200（241,291,654 字节）、Chrome UA 200；直连与 Clash 7897 代理均 200，排除出口 IP/代理/签名 URL 过期因素。应用侧触发链：`settings.json` 中 `customUserAgent: ""`（空字符串，非 nullish）→ `task-orchestration.ts:3132` / `stage-worker.ts:655-656` 透传 → `bili-material-client.ts` 原 UA 解析 `this.customUserAgent ?? (config.user_agent 非空 ? ... : DEFAULT)` 中 `"" ?? ...` 取到空串，config 的 `user_agent`（bili23 Edge UA）与 `DEFAULT_USER_AGENT` 分支永远不可达 → API 阶段（nav/view/playurl）不校验空 UA 照常 code 0，一到 CDN 流下载即 403。
+- 修复：`src/external/bili-material-client.ts` `downloadEpisode` 的 UA 解析改为三段非空判定——`customUserAgent` 为非空字符串才使用，否则回退 config `user_agent`（非空），再否则 `DEFAULT_USER_AGENT`（与既有 config 分支同风格，`typeof` + `length > 0` 守卫）。构造器默认 `getJson` 的 UA 注入（原 436-438 行）本就 truthy 守卫，无需改。
+- 测试：`tests/unit/bili-material-client.test.ts` 新增回归用例「falls back to the config user_agent when customUserAgent is an empty string」（先红后绿：修复前断言 `User-Agent` 期望 `test-agent` 实得 `''`），断言全部 API 调用与全部媒体下载调用的 `User-Agent` 均为 `test-agent`。
+- 验证汇总：全量 `npm test` 58 文件 935 通过/3 跳过/0 失败（31.50s，含新增 1 条）；`npm run lint` 退出 0；`npm run typecheck` 退出 0。
+- 临时诊断脚本 `C:\Users\ThinkPad\AppData\Local\Temp\opencode\bili-ua-probe.mjs`、`bili-repro.mjs` 位于会话临时目录，不在仓库内，无需清理仓库文件。
+- 待办（沿用执行段 44 遗留，未选）：推送/PR/发布本地提交（`d6e22ee`/`6a15335`/`8eae2bf`/`a0bb737`/`d74fadf`/`696e174`/`3b89ec3` 及本次修复提交）；范围外 `I-003`；存量审查 #3；desktop-window QA。
+
