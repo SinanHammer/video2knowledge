@@ -1800,3 +1800,35 @@
   - `npx vitest run tests/unit/browser-workspace.test.ts tests/unit/window-security.test.ts`：2 文件 48 项通过。
   - `npm run lint` 与 `npm run typecheck` 退出 0；`git diff --check` 无输出。
 - 提交：本次提交（`fix(browser): 最小化恢复后保留视图边界并重新显示`）。
+
+## 执行段 39
+
+- 类型：功能新增（任务产物清理与自动删除视频：`material` 重试成功后清理旧 attempt、设置面板自动删除开关、结果按钮改名与反馈）。
+- 需求目录：`.viberigor/changes/task-cleanup-auto-delete-video/`。
+- 任务等级：L3（C3/R3：改动任务编排素材成功分支与结果校验完成分支的核心行为，扩展 `settings.json` 持久契约与固定 IPC/preload，新增顶栏设置面板与开关 UI，并需改写 `bili23-download` 既有「旧 attempt 不删除」规约；需阶段 2 工程评审、阶段 4 检查点和阶段 5 独立审查）。
+- 起点：`052a8a2`（`fix(browser): 最小化恢复后保留视图边界并重新显示`）。
+- 已确认范围（用户逐项确认，2026-12-30）：
+  - 旧 attempt 清理时机：新 `material` attempt 成功后清理；范围：删除除当前 attempt 外旧 `source/attempt-NNN` 目录，并移除 `task.json.artifacts` 中指向旧目录的记录，保留当前 attempt 记录。
+  - 自动删除开关：默认关闭，入口为顶栏「设置」面板，持久化到 `settings.json`，开启后对后续完成（校验通过）的任务自动删除当前视频。
+  - 「更新任务完成」按钮统一改名「任务完成」；点击仍执行结果校验；失败在按钮旁醒目提示；成功后显示完成状态。
+- 阶段 1 产物：
+  - `.viberigor/changes/task-cleanup-auto-delete-video/change.yaml`（`created: 2026-12-30`）。
+  - `.viberigor/changes/task-cleanup-auto-delete-video/proposal.md`（Type feature / Level L3；What Changes 4 项；Existing Behavior To Preserve；Acceptance Criteria 11 条；Modified `bili23-download`、`task-recovery`、`application-settings`、`result-validation`；Impact 与阶段 1 已确认取舍）。
+
+### 步骤表 39
+
+| 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
+|---|---|---|---|---|---|---|
+| S39-1 | 需求与分级 | 逐项澄清旧 attempt 清理时机与记录处理、自动删除开关默认值与入口、按钮改名与反馈并获用户认可；写 `change.yaml`、`proposal.md`；等待阶段 1 门禁确认 | vr-clarify、vr-spec-propose | 进行中 | 澄清结论已获用户认可；`change.yaml` 与 `proposal.md` 已写，等待用户确认阶段 1 范围与验收条件 | 用户确认后提交阶段 1 产物并进入阶段 2 |
+| S39-2 | 方案 | 写 `design.md`（清理实现、删除复用、设置字段/IPC/UI、按钮反馈、兼容/回归/回退与检查点）；完成 L3 独立工程评审并处理问题；等待用户确认方案 | vr-spec-propose、vr-critique（工程评审）、vr-frontend | 待开始 | — | — |
+| S39-3 | 规格与任务 | 写四份 delta spec 与 `tasks.md`，用 `vr-task-breakdown` 检查粒度/依赖/可验证性；通过门禁并提交 | vr-spec-propose、vr-task-breakdown | 待开始 | — | — |
+| S39-4 | 实施 | 按 `tasks.md` 先写失败测试再实现并逐任务提交；检查点记录到 `verification.md` | vr-implement、vr-verify-done | 待开始 | — | — |
+| S39-5 | 回归与审查 | 全量回归、规格一致性、独立审查、QA 与验收证据写入 `verification.md` | vr-spec-verify、vr-code-review、vr-verify-done | 待开始 | — | — |
+| S39-6 | 交付 | 合并正式规格，回写 PRD/架构/规则/领域模型等文档并写变更说明 | vr-spec-sync、vr-git | 待开始 | — | — |
+| S39-7 | 沉淀与归档 | 写 `knowledge.md`，归档需求目录，刷新 `baseline.md`，关闭执行段并提交 | vr-spec-archive、vr-test-baseline、vr-git | 待开始 | — | — |
+
+### 事件历史
+
+- 2026-12-30 用户提出两项需求（清理 `material` 重试遗留旧 attempt 与记录；新增完成自动删除视频开关），并反馈结果按钮改名与失败提示。
+- 2026-12-30 按 `vr-clarify` 逐项确认：旧 attempt 仅在新 attempt 成功后清理并移除旧记录；自动删除开关默认关闭、入口顶栏设置面板、持久化 `settings.json`、对后续校验通过任务生效；结果按钮统一「任务完成」，失败按钮旁醒目提示，成功显示完成状态。用户认可澄清结论。
+- 2026-12-30 开始执行段 39（L3），写出阶段 1 提案 `.viberigor/changes/task-cleanup-auto-delete-video/proposal.md` 并登记，停在阶段 1 门禁等待用户确认范围、验收条件与能力清单。
