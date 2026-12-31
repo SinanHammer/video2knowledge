@@ -28,15 +28,15 @@
 
 - 当前阶段与步骤（执行段 31）：阶段 1–7 全部完成，执行段 31 已关闭。阶段 1 `cab1edb`；阶段 2/3 `0804656`；阶段 4 任务 1.1 `4987906`、1.2 `5b7d852`、1.3 `18cb362`、2.1 `669caa9`（检查点 1/2/3）；阶段 5 规格一致性两轮（W1 补测 `f7d32c5`，独立审查第 1 轮 WARNING 过时文档与 SUGGESTION 初始 URL 端口/userinfo 校验已修复 `459e711`、同步文档 `730e527`，第 2 轮复查无新问题 `c6116ba`），全量回归 49 文件 618 通过/3 跳过/1 基线已知 `task-lock` 失败，`npm run make` 退出 0，提交信息检查退出 0，manifest 13/13 `ok`；阶段 6 规格同步 `730e527`（`bili23-download` 删 1 增 1 改 2、`local-task-workspace` 改 3；PRD R1 来源与约束、README、方案文档更新；`I-002` 回写已修复）；阶段 7 写 `knowledge.md`、归档 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`、更新 `baseline.md`（基于 `c6116ba`，49 文件 622 项 618 通过/3 跳过/1 已知失败）。
 
-- 下一步骤：执行段 43（L2 `settings-panel-enhancement`）已完成阶段 1–7 并关闭。本次执行段提交 `d6e22ee`/`6a15335`/`8eae2bf`/`a0bb737` 及本次归档基线提交均未推送；未开 PR、未合并、未发布（需用户当次同意）；此前 `58a38c8`/`7b5ae06`/`af94c65` 已推送 `origin/main`。范围外问题 `I-003`、存量审查 #3、真实桌面窗口人工 QA（含设置面板多选下拉与任务根目录选择走查）待用户决定/执行。
+- 下一步骤：执行段 48（L2 `subtitle-no-tracks-error-split`）已完成阶段 1–7 并关闭。经用户同意升版本 v0.1.2（6 文件）提交 `2d46d1e` 并连同执行段 44–48 全部本地提交推送 `origin/main`（`3fbb355..2d46d1e`）；GitHub Release `v0.1.2` 已创建并上传 zip 资产（158,810,381 字节，SHA256 `ce9832b564636014b0a9de20c340a7a003bf266c338a66e983d2f6200ddaa9f3`）。范围外问题 `I-003`、存量审查 #3、真实桌面窗口人工 QA（含 `SUBTITLE_NO_TRACKS` 失败态与自动删除复选框走查）待用户决定/执行（可选，非阻塞）。
 
-- 下一动作：等待用户决定是否推送执行段 43 提交、开 PR/合并/发布，或开始下一个变更；真实桌面窗口人工 QA、`I-003` 与存量审查 #3 仍待用户决定/执行。
+- 下一动作：v0.1.2 已推送并发布（含执行段 44–48 全部变更）；等待用户开始下一个变更；`SUBTITLE_NO_TRACKS` 真机验收（放 .srt 重试）、真实桌面窗口人工 QA、`I-003` 与存量审查 #3 仍待用户决定/执行（均可选，非阻塞）。
 
 - 本任务起点提交与最近一次提交：执行段 43 起点为 `fc211ac`（`docs: 记录执行段 42 已推送到 origin/main`）；阶段 4 代码提交 `d6e22ee`（`feat(settings): 任务根目录入口、开关左对齐与自动删除按产物类型独立控制`）、文档提交 `6a15335`（`docs(settings): 新增设置面板改进需求目录（提案/设计/规格/任务）`）；阶段 5 修复提交 `8eae2bf`（`fix(settings): 自动删除按产物类型接线到任务编排（字幕/任务包/最终笔记）`）；阶段 6 提交 `a0bb737`（`docs(settings): 同步按产物类型自动删除规格与设置面板需求目录验证记录`）；阶段 7 归档与基线提交及执行记录提交见本次提交。
 
-- 阻塞与所需输入：无硬阻塞。推送/开 PR/合并/发布需用户当次明确同意；范围外问题 `I-003`、存量审查 #3、真实桌面窗口人工 QA 待用户决定/执行。
+- 阻塞与所需输入：无硬阻塞。推送与 v0.1.2 发布已于 2026-12-31 经用户同意完成（见执行段 48 待办行）；范围外问题 `I-003`、存量审查 #3 与真实桌面窗口人工 QA 为可选验收项，待用户决定/执行。
 
-- 最后更新时间：2026-12-30 21:09:00 +08:00。
+- 最后更新时间：2026-12-31 14:56:00 +08:00。
 
 
 
@@ -1989,5 +1989,5 @@
 | S48-5 | 回归与审查 | 规格一致性检查、代码审查、问题修复并留证据 | vr-spec-verify、vr-code-review、vr-verify-done | 已完成 | 规格一致性：CRITICAL 0 / WARNING 0 / SUGGESTION 0；代码审查（独立子 agent，`b564cb8..408c2f2`）：CRITICAL 0 / WARNING 0 / SUGGESTION 1（NO_TRACKS 分支路径行过渡文案「素材目录：正在读取…」），按「只纠正文档」处理——`design.md` Risks 补过渡态与静默移除为已接受行为；两份结果写入 `verification.md`「## 规格一致性」「## 审查」节，提交 `a816cff` | 阶段 6 交付 |
 | S48-6 | 交付 | 规格同步、变更说明、提交、推送 | vr-spec-sync、vr-git | 已完成 | 规格同步：`.viberigor/specs/subtitle-evidence-package/spec.md` 两条 MODIFIED 需求整块替换（「Candidate SRT discovery and subtitle selection」拆两码 + 零候选新码/语言不匹配场景；「Task detail displays subtitle and package state」按 code 分派 + 素材目录路径场景），提交 `db73995`（1 文件，+15/-5）；项目无 `prd.md` 不回写；PR 未做（项目流程直接推送 origin main）、CI 未做（仓库无 GitHub Actions 工作流）、推送待用户当次同意 | 阶段 7 归档 |
 | S48-7 | 沉淀与归档 | knowledge.md、需求目录归档、基线更新、执行段关闭 | vr-spec-archive、vr-test-baseline | 已完成 | `knowledge.md`（新码语义与 UI 分派约定、`stage-worker` package 守卫保持旧码的理由、`exactOptionalPropertyTypes` 下可选方法签名属性拒绝显式 undefined 需属性式声明、历史任务旧 code 不迁移/未知 code 走通用渲染）；需求目录移至 `.viberigor/changes/archive/2026-12-31-subtitle-no-tracks-error-split/`，提交 `a51555d`（chore，7 文件）；`baseline.md` 刷新（基于 `a51555d`，58 文件 945 项 942 通过/3 跳过/0 失败，端到端行补 NO_TRACKS 渲染备注，覆盖缺口补人工 QA 待执行 bullet）；关闭执行段 | 收尾 |
-- 待办：(a) 验收（可选，待用户）：向 `C:\Users\ThinkPad\Desktop\20261231T042319-BV1Ugtb6KEsf-p1\source\attempt-001\` 放 .srt 后重试，验证 NO_TRACKS 渲染与素材目录路径行；(b) 推送/发布本地提交（现共 14 个未推送：`b564cb8`…`a51555d`，起点 `b564cb8` 之前的 `fc211ac` 已在远端），需用户当次明确同意。
+- 待办：(a) 验收（可选，待用户）：向 `C:\Users\ThinkPad\Desktop\20261231T042319-BV1Ugtb6KEsf-p1\source\attempt-001\` 放 .srt 后重试，验证 NO_TRACKS 渲染与素材目录路径行；(b) 已完成：经用户同意升版本 v0.1.2（6 文件）提交 `2d46d1e`（`chore(release): 升级版本至 0.1.2`，58 文件 945 项 942 通过/3 跳过、lint/typecheck 退出 0），连同执行段 44–48 全部本地提交（`b564cb8`…`a51555d`）推送至 `origin/main`（`3fbb355..2d46d1e`）；离线 `npm run make` 打包 `out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.2.zip`（158,810,381 字节，SHA256 `ce9832b564636014b0a9de20c340a7a003bf266c338a66e983d2f6200ddaa9f3`，2026-12-31 14:32）；GitHub Release `v0.1.2`（tag 指向 main HEAD `2d46d1e`，publishedAt `2026-12-31T06:43:21Z`）已创建并上传该 zip 资产，正文沿用 v0.1.1 模板（便携 zip 说明 + 运行前置 + 本次变更段 44–48 + SHA256 行），下载直链 https://github.com/SinanHammer/video2knowledge/releases/download/v0.1.2/video2knowledge-win32-x64-0.1.2.zip。
 
