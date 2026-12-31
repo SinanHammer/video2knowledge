@@ -2300,31 +2300,29 @@ describe('task panel stage feedback', () => {
       ],
       paths: { source: 'source/attempt-001' },
     };
-    const getSettings = vi.fn(
-      async (): Promise<SettingsLoadResult> => ({
-        ok: true,
-        value: {
-          schemaVersion: 1,
-          taskRootPath: 'D:/tasks',
-          browserEntries: [],
-          lastOpened: { entryId: null, openedAt: null },
-          autoDeleteVideo: false,
-          autoDeleteSubtitles: false,
-          autoDeletePackage: false,
-          autoDeleteFinalNote: false,
-          videoQualityId: 1,
-          defaultSubtitleLanguage: 'auto',
-          proxy: '',
-          ffmpegPath: '',
-          bili23Command: '',
-          stageTimeoutMs: undefined,
-          customUserAgent: '',
-          persistUiState: false,
-          sidebarCollapsed: false,
-          windowBounds: null,
-        },
-      }),
-    );
+    const getSettings = vi.fn(async (): Promise<SettingsLoadResult> => ({
+      ok: true,
+      value: {
+        schemaVersion: 1,
+        taskRootPath: 'D:/tasks',
+        browserEntries: [],
+        lastOpened: { entryId: null, openedAt: null },
+        autoDeleteVideo: false,
+        autoDeleteSubtitles: false,
+        autoDeletePackage: false,
+        autoDeleteFinalNote: false,
+        videoQualityId: 1,
+        defaultSubtitleLanguage: 'auto',
+        proxy: '',
+        ffmpegPath: '',
+        bili23Command: '',
+        stageTimeoutMs: undefined,
+        customUserAgent: '',
+        persistUiState: false,
+        sidebarCollapsed: false,
+        windowBounds: null,
+      },
+    }));
     const api = panelApi(detail, { getSettings });
     renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
     await vi.waitFor(() =>
@@ -2338,8 +2336,7 @@ describe('task panel stage feedback', () => {
 
     await vi.waitFor(() =>
       expect(
-        document
-          .querySelector('[data-testid="subtitle-source-path"]')
+        document.querySelector('[data-testid="subtitle-source-path"]')
           ?.textContent,
       ).toContain('D:/tasks/t1/source/attempt-001'),
     );
@@ -2403,9 +2400,9 @@ describe('task panel stage feedback', () => {
       document.querySelector('[data-testid="subtitle-source-path"]'),
     ).toBeNull();
     expect(
-      document.querySelector('[data-testid="stage-item-subtitle"]')
-        ?.querySelector('[data-testid="stage-action"]')
-        ?.textContent,
+      document
+        .querySelector('[data-testid="stage-item-subtitle"]')
+        ?.querySelector('[data-testid="stage-action"]')?.textContent,
     ).toContain('放入素材目录后重试');
   });
 

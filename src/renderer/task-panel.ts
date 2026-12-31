@@ -120,7 +120,7 @@ export interface TaskApi {
     | { ok: false; code: string; message?: string }
   >;
   chooseTaskRoot?(): Promise<{ ok: boolean; code?: string }>;
-  getSettings?(): Promise<SettingsLoadResult>;
+  getSettings?: (() => Promise<SettingsLoadResult>) | undefined;
   getTask(
     taskId: string,
   ): Promise<
