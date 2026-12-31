@@ -1956,3 +1956,15 @@
 - 临时诊断脚本 `bili-ua-probe.mjs`/`bili-repro.mjs`/`bili-ffmpeg-probe.mjs` 位于会话临时目录，不在仓库内。
 - 待办（沿用遗留，未选）：推送/PR/发布本地提交（现共 12 个未推送：`d6e22ee`…`f58a2c6`）；范围外 `I-003`；存量审查 #3；desktop-window QA。
 
+## 执行段 47
+
+- 类型：设置面板 UI 形态替换（L2，「处理完成后自动删除」由 `<select multiple>` 多选下拉改为 4 个复选框）。
+- 需求目录：`.viberigor/changes/settings-auto-delete-checkboxes/`。
+- 任务等级：L2（C1/R1：仅渲染层控件形态 + 单测改写 + 正式规格措辞同步；字段/IPC/编排语义不变，无数据迁移）。
+- 起点：`0abc3a7`（执行段 46 用户确认提交）。
+- 用户已确认：UI 形式为 4 个复选框（纵向排列）；保存时机为每个复选框 change 即保存（不引入手动保存按钮）。
+- 步骤：
+
+| S47-1 | 需求与分级 | 范围、验收条件、等级与影响清楚，用户确认提交 | vr-spec-propose | 已完成 | 建需求目录与 `change.yaml`，写 `proposal.md`（MODIFIED `settings-management` 一条 Requirement + 3 Scenario 措辞，3 条 What Changes，7 条 AC，L2）；testid 策略标为待阶段 2 决定 | 阶段 2 方案 |
+| S47-2 | 方案与门禁 | 方案决定、影响与兼容性明确，用户确认提交 | vr-spec-propose（design.md） | 已完成 | 写 `design.md`：4 复选框 change-即-全量保存（用户已确认）；行结构复用 `switchRow` 的 class 体系但不直接调用（避免逐行默认提示），整组交给 `fieldRow`；testid 按复选框拆分（`settings-auto-delete-{video,subtitles,package,final-note}`），废弃 `settings-auto-delete-types`（仅单测引用）；CSS 增 `.settings-check-group` 删 `select[multiple]` 死规则 | 阶段 3 规格与任务 |
+
