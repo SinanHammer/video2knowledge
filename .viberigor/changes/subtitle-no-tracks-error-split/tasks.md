@@ -14,7 +14,7 @@
 
 ## 2. 任务详情 UI
 
-- [ ] 2.1 字幕失败块按 code 分派
+- [x] 2.1 字幕失败块按 code 分派
   - Files: `src/renderer/task-panel.ts`, `tests/unit/renderer-task-panel.test.ts`
   - Steps: `TaskDetail.paths` 类型加 `source?: string | null`；`TaskApi` 加可选 `getSettings?(): Promise<SettingsLoadResult>`；字幕 `needs_user` 块按 code 分派——`SUBTITLE_NO_AVAILABLE` 保留语言选择器并删除硬编码重复指引（`subtitle-guidance` testid 的 span）；`SUBTITLE_NO_TRACKS` 不渲染语言选择器，渲染素材目录绝对路径（taskRootPath + '/' + taskId + '/' + paths.source），拿不到 taskRootPath 时不显示路径行；指引仍只由通用 retryAction 渲染一次；保留 NO_AVAILABLE 用例，新增 NO_TRACKS 用例（无 `subtitle-language` 下拉、显示素材目录路径、指引文案只出现一次）。
   - Verify: `npx vitest run tests/unit/renderer-task-panel.test.ts` 全绿。
