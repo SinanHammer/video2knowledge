@@ -557,10 +557,23 @@ ul {
   font-size: 13px;
 }
 
+.settings-field-controls:has(.settings-check-group) {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .settings-check-group {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--spacing-unit);
+}
+
+.settings-check-group input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+  padding: 0;
 }
 
 .settings-switch-description {

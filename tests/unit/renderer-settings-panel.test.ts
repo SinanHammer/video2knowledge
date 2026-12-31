@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   AppSettings,
@@ -280,6 +282,22 @@ describe('settings panel: three-page form', () => {
     expect(
       query<HTMLInputElement>(root, 'settings-auto-delete-video').checked,
     ).toBe(false);
+  });
+
+  it('auto-delete checkboxes override the global input flex sizing and stack the default hint below', () => {
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/renderer/styles.css'),
+      'utf8',
+    );
+    expect(css).toMatch(
+      /\.settings-check-group\s*\{[^}]*align-items:\s*flex-start/m,
+    );
+    expect(css).toMatch(
+      /\.settings-check-group input\[type='checkbox'\]\s*\{[^}]*flex:\s*0 0 auto[^}]*margin:\s*0/m,
+    );
+    expect(css).toMatch(
+      /\.settings-field-controls:has\(\.settings-check-group\)\s*\{[^}]*flex-direction:\s*column[^}]*align-items:\s*flex-start/m,
+    );
   });
 
   it('validates proxy URL and stage timeout on the advanced page', () => {
