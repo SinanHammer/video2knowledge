@@ -15,7 +15,10 @@
 
 ## 完成前验证
 
-- （待填：npm test / lint / typecheck 全量结果）
+- `npm test`（全量，属性式声明改动后重跑）：58 文件 942 通过 / 3 跳过 / 0 失败，退出 0（基线 939 + 本变更新增 3 个用例）。
+- `npm run lint`：退出 0。此前 eslint 报 28 处 prettier 格式问题（task-panel.ts、renderer-task-panel.test.ts、evidence-contracts.ts），全部经 `npx eslint --fix` 自动修复后全绿。
+- `npm run typecheck`：退出 0。此前 `exactOptionalPropertyTypes` 下测试侧 `getSettings: Mock | undefined` 无法赋给可选方法签名属性（TS2379，~50 处），先用最小复现文件确认是「方法签名属性不接受显式 undefined」的 TS 行为（即使返回类型含 `| undefined` 也如此），随后把 `TaskApi.getSettings` 从方法签名式改为属性式声明 `getSettings?: (() => Promise<SettingsLoadResult>) | undefined;`，50 处报错全部消失；复现文件已删除。调用点 `typeof api.getSettings === 'function'` 不受声明形态影响。
+- 上述修复已提交：`05d6b60`（chore(lint)）。
 
 ## 规格一致性检查
 

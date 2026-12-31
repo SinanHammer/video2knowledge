@@ -30,7 +30,7 @@
 
 ## 4. 端到端检查
 
-- [ ] 4.1 全量回归
+- [x] 4.1 全量回归
   - Steps: 运行测试、lint、类型检查，确认无回归。
   - Verify: `npm test`、`npm run lint`、`npm run typecheck` 全部退出 0。
   - Depends on: 1.2, 2.1, 3.1
