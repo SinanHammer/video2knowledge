@@ -147,7 +147,7 @@ describe('stage worker subtitle and package jobs', () => {
     }
   });
 
-  it('returns SUBTITLE_NO_AVAILABLE when no SRT candidate exists', async () => {
+  it('returns SUBTITLE_NO_TRACKS when no SRT candidate exists', async () => {
     const root = await fs.mkdtemp(
       path.join(process.env.TEMP ?? '/tmp', 'v2k-wsub-'),
     );
@@ -171,7 +171,7 @@ describe('stage worker subtitle and package jobs', () => {
       });
       expect(port.emitted[0]).toMatchObject({
         ok: false,
-        error: { code: 'SUBTITLE_NO_AVAILABLE' },
+        error: { code: 'SUBTITLE_NO_TRACKS' },
       });
     } finally {
       await fs.rm(root, { recursive: true, force: true });
