@@ -157,6 +157,12 @@ const EVIDENCE_ERROR_TABLE: Record<string, StageErrorInfo> = {
     retryAction:
       '在当前素材目录手工放入 .srt 字幕后重试，或选择字幕语言后重试；MVP 不执行 ASR 转写。',
   },
+  SUBTITLE_NO_TRACKS: {
+    code: 'SUBTITLE_NO_TRACKS',
+    needsUser: true,
+    message: '该视频未提供字幕（素材目录中没有字幕文件）。',
+    retryAction: '请手工将该视频的字幕 .srt 文件放入素材目录后重试；MVP 不执行 ASR 转写。',
+  },
   SUBTITLE_INVALID_FORMAT: {
     code: 'SUBTITLE_INVALID_FORMAT',
     needsUser: false,

@@ -86,6 +86,7 @@ describe('evidence contracts', () => {
   it('defines stable evidence error codes with fixed sanitized guidance', () => {
     const codes = [
       'SUBTITLE_NO_AVAILABLE',
+      'SUBTITLE_NO_TRACKS',
       'SUBTITLE_INVALID_FORMAT',
       'SUBTITLE_UNREADABLE',
       'PACKAGE_WRITE_FAILED',
@@ -104,6 +105,7 @@ describe('evidence contracts', () => {
       expect(info?.retryAction).not.toMatch(/[A-Z]:\\|\\\\/);
     }
     expect(getEvidenceError('SUBTITLE_NO_AVAILABLE')?.needsUser).toBe(true);
+    expect(getEvidenceError('SUBTITLE_NO_TRACKS')?.needsUser).toBe(true);
     expect(getEvidenceError('SUBTITLE_INVALID_FORMAT')?.needsUser).toBe(false);
     expect(getEvidenceError('UNKNOWN_CODE')).toBeNull();
   });
