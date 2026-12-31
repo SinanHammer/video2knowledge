@@ -337,7 +337,7 @@ export function selectSubtitle(
   preferredLanguage = 'auto',
 ): SubtitleResult<SubtitleCandidate> {
   if (candidates.length === 0) {
-    return { ok: false, error: getEvidenceError('SUBTITLE_NO_AVAILABLE')! };
+    return { ok: false, error: getEvidenceError('SUBTITLE_NO_TRACKS')! };
   }
   const ranked = candidates
     .map((candidate, index) => ({

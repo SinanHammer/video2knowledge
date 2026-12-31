@@ -165,7 +165,11 @@ first-b
     });
     expect(selectSubtitle([], 'zh')).toMatchObject({
       ok: false,
-      error: { code: 'SUBTITLE_NO_AVAILABLE' },
+      error: { code: 'SUBTITLE_NO_TRACKS' },
+    });
+    expect(selectSubtitle([], 'auto')).toMatchObject({
+      ok: false,
+      error: { code: 'SUBTITLE_NO_TRACKS' },
     });
   });
 
