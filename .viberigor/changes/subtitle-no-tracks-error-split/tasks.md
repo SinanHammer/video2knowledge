@@ -6,7 +6,7 @@
   - Files: `src/shared/evidence-contracts.ts`, `tests/unit/evidence-contracts.test.ts`
   - Steps: 在 `EVIDENCE_ERROR_TABLE` 的 `SUBTITLE_NO_AVAILABLE` 项后插入 `SUBTITLE_NO_TRACKS`：`needsUser: true`，message「该视频未提供字幕（素材目录中没有字幕文件）。」，retryAction「请手工将该视频的字幕 .srt 文件放入素材目录后重试；MVP 不执行 ASR 转写。」；契约测试的固定码清单加新码，needsUser 断言覆盖新码。
   - Verify: `npx vitest run tests/unit/evidence-contracts.test.ts` 全绿。
-- [ ] 1.2 零候选分支改用 `SUBTITLE_NO_TRACKS`
+- [x] 1.2 零候选分支改用 `SUBTITLE_NO_TRACKS`
   - Files: `src/pipeline/subtitle-processor.ts`, `tests/unit/subtitle-processor.test.ts`
   - Steps: `selectSubtitle` 零候选分支（L340）改为 `getEvidenceError('SUBTITLE_NO_TRACKS')!`；语言不匹配分支（L363）不动；零候选测试断言改新码，`[enHuman],'auto'` 用例保持 `SUBTITLE_NO_AVAILABLE`。
   - Verify: `npx vitest run tests/unit/subtitle-processor.test.ts` 全绿。
