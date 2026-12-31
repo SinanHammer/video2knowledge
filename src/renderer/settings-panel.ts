@@ -251,6 +251,9 @@ export function renderFullPanel(
   let current = settings;
   let activePage: SettingsPage = initialPage;
   let selectedQuality = settings.videoQualityId;
+  // 自动删除保存的请求序号：并发保存时丢弃过期响应，
+  // 避免「后返回者赢」把内存设置回退到旧快照（审查 W1）。
+  let autoDeleteSaveSeq = 0;
 
   container.innerHTML = '';
   const section = document.createElement('section');
@@ -513,7 +516,11 @@ export function renderFullPanel(
       return payload;
     };
     const saveAutoDelete = (): void => {
+      const seq = ++autoDeleteSaveSeq;
       void api.setAutoDeleteSettings(readAutoDelete()).then((result) => {
+        if (seq !== autoDeleteSaveSeq) {
+          return;
+        }
         if (!result.ok) {
           setStatus(
             `${result.code}${result.message ? `: ${result.message}` : ''}`,

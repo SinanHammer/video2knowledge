@@ -100,6 +100,35 @@ describe('settings panel: three-page form', () => {
     );
   });
 
+  it('auto-delete checkboxes reflect the loaded settings', () => {
+    const loaded = makeSettings({
+      autoDeleteVideo: true,
+      autoDeleteSubtitles: false,
+      autoDeletePackage: true,
+      autoDeleteFinalNote: false,
+    });
+    const { api } = makeApi(loaded);
+    renderFullPanel(
+      root,
+      api,
+      vi.fn(async () => undefined),
+      loaded,
+    );
+
+    expect(
+      query<HTMLInputElement>(root, 'settings-auto-delete-video').checked,
+    ).toBe(true);
+    expect(
+      query<HTMLInputElement>(root, 'settings-auto-delete-subtitles').checked,
+    ).toBe(false);
+    expect(
+      query<HTMLInputElement>(root, 'settings-auto-delete-package').checked,
+    ).toBe(true);
+    expect(
+      query<HTMLInputElement>(root, 'settings-auto-delete-final-note').checked,
+    ).toBe(false);
+  });
+
   it('saves video quality, subtitle language, and auto-delete via dedicated IPC', async () => {
     const { api, getCurrent } = makeApi(makeSettings());
     renderFullPanel(
@@ -150,6 +179,107 @@ describe('settings panel: three-page form', () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(query(root, 'settings-save-status').textContent).toContain('已保存');
+  });
+
+  it('丢弃过期的自动删除保存响应，不让内存设置回退到旧快照', async () => {
+    const { api: base } = makeApi(makeSettings());
+    renderFullPanel(
+      root,
+      base,
+      vi.fn(async () => undefined),
+      makeSettings(),
+    );
+
+    const baseSettings = makeSettings();
+    const pending: Array<{
+      sent: Partial<AppSettings>;
+      resolve: (value: unknown) => void;
+    }> = [];
+    base.setAutoDeleteSettings = vi.fn(
+      (partial: Partial<AppSettings>) =>
+        new Promise((resolve) => {
+          // 记录发出的全量载荷，响应由测试按指定顺序手工返回。
+          pending.push({ sent: { ...partial }, resolve });
+        }),
+    ) as unknown as typeof base.setAutoDeleteSettings;
+
+    const video = query<HTMLInputElement>(root, 'settings-auto-delete-video');
+    const subtitles = query<HTMLInputElement>(
+      root,
+      'settings-auto-delete-subtitles',
+    );
+    video.checked = true;
+    video.dispatchEvent(new Event('change'));
+    subtitles.checked = true;
+    subtitles.dispatchEvent(new Event('change'));
+
+    expect(pending).toHaveLength(2);
+    const first = pending[0];
+    const second = pending[1];
+    if (!first || !second) {
+      throw new Error('expected two pending auto-delete saves');
+    }
+    expect(first.sent.autoDeleteSubtitles).toBe(false);
+    expect(second.sent.autoDeleteSubtitles).toBe(true);
+
+    // 第二个请求先返回（面板应用），过期的第一个请求随后返回（面板应忽略）。
+    second.resolve({
+      ok: true,
+      value: {
+        ...baseSettings,
+        autoDeleteVideo: true,
+        autoDeleteSubtitles: true,
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    first.resolve({
+      ok: true,
+      value: {
+        ...baseSettings,
+        autoDeleteVideo: true,
+        autoDeleteSubtitles: false,
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // 切页再切回，按内存设置重建复选框；若过期响应被应用，subtitles 会回退为未勾选。
+    query<HTMLElement>(root, 'settings-tab-advanced').click();
+    query<HTMLElement>(root, 'settings-tab-general').click();
+    expect(
+      query<HTMLInputElement>(root, 'settings-auto-delete-video').checked,
+    ).toBe(true);
+    expect(
+      query<HTMLInputElement>(root, 'settings-auto-delete-subtitles').checked,
+    ).toBe(true);
+  });
+
+  it('自动删除保存失败时显示错误且不更新内存设置', async () => {
+    const { api: base } = makeApi(makeSettings());
+    const onReady = vi.fn(async () => undefined);
+    renderFullPanel(root, base, onReady, makeSettings());
+
+    base.setAutoDeleteSettings = vi.fn(async () => ({
+      ok: false as const,
+      code: 'E_TEST',
+      message: 'boom',
+    })) as unknown as typeof base.setAutoDeleteSettings;
+
+    const video = query<HTMLInputElement>(root, 'settings-auto-delete-video');
+    video.checked = true;
+    video.dispatchEvent(new Event('change'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(query(root, 'settings-save-status').textContent).toContain(
+      'E_TEST: boom',
+    );
+    expect(onReady).not.toHaveBeenCalled();
+
+    // 内存设置未更新：切页再切回后，复选框恢复为上次保存的值（未勾选）。
+    query<HTMLElement>(root, 'settings-tab-advanced').click();
+    query<HTMLElement>(root, 'settings-tab-general').click();
+    expect(
+      query<HTMLInputElement>(root, 'settings-auto-delete-video').checked,
+    ).toBe(false);
   });
 
   it('validates proxy URL and stage timeout on the advanced page', () => {
