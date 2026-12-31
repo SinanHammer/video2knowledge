@@ -1937,4 +1937,21 @@
 - 验证汇总：全量 `npm test` 58 文件 935 通过/3 跳过/0 失败（31.50s，含新增 1 条）；`npm run lint` 退出 0；`npm run typecheck` 退出 0。
 - 临时诊断脚本 `C:\Users\ThinkPad\AppData\Local\Temp\opencode\bili-ua-probe.mjs`、`bili-repro.mjs` 位于会话临时目录，不在仓库内，无需清理仓库文件。
 - 待办（沿用执行段 44 遗留，未选）：推送/PR/发布本地提交（`d6e22ee`/`6a15335`/`8eae2bf`/`a0bb737`/`d74fadf`/`696e174`/`3b89ec3` 及本次修复提交）；范围外 `I-003`；存量审查 #3；desktop-window QA。
+- 关闭执行段 45。
+
+## 执行段 46（进行中）
+
+- 类型：缺陷修复（L1，`BV1gYSszhExp` UA 修复后 material 转为 `DOWNLOAD_FAILED: ffmpeg merge failed`，尝试 #10-#12）。
+- 需求目录：无（L1 不建需求目录）。
+- 任务等级：L1（C1/R1）。
+- 起点：`fc9d3b4`（执行段 45 状态记录提交）。
+- 现场与诊断改动：尝试 #10 报通用文案后，`src\external\bili-material-client.ts` 合并 catch 由 `fail('DOWNLOAD_FAILED', 'ffmpeg merge failed')` 改为透出 `sanitizeErrorMessage(error)`（沿用脱敏/截断规则），重打包后用户重试（尝试 #12）拿到真实根因：`ffmpeg merge failed: The argument 'file' cannot be empty. Received ''`——这是 Node `child_process.spawn('')` 的 TypeError，不是 ffmpeg 输出。
+- 根因（实锤）：`settings.json` 中 `ffmpegPath: ""`（空串默认值）→ `task-orchestration.ts:3133` 原样透传（material 阶段 `networkAndPaths` 无空串守卫，bilibili command 在 `:3139-3142` 有 `!== ''` 守卫故 environment 未踩坑）→ `stage-worker.ts:658-660` `!== undefined` 判定透传 → `defaultRunFfmpeg` 原 `const ffmpegCmd = this.ffmpegPath ?? 'ffmpeg'` 中 `"" ?? ...` 取到空串 → `spawn('')` 同步抛 `ERR_INVALID_ARG_VALUE`（进 executor 同步抛出→Promise reject→catch 落 DOWNLOAD_FAILED）。与执行段 45 空串 `customUserAgent` 同一 bug 类（空串短路 `??`）。
+- 对照复现存档：尝试 #10 期间 `C:\Users\ThinkPad\AppData\Local\Temp\opencode\bili-ffmpeg-probe.mjs` 用应用相同 UA/playurl/ffmpeg 参数拉真实 `avc1.640033`+`mp4a.40.2` 流并合并，ffmpeg exit=0、merged 262,795,473 字节（含 `HTTPS_PROXY=7897` 对照），证明素材与 ffmpeg 8.0.1 本身无恙，差异仅在 app 传给 spawn 的命令串。
+- 修复（提交 `48e56a9`）：新增导出 `resolveFfmpegCommand(ffmpegPath)`——非空字符串才用自定义路径，空串/undefined/非字符串回退 `'ffmpeg'`；`defaultRunFfmpeg` 改用它解析。`tests\unit\bili-material-client.test.ts` 新增「falls back to system ffmpeg when ffmpegPath is empty or undefined」（先红：导出不存在，后绿）。
+- 验证汇总：全量 `npm test` 58 文件 936 通过/3 跳过/0 失败（38.24s，含新增 1 条）；`npm run lint` 退出 0（prettier --fix 一次换行）；`npm run typecheck` 退出 0。
+- 已核对无坑：`bili23-client.ts:133` `options.bili23Command ?? options.command ?? 'bili23'` 存在同型空串风险，但唯一来源 `task-orchestration.ts:3139-3142` 已有 `command !== null && command !== ''` 守卫，本次不改（留存量审查 #3 关注）。
+- 重新打包（执行段 46 第二次，代码含本修复 + 诊断透出改动）：待执行。
+- 临时诊断脚本 `bili-ua-probe.mjs`/`bili-repro.mjs`/`bili-ffmpeg-probe.mjs` 位于会话临时目录，不在仓库内。
+- 待办（沿用遗留，未选）：推送/PR/发布本地提交；范围外 `I-003`；存量审查 #3；desktop-window QA。
 
