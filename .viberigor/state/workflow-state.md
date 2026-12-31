@@ -1939,7 +1939,7 @@
 - 待办（沿用执行段 44 遗留，未选）：推送/PR/发布本地提交（`d6e22ee`/`6a15335`/`8eae2bf`/`a0bb737`/`d74fadf`/`696e174`/`3b89ec3` 及本次修复提交）；范围外 `I-003`；存量审查 #3；desktop-window QA。
 - 关闭执行段 45。
 
-## 执行段 46（进行中）
+## 执行段 46
 
 - 类型：缺陷修复（L1，`BV1gYSszhExp` UA 修复后 material 转为 `DOWNLOAD_FAILED: ffmpeg merge failed`，尝试 #10-#12）。
 - 需求目录：无（L1 不建需求目录）。
@@ -1951,7 +1951,8 @@
 - 修复（提交 `48e56a9`）：新增导出 `resolveFfmpegCommand(ffmpegPath)`——非空字符串才用自定义路径，空串/undefined/非字符串回退 `'ffmpeg'`；`defaultRunFfmpeg` 改用它解析。`tests\unit\bili-material-client.test.ts` 新增「falls back to system ffmpeg when ffmpegPath is empty or undefined」（先红：导出不存在，后绿）。
 - 验证汇总：全量 `npm test` 58 文件 936 通过/3 跳过/0 失败（38.24s，含新增 1 条）；`npm run lint` 退出 0（prettier --fix 一次换行）；`npm run typecheck` 退出 0。
 - 已核对无坑：`bili23-client.ts:133` `options.bili23Command ?? options.command ?? 'bili23'` 存在同型空串风险，但唯一来源 `task-orchestration.ts:3139-3142` 已有 `command !== null && command !== ''` 守卫，本次不改（留存量审查 #3 关注）。
-- 重新打包（执行段 46 第二次，代码含本修复 + 诊断透出改动）：待执行。
+- 重新打包（执行段 46 第二次，代码含本修复 + 诊断透出改动）：`npm run make` 完成（`video2knowledge.exe` 08:51:51、zip 08:52:18），旧 app 进程已先关闭。
+- 用户验证（2026-12-31）：新包中重试 `BV1gYSszhExp` 下载成功，material 阶段通过，问题闭环。关闭执行段 46。
 - 临时诊断脚本 `bili-ua-probe.mjs`/`bili-repro.mjs`/`bili-ffmpeg-probe.mjs` 位于会话临时目录，不在仓库内。
-- 待办（沿用遗留，未选）：推送/PR/发布本地提交；范围外 `I-003`；存量审查 #3；desktop-window QA。
+- 待办（沿用遗留，未选）：推送/PR/发布本地提交（现共 12 个未推送：`d6e22ee`…`f58a2c6`）；范围外 `I-003`；存量审查 #3；desktop-window QA。
 
