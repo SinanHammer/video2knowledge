@@ -1973,3 +1973,16 @@
 | S47-6 | 交付 | 规格同步、变更说明、提交、推送 | vr-spec-sync、vr-git | 已完成 | 规格同步：`.viberigor/specs/settings-management/spec.md` MODIFIED 整块替换为复选框组措辞（无残留差异）；`prd.md` R16 回写为复选框组；变更说明写入 `verification.md`「## 交付」（项目无 CHANGELOG）；PR 未做（项目流程直接推送 origin main）、CI 未做（仓库无 GitHub Actions 工作流）、合并即推送本身；提交 `ba3312f`（3 文件）；`git push origin main` 成功（`fc211ac..ba3312f`，用户当次同意） | 阶段 7 归档 |
 | S47-7 | 沉淀与归档 | knowledge.md、需求目录归档、基线更新、执行段关闭 | vr-spec-archive、vr-test-baseline | 已完成 | `knowledge.md`（W1 并发保存「后返回者赢」根因与序号守卫方案、testid 拆分与死规则清理、applyPartial 留档不动的边界）；需求目录移至 `.viberigor/changes/archive/2026-12-31-settings-auto-delete-checkboxes/`；`baseline.md` 刷新（939 通过/3 跳过/0 失败，基于提交 `ba3312f`；本轮阶段 7 全量首跑遇 task-lock R2 已知偶发失败 1 次，单文件复跑 14/14 通过确认为抖动，全量重跑通过）；I-003 经用户确认后提交为 GitHub issue #1，`issues.md` 回写提交方式/位置与状态 | 收尾 |
 
+## 执行段 48
+
+- 类型：错误码拆分 + 重复渲染修复（L2，字幕阶段零候选与语言不匹配共用 `SUBTITLE_NO_AVAILABLE`，失败文案无法区分「没有字幕文件」和「有字幕但语言不匹配」，且任务详情把重试指引渲染了两遍）。
+- 需求目录：`.viberigor/changes/subtitle-no-tracks-error-split/`。
+- 任务等级：L2（C3/R3：错误表 1 条 + 流水线 1 分支 + UI 1 分派 + 4 个测试文件；仅本地错误文案与渲染，无任务数据/包/成功路径变化）。
+- 起点：`ba3312f`（执行段 47 提交）。
+- 用户已确认（澄清结论，批准一口气跑完实现）：零候选 → 新码 `SUBTITLE_NO_TRACKS`（needsUser，文案「该视频未提供字幕（素材目录中没有字幕文件。）」/「请手工将该视频的字幕 .srt 文件放入素材目录后重试；MVP 不执行 ASR 转写。」，UI 不渲染语言选择器、显示素材目录绝对路径）；语言不匹配保持 `SUBTITLE_NO_AVAILABLE` + 语言选择器；删除 task-panel 硬编码重复指引（testid `subtitle-guidance`）；`stage-worker.ts` L415 package 防御守卫保持旧码；renderer 经可选 `getSettings` 取 `taskRootPath`，拿不到时不显示路径行。
+- 步骤：
+
+| S48-1 | 需求与分级 | 范围、需保留行为、验收条件、等级与影响清楚，用户确认提案 | vr-spec-propose、vr-clarify | 已完成 | 诊断失败任务 `BV1Ugtb6KEsf-p1`（B 站 player API 字幕列表为空、`discoverSubtitles` 0 个 .srt 候选、`selectSubtitle` L340 落通用文案）；建需求目录与 `change.yaml`；写 `proposal.md`（两场景拆分、3 条 What Changes、6 条 AC、Preserve、L2 定级 C3/R3）；澄清结论获用户批准并要求一口气跑完 | 阶段 2 方案 |
+| S48-2 | 方案与门禁 | 方案决定、影响与兼容性明确 | vr-spec-propose（design.md） | 已完成 | 写 `design.md`：新码语义与已批准文案、零候选分支改码/语言分支不动、UI 按 code 分派（NO_AVAILABLE 选择器 + 删重复指引；NO_TRACKS 显示 `taskRootPath + '/' + taskId + '/' + paths.source` 绝对路径、拿不到时不显示路径行）、`getSettings` 为 TaskApi 可选方法（缺失时降级）、守卫保持旧码；历史任务旧 code 不迁移、未知 code 走通用渲染；L2 无 Checkpoints 节、Open Questions "None" | 阶段 3 规格与任务 |
+| S48-3 | 规格与任务清单 | 规格变更与任务清单完整，每个任务有 Files/Verify，依赖顺序成立 | vr-spec-propose（spec delta + tasks.md） | 已完成 | 写 `specs/subtitle-evidence-package/spec.md` MODIFIED 两条需求整块替换（「Candidate SRT discovery and subtitle selection」需求句尾拆两码 + 零候选改新码场景 + 新增语言不匹配场景，其余 4 场景原样带上；「Task detail displays subtitle and package state」需求句按 code 分派 + 新增「无字幕轨显示素材目录路径、无语言选择器」场景，其余场景带上）；写 `tasks.md` 4 组 5 任务（1.1 → 1.2 → {2.1, 3.1} → 4.1），依赖无环、逐任务有 Verify | 阶段 4 执行 |
+
