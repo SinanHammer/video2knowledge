@@ -15,7 +15,7 @@ const zipPath = join(
   'zip',
   'win32',
   'x64',
-  'video2knowledge-win32-x64-0.1.1.zip',
+  'video2knowledge-win32-x64-0.1.2.zip',
 );
 const extractedDir = join(projectRoot, 'out', 'video2knowledge-win32-x64');
 const extractedAsarPath = join(extractedDir, 'resources', 'app.asar');
