@@ -13,6 +13,7 @@ import type {
   TaskSummary as SharedTaskSummary,
   TaskVideoMetadata,
 } from '../shared/task-schema.js';
+import type { SettingsLoadResult } from '../shared/settings-schema.js';
 
 export type { TaskAggregateStatus, TaskVideoMetadata };
 
@@ -68,6 +69,7 @@ export interface TaskDetail {
     video?: string | null;
     result?: string | null;
     finalNote?: string | null;
+    source?: string | null;
   };
   result?: {
     status?: 'empty' | 'awaiting_result' | 'invalid' | 'validated';
@@ -118,6 +120,7 @@ export interface TaskApi {
     | { ok: false; code: string; message?: string }
   >;
   chooseTaskRoot?(): Promise<{ ok: boolean; code?: string }>;
+  getSettings?(): Promise<SettingsLoadResult>;
   getTask(
     taskId: string,
   ): Promise<
@@ -3281,12 +3284,6 @@ export function renderTaskPanel(
         stage.status === 'needs_user' &&
         stage.code === 'SUBTITLE_NO_AVAILABLE'
       ) {
-        const guidance = document.createElement('span');
-        guidance.className = 'stage-action';
-        guidance.dataset.testid = 'subtitle-guidance';
-        guidance.textContent =
-          '在当前素材目录手工放入 .srt 字幕后重试，或选择字幕语言后重试；MVP 不执行 ASR 转写。';
-        extra.append(guidance);
         const languageRow = document.createElement('span');
         languageRow.className = 'stage-language';
         const select = document.createElement('select');
@@ -3316,6 +3313,34 @@ export function renderTaskPanel(
         });
         languageRow.append(select, languageRetry);
         extra.append(languageRow);
+      }
+
+      if (
+        stage.name === 'subtitle' &&
+        stage.status === 'needs_user' &&
+        stage.code === 'SUBTITLE_NO_TRACKS' &&
+        typeof api.getSettings === 'function'
+      ) {
+        const sourcePath = detail.paths?.source;
+        if (typeof sourcePath === 'string' && sourcePath.length > 0) {
+          const pathLine = document.createElement('span');
+          pathLine.className = 'stage-path';
+          pathLine.dataset.testid = 'subtitle-source-path';
+          pathLine.textContent = '素材目录：正在读取…';
+          extra.append(pathLine);
+          void api
+            .getSettings()
+            .then((loaded) => {
+              if (loaded.ok) {
+                pathLine.textContent = `素材目录：${loaded.value.taskRootPath}/${taskId}/${sourcePath}`;
+              } else {
+                pathLine.remove();
+              }
+            })
+            .catch(() => {
+              pathLine.remove();
+            });
+        }
       }
 
       if (extra.childElementCount > 0) {

@@ -4,6 +4,7 @@ import type {
   AppSettings,
   SettingsApi,
 } from '../../src/renderer/settings-panel.js';
+import type { SettingsLoadResult } from '../../src/shared/settings-schema.js';
 import type {
   TaskSummary as PanelTaskSummary,
   TaskVideoMetadata,
@@ -1329,6 +1330,7 @@ interface PanelDetail {
     video?: string | null;
     result?: string | null;
     finalNote?: string | null;
+    source?: string | null;
   };
   result?: {
     status?: 'empty' | 'awaiting_result' | 'invalid' | 'validated';
@@ -1410,12 +1412,14 @@ function panelApi(
       episodes: CollectionEpisodeTarget[],
     ) => Promise<BatchCreateCollectionEpisodesResult>;
     chooseTaskRoot?: () => Promise<{ ok: boolean; code?: string }>;
+    getSettings?: () => Promise<SettingsLoadResult>;
   } = {},
 ) {
   return {
     chooseTaskRoot: extra.chooseTaskRoot
       ? vi.fn(extra.chooseTaskRoot)
       : vi.fn(async () => ({ ok: true })),
+    getSettings: extra.getSettings ? vi.fn(extra.getSettings) : undefined,
     createTask: vi.fn(
       async (): Promise<
         | { ok: true; created: boolean; task: PanelTaskSummary }
@@ -2240,6 +2244,15 @@ describe('task panel stage feedback', () => {
       expect(document.body.textContent).toContain('SUBTITLE_NO_AVAILABLE'),
     );
     expect(document.body.textContent).toContain('.srt');
+    // 指引只来自通用 retryAction，硬编码重复 span 必须删除
+    expect(
+      document.querySelector('[data-testid="subtitle-guidance"]'),
+    ).toBeNull();
+    expect(
+      document
+        .querySelector('[data-testid="stage-item-subtitle"]')
+        ?.querySelectorAll('.stage-action').length,
+    ).toBe(1);
     const select = document.querySelector<HTMLSelectElement>(
       '[data-testid="subtitle-language"]',
     );
@@ -2262,6 +2275,138 @@ describe('task panel stage feedback', () => {
         subtitleLanguage: 'en',
       }),
     );
+  });
+
+  it('shows source directory path without language selector when SUBTITLE_NO_TRACKS', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        ...['environment', 'link', 'material'].map((name) => ({
+          name,
+          status: 'succeeded',
+        })),
+        {
+          name: 'subtitle',
+          status: 'needs_user',
+          code: 'SUBTITLE_NO_TRACKS',
+          message: '该视频未提供字幕（素材目录中没有字幕文件）。',
+          retryAction:
+            '请手工将该视频的字幕 .srt 文件放入素材目录后重试；MVP 不执行 ASR 转写。',
+        },
+        { name: 'package', status: 'pending' },
+        { name: 'manual', status: 'pending' },
+        { name: 'result', status: 'pending' },
+      ],
+      paths: { source: 'source/attempt-001' },
+    };
+    const getSettings = vi.fn(
+      async (): Promise<SettingsLoadResult> => ({
+        ok: true,
+        value: {
+          schemaVersion: 1,
+          taskRootPath: 'D:/tasks',
+          browserEntries: [],
+          lastOpened: { entryId: null, openedAt: null },
+          autoDeleteVideo: false,
+          autoDeleteSubtitles: false,
+          autoDeletePackage: false,
+          autoDeleteFinalNote: false,
+          videoQualityId: 1,
+          defaultSubtitleLanguage: 'auto',
+          proxy: '',
+          ffmpegPath: '',
+          bili23Command: '',
+          stageTimeoutMs: undefined,
+          customUserAgent: '',
+          persistUiState: false,
+          sidebarCollapsed: false,
+          windowBounds: null,
+        },
+      }),
+    );
+    const api = panelApi(detail, { getSettings });
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(
+        document
+          .querySelector('[data-testid="subtitle-source-path"]')
+          ?.textContent,
+      ).toContain('D:/tasks/t1/source/attempt-001'),
+    );
+    expect(getSettings).toHaveBeenCalled();
+    // 零候选没有字幕可切语言：不渲染语言选择器
+    expect(
+      document.querySelector('[data-testid="subtitle-language"]'),
+    ).toBeNull();
+    expect(
+      document.querySelector('[data-testid="subtitle-language-retry"]'),
+    ).toBeNull();
+    // 指引文案只出现一次（通用 retryAction），无硬编码重复
+    expect(
+      document.querySelector('[data-testid="subtitle-guidance"]'),
+    ).toBeNull();
+    expect(
+      document
+        .querySelector('[data-testid="stage-item-subtitle"]')
+        ?.querySelectorAll('.stage-action').length,
+    ).toBe(1);
+  });
+
+  it('falls back to retryAction only when SUBTITLE_NO_TRACKS and settings are unavailable', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        ...['environment', 'link', 'material'].map((name) => ({
+          name,
+          status: 'succeeded',
+        })),
+        {
+          name: 'subtitle',
+          status: 'needs_user',
+          code: 'SUBTITLE_NO_TRACKS',
+          message: '该视频未提供字幕（素材目录中没有字幕文件）。',
+          retryAction:
+            '请手工将该视频的字幕 .srt 文件放入素材目录后重试；MVP 不执行 ASR 转写。',
+        },
+        { name: 'package', status: 'pending' },
+        { name: 'manual', status: 'pending' },
+        { name: 'result', status: 'pending' },
+      ],
+      paths: { source: 'source/attempt-001' },
+    };
+    const api = panelApi(detail); // 无 getSettings：降级不崩
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('SUBTITLE_NO_TRACKS'),
+    );
+    expect(
+      document.querySelector('[data-testid="subtitle-source-path"]'),
+    ).toBeNull();
+    expect(
+      document.querySelector('[data-testid="stage-item-subtitle"]')
+        ?.querySelector('[data-testid="stage-action"]')
+        ?.textContent,
+    ).toContain('放入素材目录后重试');
   });
 
   it('shows attempt, finished time, error code, message and retryAction per stage', async () => {
