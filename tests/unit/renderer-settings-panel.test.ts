@@ -121,25 +121,35 @@ describe('settings panel: three-page form', () => {
       defaultSubtitleLanguage: 'zh',
     });
 
-    const autoDelete = query<HTMLSelectElement>(
-      root,
-      'settings-auto-delete-types',
-    );
-    // Select "视频" option
-    const videoOption = Array.from(autoDelete.options).find(
-      (o) => o.value === 'autoDeleteVideo',
-    )!;
-    videoOption.selected = true;
-    autoDelete.dispatchEvent(new Event('change'));
-    expect(api.setAutoDeleteSettings).toHaveBeenCalledWith({
+    const autoDelete = {
+      video: query<HTMLInputElement>(root, 'settings-auto-delete-video'),
+      subtitles: query<HTMLInputElement>(
+        root,
+        'settings-auto-delete-subtitles',
+      ),
+      pkg: query<HTMLInputElement>(root, 'settings-auto-delete-package'),
+      finalNote: query<HTMLInputElement>(
+        root,
+        'settings-auto-delete-final-note',
+      ),
+    };
+    expect(autoDelete.video.checked).toBe(false);
+    expect(autoDelete.pkg.checked).toBe(false);
+    autoDelete.video.checked = true;
+    autoDelete.video.dispatchEvent(new Event('change'));
+    autoDelete.subtitles.checked = true;
+    autoDelete.subtitles.dispatchEvent(new Event('change'));
+    expect(api.setAutoDeleteSettings).toHaveBeenLastCalledWith({
       autoDeleteVideo: true,
-      autoDeleteSubtitles: false,
+      autoDeleteSubtitles: true,
       autoDeletePackage: false,
       autoDeleteFinalNote: false,
     });
-    expect(api.updateSettings).not.toHaveBeenCalledWith({
-      autoDeleteVideo: true,
-    });
+    expect(api.updateSettings).not.toHaveBeenCalledWith(
+      expect.objectContaining({ autoDeleteVideo: true }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(query(root, 'settings-save-status').textContent).toContain('已保存');
   });
 
   it('validates proxy URL and stage timeout on the advanced page', () => {

@@ -456,46 +456,64 @@ export function renderFullPanel(
       ),
     );
 
-    const autoDeleteSelect = document.createElement('select');
-    autoDeleteSelect.multiple = true;
-    autoDeleteSelect.dataset.testid = 'settings-auto-delete-types';
-    autoDeleteSelect.title = '勾选要自动删除的产物类型';
-    const autoDeleteOptions: Array<{
-      value: keyof Pick<
+    const autoDeleteFields: Array<{
+      field: keyof Pick<
         AppSettings,
         | 'autoDeleteVideo'
         | 'autoDeleteSubtitles'
         | 'autoDeletePackage'
         | 'autoDeleteFinalNote'
       >;
+      testId: string;
       label: string;
     }> = [
-      { value: 'autoDeleteVideo', label: '视频' },
-      { value: 'autoDeleteSubtitles', label: '字幕' },
-      { value: 'autoDeletePackage', label: '任务包' },
-      { value: 'autoDeleteFinalNote', label: '最终笔记' },
+      {
+        field: 'autoDeleteVideo',
+        testId: 'settings-auto-delete-video',
+        label: '视频',
+      },
+      {
+        field: 'autoDeleteSubtitles',
+        testId: 'settings-auto-delete-subtitles',
+        label: '字幕',
+      },
+      {
+        field: 'autoDeletePackage',
+        testId: 'settings-auto-delete-package',
+        label: '任务包',
+      },
+      {
+        field: 'autoDeleteFinalNote',
+        testId: 'settings-auto-delete-final-note',
+        label: '最终笔记',
+      },
     ];
-    for (const { value, label } of autoDeleteOptions) {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = label;
-      option.selected = current[value];
-      autoDeleteSelect.append(option);
+    const checkGroup = document.createElement('div');
+    checkGroup.className = 'settings-check-group';
+    checkGroup.title = '勾选要自动删除的产物类型';
+    const checkInputs = new Map<string, HTMLInputElement>();
+    for (const { field, testId, label } of autoDeleteFields) {
+      const labelEl = document.createElement('label');
+      labelEl.className = 'settings-switch-label';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.dataset.testid = testId;
+      input.checked = current[field];
+      const text = document.createElement('span');
+      text.textContent = label;
+      labelEl.append(input, text);
+      checkGroup.append(labelEl);
+      checkInputs.set(field, input);
     }
-    autoDeleteSelect.addEventListener('change', () => {
-      const selected = new Set(
-        Array.from(autoDeleteSelect.selectedOptions).map((o) => o.value),
-      );
-      const partial: Partial<{
-        autoDeleteVideo: boolean;
-        autoDeleteSubtitles: boolean;
-        autoDeletePackage: boolean;
-        autoDeleteFinalNote: boolean;
-      }> = {};
-      for (const { value } of autoDeleteOptions) {
-        partial[value] = selected.has(value);
+    const readAutoDelete = (): Partial<AppSettings> => {
+      const payload: Partial<AppSettings> = {};
+      for (const { field } of autoDeleteFields) {
+        payload[field] = checkInputs.get(field)?.checked ?? false;
       }
-      void api.setAutoDeleteSettings(partial).then((result) => {
+      return payload;
+    };
+    const saveAutoDelete = (): void => {
+      void api.setAutoDeleteSettings(readAutoDelete()).then((result) => {
         if (!result.ok) {
           setStatus(
             `${result.code}${result.message ? `: ${result.message}` : ''}`,
@@ -506,11 +524,14 @@ export function renderFullPanel(
         setStatus('已保存');
         void onReady();
       });
-    });
+    };
+    for (const { field } of autoDeleteFields) {
+      checkInputs.get(field)?.addEventListener('change', saveAutoDelete);
+    }
     body.append(
       fieldRow(
         '处理完成后自动删除',
-        autoDeleteSelect,
+        checkGroup,
         '无（全部保留）',
         '勾选要自动删除的产物类型；任务通过结果校验时对应产物将被删除。',
       ),

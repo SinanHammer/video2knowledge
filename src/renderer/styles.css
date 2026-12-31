@@ -539,11 +539,6 @@ ul {
   max-width: 320px;
 }
 
-.settings-field-controls select[multiple] {
-  min-width: 280px;
-  max-height: 160px;
-}
-
 .settings-default-hint,
 .settings-helper-hint {
   color: var(--color-text-muted);
@@ -560,6 +555,12 @@ ul {
   gap: var(--spacing-unit);
   cursor: pointer;
   font-size: 13px;
+}
+
+.settings-check-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-unit);
 }
 
 .settings-switch-description {
