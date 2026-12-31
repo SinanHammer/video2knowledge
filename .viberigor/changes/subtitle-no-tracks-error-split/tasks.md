@@ -22,7 +22,7 @@
 
 ## 3. 下游守卫回归
 
-- [ ] 3.1 stage-worker 零候选断言改新码
+- [x] 3.1 stage-worker 零候选断言改新码
   - Files: `tests/unit/stage-worker-pipeline.test.ts`
   - Steps: 测试名与断言（L150/L174）从 `SUBTITLE_NO_AVAILABLE` 改为 `SUBTITLE_NO_TRACKS`；`src/worker/stage-worker.ts` L415 的 package 阶段防御守卫保持 `SUBTITLE_NO_AVAILABLE` 不动。
   - Verify: `npx vitest run tests/unit/stage-worker-pipeline.test.ts` 全绿。
