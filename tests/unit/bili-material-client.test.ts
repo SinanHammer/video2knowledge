@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   BiliMaterialClient,
+  resolveFfmpegCommand,
   type BiliMaterialHttp,
 } from '../../src/external/bili-material-client.js';
 
@@ -308,6 +309,16 @@ describe('bili material client', () => {
     for (const call of downloadCalls) {
       expect(call.headers['User-Agent']).toBe('test-agent');
     }
+  });
+
+  it('falls back to system ffmpeg when ffmpegPath is empty or undefined', () => {
+    // The packaged app stores ffmpegPath as '' by default; passing '' to
+    // child_process.spawn rejects with "The argument 'file' cannot be empty".
+    expect(resolveFfmpegCommand('')).toBe('ffmpeg');
+    expect(resolveFfmpegCommand(undefined)).toBe('ffmpeg');
+    expect(resolveFfmpegCommand('D:\\tools\\ffmpeg.exe')).toBe(
+      'D:\\tools\\ffmpeg.exe',
+    );
   });
 
   it('percent-encodes unsafe SESSDATA characters when building the API Cookie header', async () => {

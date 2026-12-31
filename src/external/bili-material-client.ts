@@ -87,6 +87,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// The packaged app stores `ffmpegPath` as '' when unset; `'' ?? 'ffmpeg'`
+// would keep the empty string and `spawn('')` rejects with
+// "The argument 'file' cannot be empty", so only a non-empty custom path
+// overrides the system `ffmpeg` binary.
+export function resolveFfmpegCommand(ffmpegPath: string | undefined): string {
+  return typeof ffmpegPath === 'string' && ffmpegPath.length > 0
+    ? ffmpegPath
+    : 'ffmpeg';
+}
+
 function fail(
   code: string,
   diagnostic: string | null = null,
@@ -704,7 +714,10 @@ export class BiliMaterialClient {
         if (code === 'ENOENT' || code === 'FFMPEG_MISSING') {
           return fail('FFMPEG_MISSING');
         }
-        return fail('DOWNLOAD_FAILED', 'ffmpeg merge failed');
+        return fail(
+          'DOWNLOAD_FAILED',
+          'ffmpeg merge failed: ' + sanitizeErrorMessage(error),
+        );
       }
       const mergedStat = await fsPromises.stat(mergedPath).catch(() => null);
       if (!mergedStat || mergedStat.size === 0) {
@@ -916,7 +929,7 @@ export class BiliMaterialClient {
 
   private defaultRunFfmpeg(input: BiliMaterialFfmpegInput): Promise<void> {
     return new Promise((resolve, reject) => {
-      const ffmpegCmd = this.ffmpegPath ?? 'ffmpeg';
+      const ffmpegCmd = resolveFfmpegCommand(this.ffmpegPath);
       const child = spawn(
         ffmpegCmd,
         [
