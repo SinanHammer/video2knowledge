@@ -9,7 +9,7 @@
 | 1.1 | `npx vitest run tests/unit/funasr-caption-client.test.ts tests/unit/evidence-contracts.test.ts tests/unit/renderer-settings-panel.test.ts` | 先失败 5 项（resolver 不存在、指引缺 `resources/setup_models.sh`/`asrPythonPath`、设置提示缺便携目录）；实现后 3 文件 28 passed / 1 skipped；阶段 5 补充打包态缺脚本用例并随全量回归通过 | 跳过项为既有 Windows POSIX 可执行位用例 |
 | 1.2 | `npx vitest run tests/unit/portable-package-config.test.ts` | 先失败 1 项（`extraResource` 缺两个脚本）；实现后 8 passed | 白名单继续忽略 `/scripts/asr_caption.py` 与 `/scripts/setup_models.sh`（不进入 `app.asar`） |
 | 1.3 | `$env:VIDEO2KNOWLEDGE_PACKAGING='1'; npx vitest run tests/integration/portable-package.test.ts --maxWorkers=1` | 3 passed / 1 skipped | 真实打包 zip 含 `resources/asr_caption.py`、`resources/setup_models.sh` 且与仓库源文件逐字节一致；`.venv-funasr`/模型权重/顶层 `scripts/` 不存在；`app.asar` 仍只含 `.vite/` 与 `package.json` |
-| 2.1 | `npm run make`；检查 zip 大小/SHA-256、`resources` 下脚本哈希与 `out/video2knowledge-win32-x64` 顶层目录；修正脚本帮助文案后复跑 `npm run make` 与 `VIDEO2KNOWLEDGE_PACKAGING=1 npx vitest run tests/integration/portable-package.test.ts --maxWorkers=1` | 退出 0；最终 `video2knowledge-win32-x64-0.1.2.zip` 158,865,191 字节（旧包 158,810,381 字节，增加约 54.8 KB / 0.035%），SHA-256 `5fd399067081e160d37520bd6201e44a0a3842825bae673a22a7615cf67b6537`；`resources/asr_caption.py` 与 `resources/setup_models.sh` 哈希与仓库脚本一致；无 `.venv-funasr`/模型/顶层 `scripts`；便携集成复跑 3 passed / 1 skipped | 集成检查依赖的实现（`forge.config.mjs` 与主进程解析）已在任务 1.1/1.2 红灯验证；本任务负责构建与清单核对 |
+| 2.1 | `npm run make`；检查 zip 大小/SHA-256、`resources` 下脚本哈希与 `out/video2knowledge-win32-x64` 顶层目录；修正脚本帮助文案后复跑 `npm run make` 与 `VIDEO2KNOWLEDGE_PACKAGING=1 npx vitest run tests/integration/portable-package.test.ts --maxWorkers=1` | 退出 0；最终 `video2knowledge-win32-x64-0.1.2.zip` 158,865,191 字节（旧包 158,810,381 字节，增加约 54.8 KB / 0.035%），SHA-256 `0cc322cf13ddfce8d7f8576e0b071dc5280e91b24cfda0268b907bcb009890f3`；`resources/asr_caption.py` 与 `resources/setup_models.sh` 哈希与仓库脚本一致；无 `.venv-funasr`/模型/顶层 `scripts`；便携集成复跑 3 passed / 1 skipped | 集成检查依赖的实现（`forge.config.mjs` 与主进程解析）已在任务 1.1/1.2 红灯验证；本任务负责构建与清单核对 |
 
 ## 规格一致性
 
@@ -27,7 +27,7 @@
 | 静态检查（Lint） | `npm run lint` | 退出 0 | `eslint .` |
 | 单元与集成 | `npm test -- --maxWorkers=1 --testTimeout=30000` | 62 文件 987 passed / 4 skipped / 0 failed，133.38s | 较上次基线 986 项新增 1 条显式打包缺脚本用例；跳过 4 项为既有平台/真实打包门控用例，无新增失败 |
 | 便携打包集成 | `$env:VIDEO2KNOWLEDGE_PACKAGING='1'; npx vitest run tests/integration/portable-package.test.ts --maxWorkers=1` | 3 passed / 1 skipped，93.51s | 含真实 `make`、解压、启动冒烟、脚本逐字节一致与禁用路径断言 |
-| 构建打包 | `npm run make` | 退出 0 | 离线使用本机 Electron 缓存；最终 zip 158,865,191 字节，SHA-256 `5fd399067081e160d37520bd6201e44a0a3842825bae673a22a7615cf67b6537` |
+| 构建打包 | `npm run make` | 退出 0 | 离线使用本机 Electron 缓存；最终 zip（含便携集成复跑 `make` 后的产物）158,865,191 字节，SHA-256 `0cc322cf13ddfce8d7f8576e0b071dc5280e91b24cfda0268b907bcb009890f3` |
 | 提交信息 | `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 772fe77..HEAD` | 退出 0 | 阶段 5 修复提交按同格式提交，最终范围检查见执行记录 |
 | 已知失败对照 | `.viberigor/artifacts/project/context/baseline.md` | 无历史失败 | 本次新增失败 0 |
 
@@ -85,7 +85,7 @@ CI 与远程 Hook：仓库无 GitHub Actions 工作流，本地提交信息 hook
 
 ### 变更说明（使用者可读）
 
-- 便携版 zip（`out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.2.zip`，158,865,191 字节，SHA-256 `5fd399067081e160d37520bd6201e44a0a3842825bae673a22a7615cf67b6537`）现在在 `resources/` 下随包附带 `asr_caption.py` 与 `setup_models.sh`，可直接在便携目录准备本地 FunASR 环境，体积仅增约 54.8 KB。
+- 便携版 zip（`out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.2.zip`，158,865,191 字节，SHA-256 `0cc322cf13ddfce8d7f8576e0b071dc5280e91b24cfda0268b907bcb009890f3`）现在在 `resources/` 下随包附带 `asr_caption.py` 与 `setup_models.sh`，可直接在便携目录准备本地 FunASR 环境，体积仅增约 54.8 KB。
 - 使用方式：解压后在便携目录执行 `bash resources/setup_models.sh --with-funasr` 创建 `.venv-funasr` 并下载模型；随后启动 `video2knowledge.exe`，在无可用字幕的任务中点击「FunASR 转写」。程序仍不会自动安装依赖、下载模型或执行转写。
 - 未准备环境时点击转写仍返回 `ASR_ENV_MISSING`，指引同时给出源码 `bash scripts/setup_models.sh --with-funasr`、便携 `bash resources/setup_models.sh --with-funasr` 与设置中的 `asrPythonPath`；手工放入 `.srt` 的路径不变。
 - 升级注意：便携版仍不内置 `.venv-funasr` 与模型权重，包内没有顶层 `scripts/`；源码/开发模式行为不变。
