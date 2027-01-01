@@ -227,8 +227,23 @@
     evidence/CHUNK-001.md
     output-template.md
     checklist.md
+    SKILL.md
+    references/knowledge-compilation.md
+    references/legacy-video.md
+    references/output-template.md
+    references/report-profiles.md
+    scripts/adaptive_scan.py
+    scripts/audit_scan.py
+    scripts/check_delivery.py
+    scripts/env_check.py
+    scripts/multisource.py
+    scripts/prepare.py
+    scripts/render_evidence.py
+    scripts/replay_benchmark.py
+    scripts/subtitle_scan.py
   ```
-- `source.json`：BVID、目标分 P、标题、UP 主、时长、字幕路径、字幕类型、语言、生成时间、`packageRevision`、`evidenceSha256`、任务包规则版本（`1.1.0`）以及可选 `videoTitle`（仅任务 `source.videoTitle` 非空时原样写入，缺失省略；不参与 `evidenceSha256` 计算，旧任务包无该字段仍校验通过并保持提示词逐字不变）。
+- `SKILL.md`、4 篇 `references/*.md` 与 9 个 `scripts/*.py` 从规则镜像目录以原始字节复制，须与 Video2Knowledge Lite v0.6 逐字节一致；`verifyPackage` 拒绝 `evidence/`、`references/`、`scripts/` 下多余文件；资源目录经 `VIDEO2KNOWLEDGE_PROCESSING_RULES_DIR` 传给 worker，资源缺失不静默回退并返回 `PACKAGE_WRITE_FAILED`。
+- `source.json`：BVID、目标分 P、标题、UP 主、时长、字幕路径、字幕类型、语言、生成时间、`packageRevision`、`evidenceSha256`、任务包规则版本（新生成包为 `1.2.0`）以及可选 `videoTitle`（仅任务 `source.videoTitle` 非空时原样写入，缺失省略；不参与 `evidenceSha256` 计算，`1.2.0` 旧任务包无该字段仍校验通过并使用同一启动指令）。
 - cue ID 固定为 `T<episodeNumber-two-digits>-<zero-padded-six-digit-sequence>`，例如第 1 P 的首条字幕是 `T01-000001`。前缀表示目标分 P，序列在所选字幕内从 1 连续递增。
 - `evidence.json`：
   ```json
@@ -290,7 +305,7 @@
   - 浏览器通道错误码：`UNKNOWN_ENTRY`、`INVALID_URL`、`UNSUPPORTED_SCHEME`、`INVALID_HOSTNAME`、`PROFILE_CLEAR_FAILED`、`SETTINGS_MISSING`、`SETTINGS_CORRUPT`、`SETTINGS_TOO_NEW`、`ROOT_UNAVAILABLE`、`SETTINGS_UNAVAILABLE`、`BROWSER_UNAVAILABLE`、`UNTRUSTED_SENDER`；`browser:open`/`browser:openCustom` 不携带 `taskId`
   - `results:saveUserResult(taskId, markdown) -> TaskState`
   - `results:validateAndComplete(taskId, markdown) -> ValidationResult`
-  - `packagePrompt:get(taskId, chunkIndex) -> { ok: true; prompt; chunkId; chunkCount } | { ok: false; code; message }`（只读任务包，错误码 `INVALID_TASK_ID`、`INVALID_CHUNK`、`TASK_NOT_FOUND`、`CHUNK_OUT_OF_RANGE`、`PACKAGE_UNREADABLE`、`ROOT_UNAVAILABLE`）
+  - `packagePrompt:get(taskId, chunkIndex) -> { ok: true; prompt; chunkId; chunkCount } | { ok: false; code; message }`（只读任务包，保留 `chunkIndex` 参数与既有校验以兼容调用方；成功时返回不依赖 `chunkIndex` 或分块数量的单条启动指令及该参数对应的 `chunkId`/`chunkCount`，不内联处理规则、输出模板或检查清单；错误码 `INVALID_TASK_ID`、`INVALID_CHUNK`、`TASK_NOT_FOUND`、`CHUNK_OUT_OF_RANGE`、`PACKAGE_UNREADABLE`、`ROOT_UNAVAILABLE`）
   - `clipboard:write(text) -> { ok: true } | { ok: false; code; message }`（主进程写系统剪贴板，错误码 `CLIPBOARD_INVALID`、`CLIPBOARD_TOO_LARGE`、`CLIPBOARD_UNAVAILABLE`、`UNTRUSTED_SENDER`）
   - `browser:injectPrompt(text, clear) -> { ok: true } | { ok: false; code; message }`（仅本地受信 origin；preload 窄方法 `injectPrompt`。先检查浏览器工作区，再校验 `text` 为字符串且 ≤1,000,000 UTF-8 字节与剪贴板依赖（错误码 `CLIPBOARD_INVALID`、`CLIPBOARD_TOO_LARGE`、`CLIPBOARD_UNAVAILABLE`），再在浏览器工作区队列中取当时活跃远端视图，按其当前状态检查未销毁且具备所需编辑方法（否则 `BROWSER_UNAVAILABLE`，不写剪贴板），先写系统剪贴板再 `focus()`、仅 `clear === true` 时 `selectAll()` + `delete()`、最后 `paste()`；工作区把注入与打开/删除入口、清除站点档案队列串行。仅使用 Electron 编辑命令，不执行页面脚本、不读写 DOM、不按 Enter 或自动发送；远端页面不获得该 preload 方法）
 - 主进程按 Electron 安全文档校验 IPC `senderFrame` 的本地 origin，只接受自身打包页面 origin；事件只发给已注册的本地 renderer。
@@ -374,7 +389,7 @@ tests/
 - `settings.json`、`task.json`、`source.json`、`evidence.json` 是持久化契约；破坏字段含义或删除字段必须新开变更，并按迁移能力规划兼容窗口。
 - `bili23-downloader` 是外部运行依赖，最低按 3.0.0 的命令、退出码和本机凭据目录适配；应用不读取或导出 Cookie 内容。升级依赖时须重新验证。
 - 任务去重键 `canonicalUrl` 是创建契约，其格式为 `https://www.bilibili.com/video/<BVID>?p=<N>`；每个任务仍只对应一个目标分 P，多 P 视频经创建前匿名预查与用户单选，或任务详情分 P 列表的打开/单建/多选批量创建，以及任务详情合集列表的打开/单建/多选批量创建，生成各自的 `?p=<N>` 任务键，不改变已有键语义；合集内某集自身多 P 时每集只按该集 `page.page` 生成一个任务键，不展开该集其他分 P；批量创建只生成独立任务并进入现有单通道队列，不新增跨任务批量重试/取消/删除；新建任务表单不展开合集或选择合集、创建前自动选择仍未支持，只能扩展。
-- `task.json` 新增的 `displayName`/`metadata`（含可选 `pages` 与可选可空 `collection`）/`source.videoTitle` 与 `TaskSummary` 新增的 `displayName`/`videoTitle`/`metadata`/`status` 均为可选兼容字段，旧任务无需迁移，缺 `metadata` 时由后台补齐、缺 `pages` 或 `collection` 时打开详情或刷新信息按需补取（`metadata.status:'failed'` 且缺合集时直接显示失败+重试不自动请求）；`task.json` 的 `schemaVersion` 保持 `1`。`TaskStore.writeTask` 对 Windows 瞬态 rename 锁的有限重试不改变对外契约。任务包 `source.json.videoTitle` 同为可选字段，`evidenceSha256` 不含该字段且 `PACKAGE_RULES_VERSION` 保持 `1.1.0`，旧任务包可继续读取、校验且提示词逐字不变。
+- `task.json` 新增的 `displayName`/`metadata`（含可选 `pages` 与可选可空 `collection`）/`source.videoTitle` 与 `TaskSummary` 新增的 `displayName`/`videoTitle`/`metadata`/`status` 均为可选兼容字段，旧任务无需迁移，缺 `metadata` 时由后台补齐、缺 `pages` 或 `collection` 时打开详情或刷新信息按需补取（`metadata.status:'failed'` 且缺合集时直接显示失败+重试不自动请求）；`task.json` 的 `schemaVersion` 保持 `1`。`TaskStore.writeTask` 对 Windows 瞬态 rename 锁的有限重试不改变对外契约。任务包 `source.json.videoTitle` 同为可选字段，`evidenceSha256` 不含该字段；新生成包 `PACKAGE_RULES_VERSION` 为 `1.2.0` 并镜像完整 v0.6 Skill 文件，`1.2.0` 旧包（含无 `videoTitle`）仍可读取、校验并使用同一单条启动指令；`1.1.0` 旧包仍可读取并返回启动指令，但结果校验以 `PACKAGE_VERIFY_FAILED` 拒绝并提示重新生成，不迁移旧数据。
 - 站点档案 partition 名以 `persist:v1:<hostname>` 为准。改变 partition 会使既有登录态失效，必须作为不兼容变更处理。
 - 首版不接入自动执行的 ASR/Whisper 转写、云 ASR、FFmpeg 强制转写和自动 DOM adapter；可选本地 FunASR 转写仅在用户主动点击「FunASR 转写」时由 worker 的 `asr-caption` 作业调用源码/开发目录中的 `.venv-funasr` 与 `scripts/asr_caption.py`（主进程不 spawn 外部进程，只注入负责探测 Python 路径与脚本路径的 `FunAsrCaptionClient`；打包便携版不含该环境，探测失败返回 `ASR_ENV_MISSING`），不自动安装依赖或下载模型，手工放 `.srt` 仍为首选路径；后续加入自动 ASR 或关键帧属于新变更。
 - 首版交付 zip 便携包，不提供安装器和自动更新。
