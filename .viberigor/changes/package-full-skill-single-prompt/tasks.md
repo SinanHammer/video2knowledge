@@ -19,7 +19,7 @@
   - Steps: 先写失败测试断言新包文件清单含 14 个 Skill 文件且内容与 zip 逐字节一致、`rulesVersion === '1.2.0'`、`verifyPackage` 拒绝 `evidence/`、`references/`、`scripts/` 内多余文件；再修改 `buildPackage`（新增可选 `skillResourcesDir` 参数，默认由 `resolveProcessingRulesDir` 解析）从资源目录读取 14 个文件写入 staging，并让 `src/worker/stage-worker.ts` 传入可用资源目录；修改 `verifyPackage` 检查三个子目录无多余文件并校验全部哈希。
   - Verify: `npx vitest run tests/unit/evidence-package.test.ts`
 
-- [ ] 2.2 提示词拼装改为单条启动指令
+- [x] 2.2 提示词拼装改为单条启动指令
   - Files: `src/main/package-prompt.ts`、`tests/unit/package-prompt.test.ts`
   - Steps: 先改写测试断言 `composePackagePrompt` 返回小于 1000 字符的启动指令、引用 `SKILL.md`/`references/`/`scripts/`/`source.json`/`evidence.json`/`evidence/CHUNK-*.md`、不含规则/模板/清单全文、包含标题与可选父视频标题、不随 `chunkIndex` 或分块数变化；再实现单条指令拼装，`loadPackagePrompt` 保留 `evidence.json`/`source.json` 读取与 `chunkIndex` 范围校验但不再读取规则/模板/清单/分块文件。
   - Verify: `npx vitest run tests/unit/package-prompt.test.ts`
