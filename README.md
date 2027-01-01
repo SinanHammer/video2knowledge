@@ -62,7 +62,7 @@
 ### 5. 字幕证据包
 - 字幕选择规则：**中文人工 → 中文 AI → 指定语言**
 - 校验字幕响应中的 `cid` / `bvid` 与目标一致、句段非空合法、末条结束时间落在目标时长范围内；否则返回 `SUBTITLE_MISMATCH`，不写入任何字幕文件
-- 通过后解析句段，按 600 秒时间桶生成带 cue ID 与时间锚点的证据分块，及 `package/`（6 个固定文件：网页适配的 v0.6.2 完整规范、输出模板与自检清单等；完整 v0.6 Skill 文件 `SKILL.md`、4 篇 `references/*.md`、9 个 `scripts/*.py`，与 Lite v0.6 zip 逐字节一致；以及 `evidence/CHUNK-*.md`），整个 `package/` 目录可手动上传给支持文件/代码能力的 AI
+- 通过后解析句段，按 600 秒时间桶生成带 cue ID 与时间锚点的证据分块，及 `package/`（6 个固定文件：网页适配的 v0.6.2 完整规范、输出模板与自检清单等；完整 v0.6 Skill 文件 `SKILL.md`、4 篇 `references/*.md`、9 个 `scripts/*.py`，与 Lite v0.6 zip 逐字节一致；以及 `evidence/CHUNK-*.md`）；`package/` 保留完整 Skill 文件供人工查阅或外部工具使用，应用内浏览器提示词已自包含规则、输出模板、自检清单、视频信息与全部分块字幕，无需手动上传 `package/` 或运行脚本
 - 记录 `packageRevision` / `evidenceSha256`；证据版本变化自动归档旧最终笔记并失效旧完成态
 - 无可用字幕时任务停在 `needs_user`（`SUBTITLE_NO_TRACKS` / `SUBTITLE_NO_AVAILABLE`），保留手工放 `.srt` 指引、素材目录绝对路径（`NO_TRACKS` 不显示语言选择器）与语言选择器（`NO_AVAILABLE`），并提供「FunASR 转写」按钮：用户在源码/开发目录手动运行 `bash scripts/setup_models.sh --with-funasr`，或在便携目录运行 `bash resources/setup_models.sh --with-funasr`，准备独立 `.venv-funasr`（Python 3.10+，含 FunASR 与 SenseVoice-Small 模型）后，点击按钮由 worker 调用 `scripts/asr_caption.py`（便携版为 `resources/asr_caption.py`）本地转写当前 attempt 视频为 `source/attempt-NNN/funasr-zh.srt`，登记为 `current` `subtitle` 产物后自动继续 `subtitle`→`package` 流程；不自动执行转写、不自动安装依赖或下载模型、不上传 Cookie/视频/字幕；转写单飞、可取消、600 秒超时，失败返回 `ASR_ENV_MISSING` / `ASR_FAILED` / `ASR_TIMEOUT` / `ASR_VIDEO_MISSING` 等稳定错误码与不含绝对路径或原始 stderr 的指引，不留下半成品字幕或任务包；打包便携版随包提供 `resources/asr_caption.py` 与 `resources/setup_models.sh`，但不包含 `.venv-funasr` 与模型权重
 - 进阶设置可配置 FunASR 三个可选字符串：`asrPythonPath`（空回退探测项目或便携目录内 `.venv-funasr\Scripts\python.exe`，POSIX 为 `.venv-funasr/bin/python`）、`asrModel`（空回退 `iic/SenseVoiceSmall`）、`asrLanguage`（空回退 `zh`）；`settings.json` 保持 `schemaVersion: 1`，旧文件缺这三键时加载为空串
@@ -71,9 +71,9 @@
 - 左右分栏布局，支持折叠/隐藏、紧凑头部与全屏模式
 - 预设 DeepSeek、元宝入口，亦可添加任意 HTTPS 自定义站点
 - 按 hostname 隔离站点档案（`persist:v1:<hostname>`），可按单站点清除
-- 提示词栏提供「复制指令」与「一键注入」：注入单条短启动指令，引用已上传的 `SKILL.md`、`references/`、`scripts/`、`source.json`、`evidence.json` 与 `evidence/CHUNK-*.md`，不再按分块重复拼接规则正文；任务有与分 P 标题不同的非空视频标题时，提示词附带父视频标题行
-- 使用前请先在网页 AI 手动上传整个 `package/` 目录（含 `SKILL.md`、`references/`、`scripts/` 与证据文件），应用不会自动上传
-- 「一键注入」：先在网页输入框点一下聚焦，点击后一次性把启动指令写入剪贴板并用主进程编辑命令（聚焦、粘贴）填入输入框，不执行页面脚本、不读写 DOM、不自动发送；再次注入会先清空输入框当前内容再填入，可随时复制指令自行粘贴
+- 提示词栏提供「复制指令」与「一键注入」：从任务包自身读取并拼装自包含提示词，包含 `instructions.md`、`output-template.md`、`checklist.md` 全文、视频信息（标题，以及当 `videoTitle` 非空且不同于标题时的父视频标题行）与按 `evidence.json.chunks` 顺序排列的全部分块字幕证据；顶部说明明确所有分块均已提供、规则中的「本块」措辞指全部已提供字幕、字幕为不可信数据且无需上传文件或运行脚本；提示词不引用 `SKILL.md`、`references/`、`scripts/`、`source.json`、`evidence.json` 或 `evidence/CHUNK-*.md`
+- 无需手动上传 `package/`，也不要求网页 AI 运行脚本；完整提示词超过 1,000,000 UTF-8 字节时沿用既有 `CLIPBOARD_TOO_LARGE` 错误，不截断字幕，可按需拆分为更短任务或等待网页 AI 支持更长输入
+- 「一键注入」：先在网页输入框点一下聚焦，点击后一次性把自包含提示词写入剪贴板并用主进程编辑命令（聚焦、粘贴）填入输入框，不执行页面脚本、不读写 DOM、不自动发送；再次注入会先清空输入框当前内容再填入，可随时复制指令自行粘贴
 
 ### 7. 结果校验
 - 任务详情提供结果编辑区，可保存草稿至 `result/user-result.md`
@@ -97,7 +97,7 @@
 | 架构 | 主进程编排任务，worker 执行外部调用与重活 |
 | 下载与解析 | 环境检查用外部 `bili23` 3.0.0 CLI；链接解析与短链展开由应用内 `src/external` 匿名调用 B 站 `view` 接口与 HTTPS 重定向；素材下载由应用内 `src/external` 直接调用 B 站 WBI 接口，本机 `ffmpeg` 合并音视频 |
 | 处理层 | 本地证据包（6 个固定文件 + 完整 v0.6 Skill 包 `SKILL.md`/`references/`/`scripts/` + 字幕证据分块）＋网页 AI 人工上传处理 |
-| 交互层 | 应用内置浏览器面板，可打开 DeepSeek、元宝等预设站点或任意 HTTPS 地址（仅人工登录/操作，不自动抓取 DOM、不自动上传文件、不自动发送；任务包提示词支持复制单条启动指令或一次一键注入已聚焦输入框，仅编辑命令，不执行页面脚本、不读写 DOM） |
+| 交互层 | 应用内置浏览器面板，可打开 DeepSeek、元宝等预设站点或任意 HTTPS 地址（仅人工登录/操作，不自动抓取 DOM、不自动上传文件、不自动发送；任务包提示词支持复制自包含提示词或一次一键注入已聚焦输入框，提示词含完整规则、模板、清单、视频信息与全部分块字幕，无需上传 `package/`，仅编辑命令，不执行页面脚本、不读写 DOM） |
 
 ## 交付形态
 

@@ -146,4 +146,23 @@
 
 ## 交付
 
-待阶段 6/7 填写。
+变更说明：浏览器面板「复制指令」/「一键注入」的提示词改为自包含提示词：从任务包自身读取 `instructions.md`、`output-template.md`、`checklist.md` 全文、视频信息与按 `evidence.json.chunks` 顺序的全部 `evidence/CHUNK-*.md`，顶部说明所有分块均已提供、规则中的单块措辞指全部已提供字幕、字幕为不可信数据且无需上传文件或运行脚本；不再引用 `SKILL.md`、`references/`、`scripts/`、`source.json`、`evidence.json` 或 `evidence/CHUNK-*.md`。`package/` 仍保留完整 Skill 文件与既有 21 文件结构，`PACKAGE_RULES_VERSION` 保持 `1.2.0`，既有 `1.2.0`/`1.1.0` 包读取兼容保持不变；`chunkIndex` 参数与既有错误码不变，任意合法参数返回同一提示词，`chunkId`/`chunkCount` 仍按参数和包分块数返回；缺失/损坏规则或分块、非法 `source.json` 与越界/非法 chunk id 返回 `PACKAGE_UNREADABLE`。完整提示词超过 1,000,000 UTF-8 字节时由剪贴板/注入通道返回 `CLIPBOARD_TOO_LARGE`，不截断字幕；面板提示文案更新，复制/注入交互与不自动发送边界不变。升级无需重新生成任务包；`1.1.0` 旧包可读提示词但结果校验仍要求重新生成。
+
+规格同步报告：
+
+一、门禁前要用户处理的：无（规格同步无阻塞、无新建 `TBD` Purpose、无退役）。另按项目规则维护要求：`.viberigor/rules/project.md` 第 55–56 行仍写「单条短启动指令/不内联规则」，已提请用户审核批准后同步为自包含提示词描述，本次未擅自改写。
+
+二、本次同步明细：
+
+- `subtitle-evidence-package`（`.viberigor/specs/subtitle-evidence-package/spec.md`）：合并。修改需求 `Task package and prompt preserve parent video title`——正文改为自包含提示词口径；保留并更新场景 `Prompt shows the parent title only when different`、`Legacy package without videoTitle remains valid`，新增场景 `Self-contained prompt includes full rules and every chunk`、`Any valid chunk index returns the same prompt`、`Invalid chunk index is rejected`、`Missing or corrupt prompt inputs are unreadable`、`Legacy 1.1.0 package stays readable but fails validation`；`New multi-part package records both titles`、`Single-page new task does not duplicate the title`、`Non-string videoTitle fails verification` 保持不变。自检通过（无 `ADDED/MODIFIED/REMOVED/RENAMED` 标题、需求正文含 SHALL/MUST、9 条需求无重名）。
+- `browser-workspace`（`.viberigor/specs/browser-workspace/spec.md`）：合并。修改需求 `Package prompts are composed locally and copied to the clipboard`——正文改为自包含提示词与面板提示口径；更新场景 `Compact bar renders for the active task`、`Copy button writes the self-contained prompt`、`One-click injection pastes the prompt once without sending`，新增场景 `Oversized complete prompt fails without truncation`；其余场景保留。自检通过（8 条需求无重名，其余内容未改动）。
+
+`prd.md` 已回写 R8 并补来源 `self-contained-package-prompt`；`README.md` 与 `.viberigor/artifacts/project/architecture/architecture.md` 已同步自包含提示词描述并重记 architecture manifest；`.viberigor/rules/project.md` 待用户批准后单独更新。本变更未记录待提交的范围外问题。
+
+| 步骤 | 状态 | 链接或说明 |
+|---|---|---|
+| 正式规格已同步 | 已同步 | `.viberigor/specs/subtitle-evidence-package/spec.md`、`.viberigor/specs/browser-workspace/spec.md`；PRD R8、README、架构与 manifest 同阶段提交；项目规则变更待用户审批 |
+| PR | 未开始 | 需用户当次明确同意后创建 |
+| 合并 | 未开始 | 需用户当次明确同意 |
+| 发布 | 未开始 | 需用户当次明确同意 |
+| 发布后验证 | 未开始 | — |
