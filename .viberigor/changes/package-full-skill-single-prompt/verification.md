@@ -130,9 +130,11 @@
 
 变更说明：任务包 `package/` 补齐 Lite v0.6 的 `SKILL.md`、4 篇 `references/`、9 个 `scripts/*.py`（与原 zip 逐字节一致），`PACKAGE_RULES_VERSION` 升至 `1.2.0`；任务包提示词改为单条启动指令并保留 `chunkIndex` 参数与错误码契约；浏览器面板收缩为「复制指令」与一次「一键注入」；启动资源校验与便携打包校验覆盖全部 18 个规则/Skill 文件；旧 `1.1.0` 任务包结果校验按既有版本分支提示重新生成。
 
+规格同步报告：三份能力全部判定为「合并」并已一致，无新建、退役、阻塞或被忽略的 Purpose。`subtitle-evidence-package` 修改 3 条需求（`Evidence package contains seven fixed files with escaped cue lines`、`Evidence fingerprint and version rollback invalidate stale final notes`、`Task package and prompt preserve parent video title`）；`browser-workspace` 修改 1 条需求（`Package prompts are composed locally and copied to the clipboard`）；`portable-package` 修改 2 条需求（`Portable Windows zip contains only runtime files and static resources`、`Processing rules directory is verified at startup`）。`prd.md` 已回写 R6/R8。本变更未记录待提交的范围外问题。
+
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
-| 正式规格已同步 | 待阶段 6 | 待 `vr-spec-sync` 合并三份 delta 到 `.viberigor/specs/` |
+| 正式规格已同步 | 已同步 | `.viberigor/specs/` 三份正式规格合并完成、`prd.md` 回写 R6/R8；随阶段 6 提交 |
 | PR | 未开始 | 需用户当次明确同意后创建 |
 | 合并 | 未开始 | 需用户当次明确同意 |
 | 发布 | 未开始 | 需用户当次明确同意 |
