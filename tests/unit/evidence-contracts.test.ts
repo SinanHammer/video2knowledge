@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PACKAGE_RULES_MIRROR,
   PACKAGE_RULES_VERSION,
+  PACKAGE_SKILL_FILES,
   SUBTITLE_LANGUAGES,
   canonicalJson,
   escapeCueText,
@@ -15,13 +16,68 @@ import {
 
 describe('evidence contracts', () => {
   it('exposes a fixed rules version whose mirror matches resource files', async () => {
-    expect(PACKAGE_RULES_VERSION).toBe('1.1.0');
+    expect(PACKAGE_RULES_VERSION).toBe('1.2.0');
     for (const [fileName, content] of Object.entries(PACKAGE_RULES_MIRROR)) {
       const disk = await fs.readFile(
         path.join('resources', 'processing-rules', fileName),
         'utf8',
       );
       expect(disk.replace(/\r\n/g, '\n')).toBe(content);
+    }
+  });
+
+  it('lists the full v0.6 Skill files and ships them byte-for-byte', async () => {
+    expect(PACKAGE_SKILL_FILES).toEqual([
+      'SKILL.md',
+      'references/knowledge-compilation.md',
+      'references/legacy-video.md',
+      'references/output-template.md',
+      'references/report-profiles.md',
+      'scripts/adaptive_scan.py',
+      'scripts/audit_scan.py',
+      'scripts/check_delivery.py',
+      'scripts/env_check.py',
+      'scripts/multisource.py',
+      'scripts/prepare.py',
+      'scripts/render_evidence.py',
+      'scripts/replay_benchmark.py',
+      'scripts/subtitle_scan.py',
+    ]);
+    const expectedHashes: Record<string, string> = {
+      'SKILL.md':
+        '6a0c0eb20b49744d79522d42a3e7859fbc8cd24f1b52145ffae37f6ca99d9443',
+      'references/knowledge-compilation.md':
+        '7ce571cb0da98148d56b1e6c5999393be74fa5ecf8062afccf7d6d4dd8993c67',
+      'references/legacy-video.md':
+        '87f29e5ecd7ce0947a0873dcdfbb055d843357c46d6f4e916ecb7555a4f41a8b',
+      'references/output-template.md':
+        '6fbdf116bef82f47473694954105deeebf48cd234acf925e547448587a235e01',
+      'references/report-profiles.md':
+        '18bdef30d80fb4d20a581d4de0587e8f46905ebfce82a896879991767f2bc133',
+      'scripts/adaptive_scan.py':
+        'c1e2d6b1dbc5ca6d93295c353a3f7f95e65432e5c89ddac947fc69c21222dec6',
+      'scripts/audit_scan.py':
+        '3d49f64470540427da83a718af678b9f031b92ccbbe9bd826fdfbe892d210bab',
+      'scripts/check_delivery.py':
+        '496e59711d0e1af5145c69ec27ce078c8eff0d16e07684ca823950e1af8560be',
+      'scripts/env_check.py':
+        'd7abe46e4e8adab419084300f360b935b69936eea396fdc5930c09f57f4afceb',
+      'scripts/multisource.py':
+        '07bc733af179668d140ff485b834f370bcd1de5c2df7e2e4550e2658181aaf82',
+      'scripts/prepare.py':
+        '3a62a3daef00000f0c595daeea76b32c1ebc55c35bbd1fd597d6c09ff84ba6e7',
+      'scripts/render_evidence.py':
+        'cef7cab013fbc575e7c9b84c0b7762fd92eb4b1e44fe57eb65522fb07807ed63',
+      'scripts/replay_benchmark.py':
+        'ba55bcd034898a2a6c1ef77cb3b744d3bd0c36bdee1ee3fd9f396ca1920b159d',
+      'scripts/subtitle_scan.py':
+        'bd279575eb1841847008372cf5c3b2f88fc0c79d049b22ed7fee81d42f863fe3',
+    };
+    for (const relativePath of PACKAGE_SKILL_FILES) {
+      const data = await fs.readFile(
+        path.join('resources', 'processing-rules', ...relativePath.split('/')),
+      );
+      expect(sha256Hex(data), relativePath).toBe(expectedHashes[relativePath]);
     }
   });
 
@@ -94,6 +150,10 @@ describe('evidence contracts', () => {
       'PACKAGE_VERIFY_FAILED',
       'INVALID_SUBTITLE_LANGUAGE',
       'EVIDENCE_VERSION_CHANGED',
+      'ASR_ENV_MISSING',
+      'ASR_FAILED',
+      'ASR_TIMEOUT',
+      'ASR_VIDEO_MISSING',
     ];
     for (const code of codes) {
       const info = getEvidenceError(code);
@@ -103,10 +163,25 @@ describe('evidence contracts', () => {
       expect(info?.retryAction.length).toBeGreaterThan(0);
       expect(info?.message).not.toMatch(/[A-Z]:\\|\\\\/);
       expect(info?.retryAction).not.toMatch(/[A-Z]:\\|\\\\/);
+      expect(info?.message).not.toContain('Traceback');
+      expect(info?.retryAction).not.toContain('Traceback');
     }
     expect(getEvidenceError('SUBTITLE_NO_AVAILABLE')?.needsUser).toBe(true);
     expect(getEvidenceError('SUBTITLE_NO_TRACKS')?.needsUser).toBe(true);
     expect(getEvidenceError('SUBTITLE_INVALID_FORMAT')?.needsUser).toBe(false);
+    for (const code of ['SUBTITLE_NO_AVAILABLE', 'SUBTITLE_NO_TRACKS']) {
+      const info = getEvidenceError(code);
+      expect(info?.retryAction).toContain('FunASR 转写');
+      expect(info?.retryAction).not.toContain('MVP 不执行 ASR 转写');
+    }
+    for (const code of [
+      'ASR_ENV_MISSING',
+      'ASR_FAILED',
+      'ASR_TIMEOUT',
+      'ASR_VIDEO_MISSING',
+    ]) {
+      expect(getEvidenceError(code)?.needsUser).toBe(true);
+    }
     expect(getEvidenceError('UNKNOWN_CODE')).toBeNull();
   });
 
@@ -142,6 +217,7 @@ describe('evidence contracts', () => {
       'evidence.json',
       'output-template.md',
       'checklist.md',
+      ...PACKAGE_SKILL_FILES,
       'evidence/CHUNK-001.md',
     ]);
     expect(SUBTITLE_LANGUAGES).toEqual(['auto', 'zh', 'en', 'ja', 'ko']);

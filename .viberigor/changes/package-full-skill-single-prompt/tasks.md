@@ -2,7 +2,7 @@
 
 ## 1. 资源与契约
 
-- [ ] 1.1 从 Lite v0.6 zip 导入 14 个 Skill 资源文件并升级版本契约
+- [x] 1.1 从 Lite v0.6 zip 导入 14 个 Skill 资源文件并升级版本契约
   - Files: `resources/processing-rules/SKILL.md`、`resources/processing-rules/references/*.md`（4）、`resources/processing-rules/scripts/*.py`（9）、`src/shared/evidence-contracts.ts`、`tests/unit/evidence-contracts.test.ts`、`tests/unit/portable-package-config.test.ts`
   - Steps: 先写失败测试断言 `PACKAGE_RULES_VERSION === '1.2.0'`、`PACKAGE_SKILL_FILES` 列出 14 个路径、`packageFileList` 包含这些路径且启动资源目录 18 个文件逐字节等于 zip；再从 `C:\Users\ThinkPad\Downloads\video2knowledge-lite-v0.6.zip` 原样解出 14 个文件到 `resources/processing-rules/`，并实现契约常量与文件清单。
   - Verify: `npx vitest run tests/unit/evidence-contracts.test.ts tests/unit/portable-package-config.test.ts`

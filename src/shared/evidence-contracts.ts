@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export const PACKAGE_RULES_VERSION = '1.1.0';
+export const PACKAGE_RULES_VERSION = '1.2.0';
 
 export const PACKAGE_RULES_MIRROR: Record<string, string> = {
   'README.md':
@@ -101,6 +101,23 @@ export const PACKAGE_FILE_NAMES = [
   'checklist.md',
 ] as const;
 
+export const PACKAGE_SKILL_FILES = [
+  'SKILL.md',
+  'references/knowledge-compilation.md',
+  'references/legacy-video.md',
+  'references/output-template.md',
+  'references/report-profiles.md',
+  'scripts/adaptive_scan.py',
+  'scripts/audit_scan.py',
+  'scripts/check_delivery.py',
+  'scripts/env_check.py',
+  'scripts/multisource.py',
+  'scripts/prepare.py',
+  'scripts/render_evidence.py',
+  'scripts/replay_benchmark.py',
+  'scripts/subtitle_scan.py',
+] as const;
+
 export function chunkFileName(chunkId: string): string {
   return `evidence/${chunkId}.md`;
 }
@@ -108,6 +125,7 @@ export function chunkFileName(chunkId: string): string {
 export function packageFileList(chunks: EvidenceChunk[]): string[] {
   return [
     ...PACKAGE_FILE_NAMES,
+    ...PACKAGE_SKILL_FILES,
     ...chunks.map((chunk) => chunkFileName(chunk.id)),
   ];
 }
@@ -155,14 +173,14 @@ const EVIDENCE_ERROR_TABLE: Record<string, StageErrorInfo> = {
     needsUser: true,
     message: '当前素材中没有可用的中文字幕，且未指定可用语言的字幕。',
     retryAction:
-      '在当前素材目录手工放入 .srt 字幕后重试，或选择字幕语言后重试；MVP 不执行 ASR 转写。',
+      '在当前素材目录手工放入 .srt 字幕、选择字幕语言后重试，或点击「FunASR 转写」使用本地 FunASR 生成中文字幕。',
   },
   SUBTITLE_NO_TRACKS: {
     code: 'SUBTITLE_NO_TRACKS',
     needsUser: true,
     message: '该视频未提供字幕（素材目录中没有字幕文件）。',
     retryAction:
-      '请手工将该视频的字幕 .srt 文件放入素材目录后重试；MVP 不执行 ASR 转写。',
+      '请手工将该视频的字幕 .srt 文件放入素材目录后重试，或点击「FunASR 转写」使用本地 FunASR 生成中文字幕。',
   },
   SUBTITLE_INVALID_FORMAT: {
     code: 'SUBTITLE_INVALID_FORMAT',
@@ -205,6 +223,33 @@ const EVIDENCE_ERROR_TABLE: Record<string, StageErrorInfo> = {
     needsUser: true,
     message: '证据版本已变化，旧最终笔记已归档，需重新人工处理。',
     retryAction: '参照新任务包在网页 AI 中重新生成并粘贴最终结果。',
+  },
+  ASR_ENV_MISSING: {
+    code: 'ASR_ENV_MISSING',
+    needsUser: true,
+    message: '本地 FunASR 转写环境尚未准备就绪。',
+    retryAction:
+      '请手动运行 scripts/setup_models.sh --with-funasr 创建 .venv-funasr 环境，或在设置中指定 FunASR Python 路径后再试。',
+  },
+  ASR_FAILED: {
+    code: 'ASR_FAILED',
+    needsUser: true,
+    message: '本地 FunASR 转写失败，未生成字幕文件。',
+    retryAction:
+      '检查视频文件与 FunASR 环境后重试转写，也可手工放入 .srt 字幕后重试字幕阶段。',
+  },
+  ASR_TIMEOUT: {
+    code: 'ASR_TIMEOUT',
+    needsUser: true,
+    message: '本地 FunASR 转写超时，未生成字幕文件。',
+    retryAction:
+      '缩短视频时长或再次尝试转写，也可手工放入 .srt 字幕后重试字幕阶段。',
+  },
+  ASR_VIDEO_MISSING: {
+    code: 'ASR_VIDEO_MISSING',
+    needsUser: true,
+    message: '当前尝试的视频文件不存在，无法进行本地转写。',
+    retryAction: '请重新下载视频或手工放入 .srt 字幕后重试字幕阶段。',
   },
 };
 
