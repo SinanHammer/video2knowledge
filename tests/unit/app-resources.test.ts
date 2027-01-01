@@ -1,9 +1,12 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PACKAGE_RULES_MIRROR } from '../../src/shared/evidence-contracts.js';
+import {
+  PACKAGE_RULES_MIRROR,
+  PACKAGE_SKILL_FILES,
+} from '../../src/shared/evidence-contracts.js';
 import {
   PROCESSING_RULES_FILES,
   resolveAppIconPath,
@@ -11,22 +14,31 @@ import {
   verifyProcessingRulesDir,
 } from '../../src/main/app-resources.js';
 
-async function makeRulesDir(files: Record<string, string>): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'v2k-rules-'));
-  for (const [name, content] of Object.entries(files)) {
-    await writeFile(path.join(dir, name), content, 'utf8');
-  }
-  return dir;
-}
-
 describe('app resources', () => {
   it('derives the required rule file list from the evidence mirror', () => {
-    expect(PROCESSING_RULES_FILES).toEqual(Object.keys(PACKAGE_RULES_MIRROR));
+    expect(PROCESSING_RULES_FILES).toEqual([
+      ...Object.keys(PACKAGE_RULES_MIRROR),
+      ...PACKAGE_SKILL_FILES,
+    ]);
     expect(PROCESSING_RULES_FILES).toEqual([
       'README.md',
       'instructions.md',
       'output-template.md',
       'checklist.md',
+      'SKILL.md',
+      'references/knowledge-compilation.md',
+      'references/legacy-video.md',
+      'references/output-template.md',
+      'references/report-profiles.md',
+      'scripts/adaptive_scan.py',
+      'scripts/audit_scan.py',
+      'scripts/check_delivery.py',
+      'scripts/env_check.py',
+      'scripts/multisource.py',
+      'scripts/prepare.py',
+      'scripts/render_evidence.py',
+      'scripts/replay_benchmark.py',
+      'scripts/subtitle_scan.py',
     ]);
   });
 
@@ -82,13 +94,43 @@ describe('app resources', () => {
     ).toBe(true);
   });
 
-  it('reports PACKAGE_RULES_MISSING with file names only for missing or empty files', async () => {
-    const dir = await makeRulesDir({
-      'README.md': '   \n',
-      'instructions.md': 'content',
-      'output-template.md': 'content',
-    });
+  it('reports missing or empty nested Skill files with relative names only', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'v2k-rules-nested-'));
+    const dir = path.join(root, 'processing-rules');
     try {
+      await cp(path.resolve('resources', 'processing-rules'), dir, {
+        recursive: true,
+      });
+      await rm(path.join(dir, 'references', 'legacy-video.md'));
+      await writeFile(path.join(dir, 'scripts', 'env_check.py'), '  \n');
+      const result = await verifyProcessingRulesDir(dir);
+      expect(result).toEqual({
+        ok: false,
+        code: 'PACKAGE_RULES_MISSING',
+        missing: ['references/legacy-video.md', 'scripts/env_check.py'],
+        message: expect.any(String),
+      });
+      if (!result.ok) {
+        expect(result.message).toContain('references/legacy-video.md');
+        expect(result.message).toContain('scripts/env_check.py');
+        expect(result.message).not.toContain(root);
+        expect(result.message).not.toContain(dir);
+        expect(result.message).not.toMatch(/[A-Z]:\\|\\\\/);
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reports PACKAGE_RULES_MISSING with file names only for missing or empty files', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'v2k-rules-empty-'));
+    const dir = path.join(root, 'processing-rules');
+    try {
+      await cp(path.resolve('resources', 'processing-rules'), dir, {
+        recursive: true,
+      });
+      await writeFile(path.join(dir, 'README.md'), '   \n');
+      await rm(path.join(dir, 'checklist.md'));
       const result = await verifyProcessingRulesDir(dir);
       expect(result).toEqual({
         ok: false,
@@ -105,7 +147,7 @@ describe('app resources', () => {
         expect(result.message).not.toContain('安装');
       }
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true });
     }
   });
 

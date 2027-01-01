@@ -1,2 +1,5 @@
 tools/check-commit-msg.sh text eol=lf
 tools/git-hooks/** text eol=lf
+resources/processing-rules/SKILL.md text eol=lf
+resources/processing-rules/references/** text eol=lf
+resources/processing-rules/scripts/** text eol=lf

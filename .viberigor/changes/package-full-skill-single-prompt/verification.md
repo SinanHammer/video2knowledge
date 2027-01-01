@@ -9,6 +9,7 @@
 | 任务 | 运行的命令或检查 | 结果 | 备注 |
 |---|---|---|---|
 | 1.1 | `npx vitest run tests/unit/evidence-contracts.test.ts tests/unit/portable-package-config.test.ts` | 2 文件 15 项通过（7+8） | 断言 `1.2.0`、14 个 Skill 路径与逐文件 SHA-256；先写失败测试 3 项失败后实现 |
+| 1.2 | `npx vitest run tests/unit/app-resources.test.ts && npx eslint src/main/app-resources.ts tests/unit/app-resources.test.ts` | 7 项通过，eslint 退出 0 | 覆盖 18 文件清单、嵌套 Skill 文件缺失/为空只报相对路径；`.gitattributes` 固定 14 个 LF 文件不变换换行 |
 
 ## 规格一致性
 

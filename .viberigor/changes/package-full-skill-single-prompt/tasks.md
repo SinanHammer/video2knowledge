@@ -7,7 +7,7 @@
   - Steps: 先写失败测试断言 `PACKAGE_RULES_VERSION === '1.2.0'`、`PACKAGE_SKILL_FILES` 列出 14 个路径、`packageFileList` 包含这些路径且启动资源目录 18 个文件逐字节等于 zip；再从 `C:\Users\ThinkPad\Downloads\video2knowledge-lite-v0.6.zip` 原样解出 14 个文件到 `resources/processing-rules/`，并实现契约常量与文件清单。
   - Verify: `npx vitest run tests/unit/evidence-contracts.test.ts tests/unit/portable-package-config.test.ts`
 
-- [ ] 1.2 启动资源校验覆盖全部 18 个文件
+- [x] 1.2 启动资源校验覆盖全部 18 个文件
   - Files: `src/main/app-resources.ts`、`tests/unit/app-resources.test.ts`
   - Steps: 先写失败测试断言 `PROCESSING_RULES_FILES` 等于 4 个规则文件 + 14 个 Skill 文件、`verifyProcessingRulesDir` 对子目录缺失文件返回 `PACKAGE_RULES_MISSING` 且只报相对文件名不含绝对路径；再修改 `PROCESSING_RULES_FILES` 与 `verifyProcessingRulesDir` 支持子目录相对路径并遍历所有文件。
   - Verify: `npx vitest run tests/unit/app-resources.test.ts`、`npm run lint`、`npm run typecheck`

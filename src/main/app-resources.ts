@@ -1,9 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { PACKAGE_RULES_MIRROR } from '../shared/evidence-contracts.js';
+import {
+  PACKAGE_RULES_MIRROR,
+  PACKAGE_SKILL_FILES,
+} from '../shared/evidence-contracts.js';
 
 /** Rule files packaged with the app, shared with the evidence package mirror. */
-export const PROCESSING_RULES_FILES = Object.keys(PACKAGE_RULES_MIRROR);
+export const PROCESSING_RULES_FILES = [
+  ...Object.keys(PACKAGE_RULES_MIRROR),
+  ...PACKAGE_SKILL_FILES,
+];
 
 export type ProcessingRulesCheckResult =
   | { ok: true }
@@ -58,14 +64,20 @@ export async function verifyProcessingRulesDir(
 ): Promise<ProcessingRulesCheckResult> {
   const missing: string[] = [];
   for (const fileName of PROCESSING_RULES_FILES) {
-    if (path.basename(fileName) !== fileName) {
-      // The mirror keys are plain file names; guard against a future key that
-      // carries a path segment so `missing` never leaks a directory structure.
+    const segments = fileName.split('/');
+    if (
+      path.isAbsolute(fileName) ||
+      segments.some(
+        (segment) => segment === '' || segment === '.' || segment === '..',
+      )
+    ) {
+      // Only fixed relative paths are expected; guard against a future key that
+      // escapes the resources directory so `missing` never leaks a path.
       missing.push(path.basename(fileName));
       continue;
     }
     try {
-      const content = await readFile(path.join(directory, fileName), 'utf8');
+      const content = await readFile(path.join(directory, ...segments), 'utf8');
       if (content.trim() === '') {
         missing.push(fileName);
       }
