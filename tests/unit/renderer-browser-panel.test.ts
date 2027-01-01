@@ -1172,6 +1172,61 @@ describe('package prompt section', () => {
     expect(copyToClipboard).toHaveBeenCalledTimes(2);
   });
 
+  it('shows CLIPBOARD_TOO_LARGE for an oversized self-contained prompt and keeps controls ready', async () => {
+    const coordinator = createTaskPromptCoordinator();
+    coordinator.set('task-too-large', 2);
+    const getPackagePrompt = vi.fn(async () => packagePrompt('HUGE-PROMPT'));
+    const copyToClipboard = vi
+      .fn<BrowserPanelApi['copyToClipboard']>()
+      .mockResolvedValueOnce({
+        ok: false,
+        code: 'CLIPBOARD_TOO_LARGE',
+        message: '提示词超过剪贴板上限。',
+      })
+      .mockResolvedValueOnce({ ok: true });
+    const injectPrompt = vi
+      .fn<BrowserPanelApi['injectPrompt']>()
+      .mockResolvedValueOnce({
+        ok: false,
+        code: 'CLIPBOARD_TOO_LARGE',
+        message: '提示词超过剪贴板上限。',
+      });
+    await renderWithCoordinator(coordinator, {
+      getPackagePrompt,
+      copyToClipboard,
+      injectPrompt,
+    });
+
+    promptButton('package-prompt-copy')?.click();
+    await vi.waitFor(() =>
+      expect(promptText('package-prompt-error')).toBe(
+        'CLIPBOARD_TOO_LARGE: 提示词超过剪贴板上限。',
+      ),
+    );
+    expect(copyToClipboard).toHaveBeenCalledWith('HUGE-PROMPT');
+    expect(promptButton('package-prompt-copy')?.disabled).toBe(false);
+    expect(promptButton('package-prompt-inject')?.disabled).toBe(false);
+
+    promptButton('package-prompt-inject')?.click();
+    await vi.waitFor(() =>
+      expect(injectPrompt).toHaveBeenCalledWith('HUGE-PROMPT', false),
+    );
+    expect(promptText('package-prompt-error')).toBe(
+      'CLIPBOARD_TOO_LARGE: 提示词超过剪贴板上限。',
+    );
+    expect(promptButton('package-prompt-inject')?.disabled).toBe(false);
+    expect(promptButton('package-prompt-inject')?.textContent).toBe(
+      '重新一键注入',
+    );
+
+    promptButton('package-prompt-copy')?.click();
+    await vi.waitFor(() =>
+      expect(promptButton('package-prompt-copy')?.disabled).toBe(false),
+    );
+    expect(promptText('package-prompt-error')).toBe('');
+    expect(copyToClipboard).toHaveBeenCalledTimes(2);
+  });
+
   it('injects the instruction once with clear=false and never on a timer', async () => {
     vi.useFakeTimers();
     const coordinator = createTaskPromptCoordinator();
