@@ -2043,3 +2043,19 @@
 | S52-5 | 交付 | 规格同步、PRD 回写、变更说明与提交 | vr-spec-sync、vr-git | 已完成 | 阶段 6 提交 `c7360cd`（`docs(change): 同步便携版 FunASR 脚本规格与文档`）：正式规格 `funasr-transcription`、`portable-package` 各 1 条 MODIFIED 需求整块合并（已一致）；`prd.md` R17/非目标/约束回写；`architecture.md`、`roadmap.md`、`rules/project.md`、`README.md` 同步；变更说明与交付状态写入 `verification.md`；未推送/未开 PR/未合并/未发布（未获用户当次明确同意） | 阶段 7 归档 |
 | S52-6 | 沉淀与归档 | `knowledge.md`、需求目录归档、基线更新、执行段关闭 | vr-spec-archive、vr-test-baseline | 已完成 | `knowledge.md` 写好；需求目录 `git mv` 归档至 `.viberigor/changes/archive/2027-01-01-bundle-funasr-scripts/`；`baseline.md` 刷新（基于 `c7360cd`，62 文件 991 项 987 通过/4 跳过/0 失败，lint/typecheck/make 退出 0，便携集成 3 passed/1 skipped，补随包脚本说明与真实 FunASR QA 缺口）；manifest 重记 `rules/project.md`/`architecture.md` 哈希并 verify 13/13 `ok`；关闭执行段 | 收尾 |
 - 待办：(a) 验收（待用户）：在便携目录解压后运行 `bash resources/setup_models.sh --with-funasr` 创建 `.venv-funasr` 与模型，再启动 `video2knowledge.exe` 点击「FunASR 转写」验证真实出包；真实 FunASR 环境安装/中文语音推理未做人工 QA；(b) 推送/开 PR/合并/发布均未做，待用户当次明确同意。
+
+## 执行段 53
+
+- 类型：缺陷修复（L2：复制/一键注入提示词自包含，不依赖网页 AI 读本地文件或执行脚本）
+- 需求目录：`.viberigor/changes/self-contained-package-prompt/`
+- 任务分级：L2（C2/R2）
+- 起点：`7500c25`（阶段 4 开始前确认）
+- 现状：阶段 1 进行中
+- 步骤：
+
+| 步骤 | 名称 | 内容 | 能力 | 状态 | 产物 | 下一步 |
+|---|---|---|---|---|---|---|
+| S53-1 | 需求与分级 | 用户选择「注入内容自包含（推荐）」：规则、模板、清单、视频信息与全部分块字幕一次注入，package/ 保留完整 Skill 文件 | vr-clarify、vr-spec-propose | 进行中 | `change.yaml`、`proposal.md`（待用户确认） | 阶段 2 方案 |
+
+- 阻塞：阶段 1 门禁待用户确认提案。
+- 最后更新时间：2027-01-01
