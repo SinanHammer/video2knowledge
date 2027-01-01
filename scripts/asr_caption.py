@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Local FunASR caption CLI.
 
-Usage:
+Usage (repository):
     .venv-funasr/Scripts/python.exe scripts/asr_caption.py \
+        --video test.mp4 --out-dir ./output --language zh --asr-backend funasr
+Usage (portable build, extracted directory root):
+    .venv-funasr/Scripts/python.exe resources/asr_caption.py \
         --video test.mp4 --out-dir ./output --language zh --asr-backend funasr
 
 Produces UTF-8 subtitles.srt in --out-dir. All processing is local; no B 站

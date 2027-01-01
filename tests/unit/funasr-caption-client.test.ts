@@ -169,6 +169,23 @@ describe('FunAsrCaptionClient', () => {
     }
   });
 
+  it('returns sanitized ASR_ENV_MISSING when the packaged script is absent', async () => {
+    const resourcesPath = path.join(directory, 'resources');
+    const client = new FunAsrCaptionClient(
+      resolveFunAsrCaptionClientOptions({
+        isPackaged: true,
+        resourcesPath,
+        appPath: path.join(resourcesPath, 'app.asar'),
+      }),
+    );
+    const probed = await client.probeEnvironment({ asrPythonPath: '' });
+    expect(probed.ok).toBe(false);
+    if (!probed.ok) {
+      expect(probed.error.code).toBe('ASR_ENV_MISSING');
+      expect(JSON.stringify(probed.error)).not.toContain(directory);
+    }
+  });
+
   it.skipIf(process.platform === 'win32')(
     'requires the configured Python executable bit on POSIX',
     async () => {

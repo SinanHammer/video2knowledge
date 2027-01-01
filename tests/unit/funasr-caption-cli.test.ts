@@ -357,6 +357,7 @@ describe.skipIf(!bash || !python)('FunASR installer script', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain('--with-funasr');
     expect(result.stdout).toContain('iic/SenseVoiceSmall');
+    expect(result.stdout).toContain('resources/setup_models.sh --with-funasr');
   });
 
   it('--dry-run accepts an explicit Python 3.10+ path', () => {

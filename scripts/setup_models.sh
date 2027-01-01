@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-time, user-run installer for the isolated FunASR environment and model.
-# Usage: bash scripts/setup_models.sh --with-funasr [--python /path/to/python3.10+] [--model iic/SenseVoiceSmall]
+# Usage (repository): bash scripts/setup_models.sh --with-funasr [--python /path/to/python3.10+] [--model iic/SenseVoiceSmall]
+# Usage (portable build, extracted directory root): bash resources/setup_models.sh --with-funasr [options]
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,7 +14,8 @@ PYTHON_CMD=()
 
 usage() {
   cat <<'EOF'
-Usage: bash scripts/setup_models.sh --with-funasr [options]
+Usage (repository): bash scripts/setup_models.sh --with-funasr [options]
+Usage (portable build): bash resources/setup_models.sh --with-funasr [options]
 
 Creates an isolated .venv-funasr Python environment, installs FunASR, and
 downloads the SenseVoice-Small and FSMN-VAD models into the local model cache.
