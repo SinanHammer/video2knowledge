@@ -1314,54 +1314,15 @@ ul {
   white-space: nowrap;
 }
 
-.package-prompt-chunks {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.package-prompt-chunks button {
-  min-width: 26px;
+.package-prompt-copy,
+.package-prompt-inject {
   padding: 1px 6px;
   font-size: 12px;
   line-height: 1.5;
 }
 
-.package-prompt-chunks button[data-copied='true'] {
-  color: var(--color-accent);
-  border-color: var(--color-accent);
-  background: var(--color-brand-blue-soft);
-}
-
-.package-prompt-reset {
-  padding: 1px 6px;
-  font-size: 12px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--color-accent);
-}
-
-.package-prompt-reset:hover {
-  color: var(--color-accent);
-  background: var(--color-brand-blue-soft);
-  border-color: transparent;
-}
-
-.package-prompt-inject,
-.package-prompt-stop {
-  padding: 1px 6px;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.package-prompt-stop {
-  border-color: var(--color-danger-border);
-  background: var(--color-danger-bg);
-  color: var(--color-danger);
-}
-
-.package-prompt-inject:disabled,
-.package-prompt-stop:disabled {
+.package-prompt-copy:disabled,
+.package-prompt-inject:disabled {
   opacity: 0.55;
   cursor: default;
 }

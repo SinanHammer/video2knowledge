@@ -70,22 +70,10 @@ interface PanelState {
   errorText: string;
 }
 
-type InjectionOutcome = 'running' | 'completed' | 'stopped' | 'failed';
-
-interface InjectionSession {
-  taskId: string;
-  total: number;
-  completed: number;
-  token: number;
-  timer: ReturnType<typeof setTimeout> | null;
-  outcome: InjectionOutcome;
-  clearFirst: boolean;
-}
-
 const INJECT_FOCUS_HINT =
   '注入前请先在网页输入框中点一下聚焦；注入只填入内容，不会自动发送。';
 const REINJECT_CLEAR_HINT =
-  '重新注入会先清空网页输入框当前内容，再从第 1 块开始填入；请先点一下输入框聚焦，不会自动发送。';
+  '重新注入会先清空网页输入框当前内容，再填入指令；注入前请先在网页输入框中点一下聚焦，不会自动发送。';
 
 export function renderBrowserPanel(
   container: HTMLElement,
@@ -172,11 +160,12 @@ export function renderBrowserPanel(
   errorRegion.className = 'browser-error';
   errorRegion.setAttribute('role', 'alert');
 
-  // One-click package prompt section: composes rules + template + chunk and
-  // either copies to the system clipboard or injects chunks into the currently
-  // focused remote input via main-process edit commands. Sending stays a manual
-  // user action, so this works the same for preset and custom sites. Optional:
-  // tests and callers without a coordinator simply omit the section.
+  // One-click package prompt section: composes a single short startup
+  // instruction and either copies it to the system clipboard or injects it
+  // once into the currently focused remote input via main-process edit
+  // commands. Sending stays a manual user action, so this works the same for
+  // preset and custom sites. Optional: tests and callers without a coordinator
+  // simply omit the section.
   const promptSection = document.createElement('div');
   promptSection.className = 'package-prompt';
   promptSection.dataset.testid = 'package-prompt';
@@ -185,32 +174,18 @@ export function renderBrowserPanel(
   const promptHint = document.createElement('span');
   promptHint.dataset.testid = 'package-prompt-hint';
   promptHint.className = 'package-prompt-hint';
-  const promptChunks = document.createElement('span');
-  promptChunks.dataset.testid = 'package-prompt-chunks';
-  promptChunks.className = 'package-prompt-chunks';
-  const promptNext = document.createElement('button');
-  promptNext.type = 'button';
-  promptNext.className = 'primary package-prompt-next';
-  promptNext.dataset.testid = 'package-prompt-next';
-  promptNext.hidden = true;
-  const promptReset = document.createElement('button');
-  promptReset.type = 'button';
-  promptReset.className = 'package-prompt-reset';
-  promptReset.dataset.testid = 'package-prompt-reset';
-  promptReset.textContent = '重来';
-  promptReset.hidden = true;
+  const promptCopy = document.createElement('button');
+  promptCopy.type = 'button';
+  promptCopy.className = 'primary package-prompt-copy';
+  promptCopy.dataset.testid = 'package-prompt-copy';
+  promptCopy.textContent = '复制指令';
+  promptCopy.hidden = true;
   const promptInject = document.createElement('button');
   promptInject.type = 'button';
   promptInject.className = 'primary package-prompt-inject';
   promptInject.dataset.testid = 'package-prompt-inject';
   promptInject.textContent = '一键注入';
   promptInject.hidden = true;
-  const promptStop = document.createElement('button');
-  promptStop.type = 'button';
-  promptStop.className = 'package-prompt-stop';
-  promptStop.dataset.testid = 'package-prompt-stop';
-  promptStop.textContent = '停止注入';
-  promptStop.hidden = true;
   const promptInjectHint = document.createElement('p');
   promptInjectHint.dataset.testid = 'package-prompt-inject-hint';
   promptInjectHint.className = 'package-prompt-inject-hint';
@@ -219,47 +194,19 @@ export function renderBrowserPanel(
   promptError.dataset.testid = 'package-prompt-error';
   promptError.className = 'package-prompt-error';
   promptError.setAttribute('role', 'alert');
-  promptRow.append(
-    promptHint,
-    promptChunks,
-    promptNext,
-    promptReset,
-    promptInject,
-    promptStop,
-  );
+  promptRow.append(promptHint, promptCopy, promptInject);
   promptSection.append(promptRow, promptInjectHint, promptError);
-  const copiedChunks = new Map<string, Set<number>>();
-  const injectedTasks = new Set<string>();
-  let nextPromptIndex: number | null = null;
+
+  let promptBusy: 'copy' | 'inject' | null = null;
+  let injected = false;
+  let copiedNotice = false;
+  let promptEpoch = 0;
   let lastActiveTaskId: string | null = null;
   let lastPromptChunkCount = 0;
   let disposed = false;
-  let activeInjection: InjectionSession | null = null;
 
-  function isInjectionRunning(): boolean {
-    return activeInjection?.outcome === 'running';
-  }
-
-  function isActiveStep(session: InjectionSession, token: number): boolean {
-    return (
-      !disposed &&
-      activeInjection === session &&
-      session.outcome === 'running' &&
-      session.token === token
-    );
-  }
-
-  function cancelInjection(outcome: 'stopped' | 'failed'): void {
-    const session = activeInjection;
-    if (!session || session.outcome !== 'running') {
-      return;
-    }
-    if (session.timer !== null) {
-      clearTimeout(session.timer);
-      session.timer = null;
-    }
-    session.token += 1;
-    session.outcome = outcome;
+  function activeTaskId(): string | null {
+    return promptCoordinator?.get().taskId ?? null;
   }
 
   function renderPromptSection(): void {
@@ -267,18 +214,14 @@ export function renderBrowserPanel(
       return;
     }
     const active = promptCoordinator?.get();
-    promptChunks.innerHTML = '';
-    promptNext.hidden = true;
-    promptNext.disabled = false;
-    promptReset.hidden = true;
-    promptReset.disabled = false;
+    promptCopy.hidden = true;
+    promptCopy.disabled = false;
+    promptCopy.textContent = '复制指令';
     promptInject.hidden = true;
-    promptInject.disabled = true;
+    promptInject.disabled = false;
     promptInject.textContent = '一键注入';
-    promptStop.hidden = true;
     promptInjectHint.hidden = true;
     promptInjectHint.textContent = '';
-    nextPromptIndex = null;
     if (!active?.taskId) {
       promptHint.textContent = '任务包提示词：打开任务后可一键复制。';
       return;
@@ -287,289 +230,217 @@ export function renderBrowserPanel(
       promptHint.textContent = '任务包提示词：正在读取任务包…';
       return;
     }
-    const session =
-      activeInjection?.taskId === active.taskId ? activeInjection : null;
-    const running = session?.outcome === 'running';
-    const injected = injectedTasks.has(active.taskId);
-    const copied = copiedChunks.get(active.taskId) ?? new Set<number>();
-    let copiedCount = 0;
-    for (let index = 1; index <= active.chunkCount; index += 1) {
-      const isCopied = copied.has(index);
-      if (isCopied) {
-        copiedCount += 1;
-      } else if (nextPromptIndex === null) {
-        nextPromptIndex = index;
-      }
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.dataset.testid = 'package-prompt-chunk';
-      chip.dataset.chunkIndex = String(index);
-      chip.dataset.copied = isCopied ? 'true' : 'false';
-      chip.setAttribute('aria-label', `复制第 ${index} 块`);
-      chip.textContent = isCopied ? `✓${index}` : String(index);
-      chip.disabled = running;
-      chip.addEventListener('click', () => void copyPromptChunk(index));
-      promptChunks.append(chip);
-    }
+    promptCopy.hidden = false;
     promptInject.hidden = false;
-    promptInject.disabled = running;
-    promptInject.textContent = running
-      ? '注入中…'
-      : injected
-        ? '重新一键注入'
-        : '一键注入';
-    promptStop.hidden = !running;
+    const busy = promptBusy !== null;
+    promptCopy.disabled = busy;
+    promptInject.disabled = busy;
+    promptCopy.textContent = promptBusy === 'copy' ? '复制中…' : '复制指令';
+    promptInject.textContent =
+      promptBusy === 'inject'
+        ? '注入中…'
+        : injected
+          ? '重新一键注入'
+          : '一键注入';
     promptInjectHint.hidden = false;
     promptInjectHint.textContent = injected
       ? REINJECT_CLEAR_HINT
       : INJECT_FOCUS_HINT;
-    if (running && session) {
-      promptHint.textContent = `任务包提示词：注入中 ${session.completed}/${session.total}`;
-      if (nextPromptIndex !== null) {
-        promptNext.hidden = false;
-        promptNext.textContent = `复制第 ${nextPromptIndex} 块`;
-      }
-      promptNext.disabled = true;
-      promptReset.disabled = true;
-      return;
+    if (promptBusy === 'copy') {
+      promptHint.textContent = '任务包提示词：正在复制指令…';
+    } else if (promptBusy === 'inject') {
+      promptHint.textContent = '任务包提示词：注入中…';
+    } else if (injected) {
+      promptHint.textContent = '任务包提示词：指令已注入 ✓';
+    } else if (copiedNotice) {
+      promptHint.textContent = '任务包提示词：指令已复制 ✓';
+    } else {
+      promptHint.textContent = '任务包提示词：可复制指令或一键注入。';
     }
-    if (session?.outcome === 'completed') {
-      promptHint.textContent = `任务包提示词：注入完成 全部 ${session.total} 块 ✓`;
-      promptReset.hidden = false;
-      return;
-    }
-    if (nextPromptIndex === null) {
-      promptHint.textContent = `任务包提示词：全部 ${active.chunkCount} 块已复制 ✓`;
-      promptReset.hidden = false;
-      return;
-    }
-    promptHint.textContent = `任务包提示词：已复制 ${copiedCount}/${active.chunkCount}`;
-    promptNext.hidden = false;
-    promptNext.textContent = `复制第 ${nextPromptIndex} 块`;
   }
 
   function handlePromptCoordinatorChange(): void {
     const active = promptCoordinator?.get();
     const nextTaskId = active?.taskId ?? null;
     const nextChunkCount = active?.chunkCount ?? 0;
-    if (nextTaskId !== lastActiveTaskId) {
-      if (activeInjection) {
-        cancelInjection('stopped');
-        activeInjection = null;
-      }
-      copiedChunks.clear();
-      injectedTasks.clear();
+    if (
+      nextTaskId !== lastActiveTaskId ||
+      nextChunkCount !== lastPromptChunkCount
+    ) {
+      promptEpoch += 1;
+      promptBusy = null;
+      injected = false;
+      copiedNotice = false;
       promptError.textContent = '';
-    } else if (nextChunkCount !== lastPromptChunkCount) {
-      if (isInjectionRunning()) {
-        cancelInjection('stopped');
-      }
-      activeInjection = null;
     }
     lastActiveTaskId = nextTaskId;
     lastPromptChunkCount = nextChunkCount;
     renderPromptSection();
   }
 
-  function failInjection(
-    session: InjectionSession,
-    token: number,
+  function invalidatePromptForViewChange(): void {
+    promptEpoch += 1;
+    if (promptBusy !== null) {
+      promptBusy = null;
+      renderPromptSection();
+    }
+  }
+
+  function isActionCurrent(epoch: number, taskId: string): boolean {
+    return !disposed && epoch === promptEpoch && activeTaskId() === taskId;
+  }
+
+  function finishPromptFailure(
+    epoch: number,
+    taskId: string,
     message: string,
   ): void {
-    if (!isActiveStep(session, token)) {
+    if (!isActionCurrent(epoch, taskId)) {
       return;
     }
-    cancelInjection('failed');
+    promptBusy = null;
     promptError.textContent = message;
     renderPromptSection();
   }
 
-  async function processInjectionChunk(
-    session: InjectionSession,
-    chunkIndex: number,
-    token: number,
-  ): Promise<void> {
-    if (!isActiveStep(session, token)) {
+  async function startInjection(): Promise<void> {
+    if (disposed || promptBusy !== null) {
       return;
     }
+    const active = promptCoordinator?.get();
+    if (!active?.taskId || active.chunkCount < 1) {
+      return;
+    }
+    const taskId = active.taskId;
+    const epoch = promptEpoch;
+    const clear = injected;
+    promptBusy = 'inject';
+    copiedNotice = false;
+    promptError.textContent = '';
+    renderPromptSection();
     let promptResult: PackagePromptResult;
     try {
-      promptResult = await api.getPackagePrompt(session.taskId, chunkIndex);
+      promptResult = await api.getPackagePrompt(taskId, 1);
     } catch (error) {
-      failInjection(
-        session,
-        token,
+      finishPromptFailure(
+        epoch,
+        taskId,
         `读取任务包提示词失败: ${(error as Error).message}`,
       );
       return;
     }
-    if (!isActiveStep(session, token)) {
+    if (!isActionCurrent(epoch, taskId)) {
       return;
     }
     if (!promptResult.ok) {
-      failInjection(
-        session,
-        token,
+      finishPromptFailure(
+        epoch,
+        taskId,
         `${promptResult.code}: ${promptResult.message ?? '读取任务包提示词失败'}`,
       );
       return;
     }
+    // The injection round starts here: later attempts clear the focused input.
+    injected = true;
+    renderPromptSection();
     let injectResult: Awaited<ReturnType<BrowserPanelApi['injectPrompt']>>;
     try {
-      injectResult = await api.injectPrompt(
-        promptResult.prompt,
-        session.clearFirst && chunkIndex === 1,
-      );
+      injectResult = await api.injectPrompt(promptResult.prompt, clear);
     } catch (error) {
-      failInjection(
-        session,
-        token,
+      finishPromptFailure(
+        epoch,
+        taskId,
         `注入到网页输入框失败: ${(error as Error).message}`,
       );
       return;
     }
-    if (!isActiveStep(session, token)) {
+    if (!isActionCurrent(epoch, taskId)) {
       return;
     }
     if (!injectResult.ok) {
-      failInjection(
-        session,
-        token,
+      finishPromptFailure(
+        epoch,
+        taskId,
         `${injectResult.code}: ${injectResult.message ?? '注入到网页输入框失败'}`,
       );
       return;
     }
+    promptBusy = null;
     promptError.textContent = '';
-    const copied = copiedChunks.get(session.taskId) ?? new Set<number>();
-    copied.add(chunkIndex);
-    copiedChunks.set(session.taskId, copied);
-    session.completed = chunkIndex;
-    if (chunkIndex >= session.total) {
-      session.outcome = 'completed';
-      renderPromptSection();
-      return;
-    }
     renderPromptSection();
-    const nextIndex = chunkIndex + 1;
-    session.timer = setTimeout(() => {
-      session.timer = null;
-      void processInjectionChunk(session, nextIndex, token);
-    }, 1000);
   }
 
-  async function startInjection(): Promise<void> {
+  async function copyPrompt(): Promise<void> {
+    if (disposed || promptBusy !== null) {
+      return;
+    }
     const active = promptCoordinator?.get();
-    if (!active?.taskId || active.chunkCount < 1 || isInjectionRunning()) {
+    if (!active?.taskId || active.chunkCount < 1) {
       return;
     }
     const taskId = active.taskId;
-    const total = active.chunkCount;
-    const clearFirst = injectedTasks.has(taskId);
-    injectedTasks.add(taskId);
-    copiedChunks.delete(taskId);
+    const epoch = promptEpoch;
+    promptBusy = 'copy';
+    copiedNotice = false;
     promptError.textContent = '';
-    const session: InjectionSession = {
-      taskId,
-      total,
-      completed: 0,
-      token: 0,
-      timer: null,
-      outcome: 'running',
-      clearFirst,
-    };
-    activeInjection = session;
     renderPromptSection();
-    await processInjectionChunk(session, 1, session.token);
+    let promptResult: PackagePromptResult;
+    try {
+      promptResult = await api.getPackagePrompt(taskId, 1);
+    } catch (error) {
+      finishPromptFailure(
+        epoch,
+        taskId,
+        `读取任务包提示词失败: ${(error as Error).message}`,
+      );
+      return;
+    }
+    if (!isActionCurrent(epoch, taskId)) {
+      return;
+    }
+    if (!promptResult.ok) {
+      finishPromptFailure(
+        epoch,
+        taskId,
+        `${promptResult.code}: ${promptResult.message ?? '读取任务包提示词失败'}`,
+      );
+      return;
+    }
+    let copyResult: Awaited<ReturnType<BrowserPanelApi['copyToClipboard']>>;
+    try {
+      copyResult = await api.copyToClipboard(promptResult.prompt);
+    } catch (error) {
+      finishPromptFailure(
+        epoch,
+        taskId,
+        `复制到剪贴板失败: ${(error as Error).message}`,
+      );
+      return;
+    }
+    if (!isActionCurrent(epoch, taskId)) {
+      return;
+    }
+    if (!copyResult.ok) {
+      finishPromptFailure(
+        epoch,
+        taskId,
+        `${copyResult.code}: ${copyResult.message ?? '复制到剪贴板失败'}`,
+      );
+      return;
+    }
+    promptBusy = null;
+    promptError.textContent = '';
+    copiedNotice = true;
+    renderPromptSection();
   }
 
-  promptNext.addEventListener('click', () => {
-    if (nextPromptIndex !== null) {
-      void copyPromptChunk(nextPromptIndex);
-    }
-  });
-
-  promptReset.addEventListener('click', () => {
-    if (isInjectionRunning()) {
-      return;
-    }
-    const active = promptCoordinator?.get();
-    if (!active?.taskId) {
-      return;
-    }
-    copiedChunks.delete(active.taskId);
-    if (activeInjection?.taskId === active.taskId) {
-      activeInjection = null;
-    }
-    promptError.textContent = '';
-    renderPromptSection();
+  promptCopy.addEventListener('click', () => {
+    void copyPrompt();
   });
 
   promptInject.addEventListener('click', () => {
     void startInjection();
   });
-
-  promptStop.addEventListener('click', () => {
-    if (!isInjectionRunning()) {
-      return;
-    }
-    cancelInjection('stopped');
-    renderPromptSection();
-  });
-
-  function showPromptError(text: string): void {
-    promptError.textContent = text;
-  }
-
-  async function copyPromptChunk(chunkIndex: number): Promise<void> {
-    if (isInjectionRunning() || disposed) {
-      return;
-    }
-    const active = promptCoordinator?.get();
-    if (!active?.taskId) {
-      return;
-    }
-    if (activeInjection?.taskId === active.taskId) {
-      activeInjection = null;
-      renderPromptSection();
-    }
-    let promptResult: PackagePromptResult;
-    try {
-      promptResult = await api.getPackagePrompt(active.taskId, chunkIndex);
-    } catch (error) {
-      showPromptError(`读取任务包提示词失败: ${(error as Error).message}`);
-      return;
-    }
-    if (disposed) {
-      return;
-    }
-    if (!promptResult.ok) {
-      showPromptError(
-        `${promptResult.code}: ${promptResult.message ?? '读取任务包提示词失败'}`,
-      );
-      return;
-    }
-    let copyResult: Awaited<ReturnType<typeof api.copyToClipboard>>;
-    try {
-      copyResult = await api.copyToClipboard(promptResult.prompt);
-    } catch (error) {
-      showPromptError(`复制到剪贴板失败: ${(error as Error).message}`);
-      return;
-    }
-    if (disposed) {
-      return;
-    }
-    if (!copyResult.ok) {
-      showPromptError(
-        `${copyResult.code}: ${copyResult.message ?? '复制到剪贴板失败'}`,
-      );
-      return;
-    }
-    promptError.textContent = '';
-    const copied = copiedChunks.get(active.taskId) ?? new Set<number>();
-    copied.add(chunkIndex);
-    copiedChunks.set(active.taskId, copied);
-    renderPromptSection();
-  }
 
   const viewHost = document.createElement('div');
   viewHost.id = 'browser-view-host';
@@ -764,13 +635,11 @@ export function renderBrowserPanel(
 
   function applyState(next: BrowserState): void {
     const previous = state.active;
-    if (
-      isInjectionRunning() &&
-      (previous?.partitionKey !== next.active?.partitionKey ||
-        previous?.url !== next.active?.url)
-    ) {
-      cancelInjection('stopped');
-      renderPromptSection();
+    const viewChanged =
+      previous?.partitionKey !== next.active?.partitionKey ||
+      previous?.url !== next.active?.url;
+    if (viewChanged) {
+      invalidatePromptForViewChange();
     }
     const previousHidden = state.collapsed;
     state.entries = next.entries;
@@ -869,10 +738,7 @@ export function renderBrowserPanel(
           return;
         }
         state.errorText = '';
-        if (isInjectionRunning()) {
-          cancelInjection('stopped');
-          renderPromptSection();
-        }
+        invalidatePromptForViewChange();
         state.active = null;
         state.visible = false;
         state.collapsed = false;
@@ -943,8 +809,10 @@ export function renderBrowserPanel(
   const holder = window as unknown as { __browserPanelCleanup?: () => void };
   holder.__browserPanelCleanup = () => {
     disposed = true;
-    cancelInjection('stopped');
-    activeInjection = null;
+    promptEpoch += 1;
+    promptBusy = null;
+    injected = false;
+    copiedNotice = false;
     unsubscribePrompt?.();
     unsubscribePrompt = null;
     unsubscribe();

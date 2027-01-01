@@ -26,7 +26,7 @@
 
 ## 3. 面板与集成
 
-- [ ] 3.1 浏览器面板改为单条指令复制与一次注入
+- [x] 3.1 浏览器面板改为单条指令复制与一次注入
   - Files: `src/renderer/browser-panel.ts`、`tests/unit/renderer-browser-panel.test.ts`
   - Steps: 先改写测试断言有任务包时显示 `复制指令` 与 `一键注入`、无逐块 chip/`停止注入`/`重来`/1 秒循环，点击复制仅写一次单条指令，首次注入调用一次 `getPackagePrompt` 与 `injectPrompt(clear=false)`，再次注入调用一次 `injectPrompt(clear=true)`，错误与任务切换/卸载按新语义处理；再重写 `promptSection` 为单条指令状态机。
   - Verify: `npx vitest run tests/unit/renderer-browser-panel.test.ts`、`npm run lint`、`npm run typecheck`
