@@ -28,7 +28,7 @@
 
 - 当前阶段与步骤（执行段 31）：阶段 1–7 全部完成，执行段 31 已关闭。阶段 1 `cab1edb`；阶段 2/3 `0804656`；阶段 4 任务 1.1 `4987906`、1.2 `5b7d852`、1.3 `18cb362`、2.1 `669caa9`（检查点 1/2/3）；阶段 5 规格一致性两轮（W1 补测 `f7d32c5`，独立审查第 1 轮 WARNING 过时文档与 SUGGESTION 初始 URL 端口/userinfo 校验已修复 `459e711`、同步文档 `730e527`，第 2 轮复查无新问题 `c6116ba`），全量回归 49 文件 618 通过/3 跳过/1 基线已知 `task-lock` 失败，`npm run make` 退出 0，提交信息检查退出 0，manifest 13/13 `ok`；阶段 6 规格同步 `730e527`（`bili23-download` 删 1 增 1 改 2、`local-task-workspace` 改 3；PRD R1 来源与约束、README、方案文档更新；`I-002` 回写已修复）；阶段 7 写 `knowledge.md`、归档 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`、更新 `baseline.md`（基于 `c6116ba`，49 文件 622 项 618 通过/3 跳过/1 已知失败）。
 
-- 下一步骤：执行段 53（L2 `self-contained-package-prompt`）已完成阶段 1–7 并关闭，全部本地提交，未推送/未开 PR/未合并/未发布（待用户当次明确同意）；`.viberigor/rules/project.md` 旧短启动指令描述已经用户审核批准同步为自包含提示词并重记 manifest（verify 13/13 `ok`）；真实桌面窗口点击「复制指令」/「一键注入」与真实网页 AI 效果待用户人工验收（可选，非阻塞）。执行段 48（L2 `subtitle-no-tracks-error-split`）已完成阶段 1–7 并关闭。经用户同意升版本 v0.1.2（6 文件）提交 `2d46d1e` 并连同执行段 44–48 全部本地提交推送 `origin/main`（`3fbb355..2d46d1e`）；GitHub Release `v0.1.2` 已创建并上传 zip 资产（158,810,381 字节，SHA256 `ce9832b564636014b0a9de20c340a7a003bf266c338a66e983d2f6200ddaa9f3`）。范围外问题 `I-003`、存量审查 #3、真实桌面窗口人工 QA（含 `SUBTITLE_NO_TRACKS` 失败态与自动删除复选框走查）待用户决定/执行（可选，非阻塞）。
+- 下一步骤：执行段 53（L2 `self-contained-package-prompt`）已完成阶段 1–7 并关闭；已获用户当次同意推送 `origin/main`（`4f4f293..b59a210`，随后状态补记再推送）；未开 PR/未合并/未发布（待用户当次明确同意）；`.viberigor/rules/project.md` 旧短启动指令描述已经用户审核批准同步为自包含提示词并重记 manifest（verify 13/13 `ok`）；真实桌面窗口点击「复制指令」/「一键注入」与真实网页 AI 效果待用户人工验收（可选，非阻塞）。执行段 48（L2 `subtitle-no-tracks-error-split`）已完成阶段 1–7 并关闭。经用户同意升版本 v0.1.2（6 文件）提交 `2d46d1e` 并连同执行段 44–48 全部本地提交推送 `origin/main`（`3fbb355..2d46d1e`）；GitHub Release `v0.1.2` 已创建并上传 zip 资产（158,810,381 字节，SHA256 `ce9832b564636014b0a9de20c340a7a003bf266c338a66e983d2f6200ddaa9f3`）。范围外问题 `I-003`、存量审查 #3、真实桌面窗口人工 QA（含 `SUBTITLE_NO_TRACKS` 失败态与自动删除复选框走查）待用户决定/执行（可选，非阻塞）。
 
 - 下一动作：执行段 50 已完成阶段 1–7 并本地提交，规则/架构文档已经用户批准于 `46b44e3` 同步并重记 manifest（verify 13/13 `ok`），已推送 `origin/main`（`9fa08ca..6b1e287`），未开 PR/合并/发布（待用户当次同意）；v0.1.2 已推送并发布（含执行段 44–48 全部变更）；等待用户开始下一个变更；`SUBTITLE_NO_TRACKS` 真机验收（放 .srt 重试）、真实桌面窗口人工 QA（含执行段 50 上传完整 `package/` 验证）、`I-003` 与存量审查 #3 仍待用户决定/执行（均可选，非阻塞）。
 
@@ -2064,5 +2064,5 @@
 | S53-7 | 沉淀与归档 | `knowledge.md`、需求目录归档、基线更新、执行段关闭 | vr-spec-archive、vr-test-baseline | 已完成 | `knowledge.md` 写好；需求目录 `git mv` 归档至 `.viberigor/changes/archive/2027-01-01-self-contained-package-prompt/`；`baseline.md` 刷新（基于 `203daa7`，62 文件 994 项 994 通过/4 跳过/0 失败，lint/typecheck/make 退 0，便携集成 3 passed/1 skipped，zip `video2knowledge-win32-x64-0.1.2.zip` 158,866,517 字节）；manifest verify 13/13 `ok`；关闭执行段 | 收尾 |
 
 - 阻塞：无。
-- 待办：(a) 验收（待用户）：真实桌面窗口点击「复制指令」/「一键注入」与真实网页 AI 对自包含长提示词效果人工观察；(b) `.viberigor/rules/project.md` 旧「单条短启动指令/不内联规则」描述已经用户批准同步为自包含提示词并重记 manifest（verify 13/13 `ok`）；(c) 推送/开 PR/合并/发布均未做，待用户当次明确同意。
+- 待办：(a) 验收（待用户）：真实桌面窗口点击「复制指令」/「一键注入」与真实网页 AI 对自包含长提示词效果人工观察；(b) `.viberigor/rules/project.md` 旧「单条短启动指令/不内联规则」描述已经用户批准同步为自包含提示词并重记 manifest（verify 13/13 `ok`）；(c) 推送已完成（2027-01-01 经用户同意推送 `origin/main` `4f4f293..b59a210`）；开 PR/合并/发布待用户当次明确同意。
 - 最后更新时间：2027-01-01 21:15:00 +08:00
