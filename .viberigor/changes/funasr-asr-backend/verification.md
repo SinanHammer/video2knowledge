@@ -85,9 +85,9 @@
 
 ### 全量回归
 
-- 本变更相关文件全量结果见上；并行执行段 50 正在进行的提交造成 4 个范围外用例失败（任务包文件数 7 → 21 的旧断言与单条启动指令相关的集成断言）：`tests/integration/package-prompt-ipc.test.ts`、`tests/integration/result-validation-flow.test.ts`、`tests/integration/subtitle-package-flow.test.ts`、`tests/unit/stage-worker-pipeline.test.ts`。这些失败来自并行提交，不在本任务改动文件的 diff 中；本任务相关 231 项全部通过。并行工作完成后应复跑全量确认。
-- 已知失败（`baseline.md`）：`task-lock` R2 偶发、`task-management-flow`/`task-orchestration` 负载计时偶发，本轮定向复跑未出现。
-- 提交信息检查：本轮提交后执行 `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 9fa08ca..HEAD`（见「交付」）。
+- 本变更相关文件全量结果见上；阶段 5 复跑时并行执行段 50 正在进行中的提交曾造成 4 个范围外用例失败（任务包文件数 7 → 21 的旧断言与单条启动指令相关的集成断言）：`tests/integration/package-prompt-ipc.test.ts`、`tests/integration/result-validation-flow.test.ts`、`tests/integration/subtitle-package-flow.test.ts`、`tests/unit/stage-worker-pipeline.test.ts`。并行执行段 50 随后在工作区更新了这些测试文件，2027-01-01 16:01 复跑全量 `npm test`：62 文件 969 项 966 通过 / 3 跳过 / 0 失败（退出 0），本任务相关 231 项全部通过；并行改动尚未提交，不改变本任务验收结论。
+- 已知失败（`baseline.md`）：`task-lock` R2 偶发、`task-management-flow`/`task-orchestration` 负载计时偶发，本轮全量与定向复跑未出现。
+- 提交信息检查：执行 `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 9fa08ca..HEAD`，退出 0（结果见「交付」）。
 - 项目 Hook：`git config core.hooksPath` 为 `tools/git-hooks`，提交经 hook 检查；仓库无 GitHub Actions，CI 等价命令为本地 `typecheck`/`lint`/`test`。
 
 ## 审查
@@ -117,7 +117,7 @@
 | AC4 `SUBTITLE_NO_AVAILABLE` 保留语言选择器/手工指引，同时有按钮；转写后按中文优先选中 `funasr-zh.srt` 出包 | `renderer-task-panel.test.ts` 语言选择器与按钮断言；`funasr-transcription-flow.test.ts` 成功链与 `selectSubtitle` 中文 AI rank 1 决策（`subtitle-processor.test.ts` 既有优先级用例） |
 | AC5 进阶设置保存/默认空串/旧文件兼容/非字符串拒绝/页面与全量重置 | `settings-schema` 2 + `settings-store` 10 + `renderer-settings-panel` 11 + `settings-flow` 8 + `ipc-security` 26 passed |
 | AC6 环境缺失/非零退出/超时/空或非法 SRT 返回稳定错误、不写半成品与 `package/`、保持 `needs_user`、可手工 `.srt` 重试 | `funasr-transcription-flow` 10 passed（`ASR_ENV_MISSING`、`ASR_TIMEOUT`、`ASR_FAILED`、`ASR_VIDEO_MISSING`、`SUBTITLE_INVALID_FORMAT` 重试、`DOWNLOAD_CANCELLED`、手工 `.srt` 重试）；`stage-worker-asr-caption` 5 passed（非法 SRT 无残留、非零退出、超时、port close）；错误文案不含绝对路径/stderr 断言 |
-| AC7 全量测试、lint、typecheck 通过且新增测试覆盖各层 | `npm run typecheck` 退出 0、`npm run lint` 退出 0；本变更相关 12 文件 231 passed + `external-boundary`/`renderer-app` 16 passed；全量 `npm test` 因并行执行段 50 未完成提交的 4 个范围外用例失败，待并行完成后复跑确认（见「全量回归」） |
+| AC7 全量测试、lint、typecheck 通过且新增测试覆盖各层 | `npm run typecheck` 退出 0、`npm run lint` 退出 0；本变更相关 12 文件 231 passed + `external-boundary`/`renderer-app` 16 passed；全量 `npm test` 62 文件 969 项 966 通过 / 3 跳过 / 0 失败（退出 0，见「全量回归」，其中并行执行段 50 的工作区改动尚未提交） |
 
 ## 未覆盖范围
 
@@ -128,8 +128,14 @@
 
 ## 交付
 
-- 规格同步：待执行（阶段 6）。
-- 变更说明：待写入本节（阶段 6）。
-- 提交：待提交（阶段 5 修复与任务证据）；提交信息检查结果待补。
+- 规格同步（阶段 6）：
+  - 新建 `.viberigor/specs/funasr-transcription/spec.md`：新增 `FunASR transcription environment and CLI`、`User-triggered FunASR transcription of a current attempt`、`FunASR settings in the advanced page` 3 条需求；`Purpose` 取自 delta `funasr-transcription/spec.md`（本轮补齐）原文。
+  - 合并 `.viberigor/specs/application-settings/spec.md`：`Auto-delete settings by product type` 整块替换，追加 `FunASR advanced settings are saved and reset` 场景及三个 `asr*` 字段说明；该正式规格原有 `Purpose` 已忽略（按合并规则保留正式规格自有 Purpose）。
+  - 合并 `.viberigor/specs/subtitle-evidence-package/spec.md`：`Candidate SRT discovery and subtitle selection` 与 `Task detail displays subtitle and package state` 整块替换，移除「不执行 ASR / 不提供自动转写」绝对约束，加入 FunASR 按钮/错误码与手工 `.srt` 路径保留；该正式规格原有 `Purpose` 已忽略。
+  - 自检：三份正式规格无 `ADDED/MODIFIED/REMOVED/RENAMED Requirements` 标题，每条需求含 SHALL/MUST 与至少一个含 WHEN/GIVEN + THEN 的场景，无同名需求；复判 3 个能力均为「已同步」。未改动其他正式规格。
+  - `prd.md` 回写：R16 补进阶页 FunASR 字段，新增 R17（可选本地 FunASR 转写），同步主流程「字幕缺失」、约束与「不做什么」描述，与正式规格同一次提交。
+  - `tasks.md` 全勾；`verification.md` 写入阶段 4 任务验证、规格一致性、六类回归、审查、QA、AC 证据、未覆盖范围与本交付节。
+- 变更说明：新增用户主动触发的本地 FunASR（SenseVoice-Small）转写：`scripts/setup_models.sh --with-funasr`、`scripts/asr_caption.py`、`FunAsrCaptionClient` 探测、worker 独占 `asr-caption` 作业与 600 秒超时/取消/原子写入、编排 `transcribeWithAsr`（固定 IPC `tasks:transcribeAsr`，产物 `funasr-zh.srt` 登记 `current` 后继续字幕→证据包）、设置面板进阶页三项 `asr*` 字符串字段与相关错误码/UI 按钮/提示文案；PRD、架构、规则、README 与正式规格同步更新。
+- 提交：阶段 5 修复、任务证据与实现 `d5436db`（39 文件）；阶段 6 规格同步与 PRD 回写提交见 `git log --grep="同步 FunASR"`；阶段 7 归档提交见 `git log --grep="归档 funasr-asr-backend"`。提交信息检查 `D:\Git\bin\sh.exe tools/check-commit-msg.sh --range 9fa08ca..HEAD` 在最终提交前复跑，已对 `9fa08ca..d5436db` 运行并退出 0。
 - 推送 / PR / 合并 / 发布：未做（用户未在本会话明确同意推送、开 PR、合并或发布）。
-- 范围外问题：本任务未新增；回归中出现的 4 个失败来自并行执行段 50 的进行中改动，已单独列出。
+- 范围外问题：本任务未新增；回归中并行执行段 50 未提交改动曾造成的 4 个失败已在其更新测试后随全量复跑转为通过（详见「全量回归」）。

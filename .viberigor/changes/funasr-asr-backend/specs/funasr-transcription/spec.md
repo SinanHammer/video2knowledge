@@ -1,5 +1,9 @@
 # Spec Delta
 
+## Purpose
+
+用户主动触发时，由 worker 调用本机独立 FunASR 环境对当前 attempt 视频转写中文 SRT 并登记为可选字幕来源，且对缺失环境、超时、取消与非法输出给出可恢复反馈。
+
 ## ADDED Requirements
 
 ### Requirement: FunASR transcription environment and CLI
