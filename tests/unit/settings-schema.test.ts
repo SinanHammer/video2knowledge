@@ -22,6 +22,9 @@ describe('AppSettings interface', () => {
       bili23Command: '',
       stageTimeoutMs: undefined,
       customUserAgent: '',
+      asrPythonPath: '',
+      asrModel: '',
+      asrLanguage: '',
       persistUiState: true,
       sidebarCollapsed: false,
       windowBounds: null,
@@ -46,6 +49,9 @@ describe('AppSettings interface', () => {
         typeof settings.stageTimeoutMs === 'number',
     ).toBe(true);
     expect(typeof settings.customUserAgent).toBe('string');
+    expect(typeof settings.asrPythonPath).toBe('string');
+    expect(typeof settings.asrModel).toBe('string');
+    expect(typeof settings.asrLanguage).toBe('string');
     expect(typeof settings.persistUiState).toBe('boolean');
     expect(typeof settings.sidebarCollapsed).toBe('boolean');
     expect(
@@ -72,6 +78,9 @@ describe('AppSettings interface', () => {
       bili23Command: '',
       stageTimeoutMs: undefined,
       customUserAgent: '',
+      asrPythonPath: '',
+      asrModel: '',
+      asrLanguage: '',
       persistUiState: true,
       sidebarCollapsed: false,
       windowBounds: { x: 100, y: 100, width: 800, height: 600 },

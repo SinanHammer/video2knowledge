@@ -1,8 +1,9 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SettingsStore } from '../../src/pipeline/settings-store.js';
+import type { AppSettings } from '../../src/shared/settings-schema.js';
 
 describe('SettingsStore.updateSettings', () => {
   let directory: string;
@@ -135,6 +136,54 @@ describe('SettingsStore.updateSettings', () => {
       expect(typeof loaded.value.videoQualityId).toBe('number');
       expect(typeof loaded.value.proxy).toBe('string');
       expect(typeof loaded.value.persistUiState).toBe('boolean');
+    }
+  });
+
+  it('normalizes legacy settings with empty FunASR fields', async () => {
+    await store.saveTaskRoot(path.join(directory, 'tasks'));
+    await writeFile(
+      settingsPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        taskRootPath: path.join(directory, 'tasks'),
+      }),
+      'utf8',
+    );
+    const loaded = await store.load();
+    expect(loaded.ok).toBe(true);
+    if (loaded.ok) {
+      expect(loaded.value.asrPythonPath).toBe('');
+      expect(loaded.value.asrModel).toBe('');
+      expect(loaded.value.asrLanguage).toBe('');
+    }
+    const updated = await store.updateSettings({
+      asrPythonPath: 'C:\\funasr\\Scripts\\python.exe',
+      asrModel: 'SenseVoiceSmall',
+      asrLanguage: 'zh',
+    });
+    expect(updated.ok).toBe(true);
+    const raw = JSON.parse(await readFile(settingsPath, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    expect(raw.asrPythonPath).toBe('C:\\funasr\\Scripts\\python.exe');
+    expect(raw.asrModel).toBe('SenseVoiceSmall');
+    expect(raw.asrLanguage).toBe('zh');
+    expect(raw.schemaVersion).toBe(1);
+  });
+
+  it('rejects non-string FunASR setting values', async () => {
+    await store.saveTaskRoot(path.join(directory, 'tasks'));
+    for (const partial of [
+      { asrPythonPath: 123 },
+      { asrModel: null },
+      { asrLanguage: true },
+    ] as unknown as Partial<AppSettings>[]) {
+      const result = await store.updateSettings(partial);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.code).toBe('INVALID_SETTING_VALUE');
+      }
     }
   });
 });

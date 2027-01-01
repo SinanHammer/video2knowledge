@@ -50,6 +50,8 @@ export function createPreloadApi(ipc: IpcRendererLike) {
         ? ipc.invoke('tasks:retry', taskId, stageName)
         : ipc.invoke('tasks:retry', taskId, stageName, options),
     cancelStage: (taskId: string) => ipc.invoke('tasks:cancelStage', taskId),
+    transcribeAsr: (taskId: string) =>
+      ipc.invoke('tasks:transcribeAsr', taskId),
     deleteVideo: (taskId: string) => ipc.invoke('tasks:deleteVideo', taskId),
     deleteTask: (taskId: string) => ipc.invoke('tasks:delete', taskId),
     renameTask: (taskId: string, displayName: string) =>

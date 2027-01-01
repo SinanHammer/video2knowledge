@@ -1,0 +1,74 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: FunASR transcription environment and CLI
+The application SHALL provide a user-run installation script `scripts/setup_models.sh --with-funasr` that creates an isolated `.venv-funasr` Python 3.10+ environment with FunASR and the SenseVoice-Small model, and a companion `scripts/asr_caption.py` CLI accepting `--video`, `--out-dir`, `--language` and `--asr-backend funasr` (plus optional `--model`) that produces a valid UTF-8 `subtitles.srt` parseable by the existing subtitle parser. The application MUST NOT automatically install dependencies or download models; it SHALL only probe the configured or default virtual-environment Python executable and script path before a user-requested transcription. In source/development directories the default Python path is `.venv-funasr\Scripts\python.exe` on Windows and `.venv-funasr/bin/python` on POSIX; a packaged portable build ships only `.vite/` and `package.json` without `scripts/asr_caption.py` or `.venv-funasr` and therefore reports `ASR_ENV_MISSING`.
+
+#### Scenario: User installs the FunASR environment manually
+- **GIVEN** Python 3.10+ is available and the user runs `bash scripts/setup_models.sh --with-funasr`
+- **WHEN** the script completes
+- **THEN** `.venv-funasr` exists and `.venv-funasr\Scripts\python.exe` on Windows (or `.venv-funasr/bin/python` on POSIX) can `import funasr`
+- **AND** running `scripts/asr_caption.py --video <video> --out-dir <dir> --language zh --asr-backend funasr` writes a parseable `subtitles.srt`
+
+#### Scenario: Environment is missing
+- **GIVEN** no valid FunASR Python executable or `scripts/asr_caption.py` exists at the configured path or default `.venv-funasr` location
+- **WHEN** the user requests transcription
+- **THEN** the application returns `ASR_ENV_MISSING` with a fixed next-action message instructing the user to run the installation script, keeps the `subtitle` stage in `needs_user`, and does not install packages or download models
+
+#### Scenario: Packaged portable build has no local FunASR environment
+- **GIVEN** the application runs from a packaged portable build that ships only `.vite/` and `package.json`
+- **WHEN** the user requests transcription
+- **THEN** the application returns `ASR_ENV_MISSING` and manual `.srt` placement remains available
+
+### Requirement: User-triggered FunASR transcription of a current attempt
+When the `subtitle` stage is `needs_user` with `SUBTITLE_NO_TRACKS` or `SUBTITLE_NO_AVAILABLE` (or with an earlier ASR failure code `ASR_ENV_MISSING`, `ASR_FAILED`, `ASR_TIMEOUT`, `ASR_VIDEO_MISSING` or `SUBTITLE_INVALID_FORMAT` from invalid transcription output), the application SHALL offer a "FunASR 转写" action that invokes the local FunASR Python CLI via the worker's `asr-caption` job on the current attempt's video, applies a bounded 600-second timeout that kills the child process on timeout or cancellation, discards stdout/stderr, validates the produced SRT with the same parser as regular subtitles, atomically writes it as `source/attempt-NNN/funasr-zh.srt`, registers it as a `current` `subtitle` artifact with SHA-256 (superseding any previous `current` subtitle artifact), and retries the `subtitle` stage so the normal priority selection and downstream `package` chain continue. The action MUST be user-initiated only, MUST be single-flight per task (concurrent or occupied requests return `STAGE_BUSY`), and MUST NOT send the video, audio, subtitles or B 站 Cookie to any remote service; the main process must not spawn external processes. Because the output file name is fixed as `funasr-zh.srt`, the existing name-based classifier treats it as a Chinese AI subtitle (rank 1) even when `asrLanguage` is set to a non-`zh` value; `asrLanguage` only controls the CLI language argument.
+
+#### Scenario: No subtitle tracks triggers transcription
+- **GIVEN** `subtitle` is `needs_user` with `SUBTITLE_NO_TRACKS` and the current attempt contains `video.mp4`
+- **WHEN** the user clicks "FunASR 转写"
+- **THEN** the application writes `source/attempt-NNN/funasr-zh.srt`, registers it as a `current` `subtitle` artifact, and runs the `subtitle` stage again
+- **AND** the subtitle stage selects `funasr-zh.srt`, parses its cues and the `package` stage generates the task package
+
+#### Scenario: Language-mismatched candidates coexist with transcription
+- **GIVEN** `subtitle` is `needs_user` with `SUBTITLE_NO_AVAILABLE`, an English SRT exists and the language selector remains available
+- **WHEN** the user clicks "FunASR 转写" and it succeeds
+- **THEN** `funasr-zh.srt` is added to the current attempt and wins over the English SRT by the Chinese-first priority order
+
+#### Scenario: Concurrent transcription request is rejected
+- **GIVEN** a FunASR transcription is already running or a task stage lock is occupied
+- **WHEN** another transcription request arrives for the same task
+- **THEN** the second request returns `STAGE_BUSY` without dispatching a second `asr-caption` job, and the first request continues normally
+
+#### Scenario: Transcription failure writes no partial artifacts and remains retryable
+- **GIVEN** the FunASR CLI exits non-zero, the worker crashes, the job times out, produces no SRT or produces an invalid/empty SRT
+- **WHEN** the transcription action settles
+- **THEN** it returns `ASR_FAILED`, `ASR_TIMEOUT` (mapped from worker timeout) or `SUBTITLE_INVALID_FORMAT` with a fixed message and retry action containing no local absolute path or raw stderr
+- **AND** no `funasr-zh.srt` and no `package/` are written, `subtitle` stays `needs_user`, the "FunASR 转写" button remains available for another attempt, and the user can still place a `.srt` manually and retry
+
+#### Scenario: Cancellation stops the transcription process
+- **GIVEN** a FunASR transcription is running
+- **WHEN** the user cancels the active stage
+- **THEN** the worker kills the Python child process, the transcription result returns `DOWNLOAD_CANCELLED`, `subtitle` stays `needs_user` with code `DOWNLOAD_CANCELLED`, and no partial `funasr-zh.srt` or `package/` is left behind
+
+#### Scenario: Current attempt video is unavailable
+- **GIVEN** the current attempt's video file was deleted or is missing
+- **WHEN** the user requests transcription
+- **THEN** the application returns `ASR_VIDEO_MISSING`, dispatches no `asr-caption` job, and leaves the `subtitle` stage in `needs_user`
+
+#### Scenario: Non-empty model and language settings are passed through
+- **GIVEN** `asrModel` and `asrLanguage` contain non-empty values
+- **WHEN** the user requests transcription
+- **THEN** the `asr-caption` job carries those values as `model` and `language`, while the produced file is still named `funasr-zh.srt`
+
+### Requirement: FunASR settings in the advanced page
+The application SHALL persist three string settings — `asrPythonPath`, `asrModel` and `asrLanguage` — all defaulting to the empty string in `settings.json` with `schemaVersion: 1`, normalize missing fields to `''` when loading legacy files, expose them in the "进阶" settings page, accept them via `settings:update` with string validation (non-strings return `INVALID_SETTING_VALUE` without writing), and include them in both "重置本页为默认" and "全部重置为默认" resets. Values are trimmed by the UI before saving. An empty `asrPythonPath` SHALL fall back to probing `.venv-funasr` (`Scripts\python.exe` on Windows, `bin/python` on POSIX), an empty `asrModel` to `SenseVoiceSmall`, and an empty `asrLanguage` to `zh`; the fallback MUST use non-empty checks so whitespace/empty strings never reach `spawn` as an empty executable path. Legacy settings files lacking the three fields MUST load without migration, and saving MUST preserve existing known fields (`taskRootPath`, `browserEntries`, `lastOpened`, auto-delete flags and other known settings).
+
+#### Scenario: Advanced settings are saved and normalized
+- **GIVEN** an existing `settings.json` without any `asr*` fields
+- **WHEN** settings are loaded and the user sets `asrPythonPath` and `asrModel` in the advanced page
+- **THEN** `settings:get` returns empty strings for unset fields, the chosen values are written atomically with `schemaVersion: 1`, and existing known fields such as `taskRootPath`, custom browser entries and `lastOpened` are preserved
+
+#### Scenario: Invalid ASR setting value is rejected
+- **WHEN** `settings:update` is called with a non-string `asrPythonPath`, `asrModel` or `asrLanguage`
+- **THEN** it returns `{ ok: false, code: 'INVALID_SETTING_VALUE' }` and does not write `settings.json`

@@ -72,6 +72,9 @@ const PAGE_DEFAULTS: Record<SettingsPage, Partial<AppSettings>> = {
     bili23Command: '',
     stageTimeoutMs: undefined,
     customUserAgent: '',
+    asrPythonPath: '',
+    asrModel: '',
+    asrLanguage: '',
   },
   interface: {
     persistUiState: true,
@@ -648,6 +651,45 @@ export function renderFullPanel(
         '仅对素材下载生效，其余请求直连。',
       ),
     );
+
+    const asrPythonInput = document.createElement('input');
+    asrPythonInput.type = 'text';
+    asrPythonInput.dataset.testid = 'settings-asr-python-path';
+    asrPythonInput.placeholder = '留空使用 .venv-funasr 环境';
+    asrPythonInput.value = current.asrPythonPath;
+    asrPythonInput.addEventListener('change', () => {
+      void applyPartial({ asrPythonPath: asrPythonInput.value.trim() });
+    });
+    body.append(
+      fieldRow(
+        'FunASR Python 路径',
+        asrPythonInput,
+        '空（.venv-funasr）',
+        '留空探测项目内 .venv-funasr 虚拟环境；需由用户手动运行安装脚本准备。',
+      ),
+    );
+
+    const asrModelInput = document.createElement('input');
+    asrModelInput.type = 'text';
+    asrModelInput.dataset.testid = 'settings-asr-model';
+    asrModelInput.placeholder = '留空使用 SenseVoiceSmall';
+    asrModelInput.value = current.asrModel;
+    asrModelInput.addEventListener('change', () => {
+      void applyPartial({ asrModel: asrModelInput.value.trim() });
+    });
+    body.append(
+      fieldRow('FunASR 模型', asrModelInput, '空（SenseVoiceSmall）'),
+    );
+
+    const asrLanguageInput = document.createElement('input');
+    asrLanguageInput.type = 'text';
+    asrLanguageInput.dataset.testid = 'settings-asr-language';
+    asrLanguageInput.placeholder = '留空使用 zh';
+    asrLanguageInput.value = current.asrLanguage;
+    asrLanguageInput.addEventListener('change', () => {
+      void applyPartial({ asrLanguage: asrLanguageInput.value.trim() });
+    });
+    body.append(fieldRow('FunASR 转写语言', asrLanguageInput, '空（zh）'));
   }
 
   function renderInterfacePage(): void {

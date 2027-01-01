@@ -23,6 +23,7 @@ import {
   getEvidenceError,
   isSubtitleLanguage,
   sha256Hex,
+  type StageErrorInfo,
 } from '../shared/evidence-contracts.js';
 import {
   FINAL_NOTE_HEADER_LINES,
@@ -89,6 +90,16 @@ export interface TaskOrchestrationDeps {
   onCancelTimeoutMs?: number;
   loadSettings?: () => Promise<SettingsLoadResult>;
   readCommandSetting?: (settings: AppSettings) => string;
+  asrClient?: {
+    probeEnvironment(settings: {
+      asrPythonPath?: string;
+      asrModel?: string;
+      asrLanguage?: string;
+    }): Promise<
+      { ok: true; pythonPath: string } | { ok: false; error: StageErrorInfo }
+    >;
+    scriptPath?: string | undefined;
+  };
 }
 
 export type OrchestrationResult =
@@ -175,6 +186,15 @@ const CHAIN_ORDER: readonly PipelineStageName[] = [
   'subtitle',
   'package',
 ];
+const ASR_RETRYABLE_SUBTITLE_CODES: ReadonlySet<string> = new Set([
+  'SUBTITLE_NO_TRACKS',
+  'SUBTITLE_NO_AVAILABLE',
+  'ASR_ENV_MISSING',
+  'ASR_FAILED',
+  'ASR_TIMEOUT',
+  'ASR_VIDEO_MISSING',
+  'SUBTITLE_INVALID_FORMAT',
+]);
 const ATTEMPT_PATH_PATTERN = /^source\/attempt-(\d+)\//;
 const SHORT_LINK_PATTERN = /^https:\/\/b23\.tv\//i;
 const BVID_PATTERN = /^BV[0-9A-Za-z]+$/;
@@ -207,6 +227,24 @@ function createErrorResult(code: string): {
     return { ok: false, code, message: '未知错误。' };
   }
   return { ok: false, code: info.code, message: info.message };
+}
+
+function createUnavailableAsrClient(): NonNullable<
+  TaskOrchestrationDeps['asrClient']
+> {
+  return {
+    scriptPath: undefined,
+    probeEnvironment: async () => ({
+      ok: false,
+      error: getEvidenceError('ASR_ENV_MISSING')!,
+    }),
+  };
+}
+
+function nonEmptySetting(value: string | undefined, fallback: string): string {
+  return typeof value === 'string' && value.trim() !== ''
+    ? value.trim()
+    : fallback;
 }
 
 function errorResult(code: string): OrchestrationResult {
@@ -649,9 +687,11 @@ export class TaskOrchestration {
     Promise<OrchestrationResult>
   >();
   private readonly metadataAttemptedIds = new Set<string>();
+  private readonly asrClient: NonNullable<TaskOrchestrationDeps['asrClient']>;
 
   constructor(deps: TaskOrchestrationDeps) {
     this.deps = deps;
+    this.asrClient = deps.asrClient ?? createUnavailableAsrClient();
   }
 
   private taskDir(taskId: string): Promise<string> {
@@ -2369,6 +2409,316 @@ export class TaskOrchestration {
       this.releaseLane();
       throw error;
     }
+  }
+
+  async transcribeWithAsr(taskId: string): Promise<OrchestrationResult> {
+    const acquired = this.acquireLane();
+    if (!acquired) {
+      return errorResult('STAGE_BUSY');
+    }
+    let laneReleased = false;
+    let runCleaned = false;
+    const cleanup = async (releaseLane: boolean) => {
+      if (runCleaned) {
+        return;
+      }
+      runCleaned = true;
+      await this.releaseStageLock(taskId);
+      this.finishActiveRun(taskId);
+      if (releaseLane && !laneReleased) {
+        laneReleased = true;
+        this.releaseLane();
+      }
+    };
+    const fail = async (
+      task: TaskRecord,
+      error: StageErrorInfo,
+      releaseLane: boolean,
+    ): Promise<OrchestrationResult> => {
+      const result = await this.recordAsrError(task, error);
+      if (releaseLane) {
+        await cleanup(true);
+      }
+      return result;
+    };
+    try {
+      const located = await this.taskOrRootUnavailable(taskId);
+      if (located.kind === 'root-unavailable') {
+        await cleanup(true);
+        const info = getDownloadError('ROOT_UNAVAILABLE')!;
+        return { ok: false, code: info.code, message: info.message };
+      }
+      if (located.kind === 'not-found') {
+        await cleanup(true);
+        return errorResult('TASK_NOT_FOUND');
+      }
+      const task = located.task;
+      const normalized = await this.normalizeOrphanLock(task);
+      if (normalized.occupied) {
+        await cleanup(true);
+        return errorResult('STAGE_BUSY');
+      }
+      if (normalized.normalized) {
+        const refreshed = await this.deps.taskStore.getTask(taskId);
+        if (!refreshed) {
+          await cleanup(true);
+          return errorResult('TASK_NOT_FOUND');
+        }
+        task.stages = refreshed.stages;
+        task.updatedAt = refreshed.updatedAt;
+      }
+      if (
+        task.stages.some((stage) => stage.status === 'running') ||
+        this.chain ||
+        this.pendingChains.length > 0
+      ) {
+        await cleanup(true);
+        return errorResult('STAGE_BUSY');
+      }
+      const subtitleStage = findStage(task, 'subtitle');
+      if (
+        subtitleStage.status !== 'needs_user' &&
+        subtitleStage.status !== 'failed'
+      ) {
+        await cleanup(true);
+        return errorResult('STAGE_NOT_RETRYABLE');
+      }
+      if (!ASR_RETRYABLE_SUBTITLE_CODES.has(subtitleStage.code ?? '')) {
+        await cleanup(true);
+        return errorResult('STAGE_NOT_RETRYABLE');
+      }
+      for (const predecessor of CHAIN_ORDER.slice(
+        0,
+        CHAIN_ORDER.indexOf('subtitle'),
+      )) {
+        if (findStage(task, predecessor).status !== 'succeeded') {
+          await cleanup(true);
+          return errorResult('STAGE_NOT_RETRYABLE');
+        }
+      }
+      const invalid = await this.verifyPredecessorArtifacts(task, 'subtitle');
+      if (invalid.length > 0) {
+        await this.invalidatePredecessorArtifacts(task, 'subtitle', invalid);
+        await cleanup(true);
+        const info = getDownloadError('ARTIFACTS_INVALID');
+        return {
+          ok: false,
+          code: 'ARTIFACTS_INVALID',
+          message: `${info?.message ?? '现有产物校验失败。'}（${invalid.join('、')}）`,
+        };
+      }
+      const settingsLoad = this.deps.loadSettings
+        ? await this.deps.loadSettings().catch(() => null)
+        : null;
+      const settings = settingsLoad?.ok ? settingsLoad.value : null;
+      const probed = await this.asrClient.probeEnvironment({
+        ...(settings?.asrPythonPath !== undefined
+          ? { asrPythonPath: settings.asrPythonPath }
+          : {}),
+      });
+      if (!probed.ok) {
+        return await fail(task, probed.error, true);
+      }
+      const taskDir = await this.taskDir(taskId);
+      const video = this.resolveCurrentAttemptVideo(task, taskDir);
+      if (!video) {
+        return await fail(task, getEvidenceError('ASR_VIDEO_MISSING')!, true);
+      }
+      try {
+        await fs.access(video.absolute);
+      } catch {
+        return await fail(task, getEvidenceError('ASR_VIDEO_MISSING')!, true);
+      }
+
+      const attempt = await this.nextAttemptNumber(task, 'subtitle');
+      const sourceAttemptDir = resolveSourceAttemptDir(task);
+      const lock = await this.acquireStageLock(task, 'subtitle', attempt);
+      if (lock === 'STAGE_BUSY' || lock === 'LOCK_WRITE_FAILED') {
+        await cleanup(true);
+        return errorResult(
+          lock === 'STAGE_BUSY' ? 'STAGE_BUSY' : 'LOCK_WRITE_FAILED',
+        );
+      }
+      subtitleStage.status = 'running';
+      subtitleStage.attempt = attempt;
+      subtitleStage.startedAt = nowIso();
+      subtitleStage.finishedAt = null;
+      subtitleStage.code = null;
+      subtitleStage.message = null;
+      subtitleStage.retryAction = null;
+      task.updatedAt = nowIso();
+      await this.deps.taskStore.updateTask(task);
+      this.registerActiveRun(taskId, 'subtitle', attempt);
+      const run = this.activeRuns.get(taskId)!;
+
+      const scriptPath = this.asrClient.scriptPath;
+      if (scriptPath === undefined) {
+        return await fail(task, getEvidenceError('ASR_ENV_MISSING')!, true);
+      }
+      const outDir = path.join(taskDir, 'asr-tmp');
+      const asrRequest: Bili23JobRequest = {
+        jobId: `${taskId}:asr-caption:${attempt}`,
+        kind: 'asr-caption',
+        taskRootDir: taskDir,
+        attemptDirName: sourceAttemptDir,
+        videoPath: video.absolute,
+        pythonPath: probed.pythonPath,
+        scriptPath,
+        outDir,
+        language: nonEmptySetting(settings?.asrLanguage, 'zh'),
+        model: nonEmptySetting(settings?.asrModel, 'SenseVoiceSmall'),
+        timeoutMs: 600_000,
+      };
+      let event: Bili23WorkerEvent;
+      try {
+        event = await this.deps.runJob(asrRequest, {
+          onCancelReady: (cancel) => {
+            const active = this.activeRuns.get(taskId);
+            if (!active) {
+              return;
+            }
+            active.cancel = cancel;
+            if (active.cancelled) {
+              try {
+                cancel();
+              } catch {
+                // Cancellation timeout still settles the run.
+              }
+            }
+          },
+        });
+      } catch {
+        event = {
+          jobId: asrRequest.jobId,
+          kind: 'done',
+          ok: false,
+          error: getEvidenceError('ASR_FAILED')!,
+          artifacts: [],
+        };
+      }
+      await fs
+        .rm(outDir, { recursive: true, force: true })
+        .catch(() => undefined);
+      if (run.cancelled) {
+        const info = getDownloadError('DOWNLOAD_CANCELLED')!;
+        subtitleStage.status = 'needs_user';
+        subtitleStage.code = info.code;
+        subtitleStage.message = info.message;
+        subtitleStage.retryAction = info.retryAction;
+        subtitleStage.finishedAt = nowIso();
+        task.updatedAt = nowIso();
+        await this.deps.taskStore.updateTask(task);
+        await cleanup(true);
+        return errorResult('DOWNLOAD_CANCELLED');
+      }
+      if (event.ok) {
+        const artifact =
+          event.outcome.kind === 'asr-caption'
+            ? event.outcome.artifacts.find(
+                (entry) => entry.fileName === 'funasr-zh.srt',
+              )
+            : undefined;
+        if (!artifact || artifact.kind !== 'subtitle') {
+          return await fail(task, getEvidenceError('ASR_FAILED')!, true);
+        }
+        const relativePath = `source/${sourceAttemptDir}/${artifact.fileName}`;
+        for (const existing of task.artifacts) {
+          if (
+            existing.kind === 'subtitle' &&
+            existing.lifecycle === 'current'
+          ) {
+            existing.lifecycle = 'superseded';
+          }
+        }
+        const existing = task.artifacts.find(
+          (entry) =>
+            entry.path === relativePath &&
+            entry.kind === 'subtitle' &&
+            entry.lifecycle === 'superseded',
+        );
+        if (existing) {
+          existing.lifecycle = 'current';
+          existing.sizeBytes = artifact.sizeBytes;
+          existing.sha256 = artifact.sha256;
+        } else {
+          task.artifacts.push({
+            path: relativePath,
+            kind: 'subtitle',
+            sizeBytes: artifact.sizeBytes,
+            sha256: artifact.sha256,
+            lifecycle: 'current',
+          });
+        }
+        task.subtitle = {
+          path: null,
+          language: null,
+          subtitleType: null,
+          cueCount: 0,
+          coveredSeconds: 0,
+        };
+        task.paths.subtitle = null;
+        for (const stage of task.stages) {
+          if (stage.name === 'package') {
+            stage.status = 'pending';
+            stage.code = null;
+            stage.message = null;
+            stage.retryAction = null;
+            stage.startedAt = null;
+            stage.finishedAt = null;
+          } else if (stage.name === 'subtitle') {
+            stage.status = 'pending';
+            stage.code = null;
+            stage.message = null;
+            stage.retryAction = null;
+            stage.finishedAt = null;
+          }
+        }
+        for (const artifactEntry of task.artifacts) {
+          if (
+            artifactEntry.kind === 'package' &&
+            artifactEntry.lifecycle === 'current'
+          ) {
+            artifactEntry.lifecycle = 'superseded';
+          }
+        }
+        task.updatedAt = nowIso();
+        await this.deps.taskStore.updateTask(task);
+        await cleanup(false);
+        this.scheduleChain(taskId, CHAIN_ORDER.indexOf('subtitle'), false);
+        const updated = await this.deps.taskStore.getTask(taskId);
+        return { ok: true, task: updated ?? task };
+      }
+      const code = event.error.code;
+      const error =
+        code === 'WORKER_TIMEOUT'
+          ? getEvidenceError('ASR_TIMEOUT')!
+          : code === 'WORKER_CRASHED'
+            ? getEvidenceError('ASR_FAILED')!
+            : (getEvidenceError(code) ?? getDownloadError(code) ?? event.error);
+      return await fail(task, error, true);
+    } catch (error) {
+      await cleanup(true);
+      throw error;
+    }
+  }
+
+  private async recordAsrError(
+    task: TaskRecord,
+    error: StageErrorInfo,
+  ): Promise<OrchestrationResult> {
+    const stage = findStage(task, 'subtitle');
+    stage.status = 'needs_user';
+    stage.code = error.code;
+    stage.message = error.message;
+    stage.retryAction = error.retryAction;
+    stage.finishedAt = nowIso();
+    task.updatedAt = nowIso();
+    await this.deps.taskStore.updateTask(task);
+    return {
+      ok: false,
+      code: error.code,
+      message: error.message,
+    };
   }
 
   async settle(): Promise<void> {

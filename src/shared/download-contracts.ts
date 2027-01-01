@@ -380,6 +380,19 @@ export type Bili23JobRequest =
     }
   | {
       jobId: string;
+      kind: 'asr-caption';
+      taskRootDir: string;
+      attemptDirName: string;
+      videoPath: string;
+      pythonPath: string;
+      scriptPath: string;
+      outDir: string;
+      language: string;
+      model: string;
+      timeoutMs?: number;
+    }
+  | {
+      jobId: string;
       kind: 'run-stage';
       stage: PipelineStageName;
       canonicalUrl: string;
@@ -415,6 +428,10 @@ export type Bili23JobOutcome =
       episodeNumber: number;
     }
   | { kind: 'fetch-metadata'; metadata: BiliMetadataPayload }
+  | {
+      kind: 'asr-caption';
+      artifacts: DownloadArtifactManifestEntry[];
+    }
   | {
       kind: 'run-stage';
       stage: DownloadStageName;

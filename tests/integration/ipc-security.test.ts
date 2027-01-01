@@ -219,6 +219,7 @@ describe('local IPC security', () => {
       'tasks:refreshMetadata',
       'tasks:rename',
       'tasks:retry',
+      'tasks:transcribeAsr',
     ]);
   });
 
@@ -320,6 +321,7 @@ describe('local IPC security', () => {
       'setBrowserVisible',
       'startBiliLogin',
       'stopBiliLogin',
+      'transcribeAsr',
       'updateSettings',
       'validateAndComplete',
     ]);
@@ -330,6 +332,8 @@ describe('local IPC security', () => {
     });
     await api.cancelStage('t1');
     expect(invoke).toHaveBeenCalledWith('tasks:cancelStage', 't1');
+    await api.transcribeAsr('t1');
+    expect(invoke).toHaveBeenCalledWith('tasks:transcribeAsr', 't1');
     await api.deleteVideo('t1');
     expect(invoke).toHaveBeenCalledWith('tasks:deleteVideo', 't1');
     await api.deleteTask('t1');
@@ -1321,7 +1325,21 @@ describe('local IPC security', () => {
     const retry = setup.handlers.find(
       (handler) => handler.channel === 'tasks:retry',
     );
+    const transcribe = setup.handlers.find(
+      (handler) => handler.channel === 'tasks:transcribeAsr',
+    );
     expect(retry).toBeDefined();
+    expect(transcribe).toBeDefined();
+
+    await expect(
+      transcribe?.listener(remote, '20261223T050000-BV1234567890-p1'),
+    ).resolves.toEqual({ ok: false, code: 'UNTRUSTED_SENDER' });
+    await expect(
+      transcribe?.listener(event, '../settings.json'),
+    ).resolves.toMatchObject({ ok: false, code: 'INVALID_TASK_ID' });
+    await expect(
+      transcribe?.listener(event, '20261223T050000-BV1234567890-p1'),
+    ).resolves.toMatchObject({ ok: false, code: 'TASK_NOT_FOUND' });
 
     await expect(
       retry?.listener(remote, '20261223T050000-BV1234567890-p1', 'environment'),
@@ -1473,6 +1491,7 @@ describe('local IPC security', () => {
       'tasks:list',
       'tasks:cancelStage',
       'tasks:deleteVideo',
+      'tasks:transcribeAsr',
     ]) {
       const handler = setup.handlers.find(
         (candidate) => candidate.channel === channel,

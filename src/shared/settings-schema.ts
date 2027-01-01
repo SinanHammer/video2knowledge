@@ -23,6 +23,9 @@ export interface AppSettings {
   bili23Command: string;
   stageTimeoutMs: number | undefined;
   customUserAgent: string;
+  asrPythonPath: string;
+  asrModel: string;
+  asrLanguage: string;
   persistUiState: boolean;
   sidebarCollapsed: boolean;
   windowBounds: { x: number; y: number; width: number; height: number } | null;

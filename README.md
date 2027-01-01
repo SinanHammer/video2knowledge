@@ -64,6 +64,8 @@
 - 校验字幕响应中的 `cid` / `bvid` 与目标一致、句段非空合法、末条结束时间落在目标时长范围内；否则返回 `SUBTITLE_MISMATCH`，不写入任何字幕文件
 - 通过后解析句段，按 600 秒时间桶生成带 cue ID 与时间锚点的证据分块，及固定 7 文件 `package/`（处理规则、输出模板、自检清单为网页适配的 v0.6.2 完整规范）
 - 记录 `packageRevision` / `evidenceSha256`；证据版本变化自动归档旧最终笔记并失效旧完成态
+- 无可用字幕时任务停在 `needs_user`（`SUBTITLE_NO_TRACKS` / `SUBTITLE_NO_AVAILABLE`），保留手工放 `.srt` 指引、素材目录绝对路径（`NO_TRACKS` 不显示语言选择器）与语言选择器（`NO_AVAILABLE`），并提供「FunASR 转写」按钮：用户在源码/开发目录手动运行 `bash scripts/setup_models.sh --with-funasr` 准备独立 `.venv-funasr`（Python 3.10+，含 FunASR 与 SenseVoice-Small 模型）后，点击按钮由 worker 调用 `scripts/asr_caption.py` 本地转写当前 attempt 视频为 `source/attempt-NNN/funasr-zh.srt`，登记为 `current` `subtitle` 产物后自动继续 `subtitle`→`package` 流程；不自动执行转写、不自动安装依赖或下载模型、不上传 Cookie/视频/字幕；转写单飞、可取消、600 秒超时，失败返回 `ASR_ENV_MISSING` / `ASR_FAILED` / `ASR_TIMEOUT` / `ASR_VIDEO_MISSING` 等稳定错误码与不含绝对路径或原始 stderr 的指引，不留下半成品字幕或任务包；打包便携版不包含该本地环境
+- 进阶设置可配置 FunASR 三个可选字符串：`asrPythonPath`（空回退探测项目内 `.venv-funasr\Scripts\python.exe`，POSIX 为 `.venv-funasr/bin/python`）、`asrModel`（空回退 `SenseVoiceSmall`）、`asrLanguage`（空回退 `zh`）；`settings.json` 保持 `schemaVersion: 1`，旧文件缺这三键时加载为空串
 
 ### 6. 内置浏览器与提示词
 - 左右分栏布局，支持折叠/隐藏、紧凑头部与全屏模式
@@ -120,6 +122,7 @@
 | `bili23` CLI | `pip install bili23-downloader`（环境检查依赖，需命令行可运行 `bili23 --version`） |
 | FFmpeg | 需在 `PATH` 中，用于合并 DASH 音视频 |
 | 登录 | 优先使用应用内扫码登录，或在外部运行 `bili23 --no-color login qr` |
+| FunASR（可选） | 仅无可用字幕且需要本地转写时使用：需 Python 3.10+，在源码/开发目录手动运行 `bash scripts/setup_models.sh --with-funasr` 创建 `.venv-funasr` 并准备 SenseVoice-Small 模型；应用不自动安装或下载，打包便携版不包含该环境 |
 
 ## 开发
 

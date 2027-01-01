@@ -186,6 +186,12 @@ export interface TaskApi {
     | { ok: true; task: TaskDetail }
     | { ok: false; code: string; message?: string }
   >;
+  transcribeAsr?: (
+    taskId: string,
+  ) => Promise<
+    | { ok: true; task: TaskDetail }
+    | { ok: false; code: string; message?: string }
+  >;
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -3282,6 +3288,28 @@ export function renderTaskPanel(
       if (
         stage.name === 'subtitle' &&
         stage.status === 'needs_user' &&
+        (stage.code === 'SUBTITLE_NO_AVAILABLE' ||
+          stage.code === 'SUBTITLE_NO_TRACKS' ||
+          stage.code === 'ASR_ENV_MISSING' ||
+          stage.code === 'ASR_FAILED' ||
+          stage.code === 'ASR_TIMEOUT' ||
+          stage.code === 'ASR_VIDEO_MISSING' ||
+          stage.code === 'SUBTITLE_INVALID_FORMAT')
+      ) {
+        const asrButton = document.createElement('button');
+        asrButton.dataset.testid = 'subtitle-asr-transcribe';
+        asrButton.className = 'stage-retry';
+        asrButton.textContent = 'FunASR 转写';
+        asrButton.disabled = typeof api.transcribeAsr !== 'function';
+        asrButton.addEventListener('click', () => {
+          callAsrTranscribe(taskId);
+        });
+        extra.append(asrButton);
+      }
+
+      if (
+        stage.name === 'subtitle' &&
+        stage.status === 'needs_user' &&
         stage.code === 'SUBTITLE_NO_AVAILABLE'
       ) {
         const languageRow = document.createElement('span');
@@ -3553,6 +3581,35 @@ export function renderTaskPanel(
       })
       .catch((error) => {
         errorRegion.textContent = `重试失败: ${(error as Error).message}`;
+      });
+  }
+
+  function callAsrTranscribe(taskId: string): void {
+    errorRegion.textContent = '';
+    if (typeof api.transcribeAsr !== 'function') {
+      errorRegion.textContent =
+        'ASR_TRANSCRIBE_UNAVAILABLE: 当前运行环境不支持 FunASR 转写。';
+      return;
+    }
+    void api
+      .transcribeAsr(taskId)
+      .then((result) => {
+        if (closed) {
+          return;
+        }
+        if (!result.ok) {
+          errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+          if (result.code === 'ROOT_UNAVAILABLE') {
+            showRootUnavailable(result.message);
+          }
+          void loadDetail(taskId);
+          return;
+        }
+        void loadDetail(taskId);
+        void refreshList();
+      })
+      .catch((error) => {
+        errorRegion.textContent = `转写失败: ${(error as Error).message}`;
       });
   }
 

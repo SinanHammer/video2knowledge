@@ -1,0 +1,69 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  getEvidenceError,
+  type StageErrorInfo,
+} from '../shared/evidence-contracts.js';
+
+export interface FunAsrSettings {
+  asrPythonPath?: string;
+  asrModel?: string;
+  asrLanguage?: string;
+}
+
+export type FunAsrProbeResult =
+  { ok: true; pythonPath: string } | { ok: false; error: StageErrorInfo };
+
+export interface FunAsrCaptionClientOptions {
+  projectRoot?: string;
+  scriptPath?: string;
+}
+
+export function resolveDefaultProjectRoot(): string {
+  // In source/dev the compiled main file lives at out/main/index.js; in a
+  // packaged app only .vite/ and package.json are shipped, so no local ASR
+  // environment is available and probing returns ASR_ENV_MISSING.
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+}
+
+function nonEmpty(value: string | undefined, fallback: string): string {
+  return typeof value === 'string' && value.trim() !== ''
+    ? value.trim()
+    : fallback;
+}
+
+export class FunAsrCaptionClient {
+  private readonly projectRoot: string;
+  readonly scriptPath: string;
+
+  constructor(options: FunAsrCaptionClientOptions = {}) {
+    this.projectRoot = options.projectRoot ?? resolveDefaultProjectRoot();
+    this.scriptPath =
+      options.scriptPath ??
+      path.join(this.projectRoot, 'scripts', 'asr_caption.py');
+  }
+
+  resolvePythonPath(settings: FunAsrSettings): string {
+    const configured = nonEmpty(settings.asrPythonPath, '');
+    if (configured !== '') {
+      return configured;
+    }
+    const venvDir = path.join(this.projectRoot, '.venv-funasr');
+    if (process.platform === 'win32') {
+      return path.join(venvDir, 'Scripts', 'python.exe');
+    }
+    return path.join(venvDir, 'bin', 'python');
+  }
+
+  async probeEnvironment(settings: FunAsrSettings): Promise<FunAsrProbeResult> {
+    const pythonPath = this.resolvePythonPath(settings);
+    try {
+      await fs.access(pythonPath);
+      await fs.access(this.scriptPath);
+    } catch {
+      return { ok: false, error: getEvidenceError('ASR_ENV_MISSING')! };
+    }
+    return { ok: true, pythonPath };
+  }
+}

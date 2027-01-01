@@ -574,6 +574,24 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
       ),
   );
 
+  dependencies.ipcMain.handle('tasks:transcribeAsr', (event, taskId: unknown) =>
+    trusted(
+      event,
+      (id) =>
+        withRootGuard(async () => {
+          if (!isValidTaskId(id)) {
+            return {
+              ok: false,
+              code: 'INVALID_TASK_ID',
+              message: '任务 ID 无效。',
+            };
+          }
+          return dependencies.taskOrchestration.transcribeWithAsr(id);
+        }),
+      taskId,
+    ),
+  );
+
   dependencies.ipcMain.handle('tasks:list', (event) =>
     trusted(event, () =>
       withRootGuard(async () => {

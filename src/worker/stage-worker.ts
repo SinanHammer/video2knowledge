@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import { Bili23Client } from '../external/bili23-client.js';
@@ -108,6 +109,148 @@ function failureEvent(
   return { jobId, kind: 'done', ok: false, error, artifacts };
 }
 
+interface AsrCaptionJobParams {
+  jobId: string;
+  taskRootDir: string;
+  attemptDirName: string;
+  videoPath: string;
+  pythonPath: string;
+  scriptPath: string;
+  outDir: string;
+  language: string;
+  model: string;
+  timeoutMs: number;
+}
+
+function runAsrCaptionJob(
+  params: AsrCaptionJobParams,
+  registerCancel?: (kill: () => void) => void,
+): Promise<Bili23WorkerEvent> {
+  return new Promise((resolve) => {
+    let child: ReturnType<typeof spawn> | null = null;
+    const killChild = () => {
+      try {
+        child?.kill();
+      } catch {
+        // Ignore kill failures; the timeout or port-close path is authoritative.
+      }
+    };
+    registerCancel?.(killChild);
+
+    const args = [
+      params.scriptPath,
+      '--video',
+      params.videoPath,
+      '--out-dir',
+      params.outDir,
+      '--language',
+      params.language,
+      '--asr-backend',
+      'funasr',
+      '--model',
+      params.model,
+    ];
+    try {
+      child = spawn(params.pythonPath, args, {
+        windowsHide: true,
+        env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+      });
+    } catch {
+      resolve(failureEvent(params.jobId, getEvidenceError('ASR_FAILED')!));
+      return;
+    }
+    let settled = false;
+    let finishing = false;
+    let timedOut = false;
+    const settle = (event: Bili23WorkerEvent) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      resolve(event);
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killChild();
+      settle(failureEvent(params.jobId, getEvidenceError('ASR_TIMEOUT')!));
+    }, params.timeoutMs);
+
+    const finish = (code: unknown) => {
+      // Node emits both 'exit' and 'close' for a normal child exit; finalize
+      // the output file exactly once.
+      if (timedOut || settled || finishing) {
+        return;
+      }
+      finishing = true;
+      if (code !== 0) {
+        settle(failureEvent(params.jobId, getEvidenceError('ASR_FAILED')!));
+        return;
+      }
+      void finalizeAsrCaption(params)
+        .then(settle)
+        .catch(() => {
+          settle(failureEvent(params.jobId, getEvidenceError('ASR_FAILED')!));
+        });
+    };
+
+    child.stdout?.on('data', () => undefined);
+    child.stderr?.on('data', () => undefined);
+    child.on('error', () => {
+      if (!timedOut) {
+        settle(failureEvent(params.jobId, getEvidenceError('ASR_FAILED')!));
+      }
+    });
+    child.on('close', finish);
+    child.on('exit', finish);
+  });
+}
+
+async function finalizeAsrCaption(
+  params: AsrCaptionJobParams,
+): Promise<Bili23WorkerEvent> {
+  const sourcePath = path.join(params.outDir, 'subtitles.srt');
+  let content: string;
+  try {
+    content = await fsPromises.readFile(sourcePath, 'utf8');
+  } catch {
+    return failureEvent(params.jobId, getEvidenceError('ASR_FAILED')!);
+  }
+  const parsed = parseSrt(content, 1, 'ai');
+  if (!parsed.ok || parsed.value.cues.length === 0) {
+    return failureEvent(
+      params.jobId,
+      getEvidenceError('SUBTITLE_INVALID_FORMAT')!,
+    );
+  }
+  const attemptDir = path.resolve(
+    params.taskRootDir,
+    'source',
+    params.attemptDirName,
+  );
+  const targetPath = path.join(attemptDir, 'funasr-zh.srt');
+  const data = Buffer.from(content, 'utf8');
+  const tmpPath = path.join(attemptDir, `funasr-zh.srt.tmp-${process.pid}`);
+  try {
+    await fsPromises.writeFile(tmpPath, data);
+    await fsPromises.rename(tmpPath, targetPath);
+  } catch {
+    await fsPromises.rm(tmpPath, { force: true }).catch(() => undefined);
+    return failureEvent(params.jobId, getEvidenceError('ASR_FAILED')!);
+  }
+  const artifact: DownloadArtifactManifestEntry = {
+    fileName: 'funasr-zh.srt',
+    kind: 'subtitle',
+    sizeBytes: data.length,
+    sha256: createHash('sha256').update(data).digest('hex'),
+  };
+  const outcome: Bili23JobOutcome = {
+    kind: 'asr-caption',
+    artifacts: [artifact],
+  };
+  return { jobId: params.jobId, kind: 'done', ok: true, outcome };
+}
+
 function probePartsFailureCode(error: unknown): string {
   if (
     error instanceof BiliLoginError &&
@@ -125,6 +268,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
     deps.port.postMessage(event);
   };
   let finished = false;
+  let killAsrChild: (() => void) | null = null;
 
   deps.port.on('message', (raw: unknown) => {
     // Same contract as the login worker: unwrap Electron's `{ data, ports }`
@@ -149,17 +293,21 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       const metadataJob =
         isRecord(message) && message.kind === 'fetch-metadata';
       const probePartsJob = isRecord(message) && message.kind === 'probe-parts';
+      const asrJob = isRecord(message) && message.kind === 'asr-caption';
       const failure = metadataJob
         ? getDownloadError('METADATA_FETCH_FAILED')!
         : probePartsJob
           ? getDownloadError(probePartsFailureCode(error))!
-          : getEvidenceError('SUBTITLE_UNREADABLE')!;
+          : asrJob
+            ? getEvidenceError('ASR_FAILED')!
+            : getEvidenceError('SUBTITLE_UNREADABLE')!;
       post(failureEvent(jobId, failure));
       exit(0);
     });
   });
   deps.port.on('close', () => {
     finished = true;
+    killAsrChild?.();
     deps.client.killChild?.();
   });
   deps.port.start?.();
@@ -275,6 +423,46 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       return;
     }
 
+    if (raw.kind === 'asr-caption') {
+      const taskRootDir = String(raw.taskRootDir ?? '');
+      const attemptDirName = String(raw.attemptDirName ?? '');
+      if (
+        !taskRootDir ||
+        !/^attempt-\d{3}$/.test(attemptDirName) ||
+        typeof raw.videoPath !== 'string' ||
+        typeof raw.pythonPath !== 'string' ||
+        typeof raw.scriptPath !== 'string' ||
+        typeof raw.outDir !== 'string'
+      ) {
+        finished = true;
+        post(failureEvent(jobId, getEvidenceError('ASR_FAILED')!));
+        exit(0);
+        return;
+      }
+      const asrResult = await runAsrCaptionJob(
+        {
+          jobId,
+          taskRootDir,
+          attemptDirName,
+          videoPath: raw.videoPath,
+          pythonPath: raw.pythonPath,
+          scriptPath: raw.scriptPath,
+          outDir: raw.outDir,
+          language: String(raw.language ?? 'zh'),
+          model: String(raw.model ?? 'SenseVoiceSmall'),
+          timeoutMs:
+            typeof raw.timeoutMs === 'number' ? raw.timeoutMs : 600_000,
+        },
+        (kill) => {
+          killAsrChild = kill;
+        },
+      );
+      killAsrChild = null;
+      finished = true;
+      post(asrResult);
+      exit(0);
+      return;
+    }
     if (
       raw.kind !== 'run-stage' ||
       !(

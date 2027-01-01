@@ -25,6 +25,9 @@ function makeSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     bili23Command: '',
     stageTimeoutMs: undefined,
     customUserAgent: '',
+    asrPythonPath: '',
+    asrModel: '',
+    asrLanguage: '',
     persistUiState: true,
     sidebarCollapsed: false,
     windowBounds: null,
@@ -356,6 +359,56 @@ describe('settings panel: three-page form', () => {
     });
   });
 
+  it('persists and resets FunASR advanced settings', async () => {
+    const initial = makeSettings({
+      asrPythonPath: 'D:\\venv\\Scripts\\python.exe',
+      asrModel: 'SenseVoiceSmall',
+      asrLanguage: 'zh',
+    });
+    const { api, getCurrent } = makeApi(initial);
+    renderFullPanel(
+      root,
+      api,
+      vi.fn(async () => undefined),
+      initial,
+      'advanced',
+    );
+
+    expect(
+      query<HTMLInputElement>(root, 'settings-asr-python-path').value,
+    ).toBe('D:\\venv\\Scripts\\python.exe');
+    expect(query<HTMLInputElement>(root, 'settings-asr-model').value).toBe(
+      'SenseVoiceSmall',
+    );
+    expect(query<HTMLInputElement>(root, 'settings-asr-language').value).toBe(
+      'zh',
+    );
+
+    change(
+      query<HTMLInputElement>(root, 'settings-asr-python-path'),
+      'D:\\other\\python.exe',
+    );
+    change(query<HTMLInputElement>(root, 'settings-asr-model'), 'FunASRModel');
+    change(query<HTMLInputElement>(root, 'settings-asr-language'), 'en');
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      asrPythonPath: 'D:\\other\\python.exe',
+    });
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      asrModel: 'FunASRModel',
+    });
+    expect(api.updateSettings).toHaveBeenCalledWith({ asrLanguage: 'en' });
+    expect(getCurrent().asrLanguage).toBe('en');
+
+    query<HTMLButtonElement>(root, 'settings-reset-page').click();
+    expect(api.updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        asrPythonPath: '',
+        asrModel: '',
+        asrLanguage: '',
+      }),
+    );
+  });
+
   it('disables UI child switches when persistUiState is off', async () => {
     const { api } = makeApi(makeSettings({ persistUiState: false }));
     renderFullPanel(
@@ -447,6 +500,9 @@ describe('settings panel: three-page form', () => {
         bili23Command: '',
         stageTimeoutMs: undefined,
         customUserAgent: '',
+        asrPythonPath: '',
+        asrModel: '',
+        asrLanguage: '',
         persistUiState: true,
         sidebarCollapsed: false,
         windowBounds: null,

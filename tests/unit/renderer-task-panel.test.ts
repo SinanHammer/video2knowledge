@@ -44,6 +44,10 @@ function withBrowserApi<T extends Record<string, unknown>>(api: T) {
       ok: false as const,
       code: 'STAGE_NOT_RUNNING',
     })),
+    transcribeAsr: vi.fn(async () => ({
+      ok: false as const,
+      code: 'ASR_ENV_MISSING',
+    })),
     deleteVideo: vi.fn(async () => ({
       ok: false as const,
       code: 'MATERIAL_NOT_READY',
@@ -118,6 +122,9 @@ function withBrowserApi<T extends Record<string, unknown>>(api: T) {
         bili23Command: '',
         stageTimeoutMs: undefined,
         customUserAgent: '',
+        asrPythonPath: '',
+        asrModel: '',
+        asrLanguage: '',
         persistUiState: true,
         sidebarCollapsed: false,
         windowBounds: null,
@@ -165,6 +172,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -188,6 +198,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -226,6 +239,9 @@ describe('renderer task workspace', () => {
         bili23Command: '',
         stageTimeoutMs: undefined,
         customUserAgent: '',
+        asrPythonPath: '',
+        asrModel: '',
+        asrLanguage: '',
         persistUiState: true,
         sidebarCollapsed: false,
         windowBounds: null,
@@ -261,6 +277,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -287,6 +306,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -310,6 +332,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -367,6 +392,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -393,6 +421,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -416,6 +447,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -493,6 +527,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -519,6 +556,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -542,6 +582,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -605,6 +648,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -631,6 +677,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -654,6 +703,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -717,6 +769,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -743,6 +798,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -766,6 +824,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -823,6 +884,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -849,6 +913,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -872,6 +939,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -938,6 +1008,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -964,6 +1037,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -987,6 +1063,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -1036,6 +1115,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -1062,6 +1144,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -1085,6 +1170,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -1196,6 +1284,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -1224,6 +1315,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -1247,6 +1341,9 @@ describe('renderer task workspace', () => {
           bili23Command: '',
           stageTimeoutMs: undefined,
           customUserAgent: '',
+          asrPythonPath: '',
+          asrModel: '',
+          asrLanguage: '',
           persistUiState: true,
           sidebarCollapsed: false,
           windowBounds: null,
@@ -2222,7 +2319,7 @@ describe('task panel stage feedback', () => {
           code: 'SUBTITLE_NO_AVAILABLE',
           message: '当前素材中没有可用的中文字幕，且未指定可用语言的字幕。',
           retryAction:
-            '在当前素材目录手工放入 .srt 字幕后重试，或选择字幕语言后重试；MVP 不执行 ASR 转写。',
+            '在当前素材目录手工放入 .srt 字幕后重试，或选择字幕语言后重试；也可点击「FunASR 转写」使用本地 FunASR 生成中文字幕。',
         },
         { name: 'package', status: 'pending' },
         { name: 'manual', status: 'pending' },
@@ -2253,6 +2350,9 @@ describe('task panel stage feedback', () => {
         .querySelector('[data-testid="stage-item-subtitle"]')
         ?.querySelectorAll('.stage-action').length,
     ).toBe(1);
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-transcribe"]'),
+    ).not.toBeNull();
     const select = document.querySelector<HTMLSelectElement>(
       '[data-testid="subtitle-language"]',
     );
@@ -2292,7 +2392,7 @@ describe('task panel stage feedback', () => {
           code: 'SUBTITLE_NO_TRACKS',
           message: '该视频未提供字幕（素材目录中没有字幕文件）。',
           retryAction:
-            '请手工将该视频的字幕 .srt 文件放入素材目录后重试；MVP 不执行 ASR 转写。',
+            '请手工将该视频的字幕 .srt 文件放入素材目录后重试，或点击「FunASR 转写」使用本地 FunASR 生成中文字幕。',
         },
         { name: 'package', status: 'pending' },
         { name: 'manual', status: 'pending' },
@@ -2318,6 +2418,9 @@ describe('task panel stage feedback', () => {
         bili23Command: '',
         stageTimeoutMs: undefined,
         customUserAgent: '',
+        asrPythonPath: '',
+        asrModel: '',
+        asrLanguage: '',
         persistUiState: false,
         sidebarCollapsed: false,
         windowBounds: null,
@@ -2340,6 +2443,9 @@ describe('task panel stage feedback', () => {
           ?.textContent,
       ).toContain('D:/tasks/t1/source/attempt-001'),
     );
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-transcribe"]'),
+    ).not.toBeNull();
     expect(getSettings).toHaveBeenCalled();
     // 零候选没有字幕可切语言：不渲染语言选择器
     expect(
@@ -2374,7 +2480,7 @@ describe('task panel stage feedback', () => {
           code: 'SUBTITLE_NO_TRACKS',
           message: '该视频未提供字幕（素材目录中没有字幕文件）。',
           retryAction:
-            '请手工将该视频的字幕 .srt 文件放入素材目录后重试；MVP 不执行 ASR 转写。',
+            '请手工将该视频的字幕 .srt 文件放入素材目录后重试，或点击「FunASR 转写」使用本地 FunASR 生成中文字幕。',
         },
         { name: 'package', status: 'pending' },
         { name: 'manual', status: 'pending' },
@@ -2404,6 +2510,124 @@ describe('task panel stage feedback', () => {
         .querySelector('[data-testid="stage-item-subtitle"]')
         ?.querySelector('[data-testid="stage-action"]')?.textContent,
     ).toContain('放入素材目录后重试');
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-transcribe"]')
+        ?.textContent,
+    ).toBe('FunASR 转写');
+  });
+
+  it('offers the FunASR button when a previous transcription failed with ASR or invalid-format codes', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    for (const code of [
+      'ASR_ENV_MISSING',
+      'ASR_FAILED',
+      'ASR_TIMEOUT',
+      'ASR_VIDEO_MISSING',
+      'SUBTITLE_INVALID_FORMAT',
+    ]) {
+      const detail: PanelDetail = {
+        stages: [
+          ...['environment', 'link', 'material'].map((name) => ({
+            name,
+            status: 'succeeded',
+          })),
+          {
+            name: 'subtitle',
+            status: 'needs_user',
+            code,
+            message: '转写未生成字幕。',
+            retryAction: '手工放入 .srt 后重试，或再次转写。',
+          },
+          { name: 'package', status: 'pending' },
+          { name: 'manual', status: 'pending' },
+          { name: 'result', status: 'pending' },
+        ],
+      };
+      const transcribeAsr = vi.fn(async () => ({
+        ok: true as const,
+        task: detail,
+      }));
+      renderTaskPanel(document.getElementById('panel') as HTMLElement, {
+        ...panelApi(detail),
+        transcribeAsr,
+      });
+      await vi.waitFor(() =>
+        expect(
+          document.querySelector<HTMLButtonElement>(
+            '[data-testid="task-item"]',
+          ),
+        ).not.toBeNull(),
+      );
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+        ?.click();
+      await vi.waitFor(() => expect(document.body.textContent).toContain(code));
+      expect(
+        document.querySelector<HTMLButtonElement>(
+          '[data-testid="subtitle-asr-transcribe"]',
+        )?.textContent,
+      ).toBe('FunASR 转写');
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="subtitle-asr-transcribe"]',
+        )
+        ?.click();
+      await vi.waitFor(() => expect(transcribeAsr).toHaveBeenCalledWith('t1'));
+      document.body.innerHTML = '<div id="panel"></div>';
+    }
+  });
+
+  it('calls transcribeAsr from the needs_user FunASR button and shows ASR errors', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        ...['environment', 'link', 'material'].map((name) => ({
+          name,
+          status: 'succeeded',
+        })),
+        {
+          name: 'subtitle',
+          status: 'needs_user',
+          code: 'SUBTITLE_NO_TRACKS',
+          message: '该视频未提供字幕（素材目录中没有字幕文件）。',
+          retryAction: '点击「FunASR 转写」使用本地 FunASR 生成中文字幕。',
+        },
+        { name: 'package', status: 'pending' },
+        { name: 'manual', status: 'pending' },
+        { name: 'result', status: 'pending' },
+      ],
+    };
+    const transcribeAsr = vi.fn(async () => ({
+      ok: false as const,
+      code: 'ASR_ENV_MISSING',
+      message: '未检测到本地 FunASR 环境。',
+    }));
+    const api = { ...panelApi(detail), transcribeAsr };
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('SUBTITLE_NO_TRACKS'),
+    );
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="subtitle-asr-transcribe"]',
+      )
+      ?.click();
+    await vi.waitFor(() => expect(transcribeAsr).toHaveBeenCalledWith('t1'));
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="task-error"]')?.textContent,
+      ).toContain('ASR_ENV_MISSING'),
+    );
   });
 
   it('shows attempt, finished time, error code, message and retryAction per stage', async () => {

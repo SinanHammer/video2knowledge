@@ -137,6 +137,9 @@ describe('settings enhancement integration flows', () => {
       bili23Command: '',
       stageTimeoutMs: undefined,
       customUserAgent: '',
+      asrPythonPath: '',
+      asrModel: '',
+      asrLanguage: '',
       persistUiState: true,
       sidebarCollapsed: false,
       windowBounds: null,
@@ -328,15 +331,43 @@ describe('settings enhancement integration flows', () => {
     expect(updateSettings).toHaveBeenCalledWith(
       expect.objectContaining({ videoQualityId: 80 }),
     );
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const reloaded = await store.load();
     const results = await Promise.all(
       updateSettings.mock.results.map((r) => r.value),
     );
     expect(results.every((result) => result.ok)).toBe(true);
-    expect(reloaded.ok && reloaded.value.proxy).toBe('');
-    expect(reloaded.ok && reloaded.value.persistUiState).toBe(true);
+    await vi.waitFor(async () => {
+      const reloaded = await store.load();
+      expect(reloaded.ok && reloaded.value.proxy).toBe('');
+      expect(reloaded.ok && reloaded.value.persistUiState).toBe(true);
+      expect(reloaded.ok && reloaded.value.asrPythonPath).toBe('');
+      expect(reloaded.ok && reloaded.value.asrModel).toBe('');
+      expect(reloaded.ok && reloaded.value.asrLanguage).toBe('');
+    });
     confirm.mockRestore();
     root.remove();
+  });
+
+  it('5.8 FunASR settings are accepted as strings and invalid values rejected', async () => {
+    await store.saveTaskRoot(path.join(directory, 'tasks'));
+    const saved = await store.updateSettings({
+      asrPythonPath: 'D:\\funasr\\Scripts\\python.exe',
+      asrModel: 'SenseVoiceSmall',
+      asrLanguage: 'zh',
+    });
+    expect(saved.ok).toBe(true);
+    const loaded = await store.load();
+    expect(loaded.ok && loaded.value.asrPythonPath).toBe(
+      'D:\\funasr\\Scripts\\python.exe',
+    );
+    expect(loaded.ok && loaded.value.asrModel).toBe('SenseVoiceSmall');
+    expect(loaded.ok && loaded.value.asrLanguage).toBe('zh');
+
+    const rejected = await store.updateSettings({
+      asrModel: 123,
+    } as unknown as Partial<AppSettings>);
+    expect(rejected.ok).toBe(false);
+    expect(rejected.ok === false && rejected.code).toBe(
+      'INVALID_SETTING_VALUE',
+    );
   });
 });

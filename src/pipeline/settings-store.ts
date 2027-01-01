@@ -166,6 +166,9 @@ function normalizeSettings(raw: Record<string, unknown>): AppSettings {
     bili23Command,
     stageTimeoutMs,
     customUserAgent,
+    asrPythonPath,
+    asrModel,
+    asrLanguage,
     persistUiState,
     sidebarCollapsed,
     windowBounds,
@@ -189,6 +192,10 @@ function normalizeSettings(raw: Record<string, unknown>): AppSettings {
       : undefined;
   const parsedCustomUserAgent =
     typeof customUserAgent === 'string' ? customUserAgent : '';
+  const parsedAsrPythonPath =
+    typeof asrPythonPath === 'string' ? asrPythonPath : '';
+  const parsedAsrModel = typeof asrModel === 'string' ? asrModel : '';
+  const parsedAsrLanguage = typeof asrLanguage === 'string' ? asrLanguage : '';
   const parsedPersistUiState =
     typeof persistUiState === 'boolean' ? persistUiState : true;
   const parsedSidebarCollapsed =
@@ -237,6 +244,9 @@ function normalizeSettings(raw: Record<string, unknown>): AppSettings {
     bili23Command: parsedBili23Command,
     stageTimeoutMs: parsedStageTimeoutMs,
     customUserAgent: parsedCustomUserAgent,
+    asrPythonPath: parsedAsrPythonPath,
+    asrModel: parsedAsrModel,
+    asrLanguage: parsedAsrLanguage,
     persistUiState: parsedPersistUiState,
     sidebarCollapsed: parsedSidebarCollapsed,
     windowBounds: parsedWindowBounds,
@@ -458,6 +468,9 @@ export class SettingsStore {
       bili23Command: existing?.bili23Command ?? '',
       stageTimeoutMs: existing?.stageTimeoutMs ?? undefined,
       customUserAgent: existing?.customUserAgent ?? '',
+      asrPythonPath: existing?.asrPythonPath ?? '',
+      asrModel: existing?.asrModel ?? '',
+      asrLanguage: existing?.asrLanguage ?? '',
       persistUiState: existing?.persistUiState ?? true,
       sidebarCollapsed: existing?.sidebarCollapsed ?? false,
       windowBounds: existing?.windowBounds ?? null,
@@ -603,6 +616,15 @@ export class SettingsStore {
           message: 'customUserAgent must be a string',
         };
       }
+      for (const key of ['asrPythonPath', 'asrModel', 'asrLanguage'] as const) {
+        if (partial[key] !== undefined && typeof partial[key] !== 'string') {
+          return {
+            ok: false,
+            code: 'INVALID_SETTING_VALUE',
+            message: `${key} must be a string`,
+          };
+        }
+      }
       if (
         partial.persistUiState !== undefined &&
         typeof partial.persistUiState !== 'boolean'
@@ -648,6 +670,9 @@ export class SettingsStore {
         'bili23Command',
         'stageTimeoutMs',
         'customUserAgent',
+        'asrPythonPath',
+        'asrModel',
+        'asrLanguage',
         'persistUiState',
         'sidebarCollapsed',
         'windowBounds',

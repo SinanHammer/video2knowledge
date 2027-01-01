@@ -3,6 +3,7 @@ import {
   createStageJobRunner,
   type StageWorkerChild,
 } from '../../src/main/stage-job-runner.js';
+import { getEvidenceError } from '../../src/shared/evidence-contracts.js';
 import type {
   Bili23JobRequest,
   Bili23WorkerEvent,
@@ -96,6 +97,22 @@ function materialRequest(): Bili23JobRequest {
   };
 }
 
+function asrCaptionRequest(): Bili23JobRequest {
+  return {
+    jobId: 'job-asr',
+    kind: 'asr-caption',
+    taskRootDir: 'task-dir',
+    attemptDirName: 'attempt-001',
+    videoPath: 'task-dir/source/attempt-001/video.mp4',
+    pythonPath: 'python.exe',
+    scriptPath: 'scripts/asr_caption.py',
+    outDir: 'task-dir/asr-out',
+    language: 'zh',
+    model: 'SenseVoiceSmall',
+    timeoutMs: 600_000,
+  };
+}
+
 function successEvent(jobId: string): Bili23WorkerEvent {
   return {
     jobId,
@@ -140,6 +157,32 @@ describe('createStageJobRunner', () => {
     if (!event.ok) {
       expect(event.error.code).toBe('WORKER_CRASHED');
     }
+  });
+
+  it('does not preempt asr-caption with the short-stage timeout', async () => {
+    vi.useFakeTimers();
+    const child = new FakeChild();
+    const run = createStageJobRunner({
+      fork: () => child,
+      workerPath: 'worker.cjs',
+      timeoutMs: 5000,
+    });
+    const pending = run(asrCaptionRequest());
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(child.killed).toBe(false);
+    child.emitMessage({
+      jobId: 'job-asr',
+      kind: 'done',
+      ok: false,
+      error: getEvidenceError('ASR_TIMEOUT')!,
+      artifacts: [],
+    } satisfies Bili23WorkerEvent);
+    const event = await pending;
+    expect(event.ok).toBe(false);
+    if (!event.ok) {
+      expect(event.error.code).toBe('ASR_TIMEOUT');
+    }
+    vi.useRealTimers();
   });
 
   it('kills the child and returns WORKER_TIMEOUT on short-stage hang', async () => {

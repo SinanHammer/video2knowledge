@@ -46,6 +46,7 @@ import {
   verifyProcessingRulesDir,
 } from './app-resources.js';
 import type { AppSettings } from '../shared/settings-schema.js';
+import { FunAsrCaptionClient } from '../pipeline/funasr-caption-client.js';
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 
@@ -181,6 +182,10 @@ async function setupShell(): Promise<ShellSetup> {
     runJob,
     loadSettings: () => settingsStore.load(),
     readCommandSetting: (settings: AppSettings) => settings.bili23Command,
+    asrClient: new FunAsrCaptionClient({
+      projectRoot: app.isPackaged ? '' : path.resolve(app.getAppPath()),
+      scriptPath: path.resolve(app.getAppPath(), 'scripts', 'asr_caption.py'),
+    }),
   });
   await taskOrchestration.initialize();
 

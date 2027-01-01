@@ -35,8 +35,13 @@ function resolveTimeoutMs(
   request: Bili23JobRequest,
   deps: StageJobRunnerDeps,
 ): number | null {
-  // Long-running downloads are bounded by bili23 retries and user cancellation.
-  if (request.kind === 'run-stage' && request.stage === 'material') {
+  // Long-running downloads and local ASR transcription are bounded by their
+  // own job timeouts; the short-stage runner timeout would otherwise preempt
+  // ASR_TIMEOUT with WORKER_TIMEOUT.
+  if (
+    (request.kind === 'run-stage' && request.stage === 'material') ||
+    request.kind === 'asr-caption'
+  ) {
     return null;
   }
   // Priority: request timeoutMs > deps.timeoutMs > deps.stageTimeoutMs > env var > DEFAULT
