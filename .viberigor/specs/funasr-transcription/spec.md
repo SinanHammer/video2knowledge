@@ -7,23 +7,28 @@
 ## Requirements
 
 ### Requirement: FunASR transcription environment and CLI
-The application SHALL provide a user-run installation script `scripts/setup_models.sh --with-funasr` that creates an isolated `.venv-funasr` Python 3.10+ environment with FunASR and the SenseVoice-Small model, and a companion `scripts/asr_caption.py` CLI accepting `--video`, `--out-dir`, `--language` and `--asr-backend funasr` (plus optional `--model`) that produces a valid UTF-8 `subtitles.srt` parseable by the existing subtitle parser. The application MUST NOT automatically install dependencies or download models; it SHALL only probe the configured or default virtual-environment Python executable and script path before a user-requested transcription. In source/development directories the default Python path is `.venv-funasr\Scripts\python.exe` on Windows and `.venv-funasr/bin/python` on POSIX; a packaged portable build ships only `.vite/` and `package.json` without `scripts/asr_caption.py` or `.venv-funasr` and therefore reports `ASR_ENV_MISSING`.
+The application SHALL provide a user-run installation script `setup_models.sh --with-funasr` (repository path `scripts/setup_models.sh`; packaged path `resources/setup_models.sh`) that creates an isolated `.venv-funasr` Python 3.10+ environment at the repository root in development or at the extracted portable directory root in packaged builds, with FunASR and the SenseVoice-Small model, and a companion `asr_caption.py` CLI (repository path `scripts/asr_caption.py`; packaged path `resources/asr_caption.py`) accepting `--video`, `--out-dir`, `--language` and `--asr-backend funasr` (plus optional `--model`) that produces a valid UTF-8 `subtitles.srt` parseable by the existing subtitle parser. The application MUST NOT automatically install dependencies or download models; it SHALL only probe the configured or default virtual-environment Python executable and script path before a user-requested transcription. In source/development directories the default Python path is `.venv-funasr\Scripts\python.exe` on Windows and `.venv-funasr/bin/python` on POSIX relative to the project root, and the default script path is `<projectRoot>/scripts/asr_caption.py`; a packaged portable build SHALL ship `asr_caption.py` and `setup_models.sh` under `<resourcesPath>` but MUST NOT include `.venv-funasr`, FunASR dependencies or model weights, and its default Python path SHALL resolve to `.venv-funasr\Scripts\python.exe` (Windows) or `.venv-funasr/bin/python` (POSIX) under the extracted portable directory root with `<resourcesPath>/asr_caption.py` as the script path. If the packaged build has no prepared `.venv-funasr` Python environment, probing SHALL return `ASR_ENV_MISSING`.
 
 #### Scenario: User installs the FunASR environment manually
-- **GIVEN** Python 3.10+ is available and the user runs `bash scripts/setup_models.sh --with-funasr`
+- **GIVEN** Python 3.10+ is available and the user runs `bash scripts/setup_models.sh --with-funasr` in a repository checkout, or `bash resources/setup_models.sh --with-funasr` in an extracted portable build directory
 - **WHEN** the script completes
-- **THEN** `.venv-funasr` exists and `.venv-funasr\Scripts\python.exe` on Windows (or `.venv-funasr/bin/python` on POSIX) can `import funasr`
-- **AND** running `scripts/asr_caption.py --video <video> --out-dir <dir> --language zh --asr-backend funasr` writes a parseable `subtitles.srt`
+- **THEN** `.venv-funasr` exists at the repository/portable root and `.venv-funasr\Scripts\python.exe` on Windows (or `.venv-funasr/bin/python` on POSIX) can `import funasr`
+- **AND** running `asr_caption.py --video <video> --out-dir <dir> --language zh --asr-backend funasr` returns and writes a parseable `subtitles.srt`
 
 #### Scenario: Environment is missing
-- **GIVEN** no valid FunASR Python executable or `scripts/asr_caption.py` exists at the configured path or default `.venv-funasr` location
+- **GIVEN** no valid FunASR Python executable or `asr_caption.py` exists at the configured path or default `.venv-funasr` location
 - **WHEN** the user requests transcription
-- **THEN** the application returns `ASR_ENV_MISSING` with a fixed next-action message instructing the user to run the installation script, keeps the `subtitle` stage in `needs_user`, and does not install packages or download models
+- **THEN** the application returns `ASR_ENV_MISSING` with a fixed next-action message instructing the user to run the installation script (listing both `scripts/setup_models.sh` and `resources/setup_models.sh`), keeps the `subtitle` stage in `needs_user`, and does not install packages or download models
 
-#### Scenario: Packaged portable build has no local FunASR environment
-- **GIVEN** the application runs from a packaged portable build that ships only `.vite/` and `package.json`
-- **WHEN** the user requests transcription
+#### Scenario: Packaged portable build ships scripts without local environment
+- **GIVEN** the application runs from a packaged portable build whose `resources/` contains `asr_caption.py` and `setup_models.sh` but no `.venv-funasr` or model weights
+- **WHEN** the user requests transcription without a prepared Python environment or configured `asrPythonPath`
 - **THEN** the application returns `ASR_ENV_MISSING` and manual `.srt` placement remains available
+
+#### Scenario: Packaged portable build resolves prepared portable environment
+- **GIVEN** the extracted portable directory has `<portableRoot>/.venv-funasr` Python prepared by the user and the packaged `resources/asr_caption.py`
+- **WHEN** the packaged application probes the FunASR environment with empty `asrPythonPath`
+- **THEN** the probe resolves the Python executable under `<portableRoot>/.venv-funasr` and the script at `<resourcesPath>/asr_caption.py` and succeeds without requiring `asrPythonPath`
 
 ### Requirement: User-triggered FunASR transcription of a current attempt
 When the `subtitle` stage is `needs_user` with `SUBTITLE_NO_TRACKS` or `SUBTITLE_NO_AVAILABLE` (or with an earlier ASR failure code `ASR_ENV_MISSING`, `ASR_FAILED`, `ASR_TIMEOUT`, `ASR_VIDEO_MISSING` or `SUBTITLE_INVALID_FORMAT` from invalid transcription output), the application SHALL offer a "FunASR 转写" action that invokes the local FunASR Python CLI via the worker's `asr-caption` job on the current attempt's video, applies a bounded 600-second timeout that kills the child process on timeout or cancellation, discards stdout/stderr, validates the produced SRT with the same parser as regular subtitles, atomically writes it as `source/attempt-NNN/funasr-zh.srt`, registers it as a `current` `subtitle` artifact with SHA-256 (superseding any previous `current` subtitle artifact), and retries the `subtitle` stage so the normal priority selection and downstream `package` chain continue. The action MUST be user-initiated only, MUST be single-flight per task (concurrent or occupied requests return `STAGE_BUSY`), and MUST NOT send the video, audio, subtitles or B 站 Cookie to any remote service; the main process must not spawn external processes. Because the output file name is fixed as `funasr-zh.srt`, the existing name-based classifier treats it as a Chinese AI subtitle (rank 1) even when `asrLanguage` is set to a non-`zh` value; `asrLanguage` only controls the CLI language argument.
