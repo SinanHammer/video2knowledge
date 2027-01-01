@@ -28,9 +28,9 @@
 
 - 当前阶段与步骤（执行段 31）：阶段 1–7 全部完成，执行段 31 已关闭。阶段 1 `cab1edb`；阶段 2/3 `0804656`；阶段 4 任务 1.1 `4987906`、1.2 `5b7d852`、1.3 `18cb362`、2.1 `669caa9`（检查点 1/2/3）；阶段 5 规格一致性两轮（W1 补测 `f7d32c5`，独立审查第 1 轮 WARNING 过时文档与 SUGGESTION 初始 URL 端口/userinfo 校验已修复 `459e711`、同步文档 `730e527`，第 2 轮复查无新问题 `c6116ba`），全量回归 49 文件 618 通过/3 跳过/1 基线已知 `task-lock` 失败，`npm run make` 退出 0，提交信息检查退出 0，manifest 13/13 `ok`；阶段 6 规格同步 `730e527`（`bili23-download` 删 1 增 1 改 2、`local-task-workspace` 改 3；PRD R1 来源与约束、README、方案文档更新；`I-002` 回写已修复）；阶段 7 写 `knowledge.md`、归档 `.viberigor/changes/archive/2026-12-28-bili-link-view-parse/`、更新 `baseline.md`（基于 `c6116ba`，49 文件 622 项 618 通过/3 跳过/1 已知失败）。
 
-- 下一步骤：执行段 53（L2 `self-contained-package-prompt`）已完成阶段 1–7 并关闭；已获用户当次同意推送 `origin/main`（`4f4f293..b59a210`，随后状态补记再推送）；未开 PR/未合并/未发布（待用户当次明确同意）；`.viberigor/rules/project.md` 旧短启动指令描述已经用户审核批准同步为自包含提示词并重记 manifest（verify 13/13 `ok`）；真实桌面窗口点击「复制指令」/「一键注入」与真实网页 AI 效果待用户人工验收（可选，非阻塞）。执行段 48（L2 `subtitle-no-tracks-error-split`）已完成阶段 1–7 并关闭。经用户同意升版本 v0.1.2（6 文件）提交 `2d46d1e` 并连同执行段 44–48 全部本地提交推送 `origin/main`（`3fbb355..2d46d1e`）；GitHub Release `v0.1.2` 已创建并上传 zip 资产（158,810,381 字节，SHA256 `ce9832b564636014b0a9de20c340a7a003bf266c338a66e983d2f6200ddaa9f3`）。范围外问题 `I-003`、存量审查 #3、真实桌面窗口人工 QA（含 `SUBTITLE_NO_TRACKS` 失败态与自动删除复选框走查）待用户决定/执行（可选，非阻塞）。
+- 下一步骤：执行段 53（L2 `self-contained-package-prompt`）已完成阶段 1–7 并关闭，已推送 `origin/main`（`4f4f293..b59a210`，随后状态补记随 `4efef5e` 推送）。经用户同意升版本 v0.1.3 并发布 GitHub Release `v0.1.3`（https://github.com/SinanMonri... 见下方 v0.1.3 发布记录）：版本升级提交 `7f59f17`（package.json/lock、README、desktop-app-shell 规格、portable-package 两测试由 0.1.2 改 0.1.3；package.json 因工作区还原遗漏于 `b5b7a2a` 补记）、全量 62 文件 994 通过/4 跳过/0 失败、`npm run make` 退出 0（首次 EBUSY 因用户便携版运行中，用户手动关闭后重打成功）、便携集成测试通过、产物 `out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.3.zip`（158,866,515 字节，SHA-256 `bff5b53a8c37b262ae9ed6c13e3e234caf903412fd7cd3fc060a6363a6fd7497`），`4efef5e..b5b7a2a` 已推送 `origin/main`，Release 已创建并上传 zip 资产；未开 PR/未合并。范围外问题 `I-003`、存量审查 #3、真实桌面窗口人工 QA（含自包含提示词真机验收）待用户决定/执行（可选，非阻塞）。
 
-- 下一动作：执行段 50 已完成阶段 1–7 并本地提交，规则/架构文档已经用户批准于 `46b44e3` 同步并重记 manifest（verify 13/13 `ok`），已推送 `origin/main`（`9fa08ca..6b1e287`），未开 PR/合并/发布（待用户当次同意）；v0.1.2 已推送并发布（含执行段 44–48 全部变更）；等待用户开始下一个变更；`SUBTITLE_NO_TRACKS` 真机验收（放 .srt 重试）、真实桌面窗口人工 QA（含执行段 50 上传完整 `package/` 验证）、`I-003` 与存量审查 #3 仍待用户决定/执行（均可选，非阻塞）。
+- 下一动作：v0.1.3 已发布完成（详见「下一步骤」行）。执行段 50 已完成阶段 1–7 并本地提交，规则/架构文档已经用户批准于 `46b44e3` 同步并重记 manifest（verify 13/13 `ok`），已推送 `origin/main`（`9fa08ca..6b1e287`）；v0.1.2 已于 2026-12-31 推送并发布（GitHub Release `v0.1.2`，zip 158,810,381 字节，SHA256 `ce9832b564636014b0a9de20c340a7a003bf266c338a66e983d2f6200ddaa9f3`）。等待用户开始下一个变更；自包含提示词真机验收（真实桌面窗口点击「复制指令」/「一键注入」与真实网页 AI 效果）、`I-003` 与存量审查 #3 仍待用户决定/执行（均可选，非阻塞）。
 
 - 执行段 50（进行中，阶段 1）：用户提出为项目配置 FunASR 作为 ASR 后端并运行 `scripts/setup_models.sh --with-funasr` / `.venv-funasr/bin/python` / `scripts/asr_caption.py --asr-backend funasr`；核实当前仓库（HEAD `9fa08ca`）与 git 历史均无这些脚本、`.venv-funasr` 或 `test.mp4`，本机为 Windows 且默认 Python 3.8.10（FunASR 需 3.10+，pyenv 有 3.10.11/3.12.8），PRD/规则/正式规格明确「首版不做 ASR」。用户澄清「第一版内容已跑通，准备丰富下内容」，经 `vr-clarify` 逐项确认 5 条结论：①桌面应用接入 FunASR 作为无字幕时可选转写后端；②仓库提供一次性安装脚本由用户手动执行，应用仅探测 `.venv-funasr` 与 SenseVoice-Small 可用性并给缺失指引，不自动安装/下载；③`needs_user`（`SUBTITLE_NO_TRACKS`/`SUBTITLE_NO_AVAILABLE`）面板加「FunASR 转写」按钮，生成 `funasr-zh.srt` 登记为 `current` 产物后走既有字幕与证据包流程；④设置面板「进阶」页新增 `asrPythonPath`/`asrModel`/`asrLanguage` 三项可选设置（默认空串，`schemaVersion` 仍为 1）；⑤同步修订 PRD/规则/规格中「不执行 ASR」的绝对表述。用户认可清单并授权「一口气开发完」；已建 `.viberigor/changes/funasr-asr-backend/change.yaml`、`proposal.md`、`design.md`、两份 `specs/` 与 `tasks.md`、`verification.md`（L3，7 条 AC，新增 `funasr-transcription`、修改 `subtitle-evidence-package`/`application-settings`）。
 
@@ -38,7 +38,7 @@
 
 - 阻塞与所需输入：无硬阻塞。推送与 v0.1.2 发布已于 2026-12-31 经用户同意完成（见执行段 48 待办行）；范围外问题 `I-003`、存量审查 #3 与真实桌面窗口人工 QA 为可选验收项，待用户决定/执行。
 
-- 最后更新时间：2027-01-01 21:15:00 +08:00。
+- 最后更新时间：2027-01-02 00:20:00 +08:00（补记 v0.1.3 版本发布）。
 
 
 
