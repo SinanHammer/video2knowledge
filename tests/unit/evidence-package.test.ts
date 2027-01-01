@@ -326,6 +326,12 @@ describe('evidence package', () => {
         source: { ...baseTask.source, videoTitle: '   ' },
       });
       expect('videoTitle' in blank).toBe(false);
+
+      const sameTitle = await setup('package-next-1004', {
+        ...baseTask,
+        source: { ...baseTask.source, videoTitle: baseTask.source.title },
+      });
+      expect(sameTitle.videoTitle).toBe(baseTask.source.title);
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }
