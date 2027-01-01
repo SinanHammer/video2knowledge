@@ -670,7 +670,7 @@ describe('result validation orchestration flow', () => {
     if (!parsed.ok) throw new Error(parsed.error.code);
     const chunks = buildEvidence(parsed.value.cues);
     const oldSha = computeEvidenceFingerprint({
-      rulesVersion: '1.0.0',
+      rulesVersion: '1.1.0',
       task: before,
       selection: {
         candidate: {
@@ -691,7 +691,7 @@ describe('result validation orchestration flow', () => {
     await tasks.updateTask(before);
     const sourcePath = path.join(taskDir, 'package', 'source.json');
     const source = JSON.parse(await fs.readFile(sourcePath, 'utf8'));
-    source.rulesVersion = '1.0.0';
+    source.rulesVersion = '1.1.0';
     source.evidenceSha256 = oldSha;
     await fs.writeFile(sourcePath, JSON.stringify(source, null, 2), 'utf8');
 
@@ -714,7 +714,7 @@ describe('result validation orchestration flow', () => {
     const after = (await tasks.getTask(taskId))!;
     expect(after.package.revision).toBe(2);
     const refreshedSource = JSON.parse(await fs.readFile(sourcePath, 'utf8'));
-    expect(refreshedSource.rulesVersion).toBe('1.1.0');
+    expect(refreshedSource.rulesVersion).toBe('1.2.0');
     const accepted = await orchestration.validateAndComplete(
       taskId,
       buildFinalNote(

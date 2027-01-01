@@ -84,7 +84,7 @@ function readAsarEntries(asarPath: string): {
 // listed by `listPackage` as well, so each allowed file path also admits its
 // parent directories.
 const asarAllowedEntry =
-  /^(?:package\.json|\.vite|\.vite\/build|\.vite\/build\/(?:main|preload|worker|login-worker|rolldown-runtime-[A-Za-z0-9_-]+|login-contracts-[A-Za-z0-9_-]+|evidence-package-[A-Za-z0-9_-]+|bili23-login-worker-[A-Za-z0-9_-]+)\.cjs|\.vite\/renderer|\.vite\/renderer\/main_window|\.vite\/renderer\/main_window\/assets|\.vite\/renderer\/main_window\/assets\/index-[A-Za-z0-9_-]+\.(?:js|css)|\.vite\/renderer\/main_window\/src|\.vite\/renderer\/main_window\/src\/renderer|\.vite\/renderer\/main_window\/src\/renderer\/index\.html)$/;
+  /^(?:package\.json|\.vite|\.vite\/build|\.vite\/build\/(?:main|preload|worker|login-worker|rolldown-runtime-[A-Za-z0-9_-]+|login-contracts-[A-Za-z0-9_-]+|evidence-package-[A-Za-z0-9_-]+|bili23-login-worker-[A-Za-z0-9_-]+|bili-login-client-[A-Za-z0-9_-]+)\.cjs|\.vite\/renderer|\.vite\/renderer\/main_window|\.vite\/renderer\/main_window\/assets|\.vite\/renderer\/main_window\/assets\/(?:index-[A-Za-z0-9_-]+\.(?:js|css)|logo-[A-Za-z0-9_-]+\.png)|\.vite\/renderer\/main_window\/src|\.vite\/renderer\/main_window\/src\/renderer|\.vite\/renderer\/main_window\/src\/renderer\/index\.html)$/;
 
 describe.skipIf(!packagingEnabled)(
   'portable package integration (VIDEO2KNOWLEDGE_PACKAGING=1)',
@@ -109,15 +109,33 @@ describe.skipIf(!packagingEnabled)(
         'resources/processing-rules/instructions.md',
         'resources/processing-rules/output-template.md',
         'resources/processing-rules/checklist.md',
+        'resources/processing-rules/SKILL.md',
+        'resources/processing-rules/references/knowledge-compilation.md',
+        'resources/processing-rules/references/legacy-video.md',
+        'resources/processing-rules/references/output-template.md',
+        'resources/processing-rules/references/report-profiles.md',
+        'resources/processing-rules/scripts/adaptive_scan.py',
+        'resources/processing-rules/scripts/audit_scan.py',
+        'resources/processing-rules/scripts/check_delivery.py',
+        'resources/processing-rules/scripts/env_check.py',
+        'resources/processing-rules/scripts/multisource.py',
+        'resources/processing-rules/scripts/prepare.py',
+        'resources/processing-rules/scripts/render_evidence.py',
+        'resources/processing-rules/scripts/replay_benchmark.py',
+        'resources/processing-rules/scripts/subtitle_scan.py',
       ];
       for (const required of requiredFiles) {
         expect(zipEntries, required).toContain(required);
       }
 
+      const allowedSkillScript =
+        /^resources\/processing-rules\/scripts\/[^/]+\.py$/;
       const forbiddenPattern =
         /(^|\/)(tests|docs|\.viberigor|\.agents|tools|scripts|src|out|dist|coverage|node_modules)(\/|$)|\.log$|(^|\/)(settings\.json|cookie\.json)$/;
       for (const entry of zipEntries) {
-        expect(entry, entry).not.toMatch(forbiddenPattern);
+        if (!allowedSkillScript.test(entry)) {
+          expect(entry, entry).not.toMatch(forbiddenPattern);
+        }
       }
 
       // Only the extraResource entries live under resources/.
@@ -168,13 +186,32 @@ describe.skipIf(!packagingEnabled)(
 
           const exe = join(target, 'video2knowledge.exe');
           expect(existsSync(exe)).toBe(true);
-          expect(
-            readdirSync(join(target, 'resources', 'processing-rules')).sort(),
-          ).toEqual([
+          const rulesDir = join(target, 'resources', 'processing-rules');
+          expect(readdirSync(rulesDir).sort()).toEqual([
             'README.md',
+            'SKILL.md',
             'checklist.md',
             'instructions.md',
             'output-template.md',
+            'references',
+            'scripts',
+          ]);
+          expect(readdirSync(join(rulesDir, 'references')).sort()).toEqual([
+            'knowledge-compilation.md',
+            'legacy-video.md',
+            'output-template.md',
+            'report-profiles.md',
+          ]);
+          expect(readdirSync(join(rulesDir, 'scripts')).sort()).toEqual([
+            'adaptive_scan.py',
+            'audit_scan.py',
+            'check_delivery.py',
+            'env_check.py',
+            'multisource.py',
+            'prepare.py',
+            'render_evidence.py',
+            'replay_benchmark.py',
+            'subtitle_scan.py',
           ]);
           expect(
             readFileSync(join(target, 'resources', 'icon.ico')).subarray(0, 4),

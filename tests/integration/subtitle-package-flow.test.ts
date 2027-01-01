@@ -374,11 +374,14 @@ describe('subtitle and package orchestration flow', () => {
     const entries = await fs.readdir(path.join(taskDir, 'package'));
     expect(entries.sort()).toEqual([
       'README.md',
+      'SKILL.md',
       'checklist.md',
       'evidence',
       'evidence.json',
       'instructions.md',
       'output-template.md',
+      'references',
+      'scripts',
       'source.json',
     ]);
   });

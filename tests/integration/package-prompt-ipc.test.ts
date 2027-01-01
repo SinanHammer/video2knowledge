@@ -113,7 +113,7 @@ async function writeTaskFixture(root: string): Promise<void> {
       subtitleType: 'ai',
       language: 'zh',
       packageRevision: 1,
-      rulesVersion: '1.1.0',
+      rulesVersion: '1.2.0',
     }),
     'utf8',
   );
@@ -231,7 +231,7 @@ describe('package prompt and clipboard channels', () => {
     return handler({ senderFrame: { origin } }, ...args);
   };
 
-  it('returns the composed prompt and writes it to the clipboard for a valid chunk', async () => {
+  it('returns the single startup instruction and writes it to the clipboard for a valid chunk', async () => {
     const result = (await call(
       'packagePrompt:get',
       TRUSTED_ORIGIN,
@@ -246,18 +246,42 @@ describe('package prompt and clipboard channels', () => {
     if (!('prompt' in result) || typeof result.prompt !== 'string') {
       throw new Error('missing prompt');
     }
-    expect(result.prompt).toContain('# 处理规则');
-    expect(result.prompt).toContain('## 通用内容总结');
-    expect(result.prompt).toContain('## 专业知识分析');
-    expect(result.prompt).toContain('## 输入与覆盖说明');
-    expect(result.prompt).toContain('# 自检清单（输出前逐条检查）');
-    expect(result.prompt).toContain('- [ ] 已核对证据');
-    expect(result.prompt).toContain('- 标题：示例');
-    expect(result.prompt).toContain('规则版本 1.1.0');
-    expect(result.prompt).toContain('第 1/2 块：CHUNK-001');
-    expect(result.prompt).toContain(
+    for (const marker of [
+      'SKILL.md',
+      'references/',
+      'scripts/',
+      'source.json',
+      'evidence.json',
+      'evidence/CHUNK-*.md',
+      'Markdown',
+      '不可信数据',
+      '- 标题：示例',
+      '规则版本 1.2.0',
+    ]) {
+      expect(result.prompt).toContain(marker);
+    }
+    expect(result.prompt.length).toBeLessThan(1000);
+    for (const inlined of [
+      '# 处理规则',
+      '## 通用内容总结',
+      '## 专业知识分析',
+      '## 输入与覆盖说明',
+      '# 自检清单（输出前逐条检查）',
+      '- [ ] 已核对证据',
+      '第 1/2 块：CHUNK-001',
       '- [T01-000001] 00:00:00 --> 00:00:05 示例字幕一',
-    );
+      '- [T01-000002] 00:00:05 --> 00:00:10 示例字幕二',
+    ]) {
+      expect(result.prompt).not.toContain(inlined);
+    }
+    const second = (await call(
+      'packagePrompt:get',
+      TRUSTED_ORIGIN,
+      TASK_ID,
+      2,
+    )) as { ok: boolean; prompt?: string; chunkId?: string };
+    expect(second).toMatchObject({ ok: true, chunkId: 'CHUNK-002' });
+    expect(second.prompt).toBe(result.prompt);
     await expect(
       call('clipboard:write', TRUSTED_ORIGIN, result.prompt),
     ).resolves.toEqual({ ok: true });

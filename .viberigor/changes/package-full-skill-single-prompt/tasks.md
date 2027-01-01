@@ -31,7 +31,7 @@
   - Steps: 先改写测试断言有任务包时显示 `复制指令` 与 `一键注入`、无逐块 chip/`停止注入`/`重来`/1 秒循环，点击复制仅写一次单条指令，首次注入调用一次 `getPackagePrompt` 与 `injectPrompt(clear=false)`，再次注入调用一次 `injectPrompt(clear=true)`，错误与任务切换/卸载按新语义处理；再重写 `promptSection` 为单条指令状态机。
   - Verify: `npx vitest run tests/unit/renderer-browser-panel.test.ts`、`npm run lint`、`npm run typecheck`
 
-- [ ] 3.2 集成回归与端到端检查
+- [x] 3.2 集成回归与端到端检查
   - Files: `tests/integration/package-prompt-ipc.test.ts`、`tests/integration/portable-package.test.ts`、`tests/integration/ipc-security.test.ts`、`tests/unit/portable-package-config.test.ts`
   - Steps: 更新受影响的集成测试断言（新 `rulesVersion`、单条启动指令、便携 zip 静态资源清单），并验证旧 `1.1.0` 包结果校验失败与重新生成后通过；运行全量测试与打包。
   - Verify: `npm test`、`npm run lint`、`npm run typecheck`、`npm run make`

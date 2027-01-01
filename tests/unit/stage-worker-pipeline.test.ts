@@ -226,7 +226,21 @@ describe('stage worker subtitle and package jobs', () => {
       expect(event.ok).toBe(true);
       expect(event.outcome?.stage).toBe('package');
       expect(event.outcome?.package?.evidenceSha256).toMatch(/^[0-9a-f]{64}$/);
-      expect(event.outcome?.package?.files).toHaveLength(7);
+      const files = event.outcome!.package!.files as { fileName: string }[];
+      expect(files).toHaveLength(21);
+      expect(files.map((file) => file.fileName).sort()).toEqual(
+        expect.arrayContaining([
+          'README.md',
+          'SKILL.md',
+          'checklist.md',
+          'evidence.json',
+          'instructions.md',
+          'output-template.md',
+          'references/knowledge-compilation.md',
+          'scripts/subtitle_scan.py',
+          'source.json',
+        ]),
+      );
       expect(
         await fs.readFile(path.join(taskDir, 'package', 'old.txt'), 'utf8'),
       ).toBe('old');
@@ -236,6 +250,14 @@ describe('stage worker subtitle and package jobs', () => {
           'utf8',
         ),
       ).toContain('T01-000001');
+      expect(
+        JSON.parse(
+          await fs.readFile(
+            path.join(event.outcome!.package!.stagingDir, 'source.json'),
+            'utf8',
+          ),
+        ),
+      ).toMatchObject({ rulesVersion: '1.2.0' });
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
