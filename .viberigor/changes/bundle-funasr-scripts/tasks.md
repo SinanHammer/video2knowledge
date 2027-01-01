@@ -22,7 +22,7 @@
 
 ## 2. Integration check
 
-- [ ] 2.1 Run full build with packaged FunASR scripts and verify zip contents
+- [x] 2.1 Run full build with packaged FunASR scripts and verify zip contents
   - Depends on: 1.3
   - Files: `forge.config.mjs`, `scripts/asr_caption.py`, `scripts/setup_models.sh`
   - Steps: run `npm run make`, inspect the zip entry list for `resources/asr_caption.py` and `resources/setup_models.sh`, confirm no `.venv-funasr` or model weights and that `app.asar` still only contains `.vite/` and `package.json`; record zip path and size.
