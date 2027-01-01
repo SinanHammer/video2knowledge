@@ -73,6 +73,52 @@ describe('FunAsrCaptionClient', () => {
     });
   });
 
+  it('returns ASR_ENV_MISSING when the Python path is a directory', async () => {
+    const pythonDir = path.join(directory, 'python-dir');
+    await mkdir(pythonDir, { recursive: true });
+    const client = new FunAsrCaptionClient({ projectRoot: directory });
+    expect(await client.probeEnvironment({ asrPythonPath: pythonDir })).toEqual(
+      {
+        ok: false,
+        error: expect.objectContaining({ code: 'ASR_ENV_MISSING' }),
+      },
+    );
+  });
+
+  it('returns ASR_ENV_MISSING when the caption script path is not a file', async () => {
+    const scriptDir = path.join(directory, 'script-dir');
+    await mkdir(scriptDir, { recursive: true });
+    const client = new FunAsrCaptionClient({
+      projectRoot: directory,
+      scriptPath: scriptDir,
+    });
+    expect(await client.probeEnvironment({})).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: 'ASR_ENV_MISSING' }),
+    });
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'requires the configured Python executable bit on POSIX',
+    async () => {
+      const { chmod } = await import('node:fs/promises');
+      const customPython = path.join(directory, 'custom-python');
+      await writeFile(customPython, '#!/bin/sh\n');
+      await chmod(customPython, 0o644);
+      const client = new FunAsrCaptionClient({ projectRoot: directory });
+      expect(
+        await client.probeEnvironment({ asrPythonPath: customPython }),
+      ).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: 'ASR_ENV_MISSING' }),
+      });
+      await chmod(customPython, 0o755);
+      expect(
+        await client.probeEnvironment({ asrPythonPath: customPython }),
+      ).toEqual({ ok: true, pythonPath: customPython });
+    },
+  );
+
   it('probes the configured Python executable and exposes the script path', async () => {
     const customPython = path.join(directory, 'custom-python.exe');
     await writeFile(customPython, 'fake');

@@ -383,6 +383,8 @@ describe('settings panel: three-page form', () => {
     expect(query<HTMLInputElement>(root, 'settings-asr-language').value).toBe(
       'zh',
     );
+    expect(root.textContent).toContain('iic/SenseVoiceSmall');
+    expect(root.textContent).toContain('auto、zh、en、yue、ja、ko');
 
     change(
       query<HTMLInputElement>(root, 'settings-asr-python-path'),

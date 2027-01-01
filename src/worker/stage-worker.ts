@@ -122,9 +122,14 @@ interface AsrCaptionJobParams {
   timeoutMs: number;
 }
 
+interface AsrCancelState {
+  cancelled: boolean;
+}
+
 function runAsrCaptionJob(
   params: AsrCaptionJobParams,
   registerCancel?: (kill: () => void) => void,
+  cancelState: AsrCancelState = { cancelled: false },
 ): Promise<Bili23WorkerEvent> {
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawn> | null = null;
@@ -153,7 +158,11 @@ function runAsrCaptionJob(
     try {
       child = spawn(params.pythonPath, args, {
         windowsHide: true,
-        env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+        env: {
+          ...process.env,
+          PYTHONIOENCODING: 'utf-8',
+          FUNASR_MODELSCOPE_LOCAL_ONLY: '1',
+        },
       });
     } catch {
       resolve(failureEvent(params.jobId, getEvidenceError('ASR_FAILED')!));
@@ -183,11 +192,13 @@ function runAsrCaptionJob(
         return;
       }
       finishing = true;
-      if (code !== 0) {
+      // The timeout bounds the Python child, not local file finalization.
+      clearTimeout(timer);
+      if (cancelState.cancelled || code !== 0) {
         settle(failureEvent(params.jobId, getEvidenceError('ASR_FAILED')!));
         return;
       }
-      void finalizeAsrCaption(params)
+      void finalizeAsrCaption(params, cancelState)
         .then(settle)
         .catch(() => {
           settle(failureEvent(params.jobId, getEvidenceError('ASR_FAILED')!));
@@ -206,37 +217,68 @@ function runAsrCaptionJob(
   });
 }
 
+async function removeAsrTempFiles(attemptDir: string): Promise<void> {
+  try {
+    const entries = await fsPromises.readdir(attemptDir);
+    await Promise.all(
+      entries
+        .filter((name) => name.startsWith('funasr-zh.srt.tmp-'))
+        .map((name) =>
+          fsPromises
+            .rm(path.join(attemptDir, name), { force: true })
+            .catch(() => undefined),
+        ),
+    );
+  } catch {
+    // Best-effort cleanup only.
+  }
+}
+
 async function finalizeAsrCaption(
   params: AsrCaptionJobParams,
+  cancelState: AsrCancelState = { cancelled: false },
 ): Promise<Bili23WorkerEvent> {
-  const sourcePath = path.join(params.outDir, 'subtitles.srt');
-  let content: string;
-  try {
-    content = await fsPromises.readFile(sourcePath, 'utf8');
-  } catch {
-    return failureEvent(params.jobId, getEvidenceError('ASR_FAILED')!);
-  }
-  const parsed = parseSrt(content, 1, 'ai');
-  if (!parsed.ok || parsed.value.cues.length === 0) {
-    return failureEvent(
-      params.jobId,
-      getEvidenceError('SUBTITLE_INVALID_FORMAT')!,
-    );
-  }
   const attemptDir = path.resolve(
     params.taskRootDir,
     'source',
     params.attemptDirName,
   );
+  const failure = async (code: string): Promise<Bili23WorkerEvent> => {
+    await removeAsrTempFiles(attemptDir);
+    return failureEvent(params.jobId, getEvidenceError(code)!);
+  };
+  const sourcePath = path.join(params.outDir, 'subtitles.srt');
+  let content: string;
+  try {
+    content = await fsPromises.readFile(sourcePath, 'utf8');
+  } catch {
+    return failure('ASR_FAILED');
+  }
+  const parsed = parseSrt(content, 1, 'ai');
+  if (!parsed.ok || parsed.value.cues.length === 0) {
+    return failure('SUBTITLE_INVALID_FORMAT');
+  }
   const targetPath = path.join(attemptDir, 'funasr-zh.srt');
   const data = Buffer.from(content, 'utf8');
   const tmpPath = path.join(attemptDir, `funasr-zh.srt.tmp-${process.pid}`);
+  if (cancelState.cancelled) {
+    return failure('ASR_FAILED');
+  }
+  await removeAsrTempFiles(attemptDir);
   try {
     await fsPromises.writeFile(tmpPath, data);
+    if (cancelState.cancelled) {
+      await fsPromises.rm(tmpPath, { force: true }).catch(() => undefined);
+      return failure('ASR_FAILED');
+    }
     await fsPromises.rename(tmpPath, targetPath);
   } catch {
     await fsPromises.rm(tmpPath, { force: true }).catch(() => undefined);
-    return failureEvent(params.jobId, getEvidenceError('ASR_FAILED')!);
+    return failure('ASR_FAILED');
+  }
+  if (cancelState.cancelled) {
+    await fsPromises.rm(targetPath, { force: true }).catch(() => undefined);
+    return failure('ASR_FAILED');
   }
   const artifact: DownloadArtifactManifestEntry = {
     fileName: 'funasr-zh.srt',
@@ -269,6 +311,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
   };
   let finished = false;
   let killAsrChild: (() => void) | null = null;
+  let cancelActiveAsr: (() => void) | null = null;
 
   deps.port.on('message', (raw: unknown) => {
     // Same contract as the login worker: unwrap Electron's `{ data, ports }`
@@ -307,6 +350,7 @@ export function startStageWorker(deps: StageWorkerDeps): void {
   });
   deps.port.on('close', () => {
     finished = true;
+    cancelActiveAsr?.();
     killAsrChild?.();
     deps.client.killChild?.();
   });
@@ -317,6 +361,10 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       return;
     }
     const jobId = raw.jobId;
+    if (raw.kind === 'cancel') {
+      cancelActiveAsr?.();
+      return;
+    }
     if (raw.kind === 'probe-short-link') {
       const request: Extract<Bili23JobRequest, { kind: 'probe-short-link' }> = {
         jobId,
@@ -439,6 +487,12 @@ export function startStageWorker(deps: StageWorkerDeps): void {
         exit(0);
         return;
       }
+      const cancelState: AsrCancelState = { cancelled: false };
+      let killPython: (() => void) | null = null;
+      cancelActiveAsr = () => {
+        cancelState.cancelled = true;
+        killPython?.();
+      };
       const asrResult = await runAsrCaptionJob(
         {
           jobId,
@@ -449,14 +503,17 @@ export function startStageWorker(deps: StageWorkerDeps): void {
           scriptPath: raw.scriptPath,
           outDir: raw.outDir,
           language: String(raw.language ?? 'zh'),
-          model: String(raw.model ?? 'SenseVoiceSmall'),
+          model: String(raw.model ?? 'iic/SenseVoiceSmall'),
           timeoutMs:
             typeof raw.timeoutMs === 'number' ? raw.timeoutMs : 600_000,
         },
         (kill) => {
+          killPython = kill;
           killAsrChild = kill;
         },
+        cancelState,
       );
+      cancelActiveAsr = null;
       killAsrChild = null;
       finished = true;
       post(asrResult);

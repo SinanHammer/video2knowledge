@@ -54,7 +54,7 @@
 5. **环境变量与路径解析统一非空判定**（放弃：直接用 `??` 回退）。理由：避免执行段 45/46 的空串短路缺陷；`asrPythonPath` 为空才回退 `.venv-funasr\Scripts\python.exe`（POSIX 为 `.venv-funasr/bin/python`）。
 6. **错误只输出固定错误码 + 固定指引文案**（放弃：透传 Python 原始 stderr）。理由：stderr 含本地绝对路径、模型缓存路径甚至用户视频文件名，既违反现有错误契约也泄露隐私；worker 丢弃 stdout/stderr 内容，不写 `diagnostic`，任务事件与 UI 仅含固定错误码/文案/指引，主进程还负责把 `WORKER_TIMEOUT` 映射为 `ASR_TIMEOUT`、`WORKER_CRASHED` 映射为 `ASR_FAILED`。
 7. **`asr-caption` 不套用短阶段超时，由 worker 内层计时**（放弃：外层 `stageTimeoutMs` 同时限制转写）。理由：`stageTimeoutMs`（默认短阶段超时）不适用于分钟级转写；外层对 `asr-caption` 返回 `null` 让 worker 的 600s 计时权威并杀子进程返回 `ASR_TIMEOUT`，`run.cancelled` 走既有取消路径并返回 `DOWNLOAD_CANCELLED`。
-8. **转写文件固定命名 `funasr-zh.srt`**（放弃：按 `asrLanguage` 动态命名并在 `subtitle` 阶段扩展语言推断）。理由：当前 `inferLanguageAndType` 以文件名中的 `zh` 判定中文 AI 字幕（rank 1），固定文件名保证主目标「无字幕视频生成中文字幕」可预测；`asrLanguage` 默认 `zh` 作为 CLI 参数，填非 `zh` 时产物仍命名为 `funasr-zh.srt` 并按中文 AI 字幕分类，这是已文档化的高级覆盖限制，后续如需真正多语言产物命名属于新变更。
+8. **转写文件固定命名 `funasr-zh.srt`**（放弃：按 `asrLanguage` 动态命名并在 `subtitle` 阶段扩展语言推断）。理由：`inferLanguageAndType` 以文件名中的 `zh` 判定中文语言，并在名称规则中把 `funasr` 文件名前缀识别为 AI 字幕（rank 1）；固定文件名保证主目标「无字幕视频生成中文字幕」可预测；`asrLanguage` 默认 `zh` 作为 CLI 参数，填非 `zh` 时产物仍命名为 `funasr-zh.srt` 并按中文 AI 字幕分类，这是已文档化的高级覆盖限制，后续如需真正多语言产物命名属于新变更。
 
 ## Compatibility
 

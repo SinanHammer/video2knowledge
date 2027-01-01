@@ -8,19 +8,23 @@ VENV_DIR="$ROOT_DIR/.venv-funasr"
 MODEL_ID="iic/SenseVoiceSmall"
 PYTHON_OVERRIDE=""
 WITH_FUNASR=0
+DRY_RUN=0
+PYTHON_CMD=()
 
 usage() {
   cat <<'EOF'
 Usage: bash scripts/setup_models.sh --with-funasr [options]
 
 Creates an isolated .venv-funasr Python environment, installs FunASR, and
-downloads the SenseVoice-Small model. Run manually when local transcription
-is needed; the desktop application never runs this script automatically.
+downloads the SenseVoice-Small and FSMN-VAD models into the local model cache.
+Run manually when local transcription is needed; the desktop application never
+runs this script automatically.
 
 Options:
-  --with-funasr       Install FunASR and download the ASR model
+  --with-funasr       Install FunASR and download the ASR/VAD models
   --python PATH       Python 3.10+ interpreter used to create .venv-funasr
   --model MODEL       FunASR/ModelScope model id (default: iic/SenseVoiceSmall)
+  --dry-run           Print the selected Python interpreter and exit
   -h, --help          Show this help
 EOF
 }
@@ -34,6 +38,7 @@ while [ "$#" -gt 0 ]; do
     --model)
       if [ "$#" -lt 2 ]; then echo "Missing value for --model" >&2; exit 2; fi
       MODEL_ID="$2"; shift 2 ;;
+    --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -45,30 +50,35 @@ if [ "$WITH_FUNASR" -ne 1 ]; then
   exit 2
 fi
 
-check_python() {
-  local candidate="$1"
-  if [ -z "$candidate" ] || ! command -v "$candidate" >/dev/null 2>&1; then
+check_python_command() {
+  if [ "$#" -eq 0 ]; then
     return 1
   fi
-  "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1
+  if ! command -v "$1" >/dev/null 2>&1; then
+    return 1
+  fi
+  "$@" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1
 }
 
 find_python() {
-  local candidates=(
-    "$PYTHON_OVERRIDE"
-    "python3.12"
-    "python3.11"
-    "python3.10"
-    "python3"
-    "python"
-    "py -3.12"
-    "py -3.11"
-    "py -3.10"
-  )
-  local candidate
-  for candidate in "${candidates[@]}"; do
-    if [ -n "$candidate" ] && check_python "$candidate"; then
-      echo "$candidate"
+  if [ -n "$PYTHON_OVERRIDE" ]; then
+    if check_python_command "$PYTHON_OVERRIDE"; then
+      PYTHON_CMD=("$PYTHON_OVERRIDE")
+      return 0
+    fi
+    return 1
+  fi
+  local candidate version
+  for candidate in python3.12 python3.11 python3.10 python3 python; do
+    if check_python_command "$candidate"; then
+      PYTHON_CMD=("$candidate")
+      return 0
+    fi
+  done
+  for version in 3.12 3.11 3.10; do
+    if command -v py >/dev/null 2>&1 &&
+       check_python_command py "-$version"; then
+      PYTHON_CMD=(py "-$version")
       return 0
     fi
   done
@@ -78,8 +88,8 @@ find_python() {
     for candidate in "$win_root/.pyenv/pyenv-win/versions/"3.12.*/python.exe \
                      "$win_root/.pyenv/pyenv-win/versions/"3.11.*/python.exe \
                      "$win_root/.pyenv/pyenv-win/versions/"3.10.*/python.exe; do
-      if [ -f "$candidate" ] && check_python "$candidate"; then
-        echo "$candidate"
+      if [ -f "$candidate" ] && check_python_command "$candidate"; then
+        PYTHON_CMD=("$candidate")
         return 0
       fi
     done
@@ -87,18 +97,19 @@ find_python() {
   return 1
 }
 
-PYTHON_BIN="$(find_python || true)"
-if [ -z "$PYTHON_BIN" ]; then
+if ! find_python; then
   echo "Python 3.10+ is required for FunASR. Install it or pass --python PATH." >&2
   exit 1
 fi
-echo "Using Python: $PYTHON_BIN"
-"$PYTHON_BIN" --version
+echo "Using Python: ${PYTHON_CMD[*]}"
+if [ "$DRY_RUN" -eq 1 ]; then
+  exit 0
+fi
+"${PYTHON_CMD[@]}" --version
 
 if [ ! -d "$VENV_DIR" ]; then
   echo "Creating isolated virtual environment: $VENV_DIR"
-  # shellcheck disable=SC2086
-  $PYTHON_BIN -m venv "$VENV_DIR"
+  "${PYTHON_CMD[@]}" -m venv "$VENV_DIR"
 fi
 
 if [ -x "$VENV_DIR/Scripts/python.exe" ]; then
@@ -109,10 +120,10 @@ fi
 
 echo "Installing/upgrading pip and FunASR..."
 "$VENV_PY" -m pip install --upgrade pip
-"$VENV_PY" -m pip install 'funasr>=1.0,<2'
+"$VENV_PY" -m pip install 'funasr>=1.4.29,<2'
 
-echo "Downloading model: $MODEL_ID"
-"$VENV_PY" -c 'import sys; from funasr import AutoModel; AutoModel(model=sys.argv[1]); print("Model ready:", sys.argv[1])' "$MODEL_ID"
+echo "Downloading model and VAD cache: $MODEL_ID"
+"$VENV_PY" -c 'import sys; from funasr import AutoModel; AutoModel(model=sys.argv[1], vad_model="fsmn-vad", disable_update=True); print("Model ready:", sys.argv[1], "+ fsmn-vad")' "$MODEL_ID"
 
 echo "FunASR environment ready: $VENV_PY"
 echo "Verify with: \"$VENV_PY\" -c 'import funasr'"

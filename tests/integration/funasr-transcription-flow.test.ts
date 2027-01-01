@@ -13,6 +13,9 @@ import { getEvidenceError } from '../../src/shared/evidence-contracts.js';
 import {
   parseSrt,
   buildEvidence,
+  discoverSubtitles,
+  selectSubtitle,
+  resolveSelection,
 } from '../../src/pipeline/subtitle-processor.js';
 import {
   buildPackage,
@@ -113,7 +116,7 @@ async function buildFakePackage(
   };
 }
 
-async function makeHarness() {
+async function makeHarness(options: { cancelResolves?: boolean } = {}) {
   const directory = await fs.mkdtemp(
     path.join(process.env.TEMP ?? '/tmp', 'v2k-asrflow-'),
   );
@@ -150,7 +153,9 @@ async function makeHarness() {
         asrRequest = request;
         controls?.onCancelReady?.(() => {
           asrCancelled = true;
-          asrDeferred.resolve(failEvent('ASR_FAILED'));
+          if (options.cancelResolves !== false) {
+            asrDeferred.resolve(failEvent('ASR_FAILED'));
+          }
         });
         return asrDeferred.promise;
       }
@@ -221,33 +226,38 @@ async function makeHarness() {
       }
       if (request.stage === 'subtitle') {
         const task = (await tasks.getTask(taskId))!;
-        const attemptRoot = path.join(
+        const discovered = await discoverSubtitles({
           taskDir,
-          'source',
-          request.attemptDirName,
-        );
-        const files = await fs.readdir(attemptRoot).catch(() => []);
-        const candidates = files.filter((name) => name.endsWith('.srt')).sort();
-        const fileName =
-          candidates.find((name) => name.includes('human')) ??
-          candidates.find((name) => name === 'funasr-zh.srt') ??
-          candidates[0];
-        if (!fileName) {
+          attemptDirName: request.attemptDirName,
+          task,
+          ...(request.subtitleTracks !== undefined
+            ? { subtitleTracks: request.subtitleTracks }
+            : {}),
+        });
+        const selected = discovered.ok
+          ? selectSubtitle(discovered.value, request.subtitleLanguage ?? 'auto')
+          : discovered;
+        if (!selected.ok) {
           return {
             jobId: request.jobId,
             kind: 'done',
             ok: false,
-            error: getEvidenceError('SUBTITLE_NO_TRACKS')!,
+            error: selected.error,
             artifacts: [],
           };
         }
-        const relativePath = `source/${request.attemptDirName}/${fileName}`;
-        const found = await fs.readFile(
-          path.join(attemptRoot, fileName),
-          'utf8',
+        const selection = resolveSelection(
+          taskDir,
+          request.attemptDirName,
+          selected.value,
         );
-        const subtitleType = fileName.includes('human') ? 'human' : 'ai';
-        const parsed = parseSrt(found, task.source.episodeNumber, subtitleType);
+        const found = await fs.readFile(selection.path, 'utf8');
+        const relativePath = `source/${request.attemptDirName}/${selected.value.relativePath}`;
+        const parsed = parseSrt(
+          found,
+          task.source.episodeNumber,
+          selected.value.subtitleType,
+        );
         if (!parsed.ok) {
           return failEvent(parsed.error.code);
         }
@@ -263,13 +273,13 @@ async function makeHarness() {
             artifacts: [],
             subtitle: {
               path: relativePath,
-              relativePath: fileName,
-              language: 'zh',
-              subtitleType,
+              relativePath: selected.value.relativePath,
+              language: selected.value.language,
+              subtitleType: selected.value.subtitleType,
               cueCount: parsed.value.cues.length,
               coveredSeconds: parsed.value.coveredSeconds,
-              sha256: sha256Of(found),
-              sizeBytes: Buffer.byteLength(found, 'utf8'),
+              sha256: selected.value.sha256,
+              sizeBytes: selected.value.sizeBytes,
             },
           },
         };
@@ -349,7 +359,7 @@ describe('FunASR transcription orchestration', () => {
     expect(asrReq).toMatchObject({
       kind: 'asr-caption',
       language: 'zh',
-      model: 'SenseVoiceSmall',
+      model: 'iic/SenseVoiceSmall',
     });
     const asrAttemptDir =
       typeof before.paths.source === 'string'
@@ -756,5 +766,165 @@ describe('FunASR transcription orchestration', () => {
     });
     harness.asrDeferred.resolve(failEvent('ASR_FAILED'));
     await resultPromise;
+  });
+
+  it('removes an unregistered funasr-zh.srt written during the cancellation window', async () => {
+    const harness = await makeHarness({ cancelResolves: false });
+    cleanup = harness.cleanup;
+    const created = await createDirectTask(
+      harness.orchestration,
+      'BV12345678901',
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    await harness.orchestration.settle();
+    const before = (await harness.tasks.getTask(created.task.id))!;
+    const asrAttemptDir =
+      typeof before.paths.source === 'string'
+        ? before.paths.source.split('/')[1]!
+        : 'attempt-001';
+    const attemptPath = path.join(
+      harness.taskRoot,
+      created.task.id,
+      'source',
+      asrAttemptDir,
+    );
+
+    const resultPromise = harness.orchestration.transcribeWithAsr(
+      created.task.id,
+    );
+    for (let i = 0; i < 100 && !harness.getAsrRequest(); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const cancelResult = await harness.orchestration.cancelStage(
+      created.task.id,
+    );
+    expect(cancelResult.ok).toBe(true);
+    expect(harness.wasAsrCancelled()).toBe(true);
+    await fs.mkdir(attemptPath, { recursive: true });
+    await fs.writeFile(path.join(attemptPath, 'funasr-zh.srt'), ASR_SRT);
+    await fs.writeFile(
+      path.join(attemptPath, 'funasr-zh.srt.tmp-99999'),
+      ASR_SRT,
+    );
+    harness.asrDeferred.resolve({
+      jobId: 'asr',
+      kind: 'done',
+      ok: true,
+      outcome: {
+        kind: 'asr-caption',
+        artifacts: [
+          {
+            fileName: 'funasr-zh.srt',
+            kind: 'subtitle',
+            sha256: sha256Of(ASR_SRT),
+            sizeBytes: Buffer.byteLength(ASR_SRT, 'utf8'),
+          },
+        ],
+      },
+    });
+    expect(await resultPromise).toMatchObject({
+      ok: false,
+      code: 'DOWNLOAD_CANCELLED',
+    });
+    await expect(
+      fs.readFile(path.join(attemptPath, 'funasr-zh.srt'), 'utf8'),
+    ).rejects.toThrow();
+    await expect(
+      fs.readFile(path.join(attemptPath, 'funasr-zh.srt.tmp-99999'), 'utf8'),
+    ).rejects.toThrow();
+    const after = (await harness.tasks.getTask(created.task.id))!;
+    expect(stageOf(after, 'subtitle')).toMatchObject({
+      status: 'needs_user',
+      code: 'DOWNLOAD_CANCELLED',
+    });
+    expect(
+      after.artifacts.find((entry) => entry.path.endsWith('funasr-zh.srt')),
+    ).toBeUndefined();
+    await expect(
+      fs.readdir(path.join(harness.taskRoot, created.task.id, 'package')),
+    ).rejects.toThrow();
+  });
+
+  it('selects funasr-zh.srt over a coexisting English SRT when SUBTITLE_NO_AVAILABLE', async () => {
+    const harness = await makeHarness();
+    cleanup = harness.cleanup;
+    const created = await createDirectTask(
+      harness.orchestration,
+      'BV12345678901',
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    await harness.orchestration.settle();
+    const before = (await harness.tasks.getTask(created.task.id))!;
+    const asrAttemptDir =
+      typeof before.paths.source === 'string'
+        ? before.paths.source.split('/')[1]!
+        : 'attempt-001';
+    const attemptPath = path.join(
+      harness.taskRoot,
+      created.task.id,
+      'source',
+      asrAttemptDir,
+    );
+    await fs.mkdir(attemptPath, { recursive: true });
+    await fs.writeFile(
+      path.join(attemptPath, 'en.srt'),
+      '1\n00:00:00,000 --> 00:00:02,000\nEnglish subtitle\n',
+      'utf8',
+    );
+    const subtitleStage = stageOf(before, 'subtitle');
+    subtitleStage.status = 'needs_user';
+    subtitleStage.code = 'SUBTITLE_NO_AVAILABLE';
+    await harness.tasks.updateTask(before);
+
+    const resultPromise = harness.orchestration.transcribeWithAsr(
+      created.task.id,
+    );
+    for (let i = 0; i < 100 && !harness.getAsrRequest(); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    await fs.writeFile(
+      path.join(attemptPath, 'funasr-zh.srt'),
+      ASR_SRT,
+      'utf8',
+    );
+    harness.asrDeferred.resolve({
+      jobId: 'asr',
+      kind: 'done',
+      ok: true,
+      outcome: {
+        kind: 'asr-caption',
+        artifacts: [
+          {
+            fileName: 'funasr-zh.srt',
+            kind: 'subtitle',
+            sha256: sha256Of(ASR_SRT),
+            sizeBytes: Buffer.byteLength(ASR_SRT, 'utf8'),
+          },
+        ],
+      },
+    });
+    expect(await resultPromise).toMatchObject({ ok: true });
+    await harness.orchestration.settle();
+    const after = (await harness.tasks.getTask(created.task.id))!;
+    expect(stageOf(after, 'subtitle')).toMatchObject({
+      status: 'succeeded',
+      code: null,
+    });
+    expect(after.subtitle).toMatchObject({
+      path: `source/${asrAttemptDir}/funasr-zh.srt`,
+      language: 'zh',
+      subtitleType: 'ai',
+    });
+    expect(stageOf(after, 'package').status).toBe('succeeded');
+    expect(
+      await fs.readFile(path.join(attemptPath, 'en.srt'), 'utf8'),
+    ).toContain('English subtitle');
+    const sourceJson = await fs.readFile(
+      path.join(harness.taskRoot, created.task.id, 'package', 'source.json'),
+      'utf8',
+    );
+    expect(sourceJson).toContain('funasr-zh.srt');
   });
 });

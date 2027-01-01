@@ -6,21 +6,26 @@ Usage:
         --video test.mp4 --out-dir ./output --language zh --asr-backend funasr
 
 Produces UTF-8 subtitles.srt in --out-dir. All processing is local; no B 站
-Cookie or credential is read or forwarded.
+Cookie or credential is read or forwarded. FunASR is run in offline/model-cache
+only mode so clicking transcription never downloads models at runtime.
 """
 
 from __future__ import annotations
 
 import argparse
 import importlib
+import math
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
-DEFAULT_MODEL = "SenseVoiceSmall"
-SUPPORTED_LANGUAGES = frozenset({"auto", "zh", "en", "ja", "ko"})
+DEFAULT_MODEL = "iic/SenseVoiceSmall"
+DEFAULT_VAD_MODEL = "fsmn-vad"
+SUPPORTED_LANGUAGES = frozenset({"auto", "zh", "en", "yue", "ja", "ko"})
 SUPPORTED_BACKENDS = frozenset({"funasr"})
+RICH_TAG_PATTERN = re.compile(r"<\|[^|]*\|>")
 
 
 def format_srt_timestamp(seconds: float) -> str:
@@ -32,8 +37,71 @@ def format_srt_timestamp(seconds: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
 
 
+def clean_text(text: Any) -> str:
+    """Remove SenseVoice rich tags and normalize display text."""
+    raw = str(text or "")
+    try:
+        from funasr.utils.postprocess_utils import (  # type: ignore[import-not-found]
+            rich_transcription_postprocess,
+        )
+
+        raw = rich_transcription_postprocess(raw)
+    except Exception:  # noqa: BLE001
+        # Unit tests inject a lightweight backend without funasr installed.
+        pass
+    return RICH_TAG_PATTERN.sub("", raw).strip()
+
+
+def _valid_bounds_ms(start: Any, end: Any) -> tuple[float, float] | None:
+    if start is None or end is None:
+        return None
+    try:
+        start_ms = float(start)
+        end_ms = float(end)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(start_ms) and math.isfinite(end_ms)):
+        return None
+    if start_ms < 0 or end_ms <= start_ms:
+        return None
+    return start_ms, end_ms
+
+
+def _timestamp_bounds_ms(timestamps: Any) -> tuple[float, float] | None:
+    """Extract first/last bounds (milliseconds) from FunASR timestamp fields."""
+    if not isinstance(timestamps, (list, tuple)):
+        return None
+    bounds: list[tuple[float, float]] = []
+    for entry in timestamps:
+        if isinstance(entry, (list, tuple)) and len(entry) >= 2:
+            pair = _valid_bounds_ms(entry[0], entry[1])
+        elif isinstance(entry, dict):
+            start = entry.get("start_time", entry.get("start"))
+            end = entry.get("end_time", entry.get("end"))
+            # Dict timestamp entries are documented in seconds.
+            try:
+                start = float(start) * 1000 if start is not None else None
+                end = float(end) * 1000 if end is not None else None
+            except (TypeError, ValueError):
+                continue
+            pair = _valid_bounds_ms(start, end)
+        else:
+            continue
+        if pair is not None:
+            bounds.append(pair)
+    if not bounds:
+        return None
+    return min(start for start, _ in bounds), max(end for _, end in bounds)
+
+
 def parse_segments(result: Any) -> list[dict[str, Any]]:
-    """Normalize FunASR output (list/dict of segments) into {start,end,text}."""
+    """Normalize FunASR output into {start,end,text} with seconds bounds.
+
+    Real VAD + SenseVoice output provides `sentence_info` entries whose
+    `start`/`end` are milliseconds. Results without sentence_info fall back to
+    top-level `text` plus `timestamp`/`timestamps` bounds. Cues with missing or
+    zero-duration timestamps are rejected instead of silently emitting 0s cues.
+    """
     if isinstance(result, dict):
         result = [result]
     if not isinstance(result, list):
@@ -43,21 +111,52 @@ def parse_segments(result: Any) -> list[dict[str, Any]]:
     for item in result:
         if not isinstance(item, dict):
             continue
-        text = str(item.get("text") or "").strip()
-        if not text:
-            continue
-        start = float(item.get("start", 0.0) or 0.0)
-        end = float(item.get("end", start) or start)
-        if end < start:
-            end = start
-        segments.append({"start": start, "end": end, "text": text})
+        item_segments: list[dict[str, Any]] = []
+        sentences = item.get("sentence_info")
+        if isinstance(sentences, list):
+            for sentence in sentences:
+                if not isinstance(sentence, dict):
+                    continue
+                text = clean_text(sentence.get("sentence") or sentence.get("text"))
+                if not text:
+                    continue
+                bounds = _valid_bounds_ms(sentence.get("start"), sentence.get("end"))
+                if bounds is None:
+                    continue
+                start_ms, end_ms = bounds
+                item_segments.append(
+                    {
+                        "start": start_ms / 1000.0,
+                        "end": end_ms / 1000.0,
+                        "text": text,
+                    }
+                )
+        if not item_segments:
+            text = clean_text(item.get("text"))
+            if text:
+                bounds = _timestamp_bounds_ms(
+                    item.get("timestamp")
+                ) or _timestamp_bounds_ms(item.get("timestamps"))
+                if bounds is not None:
+                    start_ms, end_ms = bounds
+                    item_segments.append(
+                        {
+                            "start": start_ms / 1000.0,
+                            "end": end_ms / 1000.0,
+                            "text": text,
+                        }
+                    )
+        segments.extend(item_segments)
+
+    if not segments:
+        raise ValueError("FunASR produced no subtitle cues with valid timestamps")
     return segments
 
 
 def render_srt(segments: list[dict[str, Any]]) -> str:
     """Render normalized segments as a strict SRT document."""
     blocks: list[str] = []
-    for index, seg in enumerate(segments, start=1):
+    for seg in segments:
         text = str(seg["text"]).replace("\r\n", "\n").strip()
         if not text:
             continue
@@ -78,15 +177,24 @@ def transcribe(
     model: str,
     backend_module: str,
 ) -> str:
+    os.environ["FUNASR_MODELSCOPE_LOCAL_ONLY"] = "1"
     funasr = load_backend(backend_module)
     constructor = getattr(funasr, "AutoModel", None)
     if constructor is None:
         raise RuntimeError(f"Backend module {backend_module} has no AutoModel")
-    asr_model = constructor(model=model)
-    kwargs: dict[str, Any] = {}
+    asr_model = constructor(
+        model=model,
+        vad_model=DEFAULT_VAD_MODEL,
+        disable_update=True,
+    )
+    kwargs: dict[str, Any] = {
+        "input": str(video),
+        "output_timestamp": True,
+        "sentence_timestamp": True,
+    }
     if language and language != "auto":
         kwargs["language"] = language
-    result = asr_model.generate(str(video), **kwargs)
+    result = asr_model.generate(**kwargs)
     srt = render_srt(parse_segments(result))
     if not srt.strip():
         raise RuntimeError("FunASR produced no subtitle cues")
@@ -100,7 +208,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--video", required=True, help="Path to the local video file")
     parser.add_argument("--out-dir", required=True, help="Directory for subtitles.srt")
     parser.add_argument(
-        "--language", default="zh", help="Language code: auto|zh|en|ja|ko (default: zh)"
+        "--language",
+        default="zh",
+        help="Language code: auto|zh|en|yue|ja|ko (default: zh)",
     )
     parser.add_argument(
         "--asr-backend", default="funasr", help="ASR backend (default: funasr)"
@@ -141,7 +251,8 @@ def main(argv: list[str] | None = None) -> int:
 
     target = out_dir / "subtitles.srt"
     tmp = out_dir / "subtitles.srt.tmp"
-    tmp.write_text(srt + "\n", encoding="utf-8", newline="\n")
+    with tmp.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(srt)
     os.replace(tmp, target)
     return 0
 

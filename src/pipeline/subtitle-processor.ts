@@ -92,6 +92,10 @@ function inferLanguageAndType(
       subtitleType = 'ai';
     } else if (/specified|指定/.test(lowered)) {
       subtitleType = 'specified';
+    } else if (/(^|[^a-z])funasr(?:$|[^a-z])/.test(lowered)) {
+      // Local FunASR output is machine-generated; keep its fixed filename
+      // `funasr-zh.srt` classified as a Chinese AI subtitle (rank 1).
+      subtitleType = 'ai';
     }
   }
   return { language, subtitleType };

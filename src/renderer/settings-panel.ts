@@ -672,13 +672,13 @@ export function renderFullPanel(
     const asrModelInput = document.createElement('input');
     asrModelInput.type = 'text';
     asrModelInput.dataset.testid = 'settings-asr-model';
-    asrModelInput.placeholder = '留空使用 SenseVoiceSmall';
+    asrModelInput.placeholder = '留空使用 iic/SenseVoiceSmall';
     asrModelInput.value = current.asrModel;
     asrModelInput.addEventListener('change', () => {
       void applyPartial({ asrModel: asrModelInput.value.trim() });
     });
     body.append(
-      fieldRow('FunASR 模型', asrModelInput, '空（SenseVoiceSmall）'),
+      fieldRow('FunASR 模型', asrModelInput, '空（iic/SenseVoiceSmall）'),
     );
 
     const asrLanguageInput = document.createElement('input');
@@ -689,7 +689,14 @@ export function renderFullPanel(
     asrLanguageInput.addEventListener('change', () => {
       void applyPartial({ asrLanguage: asrLanguageInput.value.trim() });
     });
-    body.append(fieldRow('FunASR 转写语言', asrLanguageInput, '空（zh）'));
+    body.append(
+      fieldRow(
+        'FunASR 转写语言',
+        asrLanguageInput,
+        '空（zh）',
+        '支持 auto、zh、en、yue、ja、ko；其他值会导致转写失败。产物文件名始终为 funasr-zh.srt。',
+      ),
+    );
   }
 
   function renderInterfacePage(): void {

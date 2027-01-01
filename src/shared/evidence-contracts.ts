@@ -236,7 +236,7 @@ const EVIDENCE_ERROR_TABLE: Record<string, StageErrorInfo> = {
     needsUser: true,
     message: '本地 FunASR 转写失败，未生成字幕文件。',
     retryAction:
-      '检查视频文件与 FunASR 环境后重试转写，也可手工放入 .srt 字幕后重试字幕阶段。',
+      '检查视频文件、FunASR 环境与转写语言设置（支持 auto/zh/en/yue/ja/ko）后重试转写，也可手工放入 .srt 字幕后重试字幕阶段。',
   },
   ASR_TIMEOUT: {
     code: 'ASR_TIMEOUT',

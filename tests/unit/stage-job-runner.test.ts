@@ -5,6 +5,7 @@ import {
 } from '../../src/main/stage-job-runner.js';
 import { getEvidenceError } from '../../src/shared/evidence-contracts.js';
 import type {
+  Bili23CancelJobMessage,
   Bili23JobRequest,
   Bili23WorkerEvent,
 } from '../../src/shared/download-contracts.js';
@@ -15,7 +16,7 @@ class FakeChild implements StageWorkerChild {
     exit: Array<(code: number) => void>;
   } = { message: [], exit: [] };
   killed = false;
-  posted: Bili23JobRequest | null = null;
+  posted: Bili23JobRequest | Bili23CancelJobMessage | null = null;
   postThrows = false;
 
   on(event: 'message', listener: (message: unknown) => void): void;
@@ -35,7 +36,7 @@ class FakeChild implements StageWorkerChild {
     this.killed = true;
   }
 
-  postMessage(message: Bili23JobRequest): void {
+  postMessage(message: Bili23JobRequest | Bili23CancelJobMessage): void {
     if (this.postThrows) {
       throw new Error('postMessage failed');
     }
@@ -372,7 +373,66 @@ describe('createStageJobRunner', () => {
     }
   });
 
-  it('kills the worker on cancel', async () => {
+  it('sends a cancel message to the asr-caption worker before falling back to kill', async () => {
+    vi.useFakeTimers();
+    const child = new FakeChild();
+    let cancel: (() => void) | undefined;
+    const run = createStageJobRunner({
+      fork: () => child,
+      workerPath: 'worker.cjs',
+      timeoutMs: 1000,
+    });
+    const pending = run(asrCaptionRequest(), {
+      onCancelReady: (fn) => {
+        cancel = fn;
+      },
+    });
+    cancel?.();
+    expect(child.killed).toBe(false);
+    expect(child.posted).toEqual({ kind: 'cancel', jobId: 'job-asr' });
+    await vi.advanceTimersByTimeAsync(499);
+    expect(child.killed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(child.killed).toBe(true);
+    child.emitExit(1);
+    const event = await pending;
+    expect(event.ok).toBe(false);
+    if (!event.ok) {
+      expect(event.error.code).toBe('WORKER_CRASHED');
+    }
+    vi.useRealTimers();
+  });
+
+  it('clears the cancel fallback timer when the asr-caption worker settles', async () => {
+    vi.useFakeTimers();
+    const child = new FakeChild();
+    let cancel: (() => void) | undefined;
+    const run = createStageJobRunner({
+      fork: () => child,
+      workerPath: 'worker.cjs',
+      timeoutMs: 1000,
+    });
+    const pending = run(asrCaptionRequest(), {
+      onCancelReady: (fn) => {
+        cancel = fn;
+      },
+    });
+    cancel?.();
+    const cancelledEvent: Bili23WorkerEvent = {
+      jobId: 'job-asr',
+      kind: 'done',
+      ok: false,
+      error: getEvidenceError('ASR_FAILED')!,
+      artifacts: [],
+    };
+    child.emitMessage(cancelledEvent);
+    expect(await pending).toEqual(cancelledEvent);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(child.killed).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('keeps killing other stage workers immediately on cancel', async () => {
     const child = new FakeChild();
     let cancel: (() => void) | undefined;
     const run = createStageJobRunner({

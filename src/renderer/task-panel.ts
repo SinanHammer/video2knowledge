@@ -3608,8 +3608,8 @@ export function renderTaskPanel(
         void loadDetail(taskId);
         void refreshList();
       })
-      .catch((error) => {
-        errorRegion.textContent = `转写失败: ${(error as Error).message}`;
+      .catch(() => {
+        errorRegion.textContent = '转写失败: ASR_FAILED';
       });
   }
 

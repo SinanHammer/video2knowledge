@@ -2566,7 +2566,7 @@ export class TaskOrchestration {
         scriptPath,
         outDir,
         language: nonEmptySetting(settings?.asrLanguage, 'zh'),
-        model: nonEmptySetting(settings?.asrModel, 'SenseVoiceSmall'),
+        model: nonEmptySetting(settings?.asrModel, 'iic/SenseVoiceSmall'),
         timeoutMs: 600_000,
       };
       let event: Bili23WorkerEvent;
@@ -2600,6 +2600,29 @@ export class TaskOrchestration {
         .rm(outDir, { recursive: true, force: true })
         .catch(() => undefined);
       if (run.cancelled) {
+        if (event.ok) {
+          // The job completed in the cancellation window before the abort was
+          // observed; never leave an unregistered subtitle or temp file behind.
+          await fs
+            .rm(
+              path.join(taskDir, 'source', sourceAttemptDir, 'funasr-zh.srt'),
+              {
+                force: true,
+              },
+            )
+            .catch(() => undefined);
+          const attemptDir = path.join(taskDir, 'source', sourceAttemptDir);
+          const entries = await fs.readdir(attemptDir).catch(() => []);
+          await Promise.all(
+            entries
+              .filter((name) => name.startsWith('funasr-zh.srt.tmp-'))
+              .map((name) =>
+                fs
+                  .rm(path.join(attemptDir, name), { force: true })
+                  .catch(() => undefined),
+              ),
+          );
+        }
         const info = getDownloadError('DOWNLOAD_CANCELLED')!;
         subtitleStage.status = 'needs_user';
         subtitleStage.code = info.code;

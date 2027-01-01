@@ -1,5 +1,6 @@
 import {
   getDownloadError,
+  type Bili23CancelJobMessage,
   type Bili23JobRequest,
   type Bili23WorkerEvent,
 } from '../shared/download-contracts.js';
@@ -8,7 +9,7 @@ export interface StageWorkerChild {
   on(event: 'message', listener: (message: unknown) => void): unknown;
   on(event: 'exit', listener: (code: number) => void): unknown;
   kill(): void;
-  postMessage(message: Bili23JobRequest): void;
+  postMessage(message: Bili23JobRequest | Bili23CancelJobMessage): void;
 }
 
 export interface StageJobRunnerDeps {
@@ -27,6 +28,7 @@ export interface StageJobRunnerDeps {
 }
 
 const EXIT_GRACE_MS = 50;
+const CANCEL_GRACE_MS = 500;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const MIN_TIMEOUT_MS = 1_000;
 const MAX_TIMEOUT_MS = 600_000;
@@ -133,6 +135,7 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
       let cleanExit = false;
       let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
       let graceTimer: ReturnType<typeof setTimeout> | null = null;
+      let cancelTimer: ReturnType<typeof setTimeout> | null = null;
       const timeoutMs = resolveTimeoutMs(request, deps);
       const startedAt = now();
 
@@ -149,7 +152,18 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
           clearTimer(graceTimer);
           graceTimer = null;
         }
+        if (cancelTimer !== null) {
+          clearTimer(cancelTimer);
+          cancelTimer = null;
+        }
         resolve(event);
+      };
+      const killWorker = () => {
+        try {
+          child.kill();
+        } catch {
+          // The worker may already have exited; the cancel/timeout still settles.
+        }
       };
 
       const failureEvent = (
@@ -189,11 +203,26 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
       // Register listeners and the timeout before exposing the cancel hook so
       // a synchronous cancellation cannot kill a child with no exit listener.
       controls?.onCancelReady?.(() => {
-        try {
-          child.kill();
-        } catch {
-          // The worker may already have exited; the cancel timeout still settles.
+        if (request.kind === 'asr-caption') {
+          // Ask the worker to kill its Python child and clean partial files; fall
+          // back to killing the worker if it does not settle promptly.
+          try {
+            child.postMessage({ kind: 'cancel', jobId: request.jobId });
+          } catch {
+            killWorker();
+            return;
+          }
+          if (cancelTimer === null && !settled) {
+            cancelTimer = setTimer(() => {
+              cancelTimer = null;
+              if (!settled) {
+                killWorker();
+              }
+            }, CANCEL_GRACE_MS);
+          }
+          return;
         }
+        killWorker();
       });
 
       if (timeoutMs !== null) {
@@ -203,11 +232,7 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
             if (cleanExit || messageReceived || settled) {
               return;
             }
-            try {
-              child.kill();
-            } catch {
-              // The worker may already have exited.
-            }
+            killWorker();
             finish(failureEvent('WORKER_TIMEOUT'));
           },
           Math.max(0, timeoutMs - (now() - startedAt)),
@@ -217,11 +242,7 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
       try {
         child.postMessage(request);
       } catch {
-        try {
-          child.kill();
-        } catch {
-          // The worker may already have exited.
-        }
+        killWorker();
         finish(failureEvent('WORKER_CRASHED'));
       }
     });

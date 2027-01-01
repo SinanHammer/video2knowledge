@@ -1,3 +1,4 @@
+import { constants as fsConstants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,8 +60,17 @@ export class FunAsrCaptionClient {
   async probeEnvironment(settings: FunAsrSettings): Promise<FunAsrProbeResult> {
     const pythonPath = this.resolvePythonPath(settings);
     try {
-      await fs.access(pythonPath);
-      await fs.access(this.scriptPath);
+      const pythonStat = await fs.stat(pythonPath);
+      if (!pythonStat.isFile()) {
+        return { ok: false, error: getEvidenceError('ASR_ENV_MISSING')! };
+      }
+      if (process.platform !== 'win32') {
+        await fs.access(pythonPath, fsConstants.X_OK);
+      }
+      const scriptStat = await fs.stat(this.scriptPath);
+      if (!scriptStat.isFile()) {
+        return { ok: false, error: getEvidenceError('ASR_ENV_MISSING')! };
+      }
     } catch {
       return { ok: false, error: getEvidenceError('ASR_ENV_MISSING')! };
     }

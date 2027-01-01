@@ -412,6 +412,11 @@ export type Bili23JobRequest =
       };
     };
 
+export interface Bili23CancelJobMessage {
+  kind: 'cancel';
+  jobId: string;
+}
+
 export type Bili23JobOutcome =
   | { kind: 'probe-short-link'; bvid: string; episodeNumber: number }
   | {

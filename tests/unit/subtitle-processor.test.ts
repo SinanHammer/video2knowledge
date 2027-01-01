@@ -277,6 +277,7 @@ first-b
       await fs.mkdir(attempt, { recursive: true });
       await fs.writeFile(path.join(attempt, 'zh.human.srt'), SAMPLE_SRT);
       await fs.writeFile(path.join(attempt, 'en.human.srt'), SAMPLE_SRT);
+      await fs.writeFile(path.join(attempt, 'funasr-zh.srt'), SAMPLE_SRT);
       await fs.writeFile(
         path.join(attempt, 'info.nfo'),
         '中文标题 main detail available AI',
@@ -303,6 +304,10 @@ first-b
       expect(byName.get('en.human.srt')).toMatchObject({
         language: 'en',
         subtitleType: 'human',
+      });
+      expect(byName.get('funasr-zh.srt')).toMatchObject({
+        language: 'zh',
+        subtitleType: 'ai',
       });
       expect(selectSubtitle(discovered.value, 'en')).toMatchObject({
         ok: true,

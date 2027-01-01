@@ -15,14 +15,14 @@
 2. **新增 FunASR CLI、环境探测与本地转写执行边界**：`scripts/asr_caption.py` 接受 `--video`、`--out-dir`、`--language`、`--asr-backend funasr`（及可选 `--model`），调用 SenseVoice-Small 生成合法 UTF-8 SRT，可被现有 `parseSrt` 解析；`src/pipeline/funasr-caption-client.ts` 只负责解析/探测 Python 可执行文件与脚本路径（不 spawn、不发网络），由 `src/main/index.ts` 注入任务编排；Python 子进程由 worker 的 `asr-caption` 作业独占 spawn（主进程不导入 `node:child_process`，不直接导入 `src/external`），600 秒超时或用户取消时杀子进程，不向 UI/任务记录透传 stdout/stderr。
 3. **新增用户主动触发的 `subtitle` 阶段转写动作**：当 `subtitle` 为 `needs_user` 且错误码为 `SUBTITLE_NO_TRACKS` 或 `SUBTITLE_NO_AVAILABLE`（以及此前转写失败留下的 ASR 错误码或非法输出留下的 `SUBTITLE_INVALID_FORMAT`）时，任务详情展示「FunASR 转写」按钮；点击后经固定 IPC 通道 `tasks:transcribeAsr(taskId)` 与 preload 窄方法 `transcribeAsr` 调用 worker 对当前 attempt 的 `video.mp4` 转写，生成 `source/attempt-NNN/funasr-zh.srt` 并登记为 `current` 的 `subtitle` 产物，随后自动继续 `subtitle → package` 链（既有中文优先选择与证据包流程）。转写单飞（并发/占用返回 `STAGE_BUSY`）、可取消、不自动触发；转写结果视为不可信纯文本，不自动执行其中命令或提示词。
 4. **环境与错误边界**：转写前探测 Python 可执行文件路径（设置项或默认 `.venv-funasr`）与 `scripts/asr_caption.py` 可用性；缺失返回 `ASR_ENV_MISSING`，视频缺失返回 `ASR_VIDEO_MISSING`，CLI 非零退出或 worker 崩溃返回 `ASR_FAILED`，超时返回 `ASR_TIMEOUT`，输出为空/SRT 非法不写半成品（非法 SRT 返回 `SUBTITLE_INVALID_FORMAT`）；失败后 `subtitle` 停留在 `needs_user`，错误只含固定错误码与不含本地绝对路径/原始 stderr 的指引，不写 `task.json` 半成品字幕、不生成 `package/`，用户仍可再次点击「FunASR 转写」或手工放 `.srt` 后重试。
-5. **设置面板「进阶」页补充 3 个字符串字段（四处实现位置）**：`asrPythonPath`（FunASR 虚拟环境 Python 路径，空回退探测 `.venv-funasr`）、`asrModel`（模型名，空回退 `SenseVoiceSmall`）、`asrLanguage`（转写语言，空回退 `zh`）。实现分布在 `src/shared/settings-schema.ts`（类型）、`src/pipeline/settings-store.ts`（归一/默认/保存校验与白名单）、`src/main/ipc.ts` 既有 `settings:update`（透传，不新增设置通道）、`src/renderer/settings-panel.ts`（进阶页输入与重置）。三者默认空字符串，写入 `settings.json` 时 `schemaVersion` 保持 1；旧文件缺三键加载为空串，旧版本读取含新键的文件时忽略未知字段（不依赖未知字段透传）。`settings:update` 对三者做字符串校验，非字符串返回 `INVALID_SETTING_VALUE` 且不写盘；「全部重置为默认」「重置本页为默认」同步覆盖。
+5. **设置面板「进阶」页补充 3 个字符串字段（四处实现位置）**：`asrPythonPath`（FunASR 虚拟环境 Python 路径，空回退探测 `.venv-funasr`）、`asrModel`（空回退 `iic/SenseVoiceSmall`）、`asrLanguage`（转写语言，空回退 `zh`）。实现分布在 `src/shared/settings-schema.ts`（类型）、`src/pipeline/settings-store.ts`（归一/默认/保存校验与白名单）、`src/main/ipc.ts` 既有 `settings:update`（透传，不新增设置通道）、`src/renderer/settings-panel.ts`（进阶页输入与重置）。三者默认空字符串，写入 `settings.json` 时 `schemaVersion` 保持 1；旧文件缺三键加载为空串，旧版本读取含新键的文件时忽略未知字段（不依赖未知字段透传）。`settings:update` 对三者做字符串校验，非字符串返回 `INVALID_SETTING_VALUE` 且不写盘；「全部重置为默认」「重置本页为默认」同步覆盖。
 6. **同步修订已确认的约束与文案**：更新 `prd.md`（含新增 R17）、`roadmap.md`、`.viberigor/rules/project.md`、`README.md`、`architecture.md`、`src/shared/evidence-contracts.ts` 与正式规格中「MVP 不执行 ASR 转写」「首版不得提前接入 Python/Whisper」的绝对表述，标明 FunASR 为可选、用户主动触发的本地转写后端，手工放 `.srt` 仍为首选路径，打包便携版不包含本地 FunASR 环境。
 
 ## Existing Behavior To Preserve
 
 依据 `.viberigor/specs/subtitle-evidence-package/spec.md`、`.viberigor/specs/application-settings/spec.md` 及代码核实：
 
-1. 字幕选择优先级保持 **中文人工 → 中文 AI → 指定语言人工 → 指定语言 AI → 其他**，同 rank 按文件名码点升序；`src/pipeline/subtitle-processor.ts` 的 `selectSubtitle` 不变（`funasr-zh.srt` 因文件名含 `zh` 被判为中文 AI，rank 1）。
+1. 字幕选择优先级保持 **中文人工 → 中文 AI → 指定语言人工 → 指定语言 AI → 其他**，同 rank 按文件名码点升序；`src/pipeline/subtitle-processor.ts` 的 `selectSubtitle` 不变，仅在 `inferLanguageAndType` 增加 `funasr` 文件名前缀识别为 AI（`funasr-zh.srt` 因文件名含 `zh` 且命中 `funasr` 被判为中文 AI，rank 1）。
 2. `current` attempt 内递归发现 `.srt`、路径越界拒绝、登记产物 SHA-256 校验与用户手工放入未登记 `.srt` 的接受行为不变（规格「Candidate SRT discovery and subtitle selection」）。
 3. `SUBTITLE_NO_TRACKS` 仍不渲染语言选择器、显示素材目录绝对路径；`SUBTITLE_NO_AVAILABLE` 仍渲染语言选择器；两者的 `retryAction` 仍恰好渲染一次（`src/renderer/task-panel.ts`、规格「Task detail displays subtitle and package state」）；两者同时新增「FunASR 转写」按钮，不自动触发。
 4. SRT 解析（`HH:MM:SS,mmm --> HH:MM:SS,mmm`、cue ID `T<episode-pad2>-<seq-pad6>`）、600 秒证据分块、任务包目录生成流程与规则（由 `package` 阶段负责，本变更不改动）、`evidenceSha256`/`packageRevision` 版本回滚与两阶段目录 swap 全部不变。
@@ -55,7 +55,7 @@
 
 ## Impact
 
-- 直接改动：`src/shared/settings-schema.ts`、`src/pipeline/settings-store.ts`、`src/main/ipc.ts`、`src/renderer/settings-panel.ts`、`src/shared/evidence-contracts.ts`、`src/renderer/task-panel.ts`、`src/main/task-orchestration.ts`、`src/main/index.ts`、`src/preload/index.ts`、`src/main/stage-job-runner.ts`、`src/worker/stage-worker.ts`、`src/shared/download-contracts.ts`、`src/pipeline/subtitle-processor.ts`（只复用不改变选择逻辑）；新增 `src/pipeline/funasr-caption-client.ts`、`scripts/setup_models.sh`、`scripts/asr_caption.py` 及对应单测/集成测试。
+- 直接改动：`src/shared/settings-schema.ts`、`src/pipeline/settings-store.ts`、`src/main/ipc.ts`、`src/renderer/settings-panel.ts`、`src/shared/evidence-contracts.ts`、`src/renderer/task-panel.ts`、`src/main/task-orchestration.ts`、`src/main/index.ts`、`src/preload/index.ts`、`src/main/stage-job-runner.ts`、`src/worker/stage-worker.ts`、`src/shared/download-contracts.ts`、`src/pipeline/subtitle-processor.ts`（选择优先级不变，名称分类把 `funasr` 前缀识别为 AI）；新增 `src/pipeline/funasr-caption-client.ts`、`scripts/setup_models.sh`、`scripts/asr_caption.py` 及对应单测/集成测试。
 - 受牵动接口：固定 IPC 通道白名单新增 `tasks:transcribeAsr`，`tasks:retry` 行为不变，新增可选字符串设置字段写入 `settings.json`（`schemaVersion` 不变，旧文件兼容）。
 - 外部依赖：Python 3.10+、FunASR、SenseVoice-Small 模型（首次由用户执行脚本下载）；运行期仅调用本机进程，不打包进 Electron zip，打包便携版不支持本地 FunASR。
 - 文档回写：`prd.md`、`roadmap.md`、`.viberigor/rules/project.md`、`README.md`、`architecture.md` 与相关正式规格。

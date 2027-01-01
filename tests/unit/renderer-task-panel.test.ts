@@ -2630,6 +2630,57 @@ describe('task panel stage feedback', () => {
     );
   });
 
+  it('shows a fixed ASR_FAILED message when transcribeAsr rejects without path leakage', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail: PanelDetail = {
+      stages: [
+        ...['environment', 'link', 'material'].map((name) => ({
+          name,
+          status: 'succeeded',
+        })),
+        {
+          name: 'subtitle',
+          status: 'needs_user',
+          code: 'SUBTITLE_NO_TRACKS',
+          message: '该视频未提供字幕（素材目录中没有字幕文件）。',
+          retryAction: '点击「FunASR 转写」使用本地 FunASR 生成中文字幕。',
+        },
+        { name: 'package', status: 'pending' },
+        { name: 'manual', status: 'pending' },
+        { name: 'result', status: 'pending' },
+      ],
+    };
+    const transcribeAsr = vi.fn(async () => {
+      throw new Error('C:\\secret\\asr_caption.py Traceback');
+    });
+    const api = { ...panelApi(detail), transcribeAsr };
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('SUBTITLE_NO_TRACKS'),
+    );
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="subtitle-asr-transcribe"]',
+      )
+      ?.click();
+    await vi.waitFor(() => {
+      const text =
+        document.querySelector('[data-testid="task-error"]')?.textContent ?? '';
+      expect(text).toContain('ASR_FAILED');
+      expect(text).not.toContain('secret');
+      expect(text).not.toContain('Traceback');
+    });
+  });
+
   it('shows attempt, finished time, error code, message and retryAction per stage', async () => {
     const { renderTaskPanel } =
       await import('../../src/renderer/task-panel.js');
