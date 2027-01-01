@@ -21,10 +21,35 @@ export interface FunAsrCaptionClientOptions {
   scriptPath?: string;
 }
 
+export interface FunAsrCaptionClientLocation {
+  isPackaged: boolean;
+  resourcesPath: string;
+  appPath: string;
+}
+
+export function resolveFunAsrCaptionClientOptions({
+  isPackaged,
+  resourcesPath,
+  appPath,
+}: FunAsrCaptionClientLocation): FunAsrCaptionClientOptions {
+  if (isPackaged) {
+    // Forge copies the FunASR scripts to `<resourcesPath>`; the portable root
+    // (where `setup_models.sh` creates `.venv-funasr`) is its parent directory.
+    return {
+      projectRoot: path.dirname(resourcesPath),
+      scriptPath: path.join(resourcesPath, 'asr_caption.py'),
+    };
+  }
+  return {
+    projectRoot: path.resolve(appPath),
+    scriptPath: path.resolve(appPath, 'scripts', 'asr_caption.py'),
+  };
+}
+
 export function resolveDefaultProjectRoot(): string {
-  // In source/dev the compiled main file lives at out/main/index.js; in a
-  // packaged app only .vite/ and package.json are shipped, so no local ASR
-  // environment is available and probing returns ASR_ENV_MISSING.
+  // Source/dev runs resolve the repository root here. Packaged builds pass
+  // explicit options from `resolveFunAsrCaptionClientOptions` because the
+  // scripts live under `process.resourcesPath` rather than `app.asar`.
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 }
 

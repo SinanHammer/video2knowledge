@@ -229,7 +229,7 @@ const EVIDENCE_ERROR_TABLE: Record<string, StageErrorInfo> = {
     needsUser: true,
     message: '本地 FunASR 转写环境尚未准备就绪。',
     retryAction:
-      '请手动运行 scripts/setup_models.sh --with-funasr 创建 .venv-funasr 环境，或在设置中指定 FunASR Python 路径后再试。',
+      '请在源码目录运行 bash scripts/setup_models.sh --with-funasr，或在便携目录运行 bash resources/setup_models.sh --with-funasr 创建 .venv-funasr 环境，或在设置中指定 asrPythonPath 后再试。',
   },
   ASR_FAILED: {
     code: 'ASR_FAILED',

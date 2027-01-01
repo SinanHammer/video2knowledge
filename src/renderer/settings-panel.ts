@@ -665,7 +665,7 @@ export function renderFullPanel(
         'FunASR Python 路径',
         asrPythonInput,
         '空（.venv-funasr）',
-        '留空探测项目内 .venv-funasr 虚拟环境；需由用户手动运行安装脚本准备。',
+        '留空探测项目或便携目录内 .venv-funasr 虚拟环境；需由用户手动运行安装脚本准备。',
       ),
     );
 

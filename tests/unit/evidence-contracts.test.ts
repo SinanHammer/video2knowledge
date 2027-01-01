@@ -182,6 +182,11 @@ describe('evidence contracts', () => {
     ]) {
       expect(getEvidenceError(code)?.needsUser).toBe(true);
     }
+    const asrEnvMissing = getEvidenceError('ASR_ENV_MISSING');
+    expect(asrEnvMissing?.retryAction).toContain('scripts/setup_models.sh');
+    expect(asrEnvMissing?.retryAction).toContain('resources/setup_models.sh');
+    expect(asrEnvMissing?.retryAction).toContain('asrPythonPath');
+    expect(asrEnvMissing?.retryAction).not.toMatch(/[\r\n]/);
     expect(getEvidenceError('UNKNOWN_CODE')).toBeNull();
   });
 

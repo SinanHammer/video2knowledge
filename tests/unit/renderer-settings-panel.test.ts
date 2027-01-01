@@ -385,6 +385,7 @@ describe('settings panel: three-page form', () => {
     );
     expect(root.textContent).toContain('iic/SenseVoiceSmall');
     expect(root.textContent).toContain('auto、zh、en、yue、ja、ko');
+    expect(root.textContent).toContain('便携目录');
 
     change(
       query<HTMLInputElement>(root, 'settings-asr-python-path'),

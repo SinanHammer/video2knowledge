@@ -2,9 +2,9 @@
 
 ## 1. Packaged FunASR path resolution and guidance
 
-- [ ] 1.1 Resolve FunASR script and default portable environment paths in packaged builds
+- [x] 1.1 Resolve FunASR script and default portable environment paths in packaged builds
   - Depends on: None
-  - Files: `src/pipeline/funasr-caption-client.ts`, `src/main/index.ts`, `src/shared/evidence-contracts.ts`, `src/renderer/settings-panel.ts`, `tests/unit/funasr-caption-client.test.ts`, `tests/unit/evidence-contracts.test.ts`
+  - Files: `src/pipeline/funasr-caption-client.ts`, `src/main/index.ts`, `src/shared/evidence-contracts.ts`, `src/renderer/settings-panel.ts`, `tests/unit/funasr-caption-client.test.ts`, `tests/unit/evidence-contracts.test.ts`, `tests/unit/renderer-settings-panel.test.ts`
   - Steps: write failing tests asserting `resolveFunAsrCaptionClientOptions` returns repository `scripts/asr_caption.py` + project root in development and `<resourcesPath>/asr_caption.py` + `path.dirname(resourcesPath)` as default venv root in packaged mode; add a temp portable-directory test where `resources/asr_caption.py` and `<root>/.venv-funasr` Python exist and packaged probe succeeds without `asrPythonPath`, and fails `ASR_ENV_MISSING` without leaking absolute paths when missing; assert `ASR_ENV_MISSING.retryAction` mentions both `scripts/setup_models.sh` and `resources/setup_models.sh` plus `asrPythonPath` and stays single-line/sanitized. Export the resolver and use it in `src/main/index.ts`; update the error guidance and settings hint.
   - Verify: `npx vitest run tests/unit/funasr-caption-client.test.ts tests/unit/evidence-contracts.test.ts`
 
