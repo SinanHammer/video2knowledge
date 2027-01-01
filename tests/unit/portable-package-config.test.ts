@@ -121,7 +121,7 @@ describe('portable package identity and icons', () => {
     expect(pkg.productName).toBeUndefined();
     const readme = readFileSync(join(projectRoot, 'README.md'), 'utf8');
     expect(readme).toContain('video2knowledge · 视频知识速览');
-    expect(readme).toContain('video2knowledge-win32-x64-0.1.2.zip');
+    expect(readme).toContain('video2knowledge-win32-x64-0.1.3.zip');
     expect(readme).toContain('bili23-downloader');
     expect(readme).not.toContain('立项阶段');
   });

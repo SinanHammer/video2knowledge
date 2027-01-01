@@ -103,7 +103,7 @@
 
 ### Windows 便携 zip
 - 构建命令：`npm run make`
-- 产物路径：`out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.2.zip`
+- 产物路径：`out/make/zip/win32/x64/video2knowledge-win32-x64-0.1.3.zip`
 - 解压后运行 `video2knowledge.exe`，无需安装器
 
 ### 应用包内容
