@@ -1054,8 +1054,12 @@ describe('package prompt section', () => {
     expect(hint?.hidden).toBe(false);
     expect(hint?.textContent).toContain('注入前请先在网页输入框中点一下聚焦');
     expect(hint?.textContent).toContain('不会自动发送');
-    expect(hint?.textContent).toContain('手动上传整个 package/ 目录');
-    expect(hint?.textContent).toContain('应用不会自动上传');
+    expect(hint?.textContent).toContain(
+      '提示词已包含完整处理规则、输出模板、自检清单、视频信息和全部字幕',
+    );
+    expect(hint?.textContent).toContain('无需上传 package/ 目录或运行脚本');
+    expect(hint?.textContent).not.toContain('手动上传整个 package/ 目录');
+    expect(hint?.textContent).not.toContain('应用不会自动上传');
     for (const legacy of [
       'package-prompt-chunk',
       'package-prompt-chunks',
@@ -1070,7 +1074,7 @@ describe('package prompt section', () => {
     }
   });
 
-  it('copies the single startup instruction once without changing inject state', async () => {
+  it('copies the self-contained prompt once without changing inject state', async () => {
     vi.useFakeTimers();
     const coordinator = createTaskPromptCoordinator();
     coordinator.set('task-copy', 5);
@@ -1192,6 +1196,7 @@ describe('package prompt section', () => {
     expect(hint).toContain('注入前请先在网页输入框中点一下聚焦');
     expect(hint).toContain('重新注入会先清空网页输入框当前内容');
     expect(hint).toContain('不会自动发送');
+    expect(hint).toContain('提示词已包含完整处理规则');
 
     await vi.advanceTimersByTimeAsync(10_000);
     await settle();

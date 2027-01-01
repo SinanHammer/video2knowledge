@@ -2058,7 +2058,8 @@
 | S53-1 | 需求与分级 | 用户选择「注入内容自包含（推荐）」：规则、模板、清单、视频信息与全部分块字幕一次注入，package/ 保留完整 Skill 文件 | vr-clarify、vr-spec-propose | 已完成 | `change.yaml`、`proposal.md`；提交 `435bdb3` | 阶段 2 方案 |
 | S53-2 | 方案与门禁 | 自包含拼装、读取来源、全片适配说明、错误分支、兼容与界面文案方案明确，用户确认 | vr-spec-propose、vr-frontend | 已完成 | `design.md`（D1–D6、兼容、回归、回滚、风险；用户确认「ok」）；提交 `b2bb193` | 阶段 3 规格与任务 |
 | S53-3 | 规格与任务 | 写 `subtitle-evidence-package`、`browser-workspace` 规格变更与任务清单，检查任务粒度/依赖/覆盖 | vr-spec-propose、vr-task-breakdown | 已完成 | `specs/` 两份、`tasks.md`（用户确认「一口气开发完」） | 阶段 4 开发 |
-| S53-4 | 开发 | 按 `tasks.md` 先红后绿执行任务 1.1、1.2，记录 `verification.md` 并逐任务提交 | vr-implement | 进行中 | 代码、测试、`verification.md` 任务验证 | 阶段 5 回归审查 |
+| S53-4 | 开发 | 按 `tasks.md` 先红后绿执行任务 1.1、1.2，记录 `verification.md` 并逐任务提交 | vr-implement | 已完成 | 1.1 `9560637`（`fix(prompt): 注入自包含规则与全部分块字幕`）；1.2 面板文案提交见下一提交 | 阶段 5 回归审查 |
+| S53-5 | 回归与审查 | 规格一致性、六类验证、提交信息检查、只读代码审查与 QA | vr-spec-verify、vr-code-review | 进行中 | `verification.md` 阶段 5 各节 | 阶段 6 交付 |
 
 - 阻塞：无。
 - 最后更新时间：2027-01-01

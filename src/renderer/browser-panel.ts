@@ -74,8 +74,8 @@ const INJECT_FOCUS_HINT =
   '注入前请先在网页输入框中点一下聚焦；注入只填入内容，不会自动发送。';
 const REINJECT_CLEAR_HINT =
   '重新注入会先清空网页输入框当前内容，再填入指令；注入前请先在网页输入框中点一下聚焦，不会自动发送。';
-const UPLOAD_SCOPE_HINT =
-  '请先在网页 AI 手动上传整个 package/ 目录（含 SKILL.md、references/、scripts/ 与证据文件）；应用不会自动上传。';
+const SELF_CONTAINED_PROMPT_HINT =
+  '提示词已包含完整处理规则、输出模板、自检清单、视频信息和全部字幕，无需上传 package/ 目录或运行脚本。';
 
 export function renderBrowserPanel(
   container: HTMLElement,
@@ -162,8 +162,9 @@ export function renderBrowserPanel(
   errorRegion.className = 'browser-error';
   errorRegion.setAttribute('role', 'alert');
 
-  // One-click package prompt section: composes a single short startup
-  // instruction and either copies it to the system clipboard or injects it
+  // One-click package prompt section: composes a self-contained prompt with
+  // the package rules, template, checklist, video info and all chunk subtitle
+  // evidence, then either copies it to the system clipboard or injects it
   // once into the currently focused remote input via main-process edit
   // commands. Sending stays a manual user action, so this works the same for
   // preset and custom sites. Optional: tests and callers without a coordinator
@@ -247,7 +248,7 @@ export function renderBrowserPanel(
     promptInjectHint.hidden = false;
     promptInjectHint.textContent = `${
       injected ? REINJECT_CLEAR_HINT : INJECT_FOCUS_HINT
-    } ${UPLOAD_SCOPE_HINT}`;
+    } ${SELF_CONTAINED_PROMPT_HINT}`;
     if (promptBusy === 'copy') {
       promptHint.textContent = '任务包提示词：正在复制指令…';
     } else if (promptBusy === 'inject') {
