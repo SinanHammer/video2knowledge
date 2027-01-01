@@ -79,6 +79,8 @@ describe('portable package identity and icons', () => {
     expect(packager.extraResource).toEqual([
       'resources/processing-rules',
       'resources/icon.ico',
+      'scripts/asr_caption.py',
+      'scripts/setup_models.sh',
     ]);
     expect(packager.win32metadata.ProductName).toBe(
       'video2knowledge · 视频知识速览',
@@ -97,6 +99,8 @@ describe('portable package identity and icons', () => {
       '/.agents/x',
       '/tools/x',
       '/scripts/forge.mjs',
+      '/scripts/asr_caption.py',
+      '/scripts/setup_models.sh',
       '/src/main/index.ts',
       '/out/x',
       '/README.md',

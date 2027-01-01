@@ -8,7 +8,7 @@
   - Steps: write failing tests asserting `resolveFunAsrCaptionClientOptions` returns repository `scripts/asr_caption.py` + project root in development and `<resourcesPath>/asr_caption.py` + `path.dirname(resourcesPath)` as default venv root in packaged mode; add a temp portable-directory test where `resources/asr_caption.py` and `<root>/.venv-funasr` Python exist and packaged probe succeeds without `asrPythonPath`, and fails `ASR_ENV_MISSING` without leaking absolute paths when missing; assert `ASR_ENV_MISSING.retryAction` mentions both `scripts/setup_models.sh` and `resources/setup_models.sh` plus `asrPythonPath` and stays single-line/sanitized. Export the resolver and use it in `src/main/index.ts`; update the error guidance and settings hint.
   - Verify: `npx vitest run tests/unit/funasr-caption-client.test.ts tests/unit/evidence-contracts.test.ts`
 
-- [ ] 1.2 Ship FunASR scripts as extra resources
+- [x] 1.2 Ship FunASR scripts as extra resources
   - Depends on: 1.1
   - Files: `forge.config.mjs`, `tests/unit/portable-package-config.test.ts`
   - Steps: write failing config test expecting `extraResource` to include `'scripts/asr_caption.py'` and `'scripts/setup_models.sh'` after the existing entries; add them to `forge.config.mjs` without changing the whitelist or `asar` setting.

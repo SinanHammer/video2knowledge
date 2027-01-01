@@ -26,7 +26,12 @@ const config = {
     asar: true,
     name: 'video2knowledge',
     icon: 'resources/icon.ico',
-    extraResource: ['resources/processing-rules', 'resources/icon.ico'],
+    extraResource: [
+      'resources/processing-rules',
+      'resources/icon.ico',
+      'scripts/asr_caption.py',
+      'scripts/setup_models.sh',
+    ],
     win32metadata: {
       ProductName: DISPLAY_NAME,
       FileDescription: DISPLAY_NAME,

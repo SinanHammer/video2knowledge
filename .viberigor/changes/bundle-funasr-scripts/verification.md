@@ -7,6 +7,7 @@
 | 任务 | 运行的命令或检查 | 结果 | 备注 |
 |---|---|---|---|
 | 1.1 | `npx vitest run tests/unit/funasr-caption-client.test.ts tests/unit/evidence-contracts.test.ts tests/unit/renderer-settings-panel.test.ts` | 先失败 5 项（resolver 不存在、指引缺 `resources/setup_models.sh`/`asrPythonPath`、设置提示缺便携目录）；实现后 3 文件 28 passed / 1 skipped | 跳过项为既有 Windows POSIX 可执行位用例 |
+| 1.2 | `npx vitest run tests/unit/portable-package-config.test.ts` | 先失败 1 项（`extraResource` 缺两个脚本）；实现后 8 passed | 白名单继续忽略 `/scripts/asr_caption.py` 与 `/scripts/setup_models.sh`（不进入 `app.asar`） |
 
 ## 规格一致性
 
