@@ -14,7 +14,7 @@
 
 ## 2. 任务包与提示词
 
-- [ ] 2.1 任务包生成与校验包含完整 Skill 文件
+- [x] 2.1 任务包生成与校验包含完整 Skill 文件
   - Files: `src/pipeline/evidence-package.ts`、`src/worker/stage-worker.ts`、`tests/unit/evidence-package.test.ts`、`tests/integration/subtitle-package-flow.test.ts`、`tests/integration/result-validation-flow.test.ts`、`tests/integration/task-orchestration.test.ts`、`tests/integration/task-recovery-flow.test.ts`
   - Steps: 先写失败测试断言新包文件清单含 14 个 Skill 文件且内容与 zip 逐字节一致、`rulesVersion === '1.2.0'`、`verifyPackage` 拒绝 `evidence/`、`references/`、`scripts/` 内多余文件；再修改 `buildPackage`（新增可选 `skillResourcesDir` 参数，默认由 `resolveProcessingRulesDir` 解析）从资源目录读取 14 个文件写入 staging，并让 `src/worker/stage-worker.ts` 传入可用资源目录；修改 `verifyPackage` 检查三个子目录无多余文件并校验全部哈希。
   - Verify: `npx vitest run tests/unit/evidence-package.test.ts`

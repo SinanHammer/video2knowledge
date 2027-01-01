@@ -1,8 +1,10 @@
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   PACKAGE_RULES_MIRROR,
   PACKAGE_RULES_VERSION,
+  PACKAGE_SKILL_FILES,
   canonicalJson,
   escapeCueText,
   getEvidenceError,
@@ -31,6 +33,19 @@ export interface BuildPackageInput {
   evidenceSha256: string;
   packageRevision: number;
   generatedAt: string;
+  skillResourcesDir?: string;
+}
+
+export function resolveDefaultSkillResourcesDir(): string {
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string })
+    .resourcesPath;
+  if (typeof resourcesPath === 'string' && resourcesPath.length > 0) {
+    const candidate = path.join(resourcesPath, 'processing-rules');
+    if (existsSync(path.join(candidate, 'SKILL.md'))) {
+      return candidate;
+    }
+  }
+  return path.join(process.cwd(), 'resources', 'processing-rules');
 }
 
 export type PackageResult<T> =
@@ -120,7 +135,7 @@ export async function buildPackage(
     cues,
     chunks,
   };
-  const fileContents = new Map<string, string>([
+  const fileContents = new Map<string, string | Buffer>([
     ['README.md', PACKAGE_RULES_MIRROR['README.md']!],
     ['instructions.md', PACKAGE_RULES_MIRROR['instructions.md']!],
     ['output-template.md', PACKAGE_RULES_MIRROR['output-template.md']!],
@@ -135,7 +150,15 @@ export async function buildPackage(
     );
   }
 
+  const skillRoot =
+    input.skillResourcesDir ?? resolveDefaultSkillResourcesDir();
   try {
+    for (const relativePath of PACKAGE_SKILL_FILES) {
+      const data = await fs.readFile(
+        path.join(skillRoot, ...relativePath.split('/')),
+      );
+      fileContents.set(relativePath, data);
+    }
     await fs.rm(stagingDir, { recursive: true, force: true });
     await fs.mkdir(path.join(stagingDir, 'evidence'), { recursive: true });
     const expected = packageFileList(chunks);
@@ -149,10 +172,18 @@ export async function buildPackage(
       if (!target.startsWith(path.resolve(stagingDir) + path.sep)) {
         return { ok: false, error: getEvidenceError('PACKAGE_WRITE_FAILED')! };
       }
-      await fs.writeFile(target, content, 'utf8');
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      if (typeof content === 'string') {
+        await fs.writeFile(target, content, 'utf8');
+      } else {
+        await fs.writeFile(target, content);
+      }
       files.push({
         fileName,
-        sizeBytes: Buffer.byteLength(content, 'utf8'),
+        sizeBytes:
+          typeof content === 'string'
+            ? Buffer.byteLength(content, 'utf8')
+            : content.length,
         sha256: sha256Hex(content),
       });
     }
@@ -196,10 +227,28 @@ export async function verifyPackage(
     if (topLevel.some((entry) => !expectedTop.has(entry.name))) {
       return { ok: false, error: getEvidenceError('PACKAGE_VERIFY_FAILED')! };
     }
-    const extra = await fs.readdir(path.join(base, 'evidence'));
-    const expectedChunkFiles = new Set(chunks.map((chunk) => `${chunk.id}.md`));
-    if (extra.some((name) => !expectedChunkFiles.has(name))) {
-      return { ok: false, error: getEvidenceError('PACKAGE_VERIFY_FAILED')! };
+    const expectedSubdirs = new Map<string, Set<string>>();
+    for (const fileName of expected) {
+      const segments = fileName.split('/');
+      if (segments.length < 2) {
+        continue;
+      }
+      const directory = segments[0]!;
+      const names = expectedSubdirs.get(directory) ?? new Set<string>();
+      names.add(segments.slice(1).join('/'));
+      expectedSubdirs.set(directory, names);
+    }
+    for (const [directory, expectedNames] of expectedSubdirs) {
+      const entries = await fs.readdir(path.join(base, directory), {
+        withFileTypes: true,
+      });
+      if (
+        entries.some(
+          (entry) => entry.isDirectory() || !expectedNames.has(entry.name),
+        )
+      ) {
+        return { ok: false, error: getEvidenceError('PACKAGE_VERIFY_FAILED')! };
+      }
     }
     const files: PackageManifestEntry[] = [];
     for (const fileName of expected) {

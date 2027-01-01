@@ -13,6 +13,7 @@ import {
 } from '../../src/pipeline/subtitle-processor.js';
 import {
   PACKAGE_RULES_VERSION,
+  PACKAGE_SKILL_FILES,
   packageFileList,
 } from '../../src/shared/evidence-contracts.js';
 import type { SubtitleSelection } from '../../src/shared/evidence-contracts.js';
@@ -125,7 +126,15 @@ describe('evidence package', () => {
         packageRevision: 1,
         rulesVersion: PACKAGE_RULES_VERSION,
       });
-      expect(source.rulesVersion).toBe('1.1.0');
+      expect(source.rulesVersion).toBe('1.2.0');
+      for (const relativePath of PACKAGE_SKILL_FILES) {
+        const segments = relativePath.split('/');
+        const packaged = await fs.readFile(path.join(stagingDir, ...segments));
+        const resource = await fs.readFile(
+          path.join('resources', 'processing-rules', ...segments),
+        );
+        expect(packaged.equals(resource), relativePath).toBe(true);
+      }
       const instructions = await fs.readFile(
         path.join(stagingDir, 'instructions.md'),
         'utf8',
@@ -194,6 +203,36 @@ describe('evidence package', () => {
     }
   });
 
+  it('rejects unexpected files inside evidence, references and scripts subdirectories', async () => {
+    const dir = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-pkg-'),
+    );
+    try {
+      const { built, stagingDir } = await generateInto(
+        dir,
+        '1\n00:00:00,000 --> 00:00:03,000\n第一条\n',
+      );
+      expect(built.ok).toBe(true);
+      if (!built.ok) return;
+      expect(await verifyPackage(stagingDir)).toMatchObject({ ok: true });
+      for (const extra of [
+        'evidence/extra.md',
+        'references/extra.md',
+        'scripts/extra.py',
+      ]) {
+        const segments = extra.split('/');
+        await fs.writeFile(path.join(stagingDir, ...segments), 'x');
+        expect(await verifyPackage(stagingDir), extra).toMatchObject({
+          ok: false,
+          error: { code: 'PACKAGE_VERIFY_FAILED' },
+        });
+        await fs.rm(path.join(stagingDir, ...segments));
+      }
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('renders untrusted cue lines as one escaped line per cue', () => {
     const chunk = {
       id: 'CHUNK-001',
@@ -249,7 +288,7 @@ describe('evidence package', () => {
         chunks,
       });
       expect(videoTitleFingerprint).toBe(baseFingerprint);
-      expect(PACKAGE_RULES_VERSION).toBe('1.1.0');
+      expect(PACKAGE_RULES_VERSION).toBe('1.2.0');
 
       const setup = async (
         name: string,
@@ -275,7 +314,7 @@ describe('evidence package', () => {
 
       const withTitle = await setup('package-next-1001', withVideoTitle);
       expect(withTitle.videoTitle).toBe('  父视频标题  ');
-      expect(withTitle.rulesVersion).toBe('1.1.0');
+      expect(withTitle.rulesVersion).toBe('1.2.0');
 
       const legacy = await setup('package-next-1002', baseTask);
       expect('videoTitle' in legacy).toBe(false);

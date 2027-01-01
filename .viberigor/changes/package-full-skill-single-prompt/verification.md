@@ -10,6 +10,7 @@
 |---|---|---|---|
 | 1.1 | `npx vitest run tests/unit/evidence-contracts.test.ts tests/unit/portable-package-config.test.ts` | 2 文件 15 项通过（7+8） | 断言 `1.2.0`、14 个 Skill 路径与逐文件 SHA-256；先写失败测试 3 项失败后实现 |
 | 1.2 | `npx vitest run tests/unit/app-resources.test.ts && npx eslint src/main/app-resources.ts tests/unit/app-resources.test.ts` | 7 项通过，eslint 退出 0 | 覆盖 18 文件清单、嵌套 Skill 文件缺失/为空只报相对路径；`.gitattributes` 固定 14 个 LF 文件不变换换行 |
+| 2.1 | `npx vitest run tests/unit/evidence-package.test.ts tests/unit/evidence-contracts.test.ts tests/unit/app-resources.test.ts` | 3 文件 21 项通过，eslint 建议文件退出 0 | 新包含 14 个 Skill 文件且与 `resources/processing-rules` 逐字节一致、`1.2.0`、`verifyPackage` 拒绝 `evidence/`/`references/`/`scripts/` 多余文件；`stage-worker` 经 `buildPackage` 默认 `resolveDefaultSkillResourcesDir()` 取得资源目录（未改本就含其他未提交改动的 `stage-worker.ts`） |
 
 ## 规格一致性
 
