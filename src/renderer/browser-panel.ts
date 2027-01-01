@@ -74,6 +74,8 @@ const INJECT_FOCUS_HINT =
   '注入前请先在网页输入框中点一下聚焦；注入只填入内容，不会自动发送。';
 const REINJECT_CLEAR_HINT =
   '重新注入会先清空网页输入框当前内容，再填入指令；注入前请先在网页输入框中点一下聚焦，不会自动发送。';
+const UPLOAD_SCOPE_HINT =
+  '请先在网页 AI 手动上传整个 package/ 目录（含 SKILL.md、references/、scripts/ 与证据文件）；应用不会自动上传。';
 
 export function renderBrowserPanel(
   container: HTMLElement,
@@ -243,9 +245,9 @@ export function renderBrowserPanel(
           ? '重新一键注入'
           : '一键注入';
     promptInjectHint.hidden = false;
-    promptInjectHint.textContent = injected
-      ? REINJECT_CLEAR_HINT
-      : INJECT_FOCUS_HINT;
+    promptInjectHint.textContent = `${
+      injected ? REINJECT_CLEAR_HINT : INJECT_FOCUS_HINT
+    } ${UPLOAD_SCOPE_HINT}`;
     if (promptBusy === 'copy') {
       promptHint.textContent = '任务包提示词：正在复制指令…';
     } else if (promptBusy === 'inject') {

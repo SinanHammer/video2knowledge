@@ -62,7 +62,7 @@
 ### 5. 字幕证据包
 - 字幕选择规则：**中文人工 → 中文 AI → 指定语言**
 - 校验字幕响应中的 `cid` / `bvid` 与目标一致、句段非空合法、末条结束时间落在目标时长范围内；否则返回 `SUBTITLE_MISMATCH`，不写入任何字幕文件
-- 通过后解析句段，按 600 秒时间桶生成带 cue ID 与时间锚点的证据分块，及固定 7 文件 `package/`（处理规则、输出模板、自检清单为网页适配的 v0.6.2 完整规范）
+- 通过后解析句段，按 600 秒时间桶生成带 cue ID 与时间锚点的证据分块，及 `package/`（6 个固定文件：网页适配的 v0.6.2 完整规范、输出模板与自检清单等；完整 v0.6 Skill 文件 `SKILL.md`、4 篇 `references/*.md`、9 个 `scripts/*.py`，与 Lite v0.6 zip 逐字节一致；以及 `evidence/CHUNK-*.md`），整个 `package/` 目录可手动上传给支持文件/代码能力的 AI
 - 记录 `packageRevision` / `evidenceSha256`；证据版本变化自动归档旧最终笔记并失效旧完成态
 - 无可用字幕时任务停在 `needs_user`（`SUBTITLE_NO_TRACKS` / `SUBTITLE_NO_AVAILABLE`），保留手工放 `.srt` 指引、素材目录绝对路径（`NO_TRACKS` 不显示语言选择器）与语言选择器（`NO_AVAILABLE`），并提供「FunASR 转写」按钮：用户在源码/开发目录手动运行 `bash scripts/setup_models.sh --with-funasr` 准备独立 `.venv-funasr`（Python 3.10+，含 FunASR 与 SenseVoice-Small 模型）后，点击按钮由 worker 调用 `scripts/asr_caption.py` 本地转写当前 attempt 视频为 `source/attempt-NNN/funasr-zh.srt`，登记为 `current` `subtitle` 产物后自动继续 `subtitle`→`package` 流程；不自动执行转写、不自动安装依赖或下载模型、不上传 Cookie/视频/字幕；转写单飞、可取消、600 秒超时，失败返回 `ASR_ENV_MISSING` / `ASR_FAILED` / `ASR_TIMEOUT` / `ASR_VIDEO_MISSING` 等稳定错误码与不含绝对路径或原始 stderr 的指引，不留下半成品字幕或任务包；打包便携版不包含该本地环境
 - 进阶设置可配置 FunASR 三个可选字符串：`asrPythonPath`（空回退探测项目内 `.venv-funasr\Scripts\python.exe`，POSIX 为 `.venv-funasr/bin/python`）、`asrModel`（空回退 `iic/SenseVoiceSmall`）、`asrLanguage`（空回退 `zh`）；`settings.json` 保持 `schemaVersion: 1`，旧文件缺这三键时加载为空串
@@ -71,8 +71,9 @@
 - 左右分栏布局，支持折叠/隐藏、紧凑头部与全屏模式
 - 预设 DeepSeek、元宝入口，亦可添加任意 HTTPS 自定义站点
 - 按 hostname 隔离站点档案（`persist:v1:<hostname>`），可按单站点清除
-- 提示词栏按分块列出「复制第 N 块」并自动推进，一键复制「处理规则＋输出模板＋自检清单＋视频信息＋当前分块字幕」到剪贴板，由用户在网页 AI 中自行粘贴发送；任务有与分 P 标题不同的非空视频标题时，视频信息中附加 `- 视频标题：` 行，旧任务包提示词不变
-- 另提供「一键注入」：先在网页输入框点一下聚焦，点击后按约 1 秒间隔把各分块写入剪贴板并用主进程编辑命令（聚焦、粘贴）依次填入输入框，不执行页面脚本、不读写 DOM、不自动发送；注入中显示进度并可「停止注入」，全部完成后提供「重新一键注入」（先全选删除清空输入框再从第 1 块重新注入）
+- 提示词栏提供「复制指令」与「一键注入」：注入单条短启动指令，引用已上传的 `SKILL.md`、`references/`、`scripts/`、`source.json`、`evidence.json` 与 `evidence/CHUNK-*.md`，不再按分块重复拼接规则正文；任务有与分 P 标题不同的非空视频标题时，提示词附带父视频标题行
+- 使用前请先在网页 AI 手动上传整个 `package/` 目录（含 `SKILL.md`、`references/`、`scripts/` 与证据文件），应用不会自动上传
+- 「一键注入」：先在网页输入框点一下聚焦，点击后一次性把启动指令写入剪贴板并用主进程编辑命令（聚焦、粘贴）填入输入框，不执行页面脚本、不读写 DOM、不自动发送；再次注入会先清空输入框当前内容再填入，可随时复制指令自行粘贴
 
 ### 7. 结果校验
 - 任务详情提供结果编辑区，可保存草稿至 `result/user-result.md`
@@ -95,8 +96,8 @@
 | 应用形态 | Electron 45 + TypeScript + Vite 桌面应用 |
 | 架构 | 主进程编排任务，worker 执行外部调用与重活 |
 | 下载与解析 | 环境检查用外部 `bili23` 3.0.0 CLI；链接解析与短链展开由应用内 `src/external` 匿名调用 B 站 `view` 接口与 HTTPS 重定向；素材下载由应用内 `src/external` 直接调用 B 站 WBI 接口，本机 `ffmpeg` 合并音视频 |
-| 处理层 | 本地证据包（固定 7 文件 `package/`、网页适配版处理规则、模板与自检清单）＋网页 AI 人工粘贴处理 |
-| 交互层 | 应用内置浏览器面板，可打开 DeepSeek、元宝等预设站点或任意 HTTPS 地址（仅人工登录/操作，不自动抓取 DOM、不自动发送；任务包提示词支持复制或按约 1 秒间隔一键注入已聚焦输入框，仅编辑命令，不执行页面脚本、不读写 DOM） |
+| 处理层 | 本地证据包（6 个固定文件 + 完整 v0.6 Skill 包 `SKILL.md`/`references/`/`scripts/` + 字幕证据分块）＋网页 AI 人工上传处理 |
+| 交互层 | 应用内置浏览器面板，可打开 DeepSeek、元宝等预设站点或任意 HTTPS 地址（仅人工登录/操作，不自动抓取 DOM、不自动上传文件、不自动发送；任务包提示词支持复制单条启动指令或一次一键注入已聚焦输入框，仅编辑命令，不执行页面脚本、不读写 DOM） |
 
 ## 交付形态
 
@@ -106,7 +107,7 @@
 - 解压后运行 `video2knowledge.exe`，无需安装器
 
 ### 应用包内容
-- ✅ 包含：Electron 运行时、可执行文件、`resources/app.asar`（仅构建产物与裁剪后的 `package.json`）、`resources/processing-rules/*.md`、`resources/icon.ico`
+- ✅ 包含：Electron 运行时、可执行文件、`resources/app.asar`（仅构建产物与裁剪后的 `package.json`）、`resources/processing-rules/`（4 个网页规则文件与完整 Skill 的 `SKILL.md`、`references/`、`scripts/`）、`resources/icon.ico`
 - ❌ 不包含：源码、测试、文档、日志、用户数据
 - 应用启动时校验规则资源文件是否齐全
 

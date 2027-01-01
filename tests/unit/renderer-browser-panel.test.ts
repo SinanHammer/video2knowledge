@@ -1054,6 +1054,8 @@ describe('package prompt section', () => {
     expect(hint?.hidden).toBe(false);
     expect(hint?.textContent).toContain('注入前请先在网页输入框中点一下聚焦');
     expect(hint?.textContent).toContain('不会自动发送');
+    expect(hint?.textContent).toContain('手动上传整个 package/ 目录');
+    expect(hint?.textContent).toContain('应用不会自动上传');
     for (const legacy of [
       'package-prompt-chunk',
       'package-prompt-chunks',

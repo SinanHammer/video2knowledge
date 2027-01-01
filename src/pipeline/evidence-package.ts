@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -36,14 +35,25 @@ export interface BuildPackageInput {
   skillResourcesDir?: string;
 }
 
+export const PROCESSING_RULES_DIR_ENV = 'VIDEO2KNOWLEDGE_PROCESSING_RULES_DIR';
+
+/**
+ * Resolves the processing-rules directory used when the caller does not pass
+ * `skillResourcesDir`. The main process passes its `resolveProcessingRulesDir`
+ * result through `PROCESSING_RULES_DIR_ENV`; packaged workers fall back to
+ * `<resourcesPath>/processing-rules` and direct/test calls to the repository
+ * copy. No existsSync probe or silent fallback to another directory happens
+ * when a configured directory is missing its skill files.
+ */
 export function resolveDefaultSkillResourcesDir(): string {
+  const configured = process.env[PROCESSING_RULES_DIR_ENV];
+  if (typeof configured === 'string' && configured.trim() !== '') {
+    return configured;
+  }
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string })
     .resourcesPath;
   if (typeof resourcesPath === 'string' && resourcesPath.length > 0) {
-    const candidate = path.join(resourcesPath, 'processing-rules');
-    if (existsSync(path.join(candidate, 'SKILL.md'))) {
-      return candidate;
-    }
+    return path.join(resourcesPath, 'processing-rules');
   }
   return path.join(process.cwd(), 'resources', 'processing-rules');
 }

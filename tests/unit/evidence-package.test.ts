@@ -2,9 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  PROCESSING_RULES_DIR_ENV,
   buildPackage,
   computeEvidenceFingerprint,
   renderChunkMarkdown,
+  resolveDefaultSkillResourcesDir,
   verifyPackage,
 } from '../../src/pipeline/evidence-package.js';
 import {
@@ -364,6 +366,32 @@ describe('evidence package', () => {
       });
       expect(changedTitle).not.toBe(fingerprint);
     } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('honors the configured rules directory and does not silently fall back when it is incomplete', async () => {
+    const previous = process.env[PROCESSING_RULES_DIR_ENV];
+    const dir = await fs.mkdtemp(
+      path.join(process.env.TEMP ?? '/tmp', 'v2k-rules-env-'),
+    );
+    const configured = path.join(dir, 'missing-rules');
+    try {
+      process.env[PROCESSING_RULES_DIR_ENV] = configured;
+      expect(resolveDefaultSkillResourcesDir()).toBe(configured);
+      const { built } = await generateInto(
+        dir,
+        '1\n00:00:00,000 --> 00:00:03,000\n第一条\n',
+      );
+      expect(built.ok).toBe(false);
+      if (built.ok) return;
+      expect(built.error.code).toBe('PACKAGE_WRITE_FAILED');
+    } finally {
+      if (previous === undefined) {
+        delete process.env[PROCESSING_RULES_DIR_ENV];
+      } else {
+        process.env[PROCESSING_RULES_DIR_ENV] = previous;
+      }
       await fs.rm(dir, { recursive: true, force: true });
     }
   });

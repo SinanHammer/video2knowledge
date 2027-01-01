@@ -45,6 +45,7 @@ import {
   resolveProcessingRulesDir,
   verifyProcessingRulesDir,
 } from './app-resources.js';
+import { PROCESSING_RULES_DIR_ENV } from '../pipeline/evidence-package.js';
 import type { AppSettings } from '../shared/settings-schema.js';
 import { FunAsrCaptionClient } from '../pipeline/funasr-caption-client.js';
 
@@ -170,9 +171,19 @@ async function setupShell(): Promise<ShellSetup> {
 
   // One utilityProcess per stage job: bounded short jobs, fork/postMessage
   // failures reported as WORKER_CRASHED, and hangs reported as WORKER_TIMEOUT.
+  // The worker receives the same rules directory the main process resolved so
+  // task packages read the shipped Skill files without guessing paths.
   const workerPath = path.join(currentDirectory, 'worker.cjs');
+  const workerEnv: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) {
+      workerEnv[key] = value;
+    }
+  }
+  workerEnv[PROCESSING_RULES_DIR_ENV] = rulesDir;
   const runJob = createStageJobRunner({
-    fork: (target, args, options) => utilityProcess.fork(target, args, options),
+    fork: (target, args, options) =>
+      utilityProcess.fork(target, args, { ...options, env: workerEnv }),
     workerPath,
     stageTimeoutMs: settings?.stageTimeoutMs,
   });

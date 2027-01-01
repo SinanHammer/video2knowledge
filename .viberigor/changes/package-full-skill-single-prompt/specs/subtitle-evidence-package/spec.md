@@ -29,8 +29,33 @@ The application SHALL generate exactly `README.md`, `instructions.md`, `source.j
 - **WHEN** `verifyPackage` runs
 - **THEN** it fails with `PACKAGE_VERIFY_FAILED`
 
+### Requirement: Evidence fingerprint and version rollback invalidate stale final notes
+The application SHALL compute `evidenceSha256` as the lowercase-hex SHA-256 of canonical JSON over `{rulesVersion, bvid, episodeNumber, title, uploader, durationSeconds, subtitlePath, subtitleType, language, cues, chunks}` (excluding `generatedAt`) with `rulesVersion` `1.2.0` for newly generated packages, and treat `package` as the sole evidence commit point. On first generation it MUST set `revision` to at least 1 without an `EVIDENCE_VERSION_CHANGED` notice; on an identical fingerprint it MUST verify the existing `package/` and keep `revision`, `generatedAt`, `manual`, `result` and `notes/final.md` unchanged; on a changed fingerprint it MUST first copy `notes/final.md` to `archive/<timestamp>/final.md` and delete the original, mark any `current` `final-note` artifact `superseded`, then increment `revision`, clear `paths.finalNote`, set `result.status='awaiting_result'`, `result.userResultPath=null`, `result.validation=null`, reset `manual` to `needs_user` and `result` to `pending` with `EVIDENCE_VERSION_CHANGED`, and only then commit the new `package/` via directory swap. Result validation MUST reject a package whose `source.json.rulesVersion` differs from `1.2.0` with `PACKAGE_VERIFY_FAILED` and guidance to regenerate the package; regenerating MUST produce a `1.2.0` package through the changed-fingerprint branch and then validate normally.
+
+#### Scenario: Same fingerprint is idempotent
+- **GIVEN** `package` succeeded with `evidenceSha256` `abc` and `revision` 1, and `notes/final.md` exists
+- **WHEN** the package is regenerated with identical inputs and rules
+- **THEN** `revision`, `generatedAt`, `notes/final.md` and `result.status` are unchanged
+
+#### Scenario: Changed fingerprint archives the old final note before swapping
+- **GIVEN** a final note exists at `notes/final.md` and a regenerated package has a different `evidenceSha256`
+- **WHEN** the package stage commits
+- **THEN** the old note is copied to `archive/<timestamp>/final.md` and removed from `notes/final.md` before `package/` is swapped
+- **AND** `paths.finalNote` is null, the old `final-note` artifact is `superseded`, `result.status` is `awaiting_result`, `manual` is `needs_user`, `result` is `pending` with `EVIDENCE_VERSION_CHANGED`, and `package.revision` increments
+
+#### Scenario: Archive failure leaves both old evidence and old note intact
+- **GIVEN** archiving the old `notes/final.md` fails
+- **WHEN** the package stage commits
+- **THEN** the stage becomes `failed` with `PACKAGE_ARCHIVE_FAILED`, `package/` and `notes/final.md` remain unchanged, and `packageRevision` is not incremented
+
+#### Scenario: Old 1.1.0 package is rejected and accepted after regeneration
+- **GIVEN** an existing package with `rulesVersion` `1.1.0` and a matching `evidenceSha256`
+- **WHEN** result validation runs and the user then regenerates the package
+- **THEN** validation returns `PACKAGE_VERIFY_FAILED` with a message telling the user to regenerate the package and writes no result file
+- **AND** regeneration increments `package.revision`, writes `rulesVersion` `1.2.0`, and a completed note validating against the regenerated package succeeds
+
 ### Requirement: Task package and prompt preserve parent video title
-When a task has a non-empty `source.videoTitle`, the application SHALL write that value as the optional `videoTitle` field of `package/source.json`; when absent, it MUST omit the field. The evidence fingerprint input set MUST NOT include `videoTitle` and `rulesVersion` MUST remain `1.2.0`. Package integrity verification SHALL accept a missing `videoTitle` or a string value and reject a non-string value with `PACKAGE_VERIFY_FAILED`. The composed package prompt SHALL be a single short startup instruction that references the uploaded Skill files, `source.json`, `evidence.json` and `evidence/CHUNK-*.md`, includes the task title and appends a parent video title line only when `videoTitle` is non-empty after trimming and differs from the task title; it MUST NOT inline the processing rules, output template or checklist, and its content MUST NOT depend on `chunkIndex` or the number of chunks. Legacy packages without `videoTitle` MUST remain readable, verifiable and prompted with the same startup instruction.
+When a task has a non-empty `source.videoTitle`, the application SHALL write that value as the optional `videoTitle` field of `package/source.json`; when absent, it MUST omit the field. The evidence fingerprint input set MUST NOT include `videoTitle` and `rulesVersion` MUST remain `1.2.0`. Package integrity verification SHALL accept a missing `videoTitle` or a string value and reject a non-string value with `PACKAGE_VERIFY_FAILED`. The composed package prompt SHALL be a single short startup instruction that references the uploaded Skill files, `source.json`, `evidence.json` and `evidence/CHUNK-*.md`, includes the task title and appends a parent video title line only when `videoTitle` is non-empty after trimming and differs from the task title; it MUST NOT inline the processing rules, output template or checklist, and its content MUST NOT depend on `chunkIndex` or the number of chunks. Legacy `1.2.0` packages without `videoTitle` MUST remain readable, verifiable and prompted with the same startup instruction; `1.1.0` packages remain readable and prompted with the startup instruction but fail result validation until regenerated.
 
 #### Scenario: New multi-part package records both titles
 - **GIVEN** a task whose `source.title` is a part title and `source.videoTitle` is the video-level title
@@ -39,7 +64,7 @@ When a task has a non-empty `source.videoTitle`, the application SHALL write tha
 - **AND** `rulesVersion` is `1.2.0` and the computed `evidenceSha256` does not depend on `videoTitle`
 
 #### Scenario: Legacy package without videoTitle remains valid
-- **GIVEN** an existing package whose `source.json` has no `videoTitle`, a valid `evidenceSha256` and `rulesVersion` `1.1.0`
+- **GIVEN** an existing package whose `source.json` has no `videoTitle`, a valid `evidenceSha256` and `rulesVersion` `1.2.0`
 - **WHEN** package integrity verification and prompt composition run
 - **THEN** verification succeeds, the composed prompt is the same single startup instruction with title-only metadata, and an identical-fingerprint regeneration keeps the existing package unchanged
 

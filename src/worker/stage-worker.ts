@@ -18,6 +18,7 @@ import {
 import {
   buildPackage,
   computeEvidenceFingerprint,
+  resolveDefaultSkillResourcesDir,
   verifyPackage,
 } from '../pipeline/evidence-package.js';
 import {
@@ -95,6 +96,7 @@ export interface StageWorkerDeps {
   port: StageWorkerPort;
   client: StageWorkerClient;
   exit?: (code: number) => void;
+  skillResourcesDir?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -734,6 +736,9 @@ export function startStageWorker(deps: StageWorkerDeps): void {
           evidenceSha256,
           packageRevision: revision,
           generatedAt,
+          ...(deps.skillResourcesDir !== undefined
+            ? { skillResourcesDir: deps.skillResourcesDir }
+            : {}),
         });
         if (!built.ok) {
           finished = true;
@@ -906,6 +911,7 @@ if (utilityParentPort) {
         });
   startStageWorker({
     port: utilityParentPort,
+    skillResourcesDir: resolveDefaultSkillResourcesDir(),
     client: {
       probeEnvironment: (settings) =>
         bili23WithSettings(settings).probeEnvironment(),

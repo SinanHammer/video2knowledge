@@ -44,5 +44,5 @@ None
 
 ## Impact
 
-- 直接改动：`src/shared/evidence-contracts.ts`、`src/pipeline/evidence-package.ts`、`src/main/package-prompt.ts`、`src/main/app-resources.ts`、`src/main/ipc.ts`、`src/renderer/browser-panel.ts`、`resources/processing-rules/`、`forge.config.mjs` 及对应单测/集成测试。
-- 牵动：`.viberigor/specs/` 下三份正式规格、任务详情中的包版本展示、便携包体积增加约 90 KB；旧任务包在重新生成前仍可复制旧提示词但结果校验会因版本不一致失败。
+- 直接改动：`src/shared/evidence-contracts.ts`、`src/pipeline/evidence-package.ts`、`src/main/package-prompt.ts`、`src/main/app-resources.ts`、`src/main/index.ts`、`src/worker/stage-worker.ts`、`src/renderer/browser-panel.ts`、`src/renderer/styles.css`、`resources/processing-rules/`、`README.md`、`.gitattributes` 及对应单测/集成测试；`forge.config.mjs` 的 `extraResource` 与 `src/main/ipc.ts` 通道保持不变。
+- 牵动：`.viberigor/specs/` 下三份正式规格、任务详情中的包版本展示、便携包体积增加约 100 KB；旧任务包在重新生成前仍可读取并返回单条启动指令，但结果校验会因版本不一致失败。
