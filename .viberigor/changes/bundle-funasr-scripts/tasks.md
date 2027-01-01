@@ -14,7 +14,7 @@
   - Steps: write failing config test expecting `extraResource` to include `'scripts/asr_caption.py'` and `'scripts/setup_models.sh'` after the existing entries; add them to `forge.config.mjs` without changing the whitelist or `asar` setting.
   - Verify: `npx vitest run tests/unit/portable-package-config.test.ts`
 
-- [ ] 1.3 Assert packaged scripts and absence of environment/models in portable integration test
+- [x] 1.3 Assert packaged scripts and absence of environment/models in portable integration test
   - Depends on: 1.2
   - Files: `tests/integration/portable-package.test.ts`
   - Steps: extend `requiredFiles` with `resources/asr_caption.py` and `resources/setup_models.sh`; assert no zip entry matches `.venv-funasr`, model cache/weights or a top-level `scripts/` directory; after extraction assert both resource scripts exist and match the repository source bytes, while `resources/` remains script-only (no `.venv-funasr`). Run the gated packaging integration test after build.

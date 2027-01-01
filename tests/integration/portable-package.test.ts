@@ -105,6 +105,8 @@ describe.skipIf(!packagingEnabled)(
         'video2knowledge.exe',
         'resources/app.asar',
         'resources/icon.ico',
+        'resources/asr_caption.py',
+        'resources/setup_models.sh',
         'resources/processing-rules/README.md',
         'resources/processing-rules/instructions.md',
         'resources/processing-rules/output-template.md',
@@ -136,6 +138,13 @@ describe.skipIf(!packagingEnabled)(
         if (!allowedSkillScript.test(entry)) {
           expect(entry, entry).not.toMatch(forbiddenPattern);
         }
+        expect(entry, entry).not.toMatch(/(^|\/)\.venv-funasr(\/|$)/);
+        expect(entry, entry).not.toMatch(
+          /(^|\/)(?:iic|SenseVoiceSmall|fsmn-vad|modelscope)(\/|$)/i,
+        );
+        expect(entry, entry).not.toMatch(
+          /\.(?:pt|pth|onnx|safetensors|ckpt)$/i,
+        );
       }
 
       // Only the extraResource entries live under resources/.
@@ -216,6 +225,19 @@ describe.skipIf(!packagingEnabled)(
           expect(
             readFileSync(join(target, 'resources', 'icon.ico')).subarray(0, 4),
           ).toEqual(Buffer.from([0, 0, 1, 0]));
+          for (const fileName of ['asr_caption.py', 'setup_models.sh']) {
+            expect(
+              readFileSync(join(target, 'resources', fileName)).equals(
+                readFileSync(join(projectRoot, 'scripts', fileName)),
+              ),
+              fileName,
+            ).toBe(true);
+          }
+          expect(existsSync(join(target, '.venv-funasr'))).toBe(false);
+          expect(existsSync(join(target, 'resources', '.venv-funasr'))).toBe(
+            false,
+          );
+          expect(existsSync(join(target, 'scripts'))).toBe(false);
 
           // The Windows version resource stores the product display name as
           // UTF-16 code units; verify the executable metadata carries it.
