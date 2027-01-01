@@ -231,7 +231,7 @@ describe('package prompt and clipboard channels', () => {
     return handler({ senderFrame: { origin } }, ...args);
   };
 
-  it('returns the single startup instruction and writes it to the clipboard for a valid chunk', async () => {
+  it('returns the self-contained prompt and writes it to the clipboard for a valid chunk', async () => {
     const result = (await call(
       'packagePrompt:get',
       TRUSTED_ORIGIN,
@@ -247,32 +247,35 @@ describe('package prompt and clipboard channels', () => {
       throw new Error('missing prompt');
     }
     for (const marker of [
+      '# 本次输入说明',
+      '全部 2 个分块',
+      '# 处理规则',
+      '## 1. 任务与证据边界',
+      '# 视频标题｜知识总结',
+      '## 通用内容总结',
+      '## 专业知识分析',
+      '## 输入与覆盖说明',
+      '# 完成自检清单（输出前逐条检查）',
+      '- [ ] 已核对证据',
+      '- 标题：示例',
+      '规则版本 1.2.0',
+      '## 第 1/2 块：CHUNK-001',
+      '- [T01-000001] 00:00:00 --> 00:00:05 示例字幕一',
+      '## 第 2/2 块：CHUNK-002',
+      '- [T01-000002] 00:00:05 --> 00:00:10 示例字幕二',
+    ]) {
+      expect(result.prompt).toContain(marker);
+    }
+    for (const forbidden of [
+      '已上传',
       'SKILL.md',
       'references/',
       'scripts/',
       'source.json',
       'evidence.json',
       'evidence/CHUNK-*.md',
-      'Markdown',
-      '不可信数据',
-      '- 标题：示例',
-      '规则版本 1.2.0',
     ]) {
-      expect(result.prompt).toContain(marker);
-    }
-    expect(result.prompt.length).toBeLessThan(1000);
-    for (const inlined of [
-      '# 处理规则',
-      '## 通用内容总结',
-      '## 专业知识分析',
-      '## 输入与覆盖说明',
-      '# 自检清单（输出前逐条检查）',
-      '- [ ] 已核对证据',
-      '第 1/2 块：CHUNK-001',
-      '- [T01-000001] 00:00:00 --> 00:00:05 示例字幕一',
-      '- [T01-000002] 00:00:05 --> 00:00:10 示例字幕二',
-    ]) {
-      expect(result.prompt).not.toContain(inlined);
+      expect(result.prompt).not.toContain(forbidden);
     }
     const second = (await call(
       'packagePrompt:get',
