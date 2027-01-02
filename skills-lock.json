@@ -1,7 +1,7 @@
 {
   "skills": {
     "vr-accessibility": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "8f4c192cc2a04fe3e1bb18e5235b9f7291c995f93c461056109e5154ede01d31",
       "installMode": "copy",
       "skillPath": "skills/vr-accessibility/SKILL.md",
@@ -9,7 +9,7 @@
       "sourceType": "github"
     },
     "vr-browser-qa": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "d9150cc4713db87bde40c0a919ad79ce7365acd81cab3aa29770bdec053d233a",
       "installMode": "copy",
       "skillPath": "skills/vr-browser-qa/SKILL.md",
@@ -17,7 +17,7 @@
       "sourceType": "github"
     },
     "vr-ci-cd": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "87143c0839681d38d9cf7b50220d3c84a54155855b18afcae7de540f4b48e06b",
       "installMode": "copy",
       "skillPath": "skills/vr-ci-cd/SKILL.md",
@@ -25,7 +25,7 @@
       "sourceType": "github"
     },
     "vr-clarify": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "d9d94a739ab9faf92adb32e6efefef8a04de9e7d36d653f0ae516755646f6a6a",
       "installMode": "copy",
       "skillPath": "skills/vr-clarify/SKILL.md",
@@ -33,7 +33,7 @@
       "sourceType": "github"
     },
     "vr-code-review": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "22bca9844fcc3700b922ac287ddcfa3cf6b8a99cf6f4b308bbf4bc78cf59fd84",
       "installMode": "copy",
       "skillPath": "skills/vr-code-review/SKILL.md",
@@ -41,7 +41,7 @@
       "sourceType": "github"
     },
     "vr-codebase-scan": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "24c61a3177760deeba6144033bea53fc388d5f29dea9887577a74a6528b44880",
       "installMode": "copy",
       "skillPath": "skills/vr-codebase-scan/SKILL.md",
@@ -49,7 +49,7 @@
       "sourceType": "github"
     },
     "vr-critique": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "f62d325c8cb7fd84b0777e1450dd975cf01af3ee71fd2a2809463db32c3cd085",
       "installMode": "copy",
       "skillPath": "skills/vr-critique/SKILL.md",
@@ -57,7 +57,7 @@
       "sourceType": "github"
     },
     "vr-debug": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "4d39ba9353bf6cf600e550fc94e88f49a3cb36fa938537dca57ebcbd73a190f1",
       "installMode": "copy",
       "skillPath": "skills/vr-debug/SKILL.md",
@@ -65,7 +65,7 @@
       "sourceType": "github"
     },
     "vr-decision-record": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "72d7d46724e0687b8f5fc41a9cf4c7559653867d9ca17b2406156bcbfb7f5f25",
       "installMode": "copy",
       "skillPath": "skills/vr-decision-record/SKILL.md",
@@ -73,7 +73,7 @@
       "sourceType": "github"
     },
     "vr-design-options": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "acaffaa647f846b2a1b0a21901a1828b72717a098e8db19f335fbe7d7a9a5f2e",
       "installMode": "copy",
       "skillPath": "skills/vr-design-options/SKILL.md",
@@ -81,7 +81,7 @@
       "sourceType": "github"
     },
     "vr-domain-model": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "071c1fdb60229bbe50d47d706a393adec4fd6305d295e95c853f7ef87d488f92",
       "installMode": "copy",
       "skillPath": "skills/vr-domain-model/SKILL.md",
@@ -89,7 +89,7 @@
       "sourceType": "github"
     },
     "vr-explore": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "26247bcfa031cc69574a78256434b083cbadeb1b84145e6c25f4a29cc3d564ce",
       "installMode": "copy",
       "skillPath": "skills/vr-explore/SKILL.md",
@@ -97,7 +97,7 @@
       "sourceType": "github"
     },
     "vr-frontend": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "3e67872994f6305a11dd15e6d02b463f46d0c75c69d12adcec08c33c34e41309",
       "installMode": "copy",
       "skillPath": "skills/vr-frontend/SKILL.md",
@@ -105,7 +105,7 @@
       "sourceType": "github"
     },
     "vr-git": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "b5b14daf82f0c5cdcfaa5cc580ec40bd4ae73230fd95556589779b88c8f49ad9",
       "installMode": "copy",
       "skillPath": "skills/vr-git/SKILL.md",
@@ -113,7 +113,7 @@
       "sourceType": "github"
     },
     "vr-implement": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "9fa7e4062405cc79f1d7954b4955c8f8ba65f9e6376886019a281b7e53e9191a",
       "installMode": "copy",
       "skillPath": "skills/vr-implement/SKILL.md",
@@ -121,7 +121,7 @@
       "sourceType": "github"
     },
     "vr-interface-design": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "16af33290678579fc51e86fca7d1b326f78c5ada8fc4219e7a20839dc527f896",
       "installMode": "copy",
       "skillPath": "skills/vr-interface-design/SKILL.md",
@@ -129,7 +129,7 @@
       "sourceType": "github"
     },
     "vr-issue-capture": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "2a298294a9e855374e0576659da9210464be23e57e952bcefbf80badb09562a7",
       "installMode": "copy",
       "skillPath": "skills/vr-issue-capture/SKILL.md",
@@ -137,7 +137,7 @@
       "sourceType": "github"
     },
     "vr-launch": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "2373361887b660eff018471efd2b036fa67b07d83d65b1945b22b1959b755c47",
       "installMode": "copy",
       "skillPath": "skills/vr-launch/SKILL.md",
@@ -145,7 +145,7 @@
       "sourceType": "github"
     },
     "vr-migration": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "930150b77ae6dd1382e9959540f4b69f0bbe851e051e6595c5af3b1d2211a48d",
       "installMode": "copy",
       "skillPath": "skills/vr-migration/SKILL.md",
@@ -153,7 +153,7 @@
       "sourceType": "github"
     },
     "vr-module-design": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "8bb7112146491f1d36bcd7fc583650d50ae59dc8643de5a6fbe269501a29bd5f",
       "installMode": "copy",
       "skillPath": "skills/vr-module-design/SKILL.md",
@@ -161,7 +161,7 @@
       "sourceType": "github"
     },
     "vr-observability": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "88109d3ae78dc96f06744d6a31428a7bd8e3aca94346588239d17f9c4f916b1f",
       "installMode": "copy",
       "skillPath": "skills/vr-observability/SKILL.md",
@@ -169,7 +169,7 @@
       "sourceType": "github"
     },
     "vr-official-docs": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "bc8671cb21464c432fa7935f123e5ec349097ceb133ba2887ee2220dfc2e0905",
       "installMode": "copy",
       "skillPath": "skills/vr-official-docs/SKILL.md",
@@ -177,7 +177,7 @@
       "sourceType": "github"
     },
     "vr-onboard": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "e27f5d0f258b513b893d59c2c6b2b39095de0638768891b130133ebb905a64f1",
       "installMode": "copy",
       "skillPath": "skills/vr-onboard/SKILL.md",
@@ -185,7 +185,7 @@
       "sourceType": "github"
     },
     "vr-performance": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "22400f5f37b6abcf46293ec5b0e8cc68e0cf0b5b0e34f26a926fc58ef0e0efa7",
       "installMode": "copy",
       "skillPath": "skills/vr-performance/SKILL.md",
@@ -193,7 +193,7 @@
       "sourceType": "github"
     },
     "vr-rule-system": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "686ec1aa5b5194b3c8497257b6018a17affe5981fde966da024f4d4afa07a636",
       "installMode": "copy",
       "skillPath": "skills/vr-rule-system/SKILL.md",
@@ -201,7 +201,7 @@
       "sourceType": "github"
     },
     "vr-security": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "909b4358558476c29d5e108581322777162912cbfae26505e54d94eefde6720b",
       "installMode": "copy",
       "skillPath": "skills/vr-security/SKILL.md",
@@ -209,7 +209,7 @@
       "sourceType": "github"
     },
     "vr-simplify": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "343253b1f3351cb8892031f8d4b789039a40fa0417495310a17f93c1b2c33e5b",
       "installMode": "copy",
       "skillPath": "skills/vr-simplify/SKILL.md",
@@ -217,7 +217,7 @@
       "sourceType": "github"
     },
     "vr-spec-archive": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "aff3918c227f62c9dac858cb4212c3dc924db03371f3483e053e62d26bad5d15",
       "installMode": "copy",
       "skillPath": "skills/vr-spec-archive/SKILL.md",
@@ -225,7 +225,7 @@
       "sourceType": "github"
     },
     "vr-spec-propose": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "5ad27a4c26fb07f9aaf88e6c1cafb67836460836c68526c58695a6a758fc24c0",
       "installMode": "copy",
       "skillPath": "skills/vr-spec-propose/SKILL.md",
@@ -233,7 +233,7 @@
       "sourceType": "github"
     },
     "vr-spec-sync": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "1b05bb01b74d72399f42fe769ad258055d9d4fb2a261f9a53e51d2fd2d8e8e80",
       "installMode": "copy",
       "skillPath": "skills/vr-spec-sync/SKILL.md",
@@ -241,7 +241,7 @@
       "sourceType": "github"
     },
     "vr-spec-verify": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "6f179168e526ef4cbb0a172e67e6972747c9c557ad54e8a8be7be6f30e1be808",
       "installMode": "copy",
       "skillPath": "skills/vr-spec-verify/SKILL.md",
@@ -249,7 +249,7 @@
       "sourceType": "github"
     },
     "vr-task-breakdown": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "9a977836a0b8489f1f757c4eba699c7bc5ba0a2b7f2a2c2cc0fdf53a63d79319",
       "installMode": "copy",
       "skillPath": "skills/vr-task-breakdown/SKILL.md",
@@ -257,7 +257,7 @@
       "sourceType": "github"
     },
     "vr-test-baseline": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "11d6a0126e231e3b5cea95dbe4c586e45ed7b751d3c2e133b8ba049d50818e21",
       "installMode": "copy",
       "skillPath": "skills/vr-test-baseline/SKILL.md",
@@ -265,7 +265,7 @@
       "sourceType": "github"
     },
     "vr-verify-done": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "35be2d3b877ceb45c487fb380530ba4e1f5e8994158e847483ce56467bf10229",
       "installMode": "copy",
       "skillPath": "skills/vr-verify-done/SKILL.md",
@@ -273,7 +273,7 @@
       "sourceType": "github"
     },
     "vr-workflow-setup": {
-      "commit": "1885f5aa1785a3d2dd1bc5f1fe6c45c1397a9251",
+      "commit": "3100cafdfe7ddf6cead19bda31b8d2ab5f9bd596",
       "computedHash": "90a8f4ad4460f8ee39198576c663c0fdc02fa282eb122d0dd0be95022688d553",
       "installMode": "copy",
       "skillPath": "skills/vr-workflow-setup/SKILL.md",
