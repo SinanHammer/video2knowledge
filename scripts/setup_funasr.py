@@ -79,9 +79,12 @@ def python_is_usable(cmd: list[str]) -> bool:
 
 
 def find_python(override: Optional[str]) -> Optional[list[str]]:
-    candidates: list[list[str]] = []
     if override:
-        candidates.append([override])
+        # An explicit --python is authoritative: if it is not a usable
+        # Python 3.10+, fail fast (exit 3) instead of silently substituting
+        # another interpreter from the system.
+        return [override] if python_is_usable([override]) else None
+    candidates: list[list[str]] = []
     if sys.version_info >= MIN_PYTHON:
         candidates.append([sys.executable])
     for name in ("python3.13", "python3.12", "python3.11", "python3.10",

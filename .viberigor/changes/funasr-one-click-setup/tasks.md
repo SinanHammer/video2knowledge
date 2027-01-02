@@ -2,11 +2,11 @@
 
 ## 1. 安装脚本 setup_funasr.py
 
-- [ ] 1.1 编写纯标准库安装脚本 `scripts/setup_funasr.py`
+- [x] 1.1 编写纯标准库安装脚本 `scripts/setup_funasr.py`
   - Files: `scripts/setup_funasr.py`
   - Steps: 探测系统 Python（`python3`/`python`/`py`，版本 ≥3.10，缺失时以固定退出码 3 + 固定文案结束）；在仓库/便携根目录创建 `.venv-funasr`（venv 已存在且可 `import funasr` 时跳过安装，损坏则删除重建）；`pip install funasr>=1.4.29,<2`；用 venv 的 python 预热 `iic/SenseVoiceSmall` 与 `fsmn-vad` 模型缓存（已存在则跳过）；每步向 stdout 打一行进度；参数对齐 `setup_models.sh`（`--venv-dir`、`--python`、`--model` 可覆盖，默认与转写一致）
   - Verify: `python scripts/setup_funasr.py --help` 正常；在缺 Python 3.10+ 的 PATH 下运行退出码 3 且输出固定文案（可用临时 PATH 沙箱模拟）；重跑一次对已就绪 venv 秒级跳过安装步骤
-- [ ] 1.2 脚本幂等与断点自愈测试
+- [x] 1.2 脚本幂等与断点自愈测试
   - Files: `tests/integration/setup-funasr-script.test.ts`
   - Steps: 写集成测试：venv 缺失→创建；venv 存在但 `import funasr` 失败→删除重建；模型缓存存在→跳过下载；逐行 stdout 进度断言；取消（SIGTERM/kill）后重跑可从断点继续
   - Verify: `npx vitest run tests/integration/setup-funasr-script.test.ts` 全绿；失败用例在实现前先红
