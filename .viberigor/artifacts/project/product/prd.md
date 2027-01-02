@@ -26,7 +26,7 @@ B 站长视频的信息密度不均，用户通常只能靠拖进度条人工筛
 - 多 P 视频的任务详情「视频信息」卡展示该视频自身的分 P 列表：标记当前分 P 与已有任务分 P，可直接打开已有分 P 任务、创建单个缺失分 P，或勾选多个缺失分 P 批量创建独立任务并自动进入现有单通道处理队列；逐项显示创建/复用/失败结果，部分失败可只重试失败项；分 P 数据复用匿名 `view` 接口并缓存到任务记录，失败可重试且不阻塞七阶段流程。
 - 属于 B 站合集（`ugc_season`）的视频在任务详情「视频信息」卡分 P 区域之后展示整个合集：保留所有分区标题与接口顺序，列出全部集数（每集只按该集 `page.page` 列一条，缺省 P1，不展开该集自身其他分 P），标记当前集、已有任务集与可创建集；可打开已有合集任务、创建单个缺失集，或勾选多个缺失集批量创建独立任务并自动进入现有单通道队列；逐项显示创建/复用/失败结果，部分失败可只重试失败项；合集数据复用同一匿名 `view` 接口并缓存到任务记录，无合集或仅 1 集时隐藏区域，获取失败可重试且不阻塞七阶段流程。
 - 检查外部 `bili23` CLI 环境；`link` 阶段与 `b23.tv` 短链由应用内匿名调用 B 站 `view` 接口和 HTTPS 重定向解析，通过应用内媒体模块直接调用 B 站接口下载视频、字幕和元数据，保存到同一任务目录。
-- 按“中文人工字幕优先，其次中文 AI 字幕；允许用户显式指定语言”的规则选择字幕；没有可用字幕时任务停在 `needs_user`，用户可手工放入 `.srt` 后重试，或主动点击「FunASR 转写」调用本机可选的本地 FunASR 环境生成中文 `.srt` 后继续流程；应用不自动执行 ASR 转写，也不自动安装依赖或下载模型。
+- 按“中文人工字幕优先，其次中文 AI 字幕；允许用户显式指定语言”的规则选择字幕；没有可用字幕时任务停在 `needs_user`，用户可手工放入 `.srt` 后重试，或主动点击「FunASR 转写」调用本机可选的本地 FunASR 环境生成中文 `.srt` 后继续流程；应用不自动执行 ASR 转写，也不自动安装依赖或下载模型（`ASR_ENV_MISSING` 时用户显式点击「一键安装环境」是唯一例外）。
 - 基于字幕、元数据和分 P信息生成可直接供网页 AI 使用的任务包，包括处理规则、带时间戳的分块证据、输出模板和校验说明。
 - 使用 Electron 内置浏览器持久化站点登录态，支持用户人工登录和操作 DeepSeek、元宝等网页，不自动识别或抓取页面生成结果。
 - 用户把网页 AI 产出的笔记粘贴到应用结果面板，应用保存本地 Markdown 并执行最小完成校验。
@@ -37,7 +37,7 @@ B 站长视频的信息密度不均，用户通常只能靠拖进度条人工筛
 
 **不做什么**
 
-- 不做自动执行的 ASR 转写，也不做云 ASR；本地 FunASR 仅为用户主动触发的可选后端，不自动安装依赖或下载模型，打包便携版随包提供安装与转写脚本但不包含 Python/FunASR 环境与模型权重，手工放 `.srt` 仍为首选路径。
+- 不做自动执行的 ASR 转写，也不做云 ASR；本地 FunASR 仅为用户主动触发的可选后端，不自动安装依赖或下载模型（`ASR_ENV_MISSING` 时用户显式点击「一键安装环境」由随包 `setup_funasr.py` 创建 `.venv-funasr` 并预热模型是唯一例外；缺系统 Python 3.10+ 只提示下载链接，不代装），打包便携版随包提供安装与转写脚本但不包含 Python/FunASR 环境与模型权重，手工放 `.srt` 仍为首选路径。
 - 不自动抽取关键帧，也不处理画面内容。
 - 不自动操作 DeepSeek、元宝的 DOM，不自动上传任务包、发送问题或等待生成结束。
 - 不在新建任务表单展开或选择合集、不自动选择多分 P、不在新建任务表单提供多选或批量创建、不做并行批量队列或跨任务批量重试/取消/删除、不按 UP 主追更（任务详情内对缺失分 P 或缺失合集条目的批量创建并进入现有单通道队列除外；不展开合集内某集自身的其他分 P）。
@@ -67,7 +67,7 @@ B 站长视频的信息密度不均，用户通常只能靠拖进度条人工筛
 | R14 | 视频元数据与详情信息卡 | 任务创建/列表后匿名抓取并缓存 B 站公开视频信息（主/子分区、标签、UP 主、发布时间、时长、播放/点赞/弹幕、简介）、目标视频自身分 P 列表（`metadata.pages`）及所属合集（`metadata.collection`，无合集写 `null`），失败不阻塞阶段流程且不自动重试；详情顶部显示完整有效名称与信息卡（多 P 视频含分 P 列表与加载/失败/重试状态，合集视频含合集区域：展示整个合集所有分区与全部集数并保留分区标题，标记当前集、按精确 `canonicalUrl` 匹配的已有任务集与可创建集，可打开已有合集任务、创建单个缺失集，或勾选多个缺失集批量创建独立任务并自动进入现有单通道队列，逐项显示创建/复用/失败结果且部分失败只重试失败项；合集内某集自身多 P 时每集只列一条、不展开其他分 P；无合集或仅 1 集隐藏合集区域；合集未知时显示加载或失败与重试，`metadata.status:'failed'` 的旧任务直接失败不自动请求），缺失字段显示占位，失败显示固定重试提示并保留缓存，支持手动「刷新信息」，同任务在途刷新合并复用结果。 | P1 | task-management-metadata；task-detail-part-batch；task-detail-collection-batch（[bilibili-video-metadata](../../../specs/bilibili-video-metadata/spec.md)、[local-task-workspace](../../../specs/local-task-workspace/spec.md)） |
 | R15 | 任务列表搜索、筛选与平铺展示 | 列表支持本地搜索（标题/自定义名/BV/UP 主/标签/分区名，不区分大小写，不调用 IPC/网络）与主/子分区、五态状态筛选按 AND 组合及清空恢复；筛选结果按 `createdAt` 倒序平铺显示，无分组或折叠。 | P1 | task-management-metadata、task-list-flat-grouping |
 | R16 | 设置面板与按产物类型自动删除 | 顶栏「设置」面板提供常驻三分页（常规/进阶/界面）配置：常规页顶部显示任务根目录（只读路径 +「选择」按钮，修改不改已有任务）及视频质量、默认字幕语言、「处理完成后自动删除」复选框组（视频/字幕/任务包/最终笔记 4 个复选框纵向排列，默认全关，映射 4 个独立布尔设置，勾选状态变更即持久化）；进阶/界面页包含代理、ffmpeg 路径、bili23 命令、阶段超时、UA、FunASR Python 路径/模型/转写语言与界面状态开关；支持「重置本页为默认」与二次确认的「全部重置为默认」；校验通过（`results:validateAndComplete` 成功）时按勾选自动删除对应产物（视频/当前字幕/任务包/最终笔记，用户草稿不删），删除失败不阻塞完成，全部设置即时原子持久化并跨重启保持。 | P1 | settings-panel-enhancement（[application-settings](../../../specs/application-settings/spec.md)、[settings-management](../../../specs/settings-management/spec.md)）；settings-enhancement；task-cleanup-auto-delete-video；settings-auto-delete-checkboxes；funasr-asr-backend |
-| R17 | 可选本地 FunASR 转写 | 无可用字幕导致 `subtitle` 为 `needs_user`（`SUBTITLE_NO_TRACKS`/`SUBTITLE_NO_AVAILABLE`）时，在保留手工放 `.srt`、素材目录绝对路径与语言选择器的前提下提供「FunASR 转写」按钮；仅用户主动点击后调用本机独立 `.venv-funasr`（空设置回退探测；源码为项目根、便携版为解压目录根）与 `asr_caption.py`（源码 `scripts/asr_caption.py`，便携版 `resources/asr_caption.py`，随包提供 `resources/setup_models.sh`）对当前 attempt 视频转写，生成 `source/attempt-NNN/funasr-zh.srt` 并登记为 `current` `subtitle` 产物后继续 `subtitle`→`package` 自动链；转写单飞、可取消、有界超时（600 秒），失败返回 `ASR_ENV_MISSING`/`ASR_FAILED`/`ASR_TIMEOUT`/`ASR_VIDEO_MISSING` 等稳定错误码与不含绝对路径/原始 stderr 的固定指引且不留下半成品字幕或任务包；不自动安装依赖/下载模型、不上传 Cookie/视频/字幕，打包便携版随包提供 `resources/setup_models.sh` 与 `resources/asr_caption.py`，不包含 `.venv-funasr` 与模型权重，需在便携目录手动准备环境或设置 `asrPythonPath`。 | P1 | funasr-asr-backend；bundle-funasr-scripts（[funasr-transcription](../../../specs/funasr-transcription/spec.md)） |
+| R17 | 可选本地 FunASR 转写 | 无可用字幕导致 `subtitle` 为 `needs_user`（`SUBTITLE_NO_TRACKS`/`SUBTITLE_NO_AVAILABLE`）时，在保留手工放 `.srt`、素材目录绝对路径与语言选择器的前提下提供「FunASR 转写」按钮；仅用户主动点击后调用本机独立 `.venv-funasr`（空设置回退探测；源码为项目根、便携版为解压目录根）与 `asr_caption.py`（源码 `scripts/asr_caption.py`，便携版 `resources/asr_caption.py`，随包提供 `resources/setup_models.sh` 与 `resources/setup_funasr.py`）对当前 attempt 视频转写，生成 `source/attempt-NNN/funasr-zh.srt` 并登记为 `current` `subtitle` 产物后继续 `subtitle`→`package` 自动链；转写单飞、可取消、有界超时（600 秒），失败返回 `ASR_ENV_MISSING`/`ASR_FAILED`/`ASR_TIMEOUT`/`ASR_VIDEO_MISSING` 等稳定错误码与不含绝对路径/原始 stderr 的固定指引且不留下半成品字幕或任务包；`ASR_ENV_MISSING` 时另提供「一键安装环境」按钮，由 worker 运行随包 `setup_funasr.py`（纯标准库、幂等）创建 `.venv-funasr`、安装 `funasr>=1.4.29,<2` 并预热 `iic/SenseVoiceSmall` 与 `fsmn-vad` 模型缓存，逐行日志经 `funasr.setup.log` 推送、并发启动返回 `STAGE_BUSY`、可经 `funasr.setup.cancel` 取消（`DOWNLOAD_CANCELLED`），成功后自动重探测点亮转写但不自动转写，失败保留 `setup_models.sh` 手动指引且可重试，缺系统 Python 3.10+ 时显示固定「需先安装 Python 3.10+」与官方下载链接且不代装；不自动安装依赖/下载模型（用户显式一键安装为例外）、不上传 Cookie/视频/字幕，打包便携版不包含 `.venv-funasr` 与模型权重，需在便携目录手动准备环境或设置 `asrPythonPath`。 | P1 | funasr-asr-backend；bundle-funasr-scripts；funasr-one-click-setup（[funasr-transcription](../../../specs/funasr-transcription/spec.md)） |
 
 ## 关键界面与流程
 
@@ -81,7 +81,7 @@ B 站长视频的信息密度不均，用户通常只能靠拖进度条人工筛
 - 详情合集列表：属于多集合集的视频信息卡内按接口顺序展示所有分区标题与全部集数（每集只按该集 `page.page` 列一条，缺省 P1），当前集显示「当前」、已有任务集显示「已有任务」与「打开任务」、其余显示复选框与「创建任务」；缺少合集数据时打开详情自动补取一次（元数据已为失败态则直接显示失败与「重试」、不自动请求），加载显示「正在获取合集信息…」，失败显示固定提示与「重试」且不自动重试；批量提交中显示「提交中…」并禁用合集控件，逐项结果区分已创建/已复用已有任务/创建失败，部分失败只重试失败项；切换任务清空选择与结果，迟到响应只对账全局任务列表不覆盖当前任务；无合集或仅 1 集隐藏合集区域。
 - 加载态：显示当前阶段，不把等待误报为失败。
 - 环境异常：显示 `bili23` 缺失、登录失效或不可访问原因。
-- 字幕缺失：任务停在“需人工处理”，明确无可用字幕；`SUBTITLE_NO_TRACKS` 显示素材目录绝对路径且不显示语言选择器，`SUBTITLE_NO_AVAILABLE` 保留语言选择器与手工放 `.srt` 指引，两者均渲染一次固定重试指引并提供「FunASR 转写」按钮；转写进行中可取消，失败后保留 `needs_user` 并显示稳定错误码与不含路径的指引，仍可手工放 `.srt` 或再次转写。
+- 字幕缺失：任务停在“需人工处理”，明确无可用字幕；`SUBTITLE_NO_TRACKS` 显示素材目录绝对路径且不显示语言选择器，`SUBTITLE_NO_AVAILABLE` 保留语言选择器与手工放 `.srt` 指引，两者均渲染一次固定重试指引并提供「FunASR 转写」按钮；转写进行中可取消，失败后保留 `needs_user` 并显示稳定错误码与不含路径的指引，仍可手工放 `.srt` 或再次转写；`ASR_ENV_MISSING` 时额外显示「一键安装环境」按钮与逐行日志面板（运行中禁用「FunASR 转写」），成功后重探测并恢复转写、不自动转写，缺系统 Python 3.10+ 显示「需先安装 Python 3.10+」与官方下载链接，失败保留 `setup_models.sh` 手动指引并可重试。
 - 任务包就绪：显示任务目录和可复制的产物路径。
 - 浏览器等待人工操作：任务保持“进行中”，不设置猜测性的自动完成超时。
 - 结果校验失败：保留用户草稿和错误明细，允许修正后重新校验。
@@ -107,7 +107,7 @@ B 站长视频的信息密度不均，用户通常只能靠拖进度条人工筛
 - 任务列表视频元数据、详情分 P 列表与详情合集列表由应用内 `src/external` 匿名只读调用 B 站公开接口 `x/web-interface/view` 与 `x/tag/archive/tags`（不读取、不发送 Cookie）；`view` 响应的目标视频 `pages[]` 经硬校验后缓存为 `metadata.pages`，同一响应中的可选 `ugc_season` 解析为 `metadata.collection`（缺失或 `null` 归一为 `null`，损坏分区/条目跳过或整体降级为 `null`，不使元数据抓取失败；每集按 `page.page` 取分 P，缺失或 `null` 缺省 1，存在但非法则跳过该条），其余元数据字段保持宽容降级；分区名依赖内置 `tid_v2` 映射，B 站接口字段或分区调整可能影响展示但不应阻塞七阶段流程。
 - 依赖 Electron 提供桌面壳和内置浏览器；站点可访问性与网页登录流程受外部产品影响。
 - 任务包规则以现有 `video2knowledge-lite v0.6` Skill 为素材来源，但最终运行方式是由应用生成网页 AI 可使用的文本任务包，不要求网页 AI 解压或执行 zip。
-- 首版不依赖 Whisper 或云 ASR；可选本地 FunASR 转写由用户手动运行 `bash scripts/setup_models.sh --with-funasr`（源码/开发目录）或 `bash resources/setup_models.sh --with-funasr`（便携目录）准备独立 `.venv-funasr` 环境（Python 3.10+、FunASR 与 SenseVoice-Small 模型）后，在任务详情主动点击「FunASR 转写」触发，由 worker 调用 `scripts/asr_caption.py`（便携版 `resources/asr_caption.py`）本地执行，应用不自动安装依赖或下载模型、不上传 Cookie/视频/字幕，打包便携版随包提供脚本但不包含 `.venv-funasr` 与模型权重；DASH 音视频合并使用本机 `ffmpeg`，缺失时提示 `FFMPEG_MISSING` 并指导安装；后续加入自动 ASR、关键帧或自动 adapter 时另行变更。
+- 首版不依赖 Whisper 或云 ASR；可选本地 FunASR 转写由用户手动运行 `bash scripts/setup_models.sh --with-funasr`（源码/开发目录）或 `bash resources/setup_models.sh --with-funasr`（便携目录），或在任务详情点击「一键安装环境」由应用内运行随包 `scripts/setup_funasr.py`（便携版 `resources/setup_funasr.py`，由 worker 子进程执行、逐行日志可取消）准备独立 `.venv-funasr` 环境（Python 3.10+、FunASR 与 SenseVoice-Small 模型）后，在任务详情主动点击「FunASR 转写」触发，由 worker 调用 `scripts/asr_caption.py`（便携版 `resources/asr_caption.py`）本地执行，应用不自动安装依赖或下载模型（用户显式一键安装为例外）、不移入升级系统 Python、不上传 Cookie/视频/字幕，打包便携版随包提供脚本但不包含 `.venv-funasr` 与模型权重；DASH 音视频合并使用本机 `ffmpeg`，缺失时提示 `FFMPEG_MISSING` 并指导安装；后续加入自动 ASR、关键帧或自动 adapter 时另行变更。
 - B 站、DeepSeek 和元宝页面可能改版或调整登录风控；人工操作模式下只需更新入口或指引，不应把页面结构变化视为核心链路必然失败。
 
 ## 待确认事项

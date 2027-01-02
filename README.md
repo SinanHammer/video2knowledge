@@ -67,7 +67,7 @@
 - 校验字幕响应中的 `cid` / `bvid` 与目标一致、句段非空合法、末条结束时间落在目标时长范围内；否则返回 `SUBTITLE_MISMATCH`，不写入任何字幕文件
 - 通过后解析句段，按 600 秒时间桶生成带 cue ID 与时间锚点的证据分块，及 `package/`（6 个固定文件：网页适配的 v0.6.2 完整规范、输出模板与自检清单等；完整 v0.6 Skill 文件 `SKILL.md`、4 篇 `references/*.md`、9 个 `scripts/*.py`，与 Lite v0.6 zip 逐字节一致；以及 `evidence/CHUNK-*.md`）；`package/` 保留完整 Skill 文件供人工查阅或外部工具使用，应用内浏览器提示词已自包含规则、输出模板、自检清单、视频信息与全部分块字幕，无需手动上传 `package/` 或运行脚本
 - 记录 `packageRevision` / `evidenceSha256`；证据版本变化自动归档旧最终笔记并失效旧完成态
-- 无可用字幕时任务停在 `needs_user`（`SUBTITLE_NO_TRACKS` / `SUBTITLE_NO_AVAILABLE`），保留手工放 `.srt` 指引、素材目录绝对路径（`NO_TRACKS` 不显示语言选择器）与语言选择器（`NO_AVAILABLE`），并提供「FunASR 转写」按钮：用户在源码/开发目录手动运行 `bash scripts/setup_models.sh --with-funasr`，或在便携目录运行 `bash resources/setup_models.sh --with-funasr`，准备独立 `.venv-funasr`（Python 3.10+，含 FunASR 与 SenseVoice-Small 模型）后，点击按钮由 worker 调用 `scripts/asr_caption.py`（便携版为 `resources/asr_caption.py`）本地转写当前 attempt 视频为 `source/attempt-NNN/funasr-zh.srt`，登记为 `current` `subtitle` 产物后自动继续 `subtitle`→`package` 流程；不自动执行转写、不自动安装依赖或下载模型、不上传 Cookie/视频/字幕；转写单飞、可取消、600 秒超时，失败返回 `ASR_ENV_MISSING` / `ASR_FAILED` / `ASR_TIMEOUT` / `ASR_VIDEO_MISSING` 等稳定错误码与不含绝对路径或原始 stderr 的指引，不留下半成品字幕或任务包；打包便携版随包提供 `resources/asr_caption.py` 与 `resources/setup_models.sh`，但不包含 `.venv-funasr` 与模型权重
+- 无可用字幕时任务停在 `needs_user`（`SUBTITLE_NO_TRACKS` / `SUBTITLE_NO_AVAILABLE`），保留手工放 `.srt` 指引、素材目录绝对路径（`NO_TRACKS` 不显示语言选择器）与语言选择器（`NO_AVAILABLE`），并提供「FunASR 转写」按钮：用户在源码/开发目录手动运行 `bash scripts/setup_models.sh --with-funasr`，或在便携目录运行 `bash resources/setup_models.sh --with-funasr`，准备独立 `.venv-funasr`（Python 3.10+，含 FunASR 与 SenseVoice-Small 模型）后，点击按钮由 worker 调用 `scripts/asr_caption.py`（便携版为 `resources/asr_caption.py`）本地转写当前 attempt 视频为 `source/attempt-NNN/funasr-zh.srt`，登记为 `current` `subtitle` 产物后自动继续 `subtitle`→`package` 流程；不自动执行转写、不自动安装依赖或下载模型、不上传 Cookie/视频/字幕；转写单飞、可取消、600 秒超时，失败返回 `ASR_ENV_MISSING` / `ASR_FAILED` / `ASR_TIMEOUT` / `ASR_VIDEO_MISSING` 等稳定错误码与不含绝对路径或原始 stderr 的指引，不留下半成品字幕或任务包；打包便携版随包提供 `resources/asr_caption.py` 与 `resources/setup_models.sh`，但不包含 `.venv-funasr` 与模型权重；环境缺失（`ASR_ENV_MISSING`）时任务详情额外提供「一键安装环境」按钮，由 worker 运行随包的 `scripts/setup_funasr.py`（便携版 `resources/setup_funasr.py`）依次创建 `.venv-funasr`、安装 `funasr>=1.4.29,<2` 并预热 `iic/SenseVoiceSmall` + `fsmn-vad` 模型缓存，逐行日志经 `funasr.setup.log` 推送到面板，可取消（`DOWNLOAD_CANCELLED`），并发启动返回 `STAGE_BUSY`；成功后应用自动重探测点亮「FunASR 转写」但不自动转写，失败保留 `setup_models.sh` 手动指引并可重试，缺少系统 Python 3.10+ 时显示固定提示与官方下载链接且不自动安装或升级 Python
 - 进阶设置可配置 FunASR 三个可选字符串：`asrPythonPath`（空回退探测项目或便携目录内 `.venv-funasr\Scripts\python.exe`，POSIX 为 `.venv-funasr/bin/python`）、`asrModel`（空回退 `iic/SenseVoiceSmall`）、`asrLanguage`（空回退 `zh`）；`settings.json` 保持 `schemaVersion: 1`，旧文件缺这三键时加载为空串
 
 ### 6. 内置浏览器与提示词
@@ -110,7 +110,7 @@
 - 解压后运行 `video2knowledge.exe`，无需安装器
 
 ### 应用包内容
-- ✅ 包含：Electron 运行时、可执行文件、`resources/app.asar`（仅构建产物与裁剪后的 `package.json`）、`resources/processing-rules/`（4 个网页规则文件与完整 Skill 的 `SKILL.md`、`references/`、`scripts/`）、`resources/icon.ico`、`resources/asr_caption.py`、`resources/setup_models.sh`
+- ✅ 包含：Electron 运行时、可执行文件、`resources/app.asar`（仅构建产物与裁剪后的 `package.json`）、`resources/processing-rules/`（4 个网页规则文件与完整 Skill 的 `SKILL.md`、`references/`、`scripts/`）、`resources/icon.ico`、`resources/asr_caption.py`、`resources/setup_models.sh`、`resources/setup_funasr.py`
 - ❌ 不包含：源码、测试、文档、日志、用户数据、`.venv-funasr`、FunASR 依赖与模型权重
 - 应用启动时校验规则资源文件是否齐全
 
@@ -126,7 +126,7 @@
 | `bili23` CLI | `pip install bili23-downloader`（环境检查依赖，需命令行可运行 `bili23 --version`） |
 | FFmpeg | 需在 `PATH` 中，用于合并 DASH 音视频 |
 | 登录 | 优先使用应用内扫码登录，或在外部运行 `bili23 --no-color login qr` |
-| FunASR（可选） | 仅无可用字幕且需要本地转写时使用：需 Python 3.10+，源码/开发目录运行 `bash scripts/setup_models.sh --with-funasr`，便携版在解压目录运行 `bash resources/setup_models.sh --with-funasr`，创建 `.venv-funasr` 并准备 SenseVoice-Small 模型；应用不自动安装或下载，便携包随包提供脚本但不包含 `.venv-funasr` 与模型权重 |
+| FunASR（可选） | 仅无可用字幕且需要本地转写时使用：需 Python 3.10+，源码/开发目录运行 `bash scripts/setup_models.sh --with-funasr`，便携版在解压目录运行 `bash resources/setup_models.sh --with-funasr`，创建 `.venv-funasr` 并准备 SenseVoice-Small 模型；也可在任务详情 `ASR_ENV_MISSING` 处点击「一键安装环境」由应用内调用随包 `setup_funasr.py` 自动完成（逐行日志、可取消、成功后自动重探测；缺系统 Python 3.10+ 时只提示官方下载链接，不代装）；应用不自动安装或下载（用户显式点击一键安装为例外），便携包随包提供脚本但不包含 `.venv-funasr` 与模型权重 |
 
 ## 开发
 
