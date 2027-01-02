@@ -110,6 +110,21 @@ function seedTorchPackage(venvDir: string): void {
   );
 }
 
+function seedFbankPackage(venvDir: string): void {
+  const sitePackages = path.join(
+    venvDir,
+    'Lib',
+    'site-packages',
+    'kaldi_native_fbank',
+  );
+  mkdirSync(sitePackages, { recursive: true });
+  writeFileSync(
+    path.join(sitePackages, '__init__.py'),
+    'V2K_FAKE_FBANK = 1\n',
+    'utf-8',
+  );
+}
+
 /** 模型缓存命中：hub 下同时存在 SenseVoiceSmall 与 fsmn-vad 目录。 */
 function seedModelCache(cacheDir: string): void {
   for (const name of ['iic\\SenseVoiceSmall', 'iic\\fsmn-vad']) {
@@ -185,6 +200,7 @@ describe('scripts/setup_funasr.py 集成行为', () => {
     createRealVenv(venvDir);
     seedFunasrPackage(venvDir);
     seedTorchPackage(venvDir);
+    seedFbankPackage(venvDir);
     const cache = makeTempDir('cache-ready');
     seedModelCache(cache);
     const res = runScript(['--venv-dir', venvDir], { MODELSCOPE_CACHE: cache });
@@ -206,6 +222,7 @@ describe('scripts/setup_funasr.py 集成行为', () => {
     createRealVenv(venvDir);
     seedFunasrPackage(venvDir);
     seedTorchPackage(venvDir);
+    seedFbankPackage(venvDir);
     const cache = makeTempDir('cache-models-layout');
     for (const name of [
       'iic--SenseVoiceSmall',
@@ -260,6 +277,7 @@ describe('scripts/setup_funasr.py 集成行为', () => {
     // 只声明包名，没有 AutoModel → 预热脚本必然失败
     seedFunasrPackage(venvDir);
     seedTorchPackage(venvDir);
+    seedFbankPackage(venvDir);
     const cache = makeTempDir('cache-warm-fail');
     // 只放主模型，缺 fsmn-vad → models_ready 为假
     mkdirSync(path.join(cache, 'iic', 'SenseVoiceSmall'), { recursive: true });

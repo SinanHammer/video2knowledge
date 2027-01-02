@@ -7,7 +7,8 @@ Usage (portable build, extracted directory root):
     python resources/setup_funasr.py [options]
 
 Creates ``.venv-funasr`` next to the application root (repository or portable
-build), installs ``funasr>=1.4.29,<2`` plus PyTorch into it, and warms the
+build), installs ``funasr>=1.4.29,<2`` plus PyTorch and kaldi-native-fbank into
+it, and warms the
 ``iic/SenseVoiceSmall`` + ``fsmn-vad`` model cache. Idempotent: every step
 that is already finished is detected and skipped, so re-running the script on
 a ready environment exits quickly.
@@ -33,10 +34,13 @@ from typing import Optional
 
 MIN_PYTHON = (3, 10)
 FUNASR_SPEC = "funasr>=1.4.29,<2"
-# funasr 1.5.0 no longer lists torch as an install dependency, but SenseVoice
-# inference requires it. Install PyTorch explicitly so an environment that can
-# `import funasr` is not mistaken for a usable one.
+# funasr 1.5.0 no longer lists torch or an audio fbank backend as install
+# dependencies, but SenseVoice inference requires both:
+#   - torch for model execution;
+#   - kaldi-native-fbank for feature extraction (lighter than torchaudio and
+#     independent of the torch version).
 TORCH_SPEC = "torch"
+FBANK_SPEC = "kaldi-native-fbank"
 DEFAULT_MODEL = "iic/SenseVoiceSmall"
 VAD_MODEL = "fsmn-vad"
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -150,14 +154,31 @@ def venv_python(venv_dir: Path) -> Path:
 
 
 def venv_ready(venv_py: Path) -> bool:
-    """A usable venv needs both funasr and torch importable."""
-    return run_quiet([str(venv_py), "-c", "import funasr, torch"]) == 0
+    """A usable venv needs funasr, torch and an fbank backend importable."""
+    return (
+        run_quiet(
+            [
+                str(venv_py),
+                "-c",
+                "import funasr, torch, kaldi_native_fbank",
+            ]
+        )
+        == 0
+    )
 
 
 def ensure_torch(venv_py: Path) -> bool:
     if run_quiet([str(venv_py), "-c", "import torch"]) != 0:
         log(f"Installing {TORCH_SPEC} ...")
         if run_quiet([str(venv_py), "-m", "pip", "install", TORCH_SPEC]) != 0:
+            return False
+    return True
+
+
+def ensure_fbank(venv_py: Path) -> bool:
+    if run_quiet([str(venv_py), "-c", "import kaldi_native_fbank"]) != 0:
+        log(f"Installing {FBANK_SPEC} ...")
+        if run_quiet([str(venv_py), "-m", "pip", "install", FBANK_SPEC]) != 0:
             return False
     return True
 
@@ -177,7 +198,7 @@ def prepare_venv(python_cmd: Optional[list[str]], venv_dir: Path) -> bool:
             return True
         if run_quiet([str(venv_py), "-m", "pip", "--version"]) == 0:
             if run_quiet([str(venv_py), "-c", "import funasr"]) == 0:
-                log(f"PyTorch missing in existing venv, installing: {venv_dir}")
+                log(f"Incomplete existing venv, installing missing deps: {venv_dir}")
             else:
                 log(f"FunASR missing in existing venv, installing: {venv_dir}")
         else:
@@ -198,6 +219,8 @@ def prepare_venv(python_cmd: Optional[list[str]], venv_dir: Path) -> bool:
     if run_quiet([str(venv_py), "-m", "pip", "install", FUNASR_SPEC]) != 0:
         return False
     if not ensure_torch(venv_py):
+        return False
+    if not ensure_fbank(venv_py):
         return False
     if not venv_ready(venv_py):
         return False
