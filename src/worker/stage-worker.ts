@@ -33,6 +33,7 @@ import { getEvidenceError } from '../shared/evidence-contracts.js';
 import type {
   Bili23JobRequest,
   Bili23JobOutcome,
+  Bili23SetupLogEvent,
   Bili23WorkerEvent,
   DownloadArtifactManifestEntry,
   DownloadErrorInfo,
@@ -49,7 +50,7 @@ export interface StageWorkerPort {
   on(_event: 'message', _listener: (message: unknown) => void): unknown;
   on(_event: 'close', _listener: () => void): unknown;
   start?(): void;
-  postMessage(_message: Bili23WorkerEvent): void;
+  postMessage(_message: Bili23WorkerEvent | Bili23SetupLogEvent): void;
 }
 
 export interface StageWorkerSettings {
@@ -126,6 +127,17 @@ interface AsrCaptionJobParams {
 
 interface AsrCancelState {
   cancelled: boolean;
+}
+
+interface AsrSetupJobParams {
+  jobId: string;
+  venvDir: string;
+  /** Explicit interpreter. Authoritative: the script fails hard instead of
+   *  silently falling back to another Python when this is set and unusable. */
+  pythonPath?: string | undefined;
+  scriptPath: string;
+  model: string;
+  timeoutMs: number;
 }
 
 function runAsrCaptionJob(
@@ -219,6 +231,177 @@ function runAsrCaptionJob(
   });
 }
 
+const ASR_SETUP_TIMEOUT_MS = 30 * 60_000;
+
+interface AsrSetupCancelState {
+  cancelled: boolean;
+}
+
+function runAsrSetupJob(
+  params: AsrSetupJobParams,
+  post: (event: Bili23WorkerEvent | Bili23SetupLogEvent) => void,
+  registerCancel?: (kill: () => void) => void,
+  cancelState: AsrSetupCancelState = { cancelled: false },
+): Promise<Bili23WorkerEvent> {
+  return new Promise((resolve) => {
+    let child: ReturnType<typeof spawn> | null = null;
+    let settled = false;
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lineBuffer = '';
+
+    // The script itself is pure stdlib; any interpreter that can launch it is
+    // enough to let it decide (exit 3) whether Python 3.10+ is available. An
+    // explicit --python override is authoritative and used as the launcher.
+    const candidates: string[][] = params.pythonPath
+      ? [[params.pythonPath]]
+      : process.platform === 'win32'
+        ? [['python'], ['py'], ['python3']]
+        : [['python3'], ['python']];
+    let candidateIndex = 0;
+
+    const settle = (event: Bili23WorkerEvent) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      resolve(event);
+    };
+    const killChild = () => {
+      try {
+        child?.kill();
+      } catch {
+        // Ignore kill failures; the timeout or port-close path is authoritative.
+      }
+    };
+    registerCancel?.(killChild);
+
+    const emitLine = (rawLine: string) => {
+      const line = rawLine.replace(/\r$/, '');
+      if (line !== '') {
+        post({ jobId: params.jobId, kind: 'log', line });
+      }
+    };
+
+    const nextCandidate = () => {
+      candidateIndex += 1;
+      if (cancelState.cancelled) {
+        settle(
+          failureEvent(params.jobId, getDownloadError('DOWNLOAD_CANCELLED')!),
+        );
+        return;
+      }
+      if (candidateIndex >= candidates.length) {
+        settle(
+          failureEvent(params.jobId, getEvidenceError('FATAL_NO_PYTHON')!),
+        );
+        return;
+      }
+      launch();
+    };
+
+    const launch = () => {
+      const candidate = candidates[candidateIndex]!;
+      const [command, ...prefixArgs] = candidate;
+      const args = [
+        ...prefixArgs,
+        params.scriptPath,
+        '--venv-dir',
+        params.venvDir,
+        ...(params.pythonPath ? ['--python', params.pythonPath] : []),
+        '--model',
+        params.model,
+      ];
+      let current: ReturnType<typeof spawn>;
+      try {
+        current = spawn(command!, args, {
+          windowsHide: true,
+          env: {
+            ...process.env,
+            PYTHONIOENCODING: 'utf-8',
+          },
+        });
+      } catch {
+        nextCandidate();
+        return;
+      }
+      child = current;
+      lineBuffer = '';
+      let spawnFailed = false;
+      let finished = false;
+
+      const onClose = (code: unknown) => {
+        if (spawnFailed || finished || settled || timedOut) {
+          return;
+        }
+        finished = true;
+        if (lineBuffer !== '') {
+          emitLine(lineBuffer);
+          lineBuffer = '';
+        }
+        if (cancelState.cancelled) {
+          settle(
+            failureEvent(params.jobId, getDownloadError('DOWNLOAD_CANCELLED')!),
+          );
+          return;
+        }
+        if (code === 0) {
+          const outcome: Bili23JobOutcome = { kind: 'asr-setup' };
+          settle({ jobId: params.jobId, kind: 'done', ok: true, outcome });
+          return;
+        }
+        if (code === 3) {
+          settle(
+            failureEvent(params.jobId, getEvidenceError('FATAL_NO_PYTHON')!),
+          );
+          return;
+        }
+        settle(
+          failureEvent(params.jobId, getEvidenceError('FATAL_INSTALL_FAILED')!),
+        );
+      };
+
+      current.stdout?.on('data', (chunk: Buffer | string) => {
+        lineBuffer += chunk.toString();
+        let newlineIndex = lineBuffer.indexOf('\n');
+        while (newlineIndex >= 0) {
+          emitLine(lineBuffer.slice(0, newlineIndex));
+          lineBuffer = lineBuffer.slice(newlineIndex + 1);
+          newlineIndex = lineBuffer.indexOf('\n');
+        }
+      });
+      current.stderr?.on('data', () => undefined);
+      current.on('error', () => {
+        if (settled || finished || spawnFailed) {
+          return;
+        }
+        // Spawn-level failure (interpreter not found): try the next launcher
+        // before concluding that no Python is available.
+        spawnFailed = true;
+        if (child === current) {
+          child = null;
+        }
+        nextCandidate();
+      });
+      current.on('close', onClose);
+    };
+
+    timer = setTimeout(() => {
+      timedOut = true;
+      killChild();
+      settle(
+        failureEvent(params.jobId, getEvidenceError('FATAL_INSTALL_FAILED')!),
+      );
+    }, params.timeoutMs);
+
+    launch();
+  });
+}
+
 async function removeAsrTempFiles(attemptDir: string): Promise<void> {
   try {
     const entries = await fsPromises.readdir(attemptDir);
@@ -308,7 +491,7 @@ function probePartsFailureCode(error: unknown): string {
 
 export function startStageWorker(deps: StageWorkerDeps): void {
   const exit = deps.exit ?? ((code: number) => process.exit(code));
-  const post = (event: Bili23WorkerEvent) => {
+  const post = (event: Bili23WorkerEvent | Bili23SetupLogEvent) => {
     deps.port.postMessage(event);
   };
   let finished = false;
@@ -339,13 +522,16 @@ export function startStageWorker(deps: StageWorkerDeps): void {
         isRecord(message) && message.kind === 'fetch-metadata';
       const probePartsJob = isRecord(message) && message.kind === 'probe-parts';
       const asrJob = isRecord(message) && message.kind === 'asr-caption';
+      const asrSetupJob = isRecord(message) && message.kind === 'asr-setup';
       const failure = metadataJob
         ? getDownloadError('METADATA_FETCH_FAILED')!
         : probePartsJob
           ? getDownloadError(probePartsFailureCode(error))!
           : asrJob
             ? getEvidenceError('ASR_FAILED')!
-            : getEvidenceError('SUBTITLE_UNREADABLE')!;
+            : asrSetupJob
+              ? getEvidenceError('FATAL_INSTALL_FAILED')!
+              : getEvidenceError('SUBTITLE_UNREADABLE')!;
       post(failureEvent(jobId, failure));
       exit(0);
     });
@@ -519,6 +705,54 @@ export function startStageWorker(deps: StageWorkerDeps): void {
       killAsrChild = null;
       finished = true;
       post(asrResult);
+      exit(0);
+      return;
+    }
+    if (raw.kind === 'asr-setup') {
+      const venvDir = typeof raw.venvDir === 'string' ? raw.venvDir : '';
+      const scriptPath =
+        typeof raw.scriptPath === 'string' ? raw.scriptPath : '';
+      if (!venvDir || !scriptPath) {
+        finished = true;
+        post(failureEvent(jobId, getEvidenceError('FATAL_INSTALL_FAILED')!));
+        exit(0);
+        return;
+      }
+      const cancelState: AsrSetupCancelState = { cancelled: false };
+      let killPython: (() => void) | null = null;
+      cancelActiveAsr = () => {
+        cancelState.cancelled = true;
+        killPython?.();
+      };
+      const setupResult = await runAsrSetupJob(
+        {
+          jobId,
+          venvDir,
+          pythonPath:
+            typeof raw.pythonPath === 'string' && raw.pythonPath !== ''
+              ? raw.pythonPath
+              : undefined,
+          scriptPath,
+          model:
+            typeof raw.model === 'string' && raw.model !== ''
+              ? raw.model
+              : 'iic/SenseVoiceSmall',
+          timeoutMs:
+            typeof raw.timeoutMs === 'number'
+              ? raw.timeoutMs
+              : ASR_SETUP_TIMEOUT_MS,
+        },
+        post,
+        (kill) => {
+          killPython = kill;
+          killAsrChild = kill;
+        },
+        cancelState,
+      );
+      cancelActiveAsr = null;
+      killAsrChild = null;
+      finished = true;
+      post(setupResult);
       exit(0);
       return;
     }

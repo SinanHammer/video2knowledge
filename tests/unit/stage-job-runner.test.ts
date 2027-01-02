@@ -7,6 +7,7 @@ import { getEvidenceError } from '../../src/shared/evidence-contracts.js';
 import type {
   Bili23CancelJobMessage,
   Bili23JobRequest,
+  Bili23SetupLogEvent,
   Bili23WorkerEvent,
 } from '../../src/shared/download-contracts.js';
 
@@ -111,6 +112,16 @@ function asrCaptionRequest(): Bili23JobRequest {
     language: 'zh',
     model: 'SenseVoiceSmall',
     timeoutMs: 600_000,
+  };
+}
+
+function asrSetupRequest(): Bili23JobRequest {
+  return {
+    jobId: 'job-setup',
+    kind: 'asr-setup',
+    venvDir: 'task-dir/.venv-funasr',
+    scriptPath: 'scripts/setup_funasr.py',
+    model: 'iic/SenseVoiceSmall',
   };
 }
 
@@ -507,6 +518,81 @@ describe('createStageJobRunner', () => {
     if (!event.ok) {
       expect(event.error.code).toBe('WORKER_CRASHED');
     }
+  });
+
+  it('does not preempt asr-setup with the short-stage timeout and forwards log lines', async () => {
+    vi.useFakeTimers();
+    const child = new FakeChild();
+    const events: Bili23SetupLogEvent[] = [];
+    const run = createStageJobRunner({
+      fork: () => child,
+      workerPath: 'worker.cjs',
+      timeoutMs: 5000,
+    });
+    const pending = run(asrSetupRequest(), {
+      onEvent: (event) => {
+        events.push(event);
+      },
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(child.killed).toBe(false);
+    child.emitMessage({
+      jobId: 'job-setup',
+      kind: 'log',
+      line: '[setup-funasr] Installing funasr>=1.4.29,<2 ...',
+    } satisfies Bili23SetupLogEvent);
+    expect(events).toEqual([
+      {
+        jobId: 'job-setup',
+        kind: 'log',
+        line: '[setup-funasr] Installing funasr>=1.4.29,<2 ...',
+      },
+    ]);
+    child.emitMessage({
+      jobId: 'job-setup',
+      kind: 'done',
+      ok: true,
+      outcome: { kind: 'asr-setup' },
+    } satisfies Bili23WorkerEvent);
+    const event = await pending;
+    expect(event).toMatchObject({ ok: true, outcome: { kind: 'asr-setup' } });
+    vi.useRealTimers();
+  });
+
+  it('sends a cancel message to the asr-setup worker before falling back to kill', async () => {
+    vi.useFakeTimers();
+    const child = new FakeChild();
+    let cancel: (() => void) | undefined;
+    const run = createStageJobRunner({
+      fork: () => child,
+      workerPath: 'worker.cjs',
+      timeoutMs: 1000,
+    });
+    const pending = run(asrSetupRequest(), {
+      onCancelReady: (fn) => {
+        cancel = fn;
+      },
+    });
+    cancel?.();
+    expect(child.killed).toBe(false);
+    expect(child.posted).toEqual({ kind: 'cancel', jobId: 'job-setup' });
+    child.emitMessage({
+      jobId: 'job-setup',
+      kind: 'done',
+      ok: false,
+      error: {
+        code: 'DOWNLOAD_CANCELLED',
+        needsUser: false,
+        message: 'x',
+        retryAction: 'y',
+      },
+      artifacts: [],
+    } satisfies Bili23WorkerEvent);
+    const event = await pending;
+    expect(event.ok).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(child.killed).toBe(false);
+    vi.useRealTimers();
   });
 
   it('does not report timeout after a clean exit right before the deadline', async () => {

@@ -14,7 +14,7 @@
 
 ## 2. worker 侧安装任务处理
 
-- [ ] 2.1 新增 `asr-setup` job 契约与 worker 任务处理
+- [x] 2.1 新增 `asr-setup` job 契约与 worker 任务处理
   - Files: `src/shared/download-contracts.ts`、`src/worker/stage-worker.ts`、`src/main/stage-job-runner.ts`、`src/pipeline/funasr-caption-client.ts`（或新增 `src/pipeline/funasr-setup-client.ts`）
   - Steps: `download-contracts.ts` 增加 `asr-setup` job kind（参数：venv 目录、脚本路径、可选 `--python`/`--model` 覆盖）与逐行日志事件/终态 outcome（复用 `Bili23WorkerEvent` 的 message 透传机制）；stage-worker 增加 `asr-setup` 分支：spawn `setup_funasr.py`（系统 python，非 venv python），逐行转发 stdout 为日志事件，结束时按退出码映射终态（0 成功 / 3 缺 Python / 其他失败，失败不带原始 stderr，脱敏为固定文案）；cancel 时 kill 子进程树并回 `DOWNLOAD_CANCELLED`；runner 的超时豁免分支把 `asr-setup` 并入 `asr-caption` 同列
   - Verify: `npm run typecheck` 通过；现有 `tests/integration/funasr-transcription-flow.test.ts` 与 stage runner 相关测试全绿（契约只增不改）；新增 asr-setup 的 worker 级测试：成功映射、缺 Python 退出码 3 映射、kill 后返回 `DOWNLOAD_CANCELLED`

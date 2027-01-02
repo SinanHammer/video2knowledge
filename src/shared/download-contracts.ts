@@ -393,6 +393,15 @@ export type Bili23JobRequest =
     }
   | {
       jobId: string;
+      kind: 'asr-setup';
+      venvDir: string;
+      pythonPath?: string;
+      scriptPath: string;
+      model?: string;
+      timeoutMs?: number;
+    }
+  | {
+      jobId: string;
       kind: 'run-stage';
       stage: PipelineStageName;
       canonicalUrl: string;
@@ -437,6 +446,7 @@ export type Bili23JobOutcome =
       kind: 'asr-caption';
       artifacts: DownloadArtifactManifestEntry[];
     }
+  | { kind: 'asr-setup' }
   | {
       kind: 'run-stage';
       stage: DownloadStageName;
@@ -478,3 +488,10 @@ export type Bili23WorkerEvent =
       error: DownloadErrorInfo;
       artifacts: DownloadArtifactManifestEntry[];
     };
+
+/** Progress line forwarded while an `asr-setup` job is running. */
+export interface Bili23SetupLogEvent {
+  jobId: string;
+  kind: 'log';
+  line: string;
+}

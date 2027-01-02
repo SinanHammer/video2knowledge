@@ -2,6 +2,7 @@ import {
   getDownloadError,
   type Bili23CancelJobMessage,
   type Bili23JobRequest,
+  type Bili23SetupLogEvent,
   type Bili23WorkerEvent,
 } from '../shared/download-contracts.js';
 
@@ -37,12 +38,13 @@ function resolveTimeoutMs(
   request: Bili23JobRequest,
   deps: StageJobRunnerDeps,
 ): number | null {
-  // Long-running downloads and local ASR transcription are bounded by their
-  // own job timeouts; the short-stage runner timeout would otherwise preempt
-  // ASR_TIMEOUT with WORKER_TIMEOUT.
+  // Long-running downloads and local ASR transcription/setup are bounded by
+  // their own job timeouts; the short-stage runner timeout would otherwise
+  // preempt ASR_TIMEOUT with WORKER_TIMEOUT.
   if (
     (request.kind === 'run-stage' && request.stage === 'material') ||
-    request.kind === 'asr-caption'
+    request.kind === 'asr-caption' ||
+    request.kind === 'asr-setup'
   ) {
     return null;
   }
@@ -111,7 +113,11 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
 
   return (
     request: Bili23JobRequest,
-    controls?: { onCancelReady?: (cancel: () => void) => void },
+    controls?: {
+      onCancelReady?: (cancel: () => void) => void;
+      /** Receives non-terminal worker events (asr-setup progress log lines). */
+      onEvent?: (event: Bili23SetupLogEvent) => void;
+    },
   ): Promise<Bili23WorkerEvent> =>
     new Promise((resolve) => {
       let child: StageWorkerChild;
@@ -177,6 +183,18 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
       });
 
       child.on('message', (message: unknown) => {
+        if (
+          message !== null &&
+          typeof message === 'object' &&
+          (message as { kind?: unknown }).kind === 'log' &&
+          (message as { jobId?: unknown }).jobId === request.jobId &&
+          typeof (message as { line?: unknown }).line === 'string'
+        ) {
+          // Progress line from the asr-setup script: side channel, not a
+          // terminal worker event.
+          controls?.onEvent?.(message as Bili23SetupLogEvent);
+          return;
+        }
         if (isWorkerEvent(message, request.jobId)) {
           messageReceived = true;
           finish(message);
@@ -203,7 +221,7 @@ export function createStageJobRunner(deps: StageJobRunnerDeps) {
       // Register listeners and the timeout before exposing the cancel hook so
       // a synchronous cancellation cannot kill a child with no exit listener.
       controls?.onCancelReady?.(() => {
-        if (request.kind === 'asr-caption') {
+        if (request.kind === 'asr-caption' || request.kind === 'asr-setup') {
           // Ask the worker to kill its Python child and clean partial files; fall
           // back to killing the worker if it does not settle promptly.
           try {

@@ -251,6 +251,19 @@ const EVIDENCE_ERROR_TABLE: Record<string, StageErrorInfo> = {
     message: '当前尝试的视频文件不存在，无法进行本地转写。',
     retryAction: '请重新下载视频或手工放入 .srt 字幕后重试字幕阶段。',
   },
+  FATAL_NO_PYTHON: {
+    code: 'FATAL_NO_PYTHON',
+    needsUser: true,
+    message: '未找到可用的 Python 3.10+，无法安装 FunASR 环境。',
+    retryAction:
+      '请先安装 Python 3.10 或更高版本（https://www.python.org/downloads/ ），再重试一键安装。',
+  },
+  FATAL_INSTALL_FAILED: {
+    code: 'FATAL_INSTALL_FAILED',
+    needsUser: true,
+    message: 'FunASR 环境安装或模型预热失败。',
+    retryAction: '请检查网络连接后重试一键安装。',
+  },
 };
 
 export function getEvidenceError(code: string): StageErrorInfo | null {
