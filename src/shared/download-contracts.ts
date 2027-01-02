@@ -495,3 +495,15 @@ export interface Bili23SetupLogEvent {
   kind: 'log';
   line: string;
 }
+
+/** Terminal event pushed to the renderer when an `asr-setup` job ends. */
+export interface FunAsrSetupDoneEvent {
+  jobId: string;
+  ok: boolean;
+  environmentReady: boolean;
+  code?: string;
+  message?: string;
+}
+
+export type FunAsrSetupStartResult =
+  { ok: true; jobId: string } | { ok: false; code: string; message?: string };

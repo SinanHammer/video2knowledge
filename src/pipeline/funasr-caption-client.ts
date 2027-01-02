@@ -60,7 +60,7 @@ function nonEmpty(value: string | undefined, fallback: string): string {
 }
 
 export class FunAsrCaptionClient {
-  private readonly projectRoot: string;
+  readonly projectRoot: string;
   readonly scriptPath: string;
 
   constructor(options: FunAsrCaptionClientOptions = {}) {
@@ -70,12 +70,22 @@ export class FunAsrCaptionClient {
       path.join(this.projectRoot, 'scripts', 'asr_caption.py');
   }
 
+  /** Install script ships next to `asr_caption.py` in both source and packaged layouts. */
+  get setupScriptPath(): string {
+    return path.join(path.dirname(this.scriptPath), 'setup_funasr.py');
+  }
+
+  /** Isolated venv location at the project or portable root. */
+  get venvDir(): string {
+    return path.join(this.projectRoot, '.venv-funasr');
+  }
+
   resolvePythonPath(settings: FunAsrSettings): string {
     const configured = nonEmpty(settings.asrPythonPath, '');
     if (configured !== '') {
       return configured;
     }
-    const venvDir = path.join(this.projectRoot, '.venv-funasr');
+    const venvDir = this.venvDir;
     if (process.platform === 'win32') {
       return path.join(venvDir, 'Scripts', 'python.exe');
     }

@@ -22,7 +22,7 @@
 
 ## 3. IPC 与 preload
 
-- [ ] 3.1 main 侧 `funasr.setup.*` 通道与 preload 暴露
+- [x] 3.1 main 侧 `funasr.setup.*` 通道与 preload 暴露
   - Files: `src/main/ipc.ts`、`src/preload/index.ts`、`src/shared/`（如需事件契约类型）
   - Steps: main 注册 `funasr.setup.start`（trusted handler，返回 jobId；并发 start 返回 `STAGE_BUSY`）、`funasr.setup.log` 事件经 runner→main 转发给 renderer、`funasr.setup.cancel(jobId)`；成功后 main 自动重跑环境探测并把就绪状态发给 renderer；preload 的 `IpcRendererLike` + `createPreloadApi` 暴露 `funasrSetupStart/funasrSetupLog/funasrSetupCancel`，日志订阅返回解绑函数
   - Verify: `npm run typecheck` 通过；新增/扩展集成测试：start→log 事件→终态的完整 IPC 流、并发 start 得 `STAGE_BUSY`、cancel 得 `DOWNLOAD_CANCELLED`；`ipc-security` 相关测试仍绿

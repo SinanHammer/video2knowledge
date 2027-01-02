@@ -22,6 +22,7 @@ import {
   type BrowserViewCreateOptions,
 } from './browser-workspace.js';
 import { registerLocalIpc } from './ipc.js';
+import { FunAsrSetupController } from './funasr-setup.js';
 import {
   configureRendererScheme,
   registerRendererProtocol,
@@ -191,20 +192,48 @@ async function setupShell(): Promise<ShellSetup> {
     stageTimeoutMs: settings?.stageTimeoutMs,
   });
 
+  const asrClient = new FunAsrCaptionClient(
+    resolveFunAsrCaptionClientOptions({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+    }),
+  );
   const taskOrchestration = new TaskOrchestration({
     taskStore,
     runJob,
     loadSettings: () => settingsStore.load(),
     readCommandSetting: (settings: AppSettings) => settings.bili23Command,
-    asrClient: new FunAsrCaptionClient(
-      resolveFunAsrCaptionClientOptions({
-        isPackaged: app.isPackaged,
-        resourcesPath: process.resourcesPath,
-        appPath: app.getAppPath(),
-      }),
-    ),
+    asrClient,
   });
   await taskOrchestration.initialize();
+
+  // Main-process push channel for the local renderer's webContents; the window
+  // is created after IPC registration, so the target is resolved per event.
+  const sendToRenderer = (channel: string, ...payload: unknown[]): void => {
+    const window = BaseWindow.getAllWindows()[0];
+    const localView = window?.contentView.children[0] as
+      | {
+          webContents?: {
+            isDestroyed?(): boolean;
+            send?(channel: string, ...args: unknown[]): void;
+          };
+        }
+      | undefined;
+    const webContents = localView?.webContents;
+    if (webContents && !webContents.isDestroyed?.()) {
+      webContents.send?.(channel, ...payload);
+    }
+  };
+
+  const funAsrSetup = new FunAsrSetupController({
+    runJob,
+    probeEnvironment: (settings) => asrClient.probeEnvironment(settings),
+    loadSettings: () => settingsStore.load(),
+    scriptPath: asrClient.setupScriptPath,
+    venvDir: asrClient.venvDir,
+    sendEvent: (channel, payload) => sendToRenderer(channel, payload),
+  });
 
   // The browser workspace pushes state events only to the local renderer's
   // webContents; the window is created after IPC registration, so the target
@@ -247,19 +276,7 @@ async function setupShell(): Promise<ShellSetup> {
       return { width: bounds.width, height: bounds.height };
     },
     sendState: (state) => {
-      const window = BaseWindow.getAllWindows()[0];
-      const localView = window?.contentView.children[0] as
-        | {
-            webContents?: {
-              isDestroyed?(): boolean;
-              send?(channel: string, ...args: unknown[]): void;
-            };
-          }
-        | undefined;
-      const webContents = localView?.webContents;
-      if (webContents && !webContents.isDestroyed?.()) {
-        webContents.send?.('browser:state', state);
-      }
+      sendToRenderer('browser:state', state);
     },
   });
 
@@ -283,6 +300,7 @@ async function setupShell(): Promise<ShellSetup> {
     taskOrchestration,
     browserWorkspace,
     biliLoginRunner,
+    funAsrSetup,
     clipboard,
     chooseDirectory: async () => {
       const result = await dialog.showOpenDialog({

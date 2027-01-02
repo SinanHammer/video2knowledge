@@ -43,6 +43,10 @@ export interface IpcDependencies {
   taskOrchestration: TaskOrchestration;
   browserWorkspace?: BrowserWorkspace;
   biliLoginRunner?: ReturnType<typeof createBili23LoginRunner>;
+  funAsrSetup?: {
+    start(): Promise<unknown>;
+    cancel(jobId: string): unknown;
+  };
   chooseDirectory: () => Promise<DirectorySelection>;
   allowedOrigins: string[];
   clipboard?: { writeText(text: string): void };
@@ -589,6 +593,43 @@ export function registerLocalIpc(dependencies: IpcDependencies): void {
           return dependencies.taskOrchestration.transcribeWithAsr(id);
         }),
       taskId,
+    ),
+  );
+
+  const setupUnavailable = () => ({
+    ok: false,
+    code: 'ASR_SETUP_UNAVAILABLE',
+    message: '当前运行环境不支持一键安装 FunASR 环境。',
+  });
+
+  dependencies.ipcMain.handle('funasr.setup.start', (event) =>
+    trusted(event, async () => {
+      const setup = dependencies.funAsrSetup;
+      if (!setup) {
+        return setupUnavailable();
+      }
+      return setup.start();
+    }),
+  );
+
+  dependencies.ipcMain.handle('funasr.setup.cancel', (event, jobId: unknown) =>
+    trusted(
+      event,
+      async (id) => {
+        if (typeof id !== 'string' || id === '') {
+          return {
+            ok: false,
+            code: 'INVALID_ARGUMENT',
+            message: '安装任务 ID 无效。',
+          };
+        }
+        const setup = dependencies.funAsrSetup;
+        if (!setup) {
+          return setupUnavailable();
+        }
+        return setup.cancel(id);
+      },
+      jobId,
     ),
   );
 

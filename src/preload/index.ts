@@ -1,8 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { BrowserState } from '../shared/browser-schema.js';
+import type {
+  Bili23SetupLogEvent,
+  FunAsrSetupDoneEvent,
+} from '../shared/download-contracts.js';
 import type { CollectionEpisodeTarget } from '../shared/task-contracts.js';
 
 const BROWSER_STATE_CHANNEL = 'browser:state';
+const FUNASR_SETUP_LOG_CHANNEL = 'funasr.setup.log';
+const FUNASR_SETUP_DONE_CHANNEL = 'funasr.setup.done';
 
 interface IpcRendererLike {
   invoke(channel: string, ...args: unknown[]): Promise<unknown>;
@@ -52,6 +58,35 @@ export function createPreloadApi(ipc: IpcRendererLike) {
     cancelStage: (taskId: string) => ipc.invoke('tasks:cancelStage', taskId),
     transcribeAsr: (taskId: string) =>
       ipc.invoke('tasks:transcribeAsr', taskId),
+    funasrSetupStart: () => ipc.invoke('funasr.setup.start'),
+    funasrSetupCancel: (jobId: string) =>
+      ipc.invoke('funasr.setup.cancel', jobId),
+    funasrSetupLog: (callback: (event: Bili23SetupLogEvent) => void) => {
+      const listener = (_event: unknown, payload: unknown) => {
+        callback(payload as Bili23SetupLogEvent);
+      };
+      ipc.on?.(FUNASR_SETUP_LOG_CHANNEL, listener);
+      return () => {
+        if (ipc.removeListener) {
+          ipc.removeListener(FUNASR_SETUP_LOG_CHANNEL, listener);
+        } else {
+          ipc.off?.(FUNASR_SETUP_LOG_CHANNEL, listener);
+        }
+      };
+    },
+    funasrSetupDone: (callback: (event: FunAsrSetupDoneEvent) => void) => {
+      const listener = (_event: unknown, payload: unknown) => {
+        callback(payload as FunAsrSetupDoneEvent);
+      };
+      ipc.on?.(FUNASR_SETUP_DONE_CHANNEL, listener);
+      return () => {
+        if (ipc.removeListener) {
+          ipc.removeListener(FUNASR_SETUP_DONE_CHANNEL, listener);
+        } else {
+          ipc.off?.(FUNASR_SETUP_DONE_CHANNEL, listener);
+        }
+      };
+    },
     deleteVideo: (taskId: string) => ipc.invoke('tasks:deleteVideo', taskId),
     deleteTask: (taskId: string) => ipc.invoke('tasks:delete', taskId),
     renameTask: (taskId: string, displayName: string) =>

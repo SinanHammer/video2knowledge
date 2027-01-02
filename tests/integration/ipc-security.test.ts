@@ -197,6 +197,8 @@ describe('local IPC security', () => {
       'browser:setBounds',
       'browser:setVisible',
       'clipboard:write',
+      'funasr.setup.cancel',
+      'funasr.setup.start',
       'packagePrompt:get',
       'results:saveUserResult',
       'results:validateAndComplete',
@@ -298,6 +300,10 @@ describe('local IPC security', () => {
       'createTask',
       'deleteTask',
       'deleteVideo',
+      'funasrSetupCancel',
+      'funasrSetupDone',
+      'funasrSetupLog',
+      'funasrSetupStart',
       'getBiliLoginState',
       'getBrowserState',
       'getPackagePrompt',
@@ -334,6 +340,10 @@ describe('local IPC security', () => {
     expect(invoke).toHaveBeenCalledWith('tasks:cancelStage', 't1');
     await api.transcribeAsr('t1');
     expect(invoke).toHaveBeenCalledWith('tasks:transcribeAsr', 't1');
+    await api.funasrSetupStart();
+    expect(invoke).toHaveBeenCalledWith('funasr.setup.start');
+    await api.funasrSetupCancel('setup-1');
+    expect(invoke).toHaveBeenCalledWith('funasr.setup.cancel', 'setup-1');
     await api.deleteVideo('t1');
     expect(invoke).toHaveBeenCalledWith('tasks:deleteVideo', 't1');
     await api.deleteTask('t1');
@@ -586,6 +596,82 @@ describe('local IPC security', () => {
       expect.any(Function),
     );
     expect(listeners.get('browser:state')).toHaveLength(0);
+  });
+
+  it('exposes funasr setup log and done subscriptions on allowlisted channels with unsubscribe', async () => {
+    const { createPreloadApi } = await import('../../src/preload/index.js');
+    const invoke = vi.fn(async () => ({ ok: true }));
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    const on = vi.fn(
+      (channel: string, listener: (...args: unknown[]) => void) => {
+        const list = listeners.get(channel) ?? [];
+        list.push(listener);
+        listeners.set(channel, list);
+      },
+    );
+    const removeListener = vi.fn(
+      (channel: string, listener: (...args: unknown[]) => void) => {
+        const list = (listeners.get(channel) ?? []).filter(
+          (item) => item !== listener,
+        );
+        listeners.set(channel, list);
+      },
+    );
+    const api = createPreloadApi({ invoke, on, removeListener });
+    const logCallback = vi.fn();
+    const doneCallback = vi.fn();
+    const unsubscribeLog = api.funasrSetupLog(logCallback);
+    const unsubscribeDone = api.funasrSetupDone(doneCallback);
+
+    expect(on).toHaveBeenCalledWith('funasr.setup.log', expect.any(Function));
+    expect(on).toHaveBeenCalledWith('funasr.setup.done', expect.any(Function));
+    const logEvent = {
+      jobId: 'setup-1',
+      kind: 'log',
+      line: '[setup-funasr] Installing',
+    };
+    const doneEvent = {
+      jobId: 'setup-1',
+      ok: true,
+      environmentReady: true,
+    };
+    listeners.get('funasr.setup.log')?.[0]?.({}, logEvent);
+    listeners.get('funasr.setup.done')?.[0]?.({}, doneEvent);
+    expect(logCallback).toHaveBeenCalledWith(logEvent);
+    expect(doneCallback).toHaveBeenCalledWith(doneEvent);
+
+    unsubscribeLog();
+    unsubscribeDone();
+    expect(removeListener).toHaveBeenCalledWith(
+      'funasr.setup.log',
+      expect.any(Function),
+    );
+    expect(removeListener).toHaveBeenCalledWith(
+      'funasr.setup.done',
+      expect.any(Function),
+    );
+  });
+
+  it('rejects funasr.setup channels from a remote sender', async () => {
+    const setup = await register();
+    const { registerLocalIpc } = await import('../../src/main/ipc.js');
+    registerLocalIpc(setup.dependencies);
+    const remote = {
+      senderFrame: { origin: 'https://chat.deepseek.com' },
+    };
+    for (const [channel, args] of [
+      ['funasr.setup.start', []],
+      ['funasr.setup.cancel', ['setup-1']],
+    ] as const) {
+      const handler = setup.handlers.find(
+        (candidate) => candidate.channel === channel,
+      );
+      expect(handler).toBeDefined();
+      await expect(handler!.listener(remote, ...args)).resolves.toEqual({
+        ok: false,
+        code: 'UNTRUSTED_SENDER',
+      });
+    }
   });
 
   it('sends browser state only from the main process to the local renderer webContents', async () => {
