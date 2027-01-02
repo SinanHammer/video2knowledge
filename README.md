@@ -24,6 +24,9 @@
                                                        │
 任务归档 ◀── 结果校验 ◀────────────── 粘贴回应用 ◀──────┘
 ```
+<img width="1902" height="999" alt="图片" src="https://github.com/user-attachments/assets/e574016d-0856-41d6-9393-66a748086a70" />
+<img width="1902" height="999" alt="图片" src="https://github.com/user-attachments/assets/86641c4b-d08f-4b68-a746-2fabf2f2c6b8" />
+
 
 ## 主要功能
 
