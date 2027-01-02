@@ -38,7 +38,7 @@
 
 ## 5. 打包
 
-- [ ] 5.1 forge extraResources 增加 `setup_funasr.py`
+- [x] 5.1 forge extraResources 增加 `setup_funasr.py`
   - Files: `forge.config.mjs`
   - Steps: extraResources 列表按既有单文件模式加 `scripts/setup_funasr.py`（打包后位于 `resources/setup_funasr.py`）；worker/main 的脚本路径解析复用 funasr-caption 的 resources 定位（不新增解析逻辑或抽出共享函数，以最小改动为准）
   - Verify: `npm run make` 退出 0；解包后 `resources/` 含 `setup_funasr.py`；扩展 `tests/integration/portable-package.test.ts` 断言清单含新脚本

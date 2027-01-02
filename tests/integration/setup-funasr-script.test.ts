@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const repoRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+);
 const scriptPath = path.join(repoRoot, 'scripts', 'setup_funasr.py');
 /**
  * 测试不允许真装 funasr/torch（数 GB）。按三条实证可行的路线覆盖分支：
@@ -25,7 +29,9 @@ const scriptPath = path.join(repoRoot, 'scripts', 'setup_funasr.py');
  * 而不影响本测试对解释器自身的启动。
  */
 function resolveTestPython(): string {
-  const name = process.env.V2K_TEST_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
+  const name =
+    process.env.V2K_TEST_PYTHON ??
+    (process.platform === 'win32' ? 'python' : 'python3');
   if (path.isAbsolute(name) || path.extname(name) !== '') return name;
   const probe = spawnSync(name, ['-c', 'import sys; print(sys.executable)'], {
     encoding: 'utf-8',
@@ -81,10 +87,14 @@ function createRealVenv(venvDir: string): void {
     encoding: 'utf-8',
     timeout: 120_000,
   });
-  if (res.status !== 0) throw new Error(`failed to create real venv: ${res.stderr ?? res.stdout}`);
+  if (res.status !== 0)
+    throw new Error(`failed to create real venv: ${res.stderr ?? res.stdout}`);
 }
 
-function seedFunasrPackage(venvDir: string, source = 'V2K_FAKE_FUNASR = 1\n'): void {
+function seedFunasrPackage(
+  venvDir: string,
+  source = 'V2K_FAKE_FUNASR = 1\n',
+): void {
   const sitePackages = path.join(venvDir, 'Lib', 'site-packages', 'funasr');
   mkdirSync(sitePackages, { recursive: true });
   writeFileSync(path.join(sitePackages, '__init__.py'), source, 'utf-8');
@@ -115,7 +125,10 @@ function outputOf(res: { stdout?: string; stderr?: string }): string {
 
 const made = new Set<string>();
 function makeTempDir(name: string): string {
-  const dir = path.join(tmpdir(), `v2k-funasr-setup-${name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const dir = path.join(
+    tmpdir(),
+    `v2k-funasr-setup-${name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  );
   mkdirSync(dir, { recursive: true });
   made.add(dir);
   return dir;
@@ -140,10 +153,17 @@ describe('scripts/setup_funasr.py 集成行为', () => {
   it('缺可用解释器（--python 指向不存在的程序）→ 退出码 3 + 固定文案', () => {
     const root = makeTempDir('no-python');
     const venvDir = path.join(root, 'venv');
-    const res = runScript(['--venv-dir', venvDir, '--python', path.join(root, 'definitely-missing.exe')]);
+    const res = runScript([
+      '--venv-dir',
+      venvDir,
+      '--python',
+      path.join(root, 'definitely-missing.exe'),
+    ]);
     expect(res.status).toBe(3);
     expect(outputOf(res)).toContain(FATAL_NO_PYTHON);
-    const lines = outputOf(res).split(/\r?\n/).filter((line) => line.length > 0);
+    const lines = outputOf(res)
+      .split(/\r?\n/)
+      .filter((line) => line.length > 0);
     for (const line of lines) {
       expect(line.startsWith('[setup-funasr] ')).toBe(true);
     }
@@ -158,8 +178,12 @@ describe('scripts/setup_funasr.py 集成行为', () => {
     seedModelCache(cache);
     const res = runScript(['--venv-dir', venvDir], { MODELSCOPE_CACHE: cache });
     expect(res.status).toBe(0);
-    expect(res.stdout).toContain('[setup-funasr] Virtual environment ready, skipping install');
-    expect(res.stdout).toContain('[setup-funasr] Model cache ready, skipping download');
+    expect(res.stdout).toContain(
+      '[setup-funasr] Virtual environment ready, skipping install',
+    );
+    expect(res.stdout).toContain(
+      '[setup-funasr] Model cache ready, skipping download',
+    );
     expect(res.stdout).toContain('[setup-funasr] Done. Python:');
     expect(res.stdout).not.toContain('Installing');
     expect(res.stdout).not.toContain('Warming model cache');
@@ -174,8 +198,12 @@ describe('scripts/setup_funasr.py 集成行为', () => {
     const bat = makeFakePythonBat(root);
     const res = runScript(['--venv-dir', venvDir, '--python', bat]);
     expect(res.status).toBe(1);
-    expect(res.stdout).toContain('[setup-funasr] Corrupted venv detected, recreating');
-    expect(res.stdout).toContain('[setup-funasr] Installing funasr>=1.4.29,<2 ...');
+    expect(res.stdout).toContain(
+      '[setup-funasr] Corrupted venv detected, recreating',
+    );
+    expect(res.stdout).toContain(
+      '[setup-funasr] Installing funasr>=1.4.29,<2 ...',
+    );
     // rmtree 实证：重建前预置的文件必须已被删除
     expect(existsSync(marker)).toBe(false);
     expect(outputOf(res)).toContain(FATAL_INSTALL_FAILED);

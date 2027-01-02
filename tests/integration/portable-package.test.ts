@@ -107,6 +107,7 @@ describe.skipIf(!packagingEnabled)(
         'resources/icon.ico',
         'resources/asr_caption.py',
         'resources/setup_models.sh',
+        'resources/setup_funasr.py',
         'resources/processing-rules/README.md',
         'resources/processing-rules/instructions.md',
         'resources/processing-rules/output-template.md',
@@ -225,7 +226,11 @@ describe.skipIf(!packagingEnabled)(
           expect(
             readFileSync(join(target, 'resources', 'icon.ico')).subarray(0, 4),
           ).toEqual(Buffer.from([0, 0, 1, 0]));
-          for (const fileName of ['asr_caption.py', 'setup_models.sh']) {
+          for (const fileName of [
+            'asr_caption.py',
+            'setup_models.sh',
+            'setup_funasr.py',
+          ]) {
             expect(
               readFileSync(join(target, 'resources', fileName)).equals(
                 readFileSync(join(projectRoot, 'scripts', fileName)),

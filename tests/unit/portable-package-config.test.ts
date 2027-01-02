@@ -81,6 +81,7 @@ describe('portable package identity and icons', () => {
       'resources/icon.ico',
       'scripts/asr_caption.py',
       'scripts/setup_models.sh',
+      'scripts/setup_funasr.py',
     ]);
     expect(packager.win32metadata.ProductName).toBe(
       'video2knowledge · 视频知识速览',
@@ -101,6 +102,7 @@ describe('portable package identity and icons', () => {
       '/scripts/forge.mjs',
       '/scripts/asr_caption.py',
       '/scripts/setup_models.sh',
+      '/scripts/setup_funasr.py',
       '/src/main/index.ts',
       '/out/x',
       '/README.md',

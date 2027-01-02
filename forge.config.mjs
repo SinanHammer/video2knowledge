@@ -31,6 +31,7 @@ const config = {
       'resources/icon.ico',
       'scripts/asr_caption.py',
       'scripts/setup_models.sh',
+      'scripts/setup_funasr.py',
     ],
     win32metadata: {
       ProductName: DISPLAY_NAME,
