@@ -7,7 +7,7 @@ Usage (portable build, extracted directory root):
     python resources/setup_funasr.py [options]
 
 Creates ``.venv-funasr`` next to the application root (repository or portable
-build), installs ``funasr>=1.4.29,<2`` into it, and warms the
+build), installs ``funasr>=1.4.29,<2`` plus PyTorch into it, and warms the
 ``iic/SenseVoiceSmall`` + ``fsmn-vad`` model cache. Idempotent: every step
 that is already finished is detected and skipped, so re-running the script on
 a ready environment exits quickly.
@@ -33,6 +33,10 @@ from typing import Optional
 
 MIN_PYTHON = (3, 10)
 FUNASR_SPEC = "funasr>=1.4.29,<2"
+# funasr 1.5.0 no longer lists torch as an install dependency, but SenseVoice
+# inference requires it. Install PyTorch explicitly so an environment that can
+# `import funasr` is not mistaken for a usable one.
+TORCH_SPEC = "torch"
 DEFAULT_MODEL = "iic/SenseVoiceSmall"
 VAD_MODEL = "fsmn-vad"
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -97,6 +101,37 @@ def find_python(override: Optional[str]) -> Optional[list[str]]:
         for version in ("-3.13", "-3.12", "-3.11", "-3.10"):
             candidates.append([py, version])
 
+    # The first `python` on PATH may be an older shim (e.g. pyenv-win 3.8)
+    # while newer interpreters live in other PATH entries or pyenv-win version
+    # directories; inspect them all before giving up.
+    exe_names = (
+        ("python.exe", "python3.exe")
+        if os.name == "nt"
+        else ("python3", "python")
+    )
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        if not directory:
+            continue
+        for name in exe_names:
+            candidate = os.path.join(directory, name)
+            if os.path.isfile(candidate):
+                candidates.append([candidate])
+    pyenv_versions = Path.home() / ".pyenv" / "pyenv-win" / "versions"
+    if pyenv_versions.is_dir():
+        versioned: list[tuple[tuple[int, ...], str]] = []
+        for child in pyenv_versions.iterdir():
+            exe = child / "python.exe"
+            if not exe.is_file():
+                continue
+            parts = child.name.split(".")
+            try:
+                key = tuple(int(part) for part in parts[:3])
+            except ValueError:
+                continue
+            versioned.append((key, str(exe)))
+        for _, exe in sorted(versioned, reverse=True):
+            candidates.append([exe])
+
     seen: set[str] = set()
     for cmd in candidates:
         key = os.pathsep.join(cmd)
@@ -114,33 +149,57 @@ def venv_python(venv_dir: Path) -> Path:
     return venv_dir / "bin" / "python"
 
 
-def prepare_venv(python_cmd: list[str], venv_dir: Path) -> bool:
+def venv_ready(venv_py: Path) -> bool:
+    """A usable venv needs both funasr and torch importable."""
+    return run_quiet([str(venv_py), "-c", "import funasr, torch"]) == 0
+
+
+def ensure_torch(venv_py: Path) -> bool:
+    if run_quiet([str(venv_py), "-c", "import torch"]) != 0:
+        log(f"Installing {TORCH_SPEC} ...")
+        if run_quiet([str(venv_py), "-m", "pip", "install", TORCH_SPEC]) != 0:
+            return False
+    return True
+
+
+def prepare_venv(python_cmd: Optional[list[str]], venv_dir: Path) -> bool:
     """Ensure ``venv_dir`` holds a working funasr environment.
 
-    Returns True on success. A ready venv is skipped; a corrupted one is
-    deleted and recreated.
+    Returns True on success. A ready venv (funasr and torch importable) is
+    skipped; an incomplete venv whose pip still works installs the missing
+    packages in place; a corrupted one is deleted and recreated (which needs
+    ``python_cmd``).
     """
     venv_py = venv_python(venv_dir)
     if venv_py.is_file():
-        if run_quiet([str(venv_py), "-c", "import funasr"]) == 0:
+        if venv_ready(venv_py):
             log(f"Virtual environment ready, skipping install: {venv_dir}")
             return True
         if run_quiet([str(venv_py), "-m", "pip", "--version"]) == 0:
-            log(f"FunASR missing in existing venv, installing: {venv_dir}")
+            if run_quiet([str(venv_py), "-c", "import funasr"]) == 0:
+                log(f"PyTorch missing in existing venv, installing: {venv_dir}")
+            else:
+                log(f"FunASR missing in existing venv, installing: {venv_dir}")
         else:
             log(f"Corrupted venv detected, recreating: {venv_dir}")
+            if python_cmd is None:
+                return False
             shutil.rmtree(venv_dir, ignore_errors=True)
             if create_venv(python_cmd, venv_dir) is None:
                 return False
     else:
         log(f"Creating virtual environment: {venv_dir}")
-        if create_venv(python_cmd, venv_dir) is None:
+        if python_cmd is None or create_venv(python_cmd, venv_dir) is None:
             return False
 
     log(f"Installing {FUNASR_SPEC} ...")
     if run_quiet([str(venv_py), "-m", "pip", "install", "--upgrade", "pip"]) != 0:
         return False
     if run_quiet([str(venv_py), "-m", "pip", "install", FUNASR_SPEC]) != 0:
+        return False
+    if not ensure_torch(venv_py):
+        return False
+    if not venv_ready(venv_py):
         return False
     log("FunASR installed")
     return True
@@ -152,28 +211,40 @@ def create_venv(python_cmd: list[str], venv_dir: Path) -> Optional[Path]:
     return venv_python(venv_dir)
 
 
-def modelscope_hub() -> Path:
+def modelscope_cache_dirs() -> list[Path]:
+    """Directories used by ModelScope caches (legacy hub and current models)."""
     env = os.environ.get("MODELSCOPE_CACHE")
-    if env:
-        cache = Path(env)
-        if (cache / "hub").is_dir():
-            return cache / "hub"
-        return cache
-    return Path.home() / ".cache" / "modelscope" / "hub"
+    base = Path(env) if env else Path.home() / ".cache" / "modelscope"
+    return [base / "hub", base / "models", base]
 
 
-def cache_contains(hub: Path, needle: str) -> bool:
-    needle = needle.replace("-", "_").lower()
-    for pattern in ("*", "*/*"):
-        for entry in hub.glob(pattern):
-            if entry.is_dir() and needle in entry.name.replace("-", "_").lower():
+def cache_contains(root: Path, needle: str) -> bool:
+    if not root.is_dir():
+        return False
+    target = needle.replace("-", "_").lower()
+    for pattern in ("*", "*/*", "*/*/*"):
+        try:
+            entries = list(root.glob(pattern))
+        except OSError:
+            continue
+        for entry in entries:
+            try:
+                is_dir = entry.is_dir()
+            except OSError:
+                continue
+            if is_dir and target in entry.name.replace("-", "_").lower():
                 return True
     return False
 
 
-def models_ready(hub: Path, model_id: str) -> bool:
+def models_ready(model_id: str) -> bool:
     main_needle = model_id.rsplit("/", 1)[-1].lower()
-    return cache_contains(hub, main_needle) and cache_contains(hub, "fsmn_vad")
+    dirs = modelscope_cache_dirs()
+
+    def has(needle: str) -> bool:
+        return any(cache_contains(root, needle) for root in dirs)
+
+    return has(main_needle) and has("fsmn_vad")
 
 
 def warm_models(venv_py: Path, model_id: str) -> bool:
@@ -214,25 +285,29 @@ def main(argv: Optional[list[str]] = None) -> int:
     venv_dir = Path(args.venv_dir)
     venv_py = venv_python(venv_dir)
 
-    # A ready venv is enough to finish (model warm-up uses the venv python),
-    # so only require a system Python 3.10+ when the venv must be created.
-    if (
-        venv_py.is_file()
-        and run_quiet([str(venv_py), "-c", "import funasr"]) == 0
-    ):
+    # A ready venv is enough to finish (model warm-up uses the venv python).
+    # An incomplete venv with a working pip is repaired in place without
+    # needing a system Python; only creating/recreating a venv requires 3.10+.
+    if venv_py.is_file() and venv_ready(venv_py):
         log(f"Virtual environment ready, skipping install: {venv_dir}")
     else:
-        python_cmd = find_python(args.python)
-        if python_cmd is None:
-            print(NO_PYTHON_MESSAGE, flush=True)
-            return EXIT_NO_PYTHON
-        log(f"Using Python: {' '.join(python_cmd)}")
+        can_repair = (
+            venv_py.is_file()
+            and run_quiet([str(venv_py), "-m", "pip", "--version"]) == 0
+        )
+        python_cmd: Optional[list[str]] = None
+        if not can_repair:
+            python_cmd = find_python(args.python)
+            if python_cmd is None:
+                print(NO_PYTHON_MESSAGE, flush=True)
+                return EXIT_NO_PYTHON
+            log(f"Using Python: {' '.join(python_cmd)}")
         if not prepare_venv(python_cmd, venv_dir):
             print(INSTALL_FAILED_MESSAGE, flush=True)
             return 1
         venv_py = venv_python(venv_dir)
-    hub = modelscope_hub()
-    if models_ready(hub, args.model):
+    hub = modelscope_cache_dirs()
+    if models_ready(args.model):
         log(f"Model cache ready, skipping download: {args.model} + {VAD_MODEL}")
     else:
         log(f"Warming model cache: {args.model} + {VAD_MODEL} ...")

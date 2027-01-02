@@ -18,7 +18,7 @@ const scriptPath = path.join(repoRoot, 'scripts', 'setup_funasr.py');
  *    env），即使脚本回归为"override 失败后回退 PATH"，也不会命中本机其他
  *    解释器而触发真实安装。
  * 2. 就绪 venv：真实 `python -m venv --without-pip`（任意版本）+ 预置假的
- *    funasr 包，脚本只判 `import funasr`，不查 venv 内解释器版本。
+ *    funasr 与 torch 包，脚本只判 `import funasr, torch`，不查 venv 内解释器版本。
  *    `--without-pip` 保证任何分支都不会走真实 pip → 永不触发真实网络下载。
  * 3. 创建/重建 venv：`.bat` 假解释器（`-c` 一律成功，`-m venv` 建目录），
  *    重建后 venv 内没有 python.exe，pip 调用必然失败 → 退出码 1，分支可断言。
@@ -54,7 +54,7 @@ const FATAL_INSTALL_FAILED =
  *    env），即使脚本回归为"override 失败后回退 PATH"，也不会命中本机其他
  *    解释器而触发真实安装。
  * 2. 就绪 venv：真实 `python -m venv --without-pip`（任意版本）+ 预置假的
- *    funasr 包，脚本只判 `import funasr`，不查 venv 内解释器版本。
+ *    funasr 与 torch 包，脚本只判 `import funasr, torch`，不查 venv 内解释器版本。
  *    `--without-pip` 保证任何分支都不会走真实 pip → 永不触发真实网络下载。
  * 3. 创建/重建 venv：`.bat` 假解释器（`-c` 一律成功，`-m venv` 建目录），
  *    重建后 venv 内没有 python.exe，pip 调用必然失败 → 退出码 1，分支可断言。
@@ -98,6 +98,16 @@ function seedFunasrPackage(
   const sitePackages = path.join(venvDir, 'Lib', 'site-packages', 'funasr');
   mkdirSync(sitePackages, { recursive: true });
   writeFileSync(path.join(sitePackages, '__init__.py'), source, 'utf-8');
+}
+
+function seedTorchPackage(venvDir: string): void {
+  const sitePackages = path.join(venvDir, 'Lib', 'site-packages', 'torch');
+  mkdirSync(sitePackages, { recursive: true });
+  writeFileSync(
+    path.join(sitePackages, '__init__.py'),
+    'V2K_FAKE_TORCH = 1\n',
+    'utf-8',
+  );
 }
 
 /** 模型缓存命中：hub 下同时存在 SenseVoiceSmall 与 fsmn-vad 目录。 */
@@ -169,11 +179,12 @@ describe('scripts/setup_funasr.py 集成行为', () => {
     }
   }, 60_000);
 
-  it('venv 已就绪（import funasr 通过）+ 模型缓存命中 → 跳过安装与下载，退出码 0', () => {
+  it('venv 已就绪（import funasr 与 torch 通过）+ 模型缓存命中 → 跳过安装与下载，退出码 0', () => {
     const root = makeTempDir('ready');
     const venvDir = path.join(root, 'venv');
     createRealVenv(venvDir);
     seedFunasrPackage(venvDir);
+    seedTorchPackage(venvDir);
     const cache = makeTempDir('cache-ready');
     seedModelCache(cache);
     const res = runScript(['--venv-dir', venvDir], { MODELSCOPE_CACHE: cache });
@@ -186,6 +197,29 @@ describe('scripts/setup_funasr.py 集成行为', () => {
     );
     expect(res.stdout).toContain('[setup-funasr] Done. Python:');
     expect(res.stdout).not.toContain('Installing');
+    expect(res.stdout).not.toContain('Warming model cache');
+  }, 120_000);
+
+  it('recognizes the current ModelScope models/<owner>--<model> cache layout as ready', () => {
+    const root = makeTempDir('models-layout');
+    const venvDir = path.join(root, 'venv');
+    createRealVenv(venvDir);
+    seedFunasrPackage(venvDir);
+    seedTorchPackage(venvDir);
+    const cache = makeTempDir('cache-models-layout');
+    for (const name of [
+      'iic--SenseVoiceSmall',
+      'iic--speech_fsmn_vad_zh-cn-16k-common-pytorch',
+    ]) {
+      const dir = path.join(cache, 'models', name, 'snapshots', 'master');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, 'README.md'), 'seed\n', 'utf-8');
+    }
+    const res = runScript(['--venv-dir', venvDir], { MODELSCOPE_CACHE: cache });
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain(
+      '[setup-funasr] Model cache ready, skipping download',
+    );
     expect(res.stdout).not.toContain('Warming model cache');
   }, 120_000);
 
@@ -225,6 +259,7 @@ describe('scripts/setup_funasr.py 集成行为', () => {
     createRealVenv(venvDir);
     // 只声明包名，没有 AutoModel → 预热脚本必然失败
     seedFunasrPackage(venvDir);
+    seedTorchPackage(venvDir);
     const cache = makeTempDir('cache-warm-fail');
     // 只放主模型，缺 fsmn-vad → models_ready 为假
     mkdirSync(path.join(cache, 'iic', 'SenseVoiceSmall'), { recursive: true });
