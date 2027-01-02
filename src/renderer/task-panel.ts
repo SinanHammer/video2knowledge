@@ -14,6 +14,11 @@ import type {
   TaskVideoMetadata,
 } from '../shared/task-schema.js';
 import type { SettingsLoadResult } from '../shared/settings-schema.js';
+import type {
+  Bili23SetupLogEvent,
+  FunAsrSetupDoneEvent,
+  FunAsrSetupStartResult,
+} from '../shared/download-contracts.js';
 
 export type { TaskAggregateStatus, TaskVideoMetadata };
 
@@ -192,6 +197,18 @@ export interface TaskApi {
     | { ok: true; task: TaskDetail }
     | { ok: false; code: string; message?: string }
   >;
+  funasrSetupStart?: () => Promise<FunAsrSetupStartResult>;
+  funasrSetupCancel?: (jobId: string) => Promise<{
+    ok: boolean;
+    code?: string;
+    message?: string;
+  }>;
+  funasrSetupLog?: (
+    callback: (event: Bili23SetupLogEvent) => void,
+  ) => () => void;
+  funasrSetupDone?: (
+    callback: (event: FunAsrSetupDoneEvent) => void,
+  ) => () => void;
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -683,6 +700,18 @@ export function renderTaskPanel(
   let mainCategoryFilter = '';
   let subCategoryFilter = '';
   let statusFilter: TaskAggregateStatus | '' = '';
+  interface AsrSetupViewState {
+    jobId: string;
+    status: 'running' | 'succeeded' | 'failed';
+    code: string | null;
+    message: string | null;
+    environmentReady: boolean;
+    logs: string[];
+  }
+  let asrSetupState: AsrSetupViewState | null = null;
+  let asrSetupLogElement: HTMLElement | null = null;
+  let asrSetupUnsubLog: (() => void) | null = null;
+  let asrSetupUnsubDone: (() => void) | null = null;
   const idPrefix = `task-panel-${(taskPanelInstance += 1)}`;
   container.innerHTML = '';
 
@@ -722,6 +751,12 @@ export function renderTaskPanel(
       clearInterval(metadataPollTimer);
       metadataPollTimer = null;
     }
+    asrSetupUnsubLog?.();
+    asrSetupUnsubLog = null;
+    asrSetupUnsubDone?.();
+    asrSetupUnsubDone = null;
+    asrSetupState = null;
+    asrSetupLogElement = null;
   };
 
   const form = document.createElement('form');
@@ -3119,6 +3154,7 @@ export function renderTaskPanel(
     userResultText?: string,
   ): void {
     detailRegion.innerHTML = '';
+    asrSetupLogElement = null;
     if (resultEditorTaskId !== taskId) {
       resultEditor = null;
       resultEditorTaskId = null;
@@ -3300,11 +3336,21 @@ export function renderTaskPanel(
         asrButton.dataset.testid = 'subtitle-asr-transcribe';
         asrButton.className = 'stage-retry';
         asrButton.textContent = 'FunASR 转写';
-        asrButton.disabled = typeof api.transcribeAsr !== 'function';
+        asrButton.disabled =
+          typeof api.transcribeAsr !== 'function' ||
+          asrSetupState?.status === 'running';
         asrButton.addEventListener('click', () => {
           callAsrTranscribe(taskId);
         });
         extra.append(asrButton);
+      }
+
+      if (
+        stage.name === 'subtitle' &&
+        stage.status === 'needs_user' &&
+        stage.code === 'ASR_ENV_MISSING'
+      ) {
+        appendAsrSetupControls(extra);
       }
 
       if (
@@ -3582,6 +3628,142 @@ export function renderTaskPanel(
       .catch((error) => {
         errorRegion.textContent = `重试失败: ${(error as Error).message}`;
       });
+  }
+
+  function callAsrSetupStart(): void {
+    errorRegion.textContent = '';
+    if (typeof api.funasrSetupStart !== 'function') {
+      errorRegion.textContent =
+        'ASR_SETUP_UNAVAILABLE: 当前运行环境不支持一键安装 FunASR 环境。';
+      return;
+    }
+    if (asrSetupState?.status === 'running') {
+      return;
+    }
+    asrSetupState = {
+      jobId: '',
+      status: 'running',
+      code: null,
+      message: null,
+      environmentReady: false,
+      logs: [],
+    };
+    rerenderCurrentDetail();
+    void api
+      .funasrSetupStart()
+      .then((result) => {
+        if (closed) {
+          return;
+        }
+        if (!result.ok) {
+          asrSetupState = {
+            jobId: '',
+            status: 'failed',
+            code: result.code,
+            message: result.message ?? null,
+            environmentReady: false,
+            logs: asrSetupState?.logs ?? [],
+          };
+          errorRegion.textContent = `${result.code}: ${result.message ?? ''}`;
+          rerenderCurrentDetail();
+          return;
+        }
+        if (asrSetupState !== null && asrSetupState.status === 'running') {
+          asrSetupState.jobId = result.jobId;
+          rerenderCurrentDetail();
+        }
+      })
+      .catch(() => {
+        if (closed) {
+          return;
+        }
+        asrSetupState = {
+          jobId: '',
+          status: 'failed',
+          code: 'FATAL_INSTALL_FAILED',
+          message: null,
+          environmentReady: false,
+          logs: [],
+        };
+        rerenderCurrentDetail();
+      });
+  }
+
+  function callAsrSetupCancel(): void {
+    const state = asrSetupState;
+    if (
+      state === null ||
+      state.status !== 'running' ||
+      state.jobId === '' ||
+      typeof api.funasrSetupCancel !== 'function'
+    ) {
+      return;
+    }
+    void api
+      .funasrSetupCancel(state.jobId)
+      .then(() => undefined)
+      .catch(() => undefined);
+  }
+
+  function appendAsrSetupControls(extra: HTMLElement): void {
+    const state = asrSetupState;
+    if (state === null || state.status === 'failed') {
+      if (typeof api.funasrSetupStart === 'function') {
+        const install = document.createElement('button');
+        install.dataset.testid = 'subtitle-asr-setup';
+        install.className = 'stage-retry';
+        install.textContent = '一键安装环境';
+        install.addEventListener('click', () => callAsrSetupStart());
+        extra.append(install);
+      }
+    } else if (state.status === 'running') {
+      const cancel = document.createElement('button');
+      cancel.dataset.testid = 'subtitle-asr-setup-cancel';
+      cancel.className = 'stage-retry';
+      cancel.textContent = '取消';
+      cancel.disabled =
+        typeof api.funasrSetupCancel !== 'function' || state.jobId === '';
+      cancel.addEventListener('click', () => callAsrSetupCancel());
+      extra.append(cancel);
+    }
+    if (state === null) {
+      return;
+    }
+    if (state.status !== 'running') {
+      const message = document.createElement('p');
+      message.dataset.testid = 'subtitle-asr-setup-message';
+      message.className = 'stage-message';
+      if (state.status === 'succeeded' && state.environmentReady) {
+        message.textContent = 'FunASR 环境已就绪，可点击「FunASR 转写」。';
+      } else if (state.code === 'FATAL_NO_PYTHON') {
+        message.append('需先安装 Python 3.10+，请从 ');
+        const link = document.createElement('a');
+        link.dataset.testid = 'subtitle-asr-setup-download';
+        link.href = 'https://www.python.org/downloads/';
+        link.target = '_blank';
+        link.rel = 'noreferrer';
+        link.textContent = 'https://www.python.org/downloads/';
+        message.append(link, ' 下载安装后重试。');
+      } else if (state.code === 'DOWNLOAD_CANCELLED') {
+        message.textContent = '已取消安装，可重试一键安装。';
+      } else if (state.code === 'ASR_ENV_MISSING') {
+        message.textContent =
+          '环境探测仍未通过，请重试一键安装或参考 setup_models.sh 手动安装。';
+      } else {
+        message.textContent =
+          'FunASR 环境安装或模型预热失败，请检查网络连接后重试。';
+      }
+      extra.append(message);
+    }
+    if (state.logs.length > 0 || state.status === 'running') {
+      const log = document.createElement('pre');
+      log.dataset.testid = 'subtitle-asr-setup-log';
+      log.className = 'asr-setup-log';
+      log.textContent = state.logs.join('\n');
+      extra.append(log);
+      asrSetupLogElement = log;
+      log.scrollTop = log.scrollHeight;
+    }
   }
 
   function callAsrTranscribe(taskId: string): void {
@@ -4090,5 +4272,52 @@ export function renderTaskPanel(
     actionBar,
     detailRegion,
   );
+
+  if (typeof api.funasrSetupLog === 'function') {
+    asrSetupUnsubLog = api.funasrSetupLog((event) => {
+      if (closed) {
+        return;
+      }
+      if (asrSetupState === null || asrSetupState.status !== 'running') {
+        return;
+      }
+      if (asrSetupState.jobId !== '' && event.jobId !== asrSetupState.jobId) {
+        return;
+      }
+      if (asrSetupState.jobId === '') {
+        asrSetupState.jobId = event.jobId;
+      }
+      asrSetupState.logs.push(event.line);
+      if (asrSetupLogElement) {
+        asrSetupLogElement.textContent = asrSetupState.logs.join('\n');
+        asrSetupLogElement.scrollTop = asrSetupLogElement.scrollHeight;
+      }
+    });
+  }
+  if (typeof api.funasrSetupDone === 'function') {
+    asrSetupUnsubDone = api.funasrSetupDone((event) => {
+      if (closed) {
+        return;
+      }
+      if (asrSetupState === null || asrSetupState.status !== 'running') {
+        return;
+      }
+      if (asrSetupState.jobId !== '' && event.jobId !== asrSetupState.jobId) {
+        return;
+      }
+      asrSetupState.jobId = event.jobId;
+      asrSetupState.code = event.code ?? null;
+      asrSetupState.message = event.message ?? null;
+      asrSetupState.environmentReady = event.environmentReady;
+      asrSetupState.status =
+        event.ok && event.environmentReady ? 'succeeded' : 'failed';
+      rerenderCurrentDetail();
+      if (event.ok && event.environmentReady && activeTaskId !== null) {
+        void loadDetail(activeTaskId);
+        void refreshList();
+      }
+    });
+  }
+
   void refreshList();
 }

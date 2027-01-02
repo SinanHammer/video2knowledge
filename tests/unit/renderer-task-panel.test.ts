@@ -18,6 +18,10 @@ import type {
   BatchCreatePartsResult,
   TaskSummary as SharedTaskSummary,
 } from '../../src/shared/task-schema.js';
+import type {
+  Bili23SetupLogEvent,
+  FunAsrSetupDoneEvent,
+} from '../../src/shared/download-contracts.js';
 
 // Every legacy task-panel mock is completed with the browser preload API and
 // the retry channel so `renderApplication` can always render both panels.
@@ -2679,6 +2683,331 @@ describe('task panel stage feedback', () => {
       expect(text).not.toContain('secret');
       expect(text).not.toContain('Traceback');
     });
+  });
+
+  function asrEnvMissingDetail(): PanelDetail {
+    return {
+      stages: [
+        ...['environment', 'link', 'material'].map((name) => ({
+          name,
+          status: 'succeeded',
+        })),
+        {
+          name: 'subtitle',
+          status: 'needs_user',
+          code: 'ASR_ENV_MISSING',
+          message: '未检测到本地 FunASR 环境。',
+          retryAction:
+            '请按 scripts/setup_models.sh 手动安装 FunASR 环境，或点击「一键安装环境」。',
+        },
+        { name: 'package', status: 'pending' },
+        { name: 'manual', status: 'pending' },
+        { name: 'result', status: 'pending' },
+      ],
+    };
+  }
+
+  it('runs one-click FunASR setup with log streaming, cancel and success re-probe without auto transcription', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail = asrEnvMissingDetail();
+    let logCallback: ((event: Bili23SetupLogEvent) => void) | undefined;
+    let doneCallback: ((event: FunAsrSetupDoneEvent) => void) | undefined;
+    const unsubLog = vi.fn();
+    const unsubDone = vi.fn();
+    const funasrSetupStart = vi.fn(async () => ({
+      ok: true as const,
+      jobId: 'setup-1',
+    }));
+    const funasrSetupCancel = vi.fn(async () => ({ ok: true as const }));
+    const funasrSetupLog = vi.fn((cb: (event: Bili23SetupLogEvent) => void) => {
+      logCallback = cb;
+      return unsubLog;
+    });
+    const funasrSetupDone = vi.fn(
+      (cb: (event: FunAsrSetupDoneEvent) => void) => {
+        doneCallback = cb;
+        return unsubDone;
+      },
+    );
+    const base = panelApi(detail);
+    const transcribeAsr = vi.fn(async () => ({
+      ok: true as const,
+      task: detail,
+    }));
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, {
+      ...base,
+      transcribeAsr,
+      funasrSetupStart,
+      funasrSetupCancel,
+      funasrSetupLog,
+      funasrSetupDone,
+    });
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="subtitle-asr-setup"]')
+          ?.textContent,
+      ).toBe('一键安装环境'),
+    );
+    // Guidance stays visible while the action is offered.
+    expect(
+      document.querySelector('[data-testid="stage-action"]')?.textContent,
+    ).toContain('setup_models.sh');
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="subtitle-asr-setup"]')
+      ?.click();
+    await vi.waitFor(() => expect(funasrSetupStart).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="subtitle-asr-setup-cancel"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="subtitle-asr-transcribe"]',
+      )?.disabled,
+    ).toBe(true);
+
+    logCallback?.({
+      jobId: 'setup-1',
+      kind: 'log',
+      line: '[setup-funasr] Creating virtual environment',
+    });
+    logCallback?.({
+      jobId: 'setup-1',
+      kind: 'log',
+      line: '[setup-funasr] Installing funasr>=1.4.29,<2 ...',
+    });
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="subtitle-asr-setup-log"]')
+          ?.textContent,
+      ).toContain('[setup-funasr] Installing funasr>=1.4.29,<2 ...'),
+    );
+    // Fixed guidance is not replaced by the log panel.
+    expect(
+      document.querySelector('[data-testid="stage-action"]')?.textContent,
+    ).toContain('setup_models.sh');
+
+    const getTaskCallsBefore = vi.mocked(base.getTask).mock.calls.length;
+    doneCallback?.({
+      jobId: 'setup-1',
+      ok: true,
+      environmentReady: true,
+    });
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="subtitle-asr-setup-message"]')
+          ?.textContent,
+      ).toContain('FunASR 环境已就绪'),
+    );
+    expect(
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="subtitle-asr-transcribe"]',
+      )?.disabled,
+    ).toBe(false);
+    expect(transcribeAsr).not.toHaveBeenCalled();
+    expect(vi.mocked(base.getTask).mock.calls.length).toBeGreaterThan(
+      getTaskCallsBefore,
+    );
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-setup"]'),
+    ).toBeNull();
+  });
+
+  it('shows the fixed missing-Python message with download link after FATAL_NO_PYTHON', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail = asrEnvMissingDetail();
+    let doneCallback: ((event: FunAsrSetupDoneEvent) => void) | undefined;
+    const api = {
+      ...panelApi(detail),
+      funasrSetupStart: vi.fn(async () => ({
+        ok: true as const,
+        jobId: 'setup-1',
+      })),
+      funasrSetupCancel: vi.fn(async () => ({ ok: true as const })),
+      funasrSetupLog: vi.fn(() => () => undefined),
+      funasrSetupDone: vi.fn((cb: (event: FunAsrSetupDoneEvent) => void) => {
+        doneCallback = cb;
+        return () => undefined;
+      }),
+    };
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="subtitle-asr-setup"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="subtitle-asr-setup"]')
+      ?.click();
+    await vi.waitFor(() => expect(api.funasrSetupStart).toHaveBeenCalled());
+    doneCallback?.({
+      jobId: 'setup-1',
+      ok: false,
+      environmentReady: false,
+      code: 'FATAL_NO_PYTHON',
+      message: '未找到可用的 Python 3.10+，无法安装 FunASR 环境。',
+    });
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="subtitle-asr-setup-message"]')
+          ?.textContent,
+      ).toContain('需先安装 Python 3.10+'),
+    );
+    expect(
+      document.querySelector<HTMLAnchorElement>(
+        '[data-testid="subtitle-asr-setup-download"]',
+      )?.href,
+    ).toBe('https://www.python.org/downloads/');
+    // Failure keeps the existing setup_models.sh guidance and retry button.
+    expect(
+      document.querySelector('[data-testid="stage-action"]')?.textContent,
+    ).toContain('setup_models.sh');
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-setup"]')?.textContent,
+    ).toBe('一键安装环境');
+  });
+
+  it('keeps retryable controls and guidance after install failure and cancellation', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail = asrEnvMissingDetail();
+    let doneCallback: ((event: FunAsrSetupDoneEvent) => void) | undefined;
+    const funasrSetupStart = vi.fn(async () => ({
+      ok: true as const,
+      jobId: 'setup-1',
+    }));
+    const funasrSetupCancel = vi.fn(async () => ({ ok: true as const }));
+    const api = {
+      ...panelApi(detail),
+      funasrSetupStart,
+      funasrSetupCancel,
+      funasrSetupLog: vi.fn(() => () => undefined),
+      funasrSetupDone: vi.fn((cb: (event: FunAsrSetupDoneEvent) => void) => {
+        doneCallback = cb;
+        return () => undefined;
+      }),
+    };
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="subtitle-asr-setup"]'),
+      ).not.toBeNull(),
+    );
+
+    // Failure: fixed failure text, guidance kept, button retryable.
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="subtitle-asr-setup"]')
+      ?.click();
+    await vi.waitFor(() => expect(funasrSetupStart).toHaveBeenCalledTimes(1));
+    doneCallback?.({
+      jobId: 'setup-1',
+      ok: false,
+      environmentReady: false,
+      code: 'FATAL_INSTALL_FAILED',
+      message: 'FunASR 环境安装或模型预热失败。',
+    });
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="subtitle-asr-setup-message"]')
+          ?.textContent,
+      ).toContain('FunASR 环境安装或模型预热失败'),
+    );
+    expect(
+      document.querySelector('[data-testid="stage-action"]')?.textContent,
+    ).toContain('setup_models.sh');
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-setup"]'),
+    ).not.toBeNull();
+
+    // Cancel: cancel button calls funasrSetupCancel and cancellation is retryable.
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="subtitle-asr-setup"]')
+      ?.click();
+    await vi.waitFor(() => expect(funasrSetupStart).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => {
+      const cancelBtn = document.querySelector<HTMLButtonElement>(
+        '[data-testid="subtitle-asr-setup-cancel"]',
+      );
+      expect(cancelBtn).not.toBeNull();
+      expect(cancelBtn?.disabled).toBe(false);
+    });
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="subtitle-asr-setup-cancel"]',
+      )
+      ?.click();
+    await vi.waitFor(() =>
+      expect(funasrSetupCancel).toHaveBeenCalledWith('setup-1'),
+    );
+    doneCallback?.({
+      jobId: 'setup-1',
+      ok: false,
+      environmentReady: false,
+      code: 'DOWNLOAD_CANCELLED',
+      message: '用户取消了下载。',
+    });
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="subtitle-asr-setup-message"]')
+          ?.textContent,
+      ).toContain('已取消安装'),
+    );
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-setup"]'),
+    ).not.toBeNull();
+  });
+
+  it('hides the one-click setup button when the preload API is unavailable', async () => {
+    const { renderTaskPanel } =
+      await import('../../src/renderer/task-panel.js');
+    const detail = asrEnvMissingDetail();
+    const api = panelApi(detail);
+    renderTaskPanel(document.getElementById('panel') as HTMLElement, api);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-testid="task-item"]'),
+      ).not.toBeNull(),
+    );
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="task-item"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('ASR_ENV_MISSING'),
+    );
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-setup"]'),
+    ).toBeNull();
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-transcribe"]'),
+    ).not.toBeNull();
   });
 
   it('shows attempt, finished time, error code, message and retryAction per stage', async () => {

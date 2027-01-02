@@ -30,7 +30,7 @@
 
 ## 4. UI：ASR_ENV_MISSING 分支一键安装
 
-- [ ] 4.1 「一键安装环境」按钮与进度面板
+- [x] 4.1 「一键安装环境」按钮与进度面板
   - Files: `src/renderer/task-panel.ts`
   - Steps: `ASR_ENV_MISSING` 分支（L3293 附近）加「一键安装环境」按钮与「取消」按钮；运行中渲染逐行日志面板（滚动、保留固定提示语不消失）；缺 Python（终态码 3）显示固定文案「需先安装 Python 3.10+」+ 官方下载链接；失败显示固定失败文案且保留原 `setup_models.sh` 手动指引，按钮可重试；成功后调用重探测、点亮「FunASR 转写」，不自动开始转写；安装运行中禁用「FunASR 转写」入口
   - Verify: `npm run typecheck` 通过；renderer 状态流转由集成测试断言（成功点亮/失败保留指引/取消后可重试/缺 Python 文案）；手动跑应用点击安装可观察到逐行日志
