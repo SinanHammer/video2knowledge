@@ -3707,34 +3707,72 @@ export function renderTaskPanel(
 
   function appendAsrSetupControls(extra: HTMLElement): void {
     const state = asrSetupState;
-    if (state === null || state.status === 'failed') {
-      if (typeof api.funasrSetupStart === 'function') {
-        const install = document.createElement('button');
-        install.dataset.testid = 'subtitle-asr-setup';
-        install.className = 'stage-retry';
-        install.textContent = '一键安装环境';
-        install.addEventListener('click', () => callAsrSetupStart());
-        extra.append(install);
+    const panel = document.createElement('div');
+    panel.dataset.testid = 'subtitle-asr-setup-panel';
+    panel.className = 'asr-setup-panel';
+    panel.dataset.state = state === null ? 'idle' : state.status;
+    const header = document.createElement('div');
+    header.className = 'asr-setup-header';
+    const title = document.createElement('span');
+    title.className = 'asr-setup-title';
+    title.dataset.testid = 'subtitle-asr-setup-status';
+    const actions = document.createElement('div');
+    actions.className = 'asr-setup-actions';
+
+    const addInstallButton = () => {
+      if (typeof api.funasrSetupStart !== 'function') {
+        return;
       }
+      const install = document.createElement('button');
+      install.type = 'button';
+      install.dataset.testid = 'subtitle-asr-setup';
+      install.className = 'stage-retry asr-setup-install';
+      install.textContent = '一键安装环境';
+      install.addEventListener('click', () => callAsrSetupStart());
+      actions.append(install);
+    };
+
+    if (state === null) {
+      title.textContent = 'FunASR 环境尚未就绪';
+      addInstallButton();
     } else if (state.status === 'running') {
+      title.textContent = '正在安装 FunASR 环境…';
+      const spinner = document.createElement('span');
+      spinner.className = 'asr-setup-spinner';
+      spinner.setAttribute('aria-hidden', 'true');
+      title.prepend(spinner);
       const cancel = document.createElement('button');
+      cancel.type = 'button';
       cancel.dataset.testid = 'subtitle-asr-setup-cancel';
-      cancel.className = 'stage-retry';
+      cancel.className = 'stage-retry asr-setup-cancel';
       cancel.textContent = '取消';
       cancel.disabled =
         typeof api.funasrSetupCancel !== 'function' || state.jobId === '';
       cancel.addEventListener('click', () => callAsrSetupCancel());
-      extra.append(cancel);
+      actions.append(cancel);
+    } else if (state.status === 'succeeded' && state.environmentReady) {
+      title.textContent = 'FunASR 环境已就绪';
+    } else {
+      title.textContent =
+        state.code === 'FATAL_NO_PYTHON'
+          ? '需要先安装 Python 3.10+'
+          : state.code === 'DOWNLOAD_CANCELLED'
+            ? '安装已取消'
+            : state.code === 'ASR_ENV_MISSING'
+              ? '环境探测未通过'
+              : 'FunASR 环境安装失败';
+      addInstallButton();
     }
-    if (state === null) {
-      return;
-    }
-    if (state.status !== 'running') {
+    header.append(title, actions);
+    panel.append(header);
+
+    if (state !== null && state.status !== 'running') {
       const message = document.createElement('p');
       message.dataset.testid = 'subtitle-asr-setup-message';
-      message.className = 'stage-message';
+      message.className = 'asr-setup-message';
       if (state.status === 'succeeded' && state.environmentReady) {
-        message.textContent = 'FunASR 环境已就绪，可点击「FunASR 转写」。';
+        message.textContent =
+          'FunASR 环境已就绪，可点击「FunASR 转写」开始转写。';
       } else if (state.code === 'FATAL_NO_PYTHON') {
         message.append('需先安装 Python 3.10+，请从 ');
         const link = document.createElement('a');
@@ -3753,17 +3791,27 @@ export function renderTaskPanel(
         message.textContent =
           'FunASR 环境安装或模型预热失败，请检查网络连接后重试。';
       }
-      extra.append(message);
+      panel.append(message);
     }
-    if (state.logs.length > 0 || state.status === 'running') {
+    if (
+      state !== null &&
+      (state.logs.length > 0 || state.status === 'running')
+    ) {
+      const logWrap = document.createElement('div');
+      logWrap.className = 'asr-setup-log-wrap';
+      const logLabel = document.createElement('div');
+      logLabel.className = 'asr-setup-log-label';
+      logLabel.textContent = '安装日志';
       const log = document.createElement('pre');
       log.dataset.testid = 'subtitle-asr-setup-log';
       log.className = 'asr-setup-log';
       log.textContent = state.logs.join('\n');
-      extra.append(log);
+      logWrap.append(logLabel, log);
+      panel.append(logWrap);
       asrSetupLogElement = log;
       log.scrollTop = log.scrollHeight;
     }
+    extra.append(panel);
   }
 
   function callAsrTranscribe(taskId: string): void {

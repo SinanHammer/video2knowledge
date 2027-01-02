@@ -2761,6 +2761,14 @@ describe('task panel stage feedback', () => {
     expect(
       document.querySelector('[data-testid="stage-action"]')?.textContent,
     ).toContain('setup_models.sh');
+    const idlePanel = document.querySelector<HTMLElement>(
+      '[data-testid="subtitle-asr-setup-panel"]',
+    );
+    expect(idlePanel?.dataset.state).toBe('idle');
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-setup-status"]')
+        ?.textContent,
+    ).toContain('FunASR 环境尚未就绪');
 
     document
       .querySelector<HTMLButtonElement>('[data-testid="subtitle-asr-setup"]')
@@ -2771,6 +2779,15 @@ describe('task panel stage feedback', () => {
         document.querySelector('[data-testid="subtitle-asr-setup-cancel"]'),
       ).not.toBeNull(),
     );
+    expect(
+      document.querySelector<HTMLElement>(
+        '[data-testid="subtitle-asr-setup-panel"]',
+      )?.dataset.state,
+    ).toBe('running');
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-setup-status"]')
+        ?.textContent,
+    ).toContain('正在安装 FunASR 环境');
     expect(
       document.querySelector<HTMLButtonElement>(
         '[data-testid="subtitle-asr-transcribe"]',
@@ -2810,6 +2827,15 @@ describe('task panel stage feedback', () => {
           ?.textContent,
       ).toContain('FunASR 环境已就绪'),
     );
+    expect(
+      document.querySelector<HTMLElement>(
+        '[data-testid="subtitle-asr-setup-panel"]',
+      )?.dataset.state,
+    ).toBe('succeeded');
+    expect(
+      document.querySelector('[data-testid="subtitle-asr-setup-status"]')
+        ?.textContent,
+    ).toBe('FunASR 环境已就绪');
     expect(
       document.querySelector<HTMLButtonElement>(
         '[data-testid="subtitle-asr-transcribe"]',
